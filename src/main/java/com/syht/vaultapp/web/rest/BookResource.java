@@ -6,7 +6,11 @@ import com.syht.vaultapp.service.BookService;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
+@RestController
+@RequestMapping("/api/vaultapp")
 public class BookResource implements BookApi {
 
     private final BookService bookService;

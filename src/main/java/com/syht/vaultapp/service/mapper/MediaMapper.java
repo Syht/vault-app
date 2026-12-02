@@ -14,9 +14,11 @@ import com.syht.vaultapp.domain.Film;
 import com.syht.vaultapp.domain.Genre;
 import com.syht.vaultapp.domain.Manga;
 import com.syht.vaultapp.domain.Series;
+import com.syht.vaultapp.repository.GenreRepository;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.factory.Mappers;
@@ -29,37 +31,37 @@ public interface MediaMapper {
     AnimeDTO toDto(Anime anime);
 
     @Mapping(target = "creationDate", ignore = true)
-    Anime toEntity(AnimeDTO animeDTO);
+    Anime toEntity(AnimeDTO animeDTO, @Context GenreRepository genreRepository);
 
     // Series Mapping
     SeriesDTO toDto(Series series);
 
     @Mapping(target = "creationDate", ignore = true)
-    Series toEntity(SeriesDTO seriesDTO);
+    Series toEntity(SeriesDTO seriesDTO, @Context GenreRepository genreRepository);
 
     // Book Mapping
     BookDTO toDto(Book book);
 
     @Mapping(target = "creationDate", ignore = true)
-    Book toEntity(BookDTO bookDTO);
+    Book toEntity(BookDTO bookDTO, @Context GenreRepository genreRepository);
 
     // Comics Mapping
     ComicsDTO toDto(Comics comics);
 
     @Mapping(target = "creationDate", ignore = true)
-    Comics toEntity(ComicsDTO comicsDTO);
+    Comics toEntity(ComicsDTO comicsDTO, @Context GenreRepository genreRepository);
 
     // Manga Mapping
     MangaDTO toDto(Manga manga);
 
     @Mapping(target = "creationDate", ignore = true)
-    Manga toEntity(MangaDTO mangaDTO);
+    Manga toEntity(MangaDTO mangaDTO, @Context GenreRepository genreRepository);
 
     // Film Mapping
     FilmDTO toDto(Film film);
 
     @Mapping(target = "creationDate", ignore = true)
-    Film toEntity(FilmDTO filmDTO);
+    Film toEntity(FilmDTO filmDTO, @Context GenreRepository genreRepository);
 
     // Generic list mapping
     default <T, U> List<U> mapList(List<T> objects, Function<T, U> mapper) {
@@ -67,7 +69,11 @@ public interface MediaMapper {
     }
 
     // Genre Mapping
-    default Genre toGenre(MediaGenre mediaGenre) {
+    default Genre toGenre(MediaGenre mediaGenre, @Context GenreRepository genreRepository) {
+        final Genre genre = genreRepository.findByName(mediaGenre).orElse(null);
+        if (genre != null) {
+            return genre;
+        }
         return Genre.builder().name(mediaGenre).build();
     }
 

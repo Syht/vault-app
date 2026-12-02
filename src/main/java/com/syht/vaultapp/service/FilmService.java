@@ -3,6 +3,7 @@ package com.syht.vaultapp.service;
 import com.syht.vaultapp.api.model.FilmDTO;
 import com.syht.vaultapp.domain.Film;
 import com.syht.vaultapp.domain.Media;
+import com.syht.vaultapp.repository.GenreRepository;
 import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.service.mapper.MediaMapper;
 import jakarta.transaction.Transactional;
@@ -18,20 +19,23 @@ public class FilmService {
 
     private final MediaRepository mediaRepository;
     private final MediaMapper mediaMapper;
+    private final GenreRepository genreRepository;
 
     /**
      * Constructor for dependencies injection
      *
      * @param pMediaRepository media repository
      * @param pMediaMapper media mapper
+     * @param pGenreRepository genre repository
      */
-    public FilmService(final MediaRepository pMediaRepository, final MediaMapper pMediaMapper) {
+    public FilmService(final MediaRepository pMediaRepository, final MediaMapper pMediaMapper, final GenreRepository pGenreRepository) {
         mediaRepository = pMediaRepository;
         mediaMapper = pMediaMapper;
+        genreRepository = pGenreRepository;
     }
 
     public FilmDTO createFilm(final FilmDTO filmDTO) {
-        return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(filmDTO)));
+        return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(filmDTO, genreRepository)));
     }
 
     public boolean deleteFilm(final Integer id) {
@@ -59,7 +63,7 @@ public class FilmService {
     public FilmDTO updateFilm(final Integer id, final FilmDTO filmDTO) {
         if (this.mediaRepository.existsById(id.longValue())) {
             filmDTO.setId(id);
-            return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(filmDTO)));
+            return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(filmDTO, genreRepository)));
         }
         return null;
     }

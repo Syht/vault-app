@@ -17,6 +17,7 @@ import com.syht.vaultapp.api.model.ProgressState;
 import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.domain.Genre;
 import com.syht.vaultapp.domain.Manga;
+import com.syht.vaultapp.repository.GenreRepository;
 import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.security.AuthoritiesConstants;
 import com.syht.vaultapp.service.MangaService;
@@ -29,8 +30,10 @@ import java.util.Set;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.cache.Cache;
@@ -39,7 +42,10 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.context.WebApplicationContext;
 
 /**
  * Integration tests for the {@link MangaResource} REST controller.
@@ -47,6 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
 @AutoConfigureMockMvc
 @WithMockUser(authorities = AuthoritiesConstants.ADMIN)
 @IntegrationTest
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MangaResourceIT {
 
     @Autowired
@@ -54,6 +61,9 @@ class MangaResourceIT {
 
     @Autowired
     private MediaRepository mediaRepository;
+
+    @Autowired
+    private GenreRepository genreRepository;
 
     @Autowired
     private MangaService mangaService;
@@ -68,16 +78,25 @@ class MangaResourceIT {
     private CacheManager cacheManager;
 
     @Autowired
-    private MockMvc restUserMockMvc;
+    private WebApplicationContext context;
+
+    private MockMvc mockMvc;
 
     private Manga manga;
 
     private Long numberOfMangas;
 
+    @BeforeAll
+    public void setup() {
+        genreRepository.delete(genreRepository.findByName(MediaGenre.CRIME).orElseThrow());
+        genreRepository.delete(genreRepository.findByName(MediaGenre.CYBERPUNK).orElseThrow());
+    }
+
     @BeforeEach
     public void countMangas() {
         numberOfMangas = mediaRepository.countManga();
         manga = createEntity();
+        mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
     }
 
     /**
@@ -96,7 +115,7 @@ class MangaResourceIT {
         persistManga.setChaptersCount(100);
         persistManga.setDescription(RandomStringUtils.randomAlphanumeric(1000));
         persistManga.setProgressState(ProgressState.IN_PROGRESS);
-        persistManga.setGenres(Set.of(Genre.builder().name(MediaGenre.ACTION).build(), Genre.builder().name(MediaGenre.CYBERPUNK).build()));
+        persistManga.setGenres(Set.of(Genre.builder().name(MediaGenre.CRIME).build(), Genre.builder().name(MediaGenre.CYBERPUNK).build()));
         persistManga.setThumbnail(new byte[] { 1, 2, 3 });
         persistManga.setCoverImage(new byte[] { 1, 2, 3 });
         return persistManga;
@@ -111,6 +130,9 @@ class MangaResourceIT {
             .filter(Objects::nonNull)
             .forEach(Cache::clear);
         if (manga.getId() != null && mangaService.deleteManga(Math.toIntExact(manga.getId()))) {
+            if (!CollectionUtils.isEmpty(manga.getGenres())) {
+                manga.getGenres().forEach(genre -> genreRepository.delete(genre));
+            }
             assertThat(mediaRepository.countManga()).isEqualTo(numberOfMangas);
         }
         numberOfMangas = null;
@@ -137,7 +159,7 @@ class MangaResourceIT {
             .build();
 
         var returnedMangaDTO = om.readValue(
-            restUserMockMvc
+            mockMvc
                 .perform(post("/manga").contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(mangaDTO)))
                 .andExpect(status().isCreated())
                 .andReturn()
@@ -157,10 +179,7 @@ class MangaResourceIT {
     @Transactional
     void getAllMangas() throws Exception {
         // Get all the mangas
-        restUserMockMvc
-            .perform(get("/mangas"))
-            .andExpect(status().isOk())
-            .andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE));
+        mockMvc.perform(get("/manga")).andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE));
     }
 
     @Test
@@ -170,7 +189,7 @@ class MangaResourceIT {
         mediaRepository.saveAndFlush(manga);
 
         // Get the manga
-        restUserMockMvc
+        mockMvc
             .perform(get("/manga/{id}", manga.getId()))
             .andExpect(status().isOk())
             .andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE))
@@ -181,7 +200,7 @@ class MangaResourceIT {
     @Test
     @Transactional
     void getNonExistingManga() throws Exception {
-        restUserMockMvc.perform(get("/manga/99999")).andExpect(status().isNotFound());
+        mockMvc.perform(get("/manga/99999")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -197,8 +216,8 @@ class MangaResourceIT {
         MangaDTO mangaDTO = mediaMapper.toDto(updatedManga);
         mangaDTO.setMangaka("nouveauMangaka");
 
-        restUserMockMvc
-            .perform(put("/manga/{id}", manga.getId()))
+        mockMvc
+            .perform(put("/manga/{id}", manga.getId()).contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(mangaDTO)))
             .andExpect(status().isOk())
             .andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE))
             .andExpect(jsonPath("$.id").value(manga.getId()))
@@ -213,7 +232,7 @@ class MangaResourceIT {
         int databaseSizeBeforeDelete = mediaRepository.findAll().size();
 
         // Delete the manga
-        restUserMockMvc
+        mockMvc
             .perform(MockMvcRequestBuilders.delete("/manga/{id}", manga.getId()).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isNoContent());
 

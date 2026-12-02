@@ -3,6 +3,7 @@ package com.syht.vaultapp.service;
 import com.syht.vaultapp.api.model.SeriesDTO;
 import com.syht.vaultapp.domain.Media;
 import com.syht.vaultapp.domain.Series;
+import com.syht.vaultapp.repository.GenreRepository;
 import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.service.mapper.MediaMapper;
 import jakarta.transaction.Transactional;
@@ -18,20 +19,23 @@ public class SeriesService {
 
     private final MediaRepository mediaRepository;
     private final MediaMapper mediaMapper;
+    private final GenreRepository genreRepository;
 
     /**
      * Constructor for dependencies injection
      *
      * @param pMediaRepository media repository
      * @param pMediaMapper media mapper
+     * @param pGenreRepository genre repository
      */
-    public SeriesService(final MediaRepository pMediaRepository, final MediaMapper pMediaMapper) {
+    public SeriesService(final MediaRepository pMediaRepository, final MediaMapper pMediaMapper, final GenreRepository pGenreRepository) {
         mediaRepository = pMediaRepository;
         mediaMapper = pMediaMapper;
+        genreRepository = pGenreRepository;
     }
 
     public SeriesDTO createSeries(final SeriesDTO seriesDTO) {
-        return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(seriesDTO)));
+        return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(seriesDTO, genreRepository)));
     }
 
     public boolean deleteSeries(final Integer id) {
@@ -59,7 +63,7 @@ public class SeriesService {
     public SeriesDTO updateSeries(final Integer id, final SeriesDTO seriesDTO) {
         if (this.mediaRepository.existsById(id.longValue())) {
             seriesDTO.setId(id);
-            return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(seriesDTO)));
+            return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(seriesDTO, genreRepository)));
         }
         return null;
     }

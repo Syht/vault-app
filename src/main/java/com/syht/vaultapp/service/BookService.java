@@ -3,6 +3,7 @@ package com.syht.vaultapp.service;
 import com.syht.vaultapp.api.model.BookDTO;
 import com.syht.vaultapp.domain.Book;
 import com.syht.vaultapp.domain.Media;
+import com.syht.vaultapp.repository.GenreRepository;
 import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.service.mapper.MediaMapper;
 import jakarta.transaction.Transactional;
@@ -18,20 +19,23 @@ public class BookService {
 
     private final MediaRepository mediaRepository;
     private final MediaMapper mediaMapper;
+    private final GenreRepository genreRepository;
 
     /**
      * Constructor for dependencies injection
      *
      * @param pMediaRepository media repository
      * @param pMediaMapper media mapper
+     * @param pGenreRepository genre repository
      */
-    public BookService(final MediaRepository pMediaRepository, final MediaMapper pMediaMapper) {
+    public BookService(final MediaRepository pMediaRepository, final MediaMapper pMediaMapper, final GenreRepository pGenreRepository) {
         mediaRepository = pMediaRepository;
         mediaMapper = pMediaMapper;
+        genreRepository = pGenreRepository;
     }
 
     public BookDTO createBook(final BookDTO bookDTO) {
-        return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(bookDTO)));
+        return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(bookDTO, genreRepository)));
     }
 
     public boolean deleteBook(final Integer id) {
@@ -59,7 +63,7 @@ public class BookService {
     public BookDTO updateBook(final Integer id, final BookDTO bookDTO) {
         if (this.mediaRepository.existsById(id.longValue())) {
             bookDTO.setId(id);
-            return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(bookDTO)));
+            return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(bookDTO, genreRepository)));
         }
         return null;
     }
