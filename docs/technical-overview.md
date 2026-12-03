@@ -22,13 +22,13 @@ The target architecture must support a local, standalone application with multip
 | Responsibility     | Scope                                                                                                |
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | Account and access | Authenticate a local account and identify the current account for personal operations.               |
-| Shared catalog     | Store descriptive metadata and one current publication status for each work in an installation.      |
+| Shared catalog     | Store descriptive metadata, one current publication status, and the overall rating for each work.    |
 | Personal library   | Track which catalog works an account follows, with its own consumption status, progress, and rating. |
 | Discovery          | Search the local catalog at all times and optionally search external providers when online.          |
 | Local persistence  | Retain account, catalog, and library information between restarts.                                   |
 | External providers | Return temporary discovery results or metadata when available; they do not own Vault's core data.    |
 
-The catalog is shared only within an installation. Each account's library and tracking values remain independent. Initially, all users have the same rights; differentiated roles or permissions are outside the initial scope.
+The catalog is shared only within an installation. Each account's library and tracking values remain independent. Initially, all users have the same rights, including catalog maintenance and deletion when the validated conditions are met. Differentiated roles or permissions may be introduced later.
 
 An adaptation, remake, or reboot is a separate work and can have separate tracking. Seasons, episodes, volumes, and chapters are progress units within a work. A relationship between separate works could help users navigate related adaptations, but whether Vault needs to represent those relationships is still open.
 
@@ -45,13 +45,13 @@ flowchart LR
 
 For a search, Vault checks the local catalog whether or not a connection is available. If online, it may also present results from external providers. The interface distinguishes an entry already in the current account's library from one that exists only in the shared catalog.
 
-Adding a local work reuses its catalog entry. An external result is not persisted automatically: the user confirms the addition, after which Vault reuses a matching local entry or creates one and adds it to the user's library. Manual creation remains available offline. Removing a work from a personal library removes that account's tracking and never deletes the shared catalog entry. Removing the last personal-library reference must never delete a catalog work automatically. Whether explicit catalog deletion is offered, who may perform it, and under what conditions remains to be defined.
+Adding a local work reuses its catalog entry. An external result is not persisted automatically: the user confirms the addition, after which Vault reuses a matching local entry or creates one and adds it to the user's library. Manual creation remains available offline. Removing a work from a personal library removes that account's tracking and never deletes the shared catalog entry. Removing the last personal-library reference must never delete a catalog work automatically. Any user may explicitly delete a catalog work, but only when no personal library references it.
 
 ## 5. Backend responsibilities
 
 **Current baseline:** Spring Boot services expose the current media CRUD operations, with persistence through JPA repositories and database migrations through Liquibase. The media APIs and DTOs are generated from OpenAPI specifications.
 
-**Target direction:** the local application services should enforce the distinction between catalog operations and personal library operations. Each request involving personal tracking must be associated with the authenticated account. Shared metadata and publication status are common to all accounts; consumption status, progress, and rating are private to each account. The backend remains responsible for consistent validation and error reporting across clients.
+**Target direction:** the local application services should enforce the distinction between catalog operations and personal library operations. Each request involving personal tracking must be associated with the authenticated account. Shared metadata, publication status, and the overall rating are common to all accounts; consumption status, progress, and each user's personal rating are private to that account. The overall rating is the arithmetic mean of the personal ratings for the work. The backend remains responsible for consistent validation and error reporting across clients.
 
 The current CRUD surface is a prototype baseline, not a finalized API contract. The target behavior should be described in terms of user operations rather than preserving the current endpoint or service layout.
 
@@ -73,7 +73,7 @@ The user wants to preserve the possibility of a future PostgreSQL instance hoste
 
 ## 8. Offline use, accounts, and external services
 
-Creating an account requires email confirmation and therefore an Internet connection. Signing in to an existing account must work offline. The local authentication path must not depend on remote email validation when a user signs in to an existing account.
+Creating an account requires email confirmation and therefore an Internet connection. Signing in to an existing account must work offline. The local authentication path must not depend on remote email validation when a user signs in to an existing account. Offline password recovery is not part of the current offline requirement; the existing recovery flow depends on email.
 
 Local account, catalog, and library operations do not depend on external providers. External discovery is attempted only when connectivity is available. Results from providers remain temporary until the user confirms adding a work. Provider selection, supported media, and handling of provider-specific metadata remain open decisions.
 
@@ -93,15 +93,13 @@ Progress is specific to the account and follows the validated principal unit for
 | Manga               | Chapter            |
 | TV series and anime | Season and episode |
 
-These are principal units, not exclusive limits. In particular, manga and comics must not be arbitrarily restricted to a single type of progress position. Any additional units or combinations remain to be specified without changing the validated principal units above.
-
-For example, relevant manga positions may include volume, chapter, or page; relevant comics positions may include volume, issue, or page. These are possible units, not a requirement to support every unit or to track several positions simultaneously. The conceptual design must not make such future choices impossible.
+Each media type uses its single validated principal progress unit shown above. The initial scope does not include additional units or simultaneous progress positions.
 
 Transitions among `TO_CONSUME`, `IN_PROGRESS`, `FINISHED`, and `DROPPED` are unrestricted. A user may move directly from any one of these statuses to any other without transition-specific rules.
 
-Publication status is intended to be a single status for the work as a whole, independent of personal consumption status. The current proposed list is `UPCOMING`, `ONGOING`, `HIATUS`, `COMPLETE`, and `CANCELED`. `COMPLETE` means the creator has finished telling the story; `CANCELED` includes cancellation before first release. The final status set has not been explicitly confirmed: earlier discussions also mentioned `RELEASED` and `REBOOTED`, and whether those statuses should be retained, replaced, or removed remains for the user to decide.
+Publication status is a single status for the work as a whole, independent of personal consumption status. The validated list is `UPCOMING`, `ONGOING`, `HIATUS`, `COMPLETE`, and `CANCELED`. `COMPLETE` means the creator has finished telling the story; `CANCELED` includes cancellation before first release. `RELEASED` and `REBOOTED` are not statuses in the validated target.
 
-Ratings belong to a personal library entry, not the shared catalog. The validated rating range is decimal 1 to 10. The allowed increments and user interaction remain open and should be defined before final validation rules are set.
+Personal ratings belong to a user's library entry and use a decimal scale from 1 to 10 in increments of 0.5. When at least one personal rating exists, the shared catalog also exposes the arithmetic mean of all personal ratings for the work. The display precision of this mean is to the second digit.
 
 ## 10. Current baseline and reuse assessment
 
@@ -121,13 +119,14 @@ The following assessment is based on a read-only repository audit. It describes 
 
 The CSV files under `src/main/resources/config/liquibase/data/` are disposable test/sample data. They may be changed and must not be treated as the source of a final production migration.
 
-The repository's current `rating` and `progressState` values are global to a media record, with no account association. They cannot be attributed to individual users automatically. Any migration of actual persisted data must first determine what data is real and valuable; this overview makes no assumption about production data. The old `RELEASED` publication value also cannot be mapped automatically to `COMPLETE`, because the meanings differ.
+The repository's current `rating` and `progressState` values are global to a media record, with no account association. They cannot be attributed to individual users or used to reconstruct a mean of personal ratings automatically. Any migration of actual persisted data must first determine what data is real and valuable; this overview makes no assumption about production data. The old `RELEASED` publication value also cannot be mapped automatically to `COMPLETE`, because the meanings differ.
 
 Testing should be built around observable responsibilities and user journeys:
 
 - Verify that two accounts can track the same work independently while seeing the same shared description.
-- Verify adding a local work, reusing an existing catalog entry, manual offline creation, and that removing the last library reference does not automatically delete the catalog work. Tests for explicit catalog deletion should follow the rules once they are defined.
-- Verify progress behavior by supported media type and status changes, including finishing and resuming without session history.
+- Verify adding a local work, reusing an existing catalog entry, manual offline creation, and that removing a library reference never automatically deletes the catalog work. Verify explicit deletion by any user only when no personal library references the work.
+- Verify progress behavior using the single principal unit for each media type and status changes, including finishing and resuming without session history.
+- Verify that personal ratings are independent and that the shared overall rating is the arithmetic mean, visible to all accounts.
 - Verify that core local operations remain usable with external providers unavailable and that existing-account authentication works offline.
 - Verify database migrations and persistence across application/database restarts.
 - Verify client behavior against backend validation and error responses.
@@ -138,12 +137,7 @@ These are test principles, not test results. No tests or migrations were run for
 
 The Functional Overview remains the source of functional scope. The following items are still open and should be resolved there or during later design; this document does not decide them:
 
-- Rating increments and user interaction within the validated decimal range of 1 to 10.
-- Whether password recovery or reset should work offline; the current recovery flow relies on email, and offline behavior has not been decided.
 - Detailed search, filtering, and sorting behavior beyond the minimum filters by media type and consumption status.
-- Whether explicit catalog deletion is available, who may perform it, and any conditions attached to it.
-- The final publication status set, including whether `RELEASED` and `REBOOTED` are retained, replaced, or removed.
-- Additional progress units for media such as manga and comics, and whether more than one position may be tracked at the same time.
 - Representation of uncommon work variants, including individual editions of a book.
 - External providers and the media categories and metadata each supports.
 - Whether related adaptations, remakes, or reboots should be linked for navigation, beyond treating them as separate works.

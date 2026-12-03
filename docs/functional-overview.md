@@ -75,9 +75,9 @@ For example:
 
 This ensures that work-related information is shared while personal tracking information remains independent.
 
-Descriptive information about a catalog work is shared and may be added, changed, or removed by users. Such changes are visible to all users who follow that work. Initially, all users have the same administrative and maintenance rights. A more differentiated role system may be considered later.
+Descriptive information about a catalog work is shared and may be added, changed, or removed by users. Such changes are visible to all users who follow that work. Initially, all users have the same rights, including the ability to add, edit, and delete catalog works when deletion conditions are met. A more differentiated role system may be considered later.
 
-Removing a work from a personal library does not remove it from the shared catalog. A catalog work remains even when no personal library references it. It can only be deleted from the catalog through a direct deletion action, and only when no personal library references it.
+Removing a work from a personal library does not remove it from the shared catalog. A catalog work remains even when no personal library references it and is never deleted automatically for that reason. Any user may delete a catalog work through a direct deletion action, but only when no personal library references it.
 
 The application should therefore distinguish between information describing the work itself and information describing an individual user's relationship with that work.
 
@@ -247,15 +247,15 @@ Progress information belongs to the user's personal library, not to the shared c
 
 Two users following the same work must therefore be able to maintain completely different progress values.
 
-Progress is not required for media that do not call for it. Further edge cases in progress tracking can be refined during design without imposing artificial progress on a work.
+Each media type uses its principal progress unit listed above. Progress is not required for media that do not call for it.
 
 ### 4.3. Personal Ratings
 
 Users should be able to assign a personal rating to works in their library.
 
-The rating represents the individual user's opinion of a work on a decimal scale of 1 to 10.
+The rating represents the individual user's opinion of a work on a decimal scale from 1 to 10, in increments of 0.5.
 
-Ratings must be associated with the user's personal library rather than the shared catalog. A user may rate a work at any time while it remains in their library.
+Each user's rating must be associated with their personal library, and may be changed at any time while the work remains in that library. When one or more users have rated a work, Vault also provides a shared overall rating visible to all users. This overall rating is the arithmetic mean of the personal ratings given to the work.
 
 Different users must therefore be able to rate the same work independently.
 
