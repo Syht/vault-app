@@ -263,8 +263,6 @@ A comment or written review system is not part of the initial functional scope.
 
 It may be considered in the future, but the priority is to provide a simple rating mechanism.
 
-The exact rating scale and interaction will be defined later.
-
 ---
 
 ## 5. Publication Status
