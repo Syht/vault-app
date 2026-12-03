@@ -33,6 +33,10 @@ The application should be designed around the concept of a media work rather tha
 
 Each work is considered a single catalog entry. For example, a TV series or an anime is represented as one work, rather than requiring each season or episode to be registered as a separate work.
 
+An adaptation for another medium is a separate work. For example, a manga, an animated adaptation, and a live-action adaptation of the same story have separate catalog entries and personal tracking. Seasons, episodes, volumes, and chapters are parts used to track progress within a work, not separate catalog works.
+
+Remakes and reboots are treated as separate works. Managing multiple editions of the same book is not an intended library use case; detailed rules for unusual variants remain open for future clarification.
+
 The actual consumption progress is tracked separately in each user's personal library.
 
 The list of supported media types may evolve over time.
@@ -55,7 +59,7 @@ A catalog entry represents a work independently of any particular user's consump
 
 For example, a catalog entry may contain information such as its title, media type, description, release information, or other relevant metadata.
 
-The catalog should not be populated with every work returned by an external search. A work should only be permanently stored in the local database when a user actually adds it to their personal library.
+The catalog should not be populated with every work returned by an external search. A new work is stored in the shared catalog when a user confirms adding it to a personal library.
 
 This approach is intended to prevent unnecessary data storage and keep the catalog focused on works that are genuinely relevant to its users.
 
@@ -71,22 +75,21 @@ For example:
 
 This ensures that work-related information is shared while personal tracking information remains independent.
 
+Descriptive information about a catalog work is shared and may be added, changed, or removed by users. Such changes are visible to all users who follow that work. Initially, all users have the same administrative and maintenance rights. A more differentiated role system may be considered later.
+
+Removing a work from a personal library does not remove it from the shared catalog. A catalog work remains even when no personal library references it. It can only be deleted from the catalog through a direct deletion action, and only when no personal library references it.
+
 The application should therefore distinguish between information describing the work itself and information describing an individual user's relationship with that work.
 
 ### 2.2. User Accounts
 
 Vault retains an account and authentication system.
 
-Although the application is initially intended for a single real-life user, account management is deliberately maintained for two reasons:
-
-- To practice and implement fundamental web application concepts, including user management and authentication.
-- To preserve the possibility of future multi-user features and evolutions.
-
-Multiple accounts should be able to coexist within the same application installation.
+Multiple accounts can coexist within the same application installation. Accounts are local to that installation, and signing in to an existing account must not require a remote server or an Internet connection.
 
 Each account has its own personal library, while all accounts share the same local catalog.
 
-Authentication and account management should therefore be considered part of the intended product, rather than temporary development features.
+Account management is part of the intended product. Initially, all users have the same administrative and maintenance rights; differentiated roles are a possible future evolution, not an initial requirement.
 
 ### 2.3. Personal Libraries
 
@@ -96,10 +99,9 @@ A personal library is made of references to shared catalog entries, along with i
 
 For each work, the user can independently manage:
 
-- Their personal consumption status.
+- Their personal consumption status: `TO_CONSUME`, `IN_PROGRESS`, `FINISHED`, or `DROPPED`.
 - Their current consumption progress, when applicable.
 - Their personal rating.
-- Other personal tracking information that may be introduced in the future.
 
 These properties must remain independent between users.
 
@@ -119,13 +121,15 @@ The application should support both external discovery and manual creation.
 
 ### 3.1. External Sources
 
-Vault should be able to query one or more external services to help users discover works and retrieve their information.
+Vault should allow users to search the local catalog whether or not an Internet connection is available. If a work is found locally, the user can add it to their personal library by reusing the existing catalog entry, unless it is already in that user's library.
+
+When an Internet connection is available, Vault may also query one or more external services to help users discover works and retrieve their information.
 
 These services are intended to facilitate the addition process, not to become a mandatory dependency of the application.
 
 Depending on the media type, different external providers may be used. There is currently no assumption that a single service can cover every supported type of media.
 
-When a user searches for a work, Vault may query the relevant external sources and display the results.
+When a user searches for a work, Vault can present matching local catalog entries and, when online, results from relevant external sources. The application should make clear whether a local work is already in the current user's library or is only present in the shared catalog.
 
 The user should be able to select a result and use the retrieved information to facilitate the addition process.
 
@@ -137,7 +141,7 @@ The user should remain in control of the addition process.
 
 External search results should not automatically become permanent catalog entries.
 
-A work should only be stored in the local catalog when a user confirms its addition to their personal library.
+A result from an external source must not be stored in the local catalog automatically. A new catalog entry is created only when the user confirms adding the work to their personal library.
 
 If the same work is already present in the local catalog, Vault should reuse the existing entry.
 
@@ -163,7 +167,7 @@ If it does, the existing entry should be reused.
 
 This applies whether the work was originally created manually or imported using an external source.
 
-The goal is to maintain one shared representation of a given work within an application installation, avoiding unnecessary duplicates.
+The goal is to maintain one shared representation of a given work within an application installation, avoiding unnecessary duplicates. If the work is already in the current user's library, the application should show that distinction rather than add it again.
 
 The precise matching and duplicate detection rules will be defined during the design phase.
 
@@ -175,13 +179,17 @@ Personal consumption tracking is the central feature of Vault.
 
 Users should be able to organize their personal libraries according to their current relationship with each work.
 
+Users must be able to find and organize works in their libraries as those libraries grow. Searching, filtering, and sorting are important capabilities. Filtering by media type and consumption status is a minimum functional need; the exact search behavior, filters, and sort options remain to be defined.
+
 ### 4.1. Consumption Status
 
 Each work in a user's personal library has an individual consumption status.
 
-The expected statuses are:
+There are no rules for transitions between personal consumption statuses.
 
-#### To Consume
+The validated statuses are:
+
+#### To Consume (`TO_CONSUME`)
 
 The user wants to consume the work in the future.
 
@@ -189,7 +197,7 @@ This status is equivalent to a personal wishlist.
 
 The work is already part of the user's personal library, but the user has not necessarily started consuming it.
 
-#### In Progress
+#### In Progress (`IN_PROGRESS`)
 
 The user is currently consuming the work.
 
@@ -199,21 +207,23 @@ A separate paused status is not considered necessary at this stage.
 
 A work marked as In Progress should allow the user to record their exact current position.
 
-#### Finished
+#### Finished (`FINISHED`)
 
 The user has completed the work.
 
-A finished work remains in the personal library so that the user can retain a history of everything they have consumed.
+A finished work remains in the personal library. The current status represents the user's current tracking state; Vault does not need to keep a separate history of repeated consumption sessions.
 
 It must not be automatically removed from the library when marked as Finished.
 
 If the user decides to revisit or consume the work again, they can change its status back to In Progress and update their progress accordingly.
 
-#### Dropped
+#### Dropped (`DROPPED`)
 
 The user has decided to abandon the work and no longer intends to continue consuming it.
 
 This status allows users to distinguish abandoned works from works that are simply still in progress.
+
+Abandoning a work does not remove it from the personal library. Removing a work from the library is a separate action that removes the user's personal tracking of it.
 
 ### 4.2. Consumption Progress
 
@@ -221,12 +231,13 @@ Vault should allow users to track their exact position within a work.
 
 The information required to describe progress depends on the type of media.
 
-Examples include:
+The principal progress unit depends on the media type:
 
-- Anime or TV series: current season and episode.
-- Books: current page.
-- Manga or comics: current volume, page, or chapter.
-- Other sequential works: the relevant position within their structure.
+- Books: page.
+- Movies: no progress position is required; a user can mark a movie as finished.
+- Comics: volume.
+- Manga: chapter.
+- TV series and anime: season and episode, for example `S01E03`.
 
 The application should not treat progress as a generic percentage alone.
 
@@ -236,15 +247,15 @@ Progress information belongs to the user's personal library, not to the shared c
 
 Two users following the same work must therefore be able to maintain completely different progress values.
 
-The exact progress information supported for each media type will be refined during the design phase.
+Progress is not required for media that do not call for it. Further edge cases in progress tracking can be refined during design without imposing artificial progress on a work.
 
 ### 4.3. Personal Ratings
 
 Users should be able to assign a personal rating to works in their library.
 
-The rating represents the individual user's opinion of a work.
+The rating represents the individual user's opinion of a work on a decimal scale of 1 to 10.
 
-Ratings must be associated with the user's personal library rather than the shared catalog.
+Ratings must be associated with the user's personal library rather than the shared catalog. A user may rate a work at any time while it remains in their library.
 
 Different users must therefore be able to rate the same work independently.
 
@@ -258,26 +269,19 @@ The exact rating scale and interaction will be defined later.
 
 ## 5. Publication Status
 
-In addition to a user's personal consumption status, each work has a publication status.
+Each work has one current publication status, independent of every user's personal consumption status. The status applies to the work as a whole, not separately to its seasons, volumes, or chapters.
 
-This information describes the publication or release situation of the work itself, independently of any user's progress.
+The validated statuses are:
 
-The intended publication statuses are:
+- **Upcoming (`UPCOMING`):** The work is expected to be released but has not yet been released.
+- **Ongoing (`ONGOING`):** Publication of the work is in progress.
+- **Hiatus (`HIATUS`):** Publication is temporarily paused.
+- **Complete (`COMPLETE`):** The creator has finished telling the work's story.
+- **Canceled (`CANCELED`):** The work has been canceled and will not be completed. This includes works canceled before their first release as well as works canceled after publication began.
 
-- **Ongoing:** The work is still being published or released.
-- **Canceled:** The work has been canceled.
-- **Released:** The work has been released.
-- **Hiatus:** Publication is temporarily on hold.
-- **Upcoming:** The work has not yet been released.
-- **Rebooted:** The work has been rebooted.
+`COMPLETE` and `CANCELED` are distinct outcomes: a canceled work is not complete. `RELEASED` is not used as a status; the fact that a work has been released does not by itself mean that its publication is complete. `REBOOTED` is not a status because a reboot is treated as a separate work.
 
-Publication status is fundamentally different from personal consumption status.
-
-For example, a user may have marked an ongoing anime as Finished because they have watched all currently available episodes, even though new episodes are still being released.
-
-Similarly, a work may have a publication status of Released while a particular user has not yet started consuming it.
-
-These two concepts must remain independent.
+Publication status must not be confused with personal consumption status. For example, a user may have marked an `ONGOING` work as `FINISHED` because they have consumed all currently available parts. Another user may not have started the same work.
 
 ---
 
@@ -291,9 +295,7 @@ It must not depend on a remote application server or a permanently available ext
 
 Each application installation manages its own local data.
 
-The application should launch and manage its local database as part of its startup and runtime lifecycle.
-
-The technical solution used to achieve this may differ depending on the target platform and will be determined during the architecture design phase.
+The way local data is stored or managed is a future design decision. This requirement does not prescribe a technical implementation.
 
 ### 6.2. Local Data Persistence
 
@@ -317,14 +319,15 @@ Core application features must remain available without an Internet connection.
 
 When offline, users should still be able to:
 
-- Access their accounts and personal libraries.
+- Sign in to an existing local account and access their personal library.
 - Browse their locally stored catalog.
-- Consult their consumption history.
+- Find works in their library, including works marked Finished or Dropped.
 - Change consumption statuses.
 - Update their progress.
 - Change personal ratings.
 - Manually add new works.
 - Modify information associated with locally stored works.
+- Remove a work from their personal library.
 
 External discovery services will naturally be unavailable without an Internet connection.
 
@@ -349,17 +352,16 @@ The local catalog and personal libraries must remain independent of those servic
 
 Vault is initially developed as a web application, with the possibility of providing an Android application in the future.
 
-Both versions should follow the same fundamental principles:
+Any future platform, including a possible Android application, should be evaluated against the same fundamental requirements:
 
 - The application operates autonomously.
 - Its data is stored locally.
 - Data persists between application restarts.
 - Core features remain available offline.
 - External services are optional.
+- Multiple accounts can use the same installation, sharing its catalog while keeping their personal libraries independent.
 
-Each installation owns its own local data.
-
-At this stage, a centralized cloud database or automatic synchronization between separate installations is not part of the defined functional scope.
+Separate installations own separate local data. A centralized service or automatic synchronization between installations is not part of the current functional scope.
 
 Within a single installation, however, multiple user accounts can coexist and share the same local catalog while maintaining independent personal libraries.
 
@@ -367,7 +369,7 @@ The technical approach used to support these principles across platforms remains
 
 ---
 
-## 8. Functional Scope and Future Considerations
+## 8. Initial Scope and Open Decisions
 
 Vault's initial objective is to provide a reliable and convenient way to maintain a personal catalog of media works and track consumption progress.
 
@@ -376,31 +378,64 @@ The initial scope focuses on:
 - Managing a shared catalog of works.
 - Supporting multiple user accounts within one installation.
 - Maintaining independent personal libraries.
-- Adding works through external discovery or manual creation.
+- Searching the local catalog and, when online, external sources.
+- Adding works through external discovery or manual creation, including offline creation.
 - Reusing existing catalog entries to avoid duplicates.
-- Managing personal consumption statuses.
-- Tracking precise consumption progress.
-- Retaining finished and abandoned works in personal history.
+- Distinguishing works already in a personal library from works only in the shared catalog.
+- Managing personal consumption statuses and removing works from a personal library independently of catalog deletion.
+- Tracking progress using a principal unit suited to the media type, when applicable.
+- Retaining finished and abandoned works in the personal library.
 - Assigning personal ratings.
+- Finding and organizing library works through search, filters, and sorting, including by media type and consumption status.
 - Providing standalone and offline operation.
 
-The following capabilities are not part of the initial priority or have not yet been defined:
+The following capabilities are outside the initial functional scope:
 
 - Written comments and reviews.
 - Advanced social features.
 - Sharing personal libraries between separate installations.
 - Automatic synchronization across devices.
 - Detailed analytics and consumption statistics.
-- The exact external API providers and their supported media categories.
 - Automatic metadata updates from external services.
-- The exact rating scale and presentation.
-- Advanced management of recurring or multiple consumption sessions.
+- Differentiated user roles beyond the initial shared administrative and maintenance rights.
+
+The following details remain open and must not be treated as settled rules:
+
+- Detailed search, filtering, and sorting behavior beyond the minimum filters by media type and consumption status.
+- Whether and how uncommon variants, such as individual editions of a book, should be represented when their differences matter to a user.
+- Which external services will be used and which media categories they will support; these choices belong to future design.
 
 These topics may be revisited as Vault evolves.
 
 ---
 
-## 9. Current Project State
+## 9. Representative User Journeys
+
+These examples describe expected user-visible behavior without prescribing how Vault implements it.
+
+### Adding a work from an external source
+
+When online, a user searches external sources and selects a result. The retrieved information can prefill the work description. The result is not saved automatically; when the user confirms adding it, Vault reuses a matching local catalog entry if one exists, or adds the new work to the shared catalog and the user's personal library.
+
+### Adding a work manually while offline
+
+Without an Internet connection, a user can enter the information needed to identify and describe a work, then add it to the shared catalog and their personal library.
+
+### Adding a work already in the catalog
+
+A user finds a work in the local catalog. Vault indicates whether it is already in that user's library. If it is only followed by another account, the user can add the existing catalog work to their own library without creating a duplicate.
+
+### Tracking, finishing, and resuming a work
+
+A user marks a work `IN_PROGRESS` and updates its progress using the principal unit for its media type. When they finish it, they mark it `FINISHED`; it remains in their library and its final progress may be retained. If they later resume it, they can return it to `IN_PROGRESS` and update progress. Vault does not need to retain a separate history of these sessions.
+
+### Removing a work from a personal library
+
+A user can remove a work from their library, which ends their personal tracking of it. The shared catalog entry remains, even if no personal library references it. A user must explicitly request catalog deletion, and deletion is only allowed when no personal library references the work.
+
+---
+
+## 10. Current Project State
 
 This document describes the intended functional behavior of Vault, not the current implementation.
 
