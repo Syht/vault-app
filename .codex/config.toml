@@ -1,0 +1,11 @@
+
+# Configuration spécifique à Vault App
+
+[agents]
+
+# Autoriser les sous-agents
+enabled = true
+
+# Limiter la concurrence pour préserver le quota Go
+# et éviter les modifications simultanées du dépôt.
+max_concurrent_threads_per_session = 2

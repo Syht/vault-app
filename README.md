@@ -1,6 +1,35 @@
-# vaultApp
+# Vault App
 
 This application was generated using JHipster 8.7.1, you can find documentation and help at [https://www.jhipster.tech/documentation-archive/v8.7.1](https://www.jhipster.tech/documentation-archive/v8.7.1).
+
+---
+
+Vault is a standalone, local-first application designed to help users manage and keep track of the media they consume, discover, or plan to consume.
+
+Its primary purpose is to provide a centralized personal library where users can track their progress across different types of media, remember what they have already completed, and easily find works they intend to discover.
+
+Vault supports various types of media, including anime, books, comics, manga, movies, and TV series. Users can discover works through external sources or add them manually, then organize them into their personal libraries.
+
+## Key principles
+
+- **Personal tracking:** Each user has their own library, with individual consumption statuses, progress tracking, and ratings.
+- **Shared catalog:** Users of the same application installation share a common catalog of works. An existing work can be added to multiple personal libraries without creating duplicate catalog entries.
+- **Standalone operation:** Vault manages its own local data and does not depend on a remote application server to operate.
+- **Offline availability:** Core features remain available without an Internet connection. External services are only used to facilitate work discovery and data retrieval.
+- **Persistent local data:** User accounts, catalog entries, and personal libraries are stored locally and remain available between application restarts.
+
+## Project status
+
+Vault is currently under development and is not yet a functional, finished application.
+
+The existing backend is incomplete and will require substantial refactoring. The frontend currently consists mainly of the initial JHipster-generated scaffold; the actual application interface and user experience have not yet been implemented.
+
+This repository therefore contains an evolving foundation rather than a complete representation of the intended product.
+
+## Documentation
+
+- [Functional Overview](docs/functional-overview.md): Describes the product vision, its main concepts, expected behavior, and functional scope.
+- The remaining sections of this README document the technical setup, prerequisites, development environment, and instructions inherited from the JHipster project.
 
 ## Project Structure
 
