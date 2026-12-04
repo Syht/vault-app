@@ -100,6 +100,27 @@ when the task requires architectural decisions.
 - Avoid unnecessary database queries.
 - Add meaningful unit and integration tests.
 
+### Java code generation and dependency injection
+
+- Prefer targeted Lombok annotations when they replace equivalent boilerplate. Consider `@Getter`, `@Setter`, constructor annotations, `@Builder`, `@SuperBuilder`, `@Value`, `@Slf4j`, `@EqualsAndHashCode`, and `@ToString` where their generated behavior is needed. Avoid redundant annotations and justify significant exceptions.
+- Prefer constructor injection. For Spring components, use private final dependencies and `@RequiredArgsConstructor` by default. Omit `@Autowired` when Spring can select the constructor. Field and setter injection require a concrete reason, including in tests.
+- Keep explicit constructors for initialization, validation, defensive copies, visibility requirements, or injection metadata that Lombok cannot reproduce simply. Check `@Qualifier`, Spring `@Value`, optional dependencies, multiple constructors, and test injection before changing a constructor.
+- Preserve method signatures, visibility, mutability, validation, and framework contracts for JPA, Hibernate, Jackson, Spring, and Bean Validation. Keep suitable Java records and explicit domain logic. Avoid experimental Lombok features without justification. Keep important exception handling explicit and avoid hiding it with `@SneakyThrows`.
+- Avoid `@Data` on JPA entities. Preserve entity equality and hashing, and keep lazy associations and cycles out of generated equality, hashing, and string representations where the contracts permit. Avoid generated setters, constructors, and builders that bypass invariants. Exclude credentials, keys, tokens, and other sensitive values from string representations and diagnostics.
+
+### Structural mapping
+
+- Prefer MapStruct for repetitive structural mappings, including entity-to-DTO, application model, collection, and in-place update mappings where their behavior can be preserved. Reuse existing mapper conventions. For Spring mappers, prefer the Spring component model and constructor injection for mapper dependencies.
+- Keep business logic in Java. Keep simple transformations explicit when a mapper adds complexity. For generated mappings, verify null behavior, collection mutability, partial updates, JPA associations, identifiers, sensitive and ignored fields, validation, and existing mapping contracts. Resolve unmapped fields explicitly and investigate warnings before changing their policy.
+
+### Agent responsibilities for Java code generation
+
+- The Coordinator includes these conventions and any approved exceptions when delegating Java work.
+- The Architect evaluates Lombok, constructor injection, and MapStruct in proposals, identifying tooling and behavioral constraints. Each proposed abstraction must solve a concrete problem.
+- The Developer applies the conventions to new code and to existing code within the approved scope. Verify generated signatures and behavior and explain significant exceptions.
+- The Tester verifies constructors, equality and hashing, serialization, null and collection handling, mapping contracts, confidentiality, and protection of invariants where the change affects them.
+- The Reviewer checks for useful boilerplate reductions as well as unsafe or excessive generation. Review visibility, side effects, and behavioral compatibility of generated code.
+
 ## 7. Frontend quality
 
 - Follow Angular and TypeScript conventions.
