@@ -13,7 +13,7 @@ The target architecture must support a local, standalone application with multip
 - Keep core catalog and library operations available without an Internet connection.
 - Keep shared work descriptions separate from account-specific consumption tracking.
 - Make external discovery optional. A provider outage must not prevent use of local data or manual work creation.
-- Keep the application responsible for the lifecycle of its local PostgreSQL service in the initial web mode.
+- Assign the local Spring Boot and PostgreSQL lifecycle to the Vault launcher in the initial web mode.
 - Preserve data across application and database process restarts.
 - Preserve a future option to host PostgreSQL remotely for shared multi-user or multi-device access; deployment and security details remain to be designed.
 
@@ -65,15 +65,26 @@ Android is a future platform constraint, not a confirmed implementation target f
 
 ## 7. Local PostgreSQL lifecycle and future remote operation
 
-**Validated for the initial web mode:** PostgreSQL is the selected database and runs as a process separate from the application process, on the local installation. Vault is responsible for starting and stopping that local database service. Stored data must persist across restarts of Vault and PostgreSQL.
+### Implemented local runtime
 
-**Current baseline:** development configuration connects to PostgreSQL on localhost, and Docker Compose can start PostgreSQL. This is not yet evidence that the final application manages a packaged local lifecycle or provides the complete standalone user experience. PostgreSQL is the accepted choice; H2 is not a proposed substitute.
+- [The dedicated local Compose file](../src/main/docker/vault-local.yml) runs Spring Boot and PostgreSQL in one Compose project. The existing development Compose files and Spring profiles serve development separately. The [Spring `local` profile](../src/main/resources/config/application-local.yml) disables Spring Boot's Docker Compose integration.
+- PostgreSQL has no published host port and is reached by Spring Boot over the project network. Each project scopes its network and named PostgreSQL volume to its project name. A normal stop or `docker compose down` without `--volumes` preserves the volume. Compose publishes the web application on `127.0.0.1` using a dynamically assigned host port mapped to container port `8080`.
+- Compose waits for PostgreSQL to be healthy before starting Spring Boot. Liquibase runs synchronously during Spring startup. The readiness contract is HTTP 200 with status `UP` from `/management/health/readiness`, which includes application readiness and database health. A Liquibase failure prevents application readiness.
+- Spring enables graceful shutdown with an eight-second timeout per shutdown phase. The Compose lifecycle has been validated through an observed graceful stop and recreation with the same volume. Completion of in-flight HTTP requests during shutdown still requires validation.
+- Both images must be available locally at launch. Compose uses `pull_policy: never`. The current images are `postgres:16.4` and `vaultapp:latest`. The mutable application tag is temporary during development.
+
+### Approved launcher design
+
+A standalone Java Vault launcher will own the lifecycle of the Compose project. It will reuse a stable project name per installation, supply the local configuration and secrets, discover the assigned host port, wait for the readiness endpoint, and open the browser. The launcher remains to be implemented. The versioning and offline delivery strategy for the images must be defined before distribution.
 
 The user wants to preserve the possibility of a future PostgreSQL instance hosted on a server for multi-user or multi-device access. That is a future operating mode, not the current data-sharing behavior. Moving or exposing PostgreSQL alone would not provide safe multi-device access. Such a mode would require revisiting where the application services run, how clients reach them, authentication and authorization, and the security boundaries around the data. No topology or synchronization behavior is selected here.
 
 ## 8. Offline use, accounts, and external services
 
-Creating an account requires email confirmation and therefore an Internet connection. Signing in to an existing account must work offline. The local authentication path must not depend on remote email validation when a user signs in to an existing account. Offline password recovery is not part of the current offline requirement; the existing recovery flow depends on email.
+Creating an account requires email confirmation and Internet access. Existing activated accounts can sign in offline using local PostgreSQL. Password recovery requires email.
+
+- **JWT contract.** Compose requires `VAULT_JWT_SECRET` and passes it to the application. The local profile uses it as `jhipster.security.authentication.jwt.base64-secret` for HS512. Spring requires exactly 64 bytes encoded in standard padded Base64 at startup. Tokens expire after 86,400 seconds, or 2,592,000 seconds with Remember Me enabled. Until the launcher exists, validation uses temporary keys supplied at runtime. The launcher will generate a cryptographically random key per installation and store it securely for reuse across restarts. Reusing the key preserves the validity of unexpired tokens. Keep key material out of the repository, distributed configuration, and logs.
+- **SMTP behavior.** With SMTP absent or unreachable, Spring can start and reach readiness. With no SMTP transport configured, registration returns HTTP 503 with `error.registration.mailUnavailable` before writing an account. Password reset requests keep a uniform response and leave stored reset state unchanged. If a configured transport fails during asynchronous delivery, an inactive account can remain pending. Delivery failure handling, resend, and the confirmation link or code design remain part of the account work in Lot 1.
 
 Local account, catalog, and library operations do not depend on external providers. External discovery is attempted only when connectivity is available. Results from providers remain temporary until the user confirms adding a work. Provider selection, supported media, and handling of provider-specific metadata remain open decisions.
 
@@ -105,15 +116,15 @@ Personal ratings belong to a user's library entry and use a decimal scale from 1
 
 The following assessment is based on a read-only repository audit. It describes likely reuse at a conceptual level and does not approve any implementation changes.
 
-| Existing area                                           | Assessment                                | Reason                                                                                                                                            |
-| ------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spring Boot, Angular, Maven, and JHipster baseline      | **Keep as the current web baseline**      | These are the technologies present in the repository. Continued long-term use of every generated component has not been separately decided.       |
-| PostgreSQL                                              | **Keep**                                  | PostgreSQL is the validated local database choice.                                                                                                |
-| Local account authentication                            | **Refactor**                              | It provides a starting point for offline sign-in, while registration and recovery currently rely on email flows.                                  |
-| Descriptive media fields and supported media categories | **Refactor**                              | They can inform shared catalog behavior, but the current media model also stores personal tracking values globally.                               |
-| Current media status, rating, and CRUD behavior         | **Replace**                               | These do not support independent account tracking, position-based progress, or removal from a personal library without deleting the catalog work. |
-| Current Angular home and generated entity screens       | **Replace for Vault user journeys**       | They are scaffolding and do not implement catalog discovery or personal tracking.                                                                 |
-| Existing Liquibase media schema and sample data         | **Refactor or replace after data review** | They do not represent personal libraries and include global status and rating fields.                                                             |
+| Existing area                                           | Assessment                                     | Reason                                                                                                                                            |
+| ------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spring Boot, Angular, Maven, and JHipster baseline      | **Keep as the current web baseline**           | These are the technologies present in the repository. Continued long-term use of every generated component has not been separately decided.       |
+| PostgreSQL                                              | **Keep**                                       | PostgreSQL is the validated local database choice.                                                                                                |
+| Local account authentication                            | **Keep local sign-in; complete account flows** | Existing activated accounts can sign in without SMTP. Registration, activation, and password recovery require further work.                       |
+| Descriptive media fields and supported media categories | **Refactor**                                   | They can inform shared catalog behavior, but the current media model also stores personal tracking values globally.                               |
+| Current media status, rating, and CRUD behavior         | **Replace**                                    | These do not support independent account tracking, position-based progress, or removal from a personal library without deleting the catalog work. |
+| Current Angular home and generated entity screens       | **Replace for Vault user journeys**            | They are scaffolding and do not implement catalog discovery or personal tracking.                                                                 |
+| Existing Liquibase media schema and sample data         | **Refactor or replace after data review**      | They do not represent personal libraries and include global status and rating fields.                                                             |
 
 ## 11. Migration and test strategy
 
