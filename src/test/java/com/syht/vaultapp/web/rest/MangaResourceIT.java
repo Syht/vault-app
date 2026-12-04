@@ -25,6 +25,7 @@ import com.syht.vaultapp.service.mapper.MediaMapper;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -115,7 +116,9 @@ class MangaResourceIT {
         persistManga.setChaptersCount(100);
         persistManga.setDescription(RandomStringUtils.randomAlphanumeric(1000));
         persistManga.setProgressState(ProgressState.IN_PROGRESS);
-        persistManga.setGenres(Set.of(Genre.builder().name(MediaGenre.CRIME).build(), Genre.builder().name(MediaGenre.CYBERPUNK).build()));
+        persistManga.setGenres(
+            new HashSet<>(Set.of(Genre.builder().name(MediaGenre.CRIME).build(), Genre.builder().name(MediaGenre.CYBERPUNK).build()))
+        );
         persistManga.setThumbnail(new byte[] { 1, 2, 3 });
         persistManga.setCoverImage(new byte[] { 1, 2, 3 });
         return persistManga;
