@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/vaultapp")
+@RequestMapping("/api")
 public class ComicsResource implements ComicsApi {
 
     private final ComicsService comicsService;
@@ -31,7 +31,7 @@ public class ComicsResource implements ComicsApi {
     @Override
     public ResponseEntity<ComicsDTO> createComics(final ComicsDTO pComicsDTO) {
         final ComicsDTO comicsDTO = comicsService.createComics(pComicsDTO);
-        return ResponseEntity.created(URI.create("/comics/" + comicsDTO.getId())).body(comicsDTO);
+        return ResponseEntity.created(URI.create("/api/comics/" + comicsDTO.getId())).body(comicsDTO);
     }
 
     /**

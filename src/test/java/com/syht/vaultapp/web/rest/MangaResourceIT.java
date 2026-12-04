@@ -25,6 +25,7 @@ import com.syht.vaultapp.service.mapper.MediaMapper;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -115,7 +116,9 @@ class MangaResourceIT {
         persistManga.setChaptersCount(100);
         persistManga.setDescription(RandomStringUtils.randomAlphanumeric(1000));
         persistManga.setProgressState(ProgressState.IN_PROGRESS);
-        persistManga.setGenres(Set.of(Genre.builder().name(MediaGenre.CRIME).build(), Genre.builder().name(MediaGenre.CYBERPUNK).build()));
+        persistManga.setGenres(
+            new HashSet<>(Set.of(Genre.builder().name(MediaGenre.CRIME).build(), Genre.builder().name(MediaGenre.CYBERPUNK).build()))
+        );
         persistManga.setThumbnail(new byte[] { 1, 2, 3 });
         persistManga.setCoverImage(new byte[] { 1, 2, 3 });
         return persistManga;
@@ -158,15 +161,12 @@ class MangaResourceIT {
             .releaseDate(LocalDate.now())
             .build();
 
-        var returnedMangaDTO = om.readValue(
-            mockMvc
-                .perform(post("/manga").contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(mangaDTO)))
-                .andExpect(status().isCreated())
-                .andReturn()
-                .getResponse()
-                .getContentAsString(),
-            MangaDTO.class
-        );
+        var creationResult = mockMvc
+            .perform(post("/api/manga").contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(mangaDTO)))
+            .andExpect(status().isCreated())
+            .andReturn();
+        assertThat(creationResult.getResponse().getHeader("Location")).startsWith("/api/manga/");
+        var returnedMangaDTO = om.readValue(creationResult.getResponse().getContentAsString(), MangaDTO.class);
 
         // Validate the returned Manga
         assertThat(returnedMangaDTO.getMangaka()).isEqualTo(mangaDTO.getMangaka());
@@ -179,7 +179,7 @@ class MangaResourceIT {
     @Transactional
     void getAllMangas() throws Exception {
         // Get all the mangas
-        mockMvc.perform(get("/manga")).andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE));
+        mockMvc.perform(get("/api/manga")).andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE));
     }
 
     @Test
@@ -190,7 +190,7 @@ class MangaResourceIT {
 
         // Get the manga
         mockMvc
-            .perform(get("/manga/{id}", manga.getId()))
+            .perform(get("/api/manga/{id}", manga.getId()))
             .andExpect(status().isOk())
             .andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE))
             .andExpect(jsonPath("$.id").value(manga.getId()))
@@ -200,7 +200,7 @@ class MangaResourceIT {
     @Test
     @Transactional
     void getNonExistingManga() throws Exception {
-        mockMvc.perform(get("/manga/99999")).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/manga/99999")).andExpect(status().isNotFound());
     }
 
     @Test
@@ -217,7 +217,7 @@ class MangaResourceIT {
         mangaDTO.setMangaka("nouveauMangaka");
 
         mockMvc
-            .perform(put("/manga/{id}", manga.getId()).contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(mangaDTO)))
+            .perform(put("/api/manga/{id}", manga.getId()).contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(mangaDTO)))
             .andExpect(status().isOk())
             .andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE))
             .andExpect(jsonPath("$.id").value(manga.getId()))
@@ -233,7 +233,7 @@ class MangaResourceIT {
 
         // Delete the manga
         mockMvc
-            .perform(MockMvcRequestBuilders.delete("/manga/{id}", manga.getId()).accept(MediaType.APPLICATION_JSON))
+            .perform(MockMvcRequestBuilders.delete("/api/manga/{id}", manga.getId()).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isNoContent());
 
         // Validate the database is empty

@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/vaultapp")
+@RequestMapping("/api")
 public class SeriesResource implements SeriesApi {
 
     private final SeriesService seriesService;
@@ -31,7 +31,7 @@ public class SeriesResource implements SeriesApi {
     @Override
     public ResponseEntity<SeriesDTO> createSeries(final SeriesDTO pSeriesDTO) {
         final SeriesDTO seriesDTO = seriesService.createSeries(pSeriesDTO);
-        return ResponseEntity.created(URI.create("/series/" + seriesDTO.getId())).body(seriesDTO);
+        return ResponseEntity.created(URI.create("/api/series/" + seriesDTO.getId())).body(seriesDTO);
     }
 
     /**

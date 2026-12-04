@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/vaultapp")
+@RequestMapping("/api")
 public class MangaResource implements MangaApi {
 
     private final MangaService mangaService;
@@ -31,7 +31,7 @@ public class MangaResource implements MangaApi {
     @Override
     public ResponseEntity<MangaDTO> createManga(final MangaDTO pMangaDTO) {
         final MangaDTO mangaDTO = mangaService.createManga(pMangaDTO);
-        return ResponseEntity.created(URI.create("/manga/" + mangaDTO.getId())).body(mangaDTO);
+        return ResponseEntity.created(URI.create("/api/manga/" + mangaDTO.getId())).body(mangaDTO);
     }
 
     /**

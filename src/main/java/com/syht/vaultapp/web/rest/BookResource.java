@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/vaultapp")
+@RequestMapping("/api")
 public class BookResource implements BookApi {
 
     private final BookService bookService;
@@ -31,7 +31,7 @@ public class BookResource implements BookApi {
     @Override
     public ResponseEntity<BookDTO> createBook(final BookDTO pBookDTO) {
         final BookDTO bookDTO = bookService.createBook(pBookDTO);
-        return ResponseEntity.created(URI.create("/book/" + bookDTO.getId())).body(bookDTO);
+        return ResponseEntity.created(URI.create("/api/book/" + bookDTO.getId())).body(bookDTO);
     }
 
     /**

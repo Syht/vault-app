@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/vaultapp")
+@RequestMapping("/api")
 public class FilmResource implements FilmApi {
 
     private final FilmService filmService;
@@ -31,7 +31,7 @@ public class FilmResource implements FilmApi {
     @Override
     public ResponseEntity<FilmDTO> createFilm(final FilmDTO pFilmDTO) {
         final FilmDTO filmDTO = filmService.createFilm(pFilmDTO);
-        return ResponseEntity.created(URI.create("/film/" + filmDTO.getId())).body(filmDTO);
+        return ResponseEntity.created(URI.create("/api/film/" + filmDTO.getId())).body(filmDTO);
     }
 
     /**
