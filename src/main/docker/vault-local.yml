@@ -12,6 +12,8 @@
 # - VAULT_POSTGRES_PASSWORD: per-installation local database password, shared by
 #   PostgreSQL and Spring. The launcher is responsible for obtaining it from its
 #   local installation settings/secret handling.
+# - VAULT_JWT_SECRET: per-installation signing key, encoded as standard Base64
+#   from 64 random bytes.
 services:
   app:
     image: vaultapp:latest
@@ -19,6 +21,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: local
       SPRING_DOCKER_COMPOSE_ENABLED: 'false'
+      VAULT_JWT_SECRET: ${VAULT_JWT_SECRET:?VAULT_JWT_SECRET must be provided by the Vault launcher}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgresql:5432/${VAULT_POSTGRES_DB:?VAULT_POSTGRES_DB must be provided by the Vault launcher}
       SPRING_DATASOURCE_USERNAME: ${VAULT_POSTGRES_USER:?VAULT_POSTGRES_USER must be provided by the Vault launcher}
       SPRING_DATASOURCE_PASSWORD: ${VAULT_POSTGRES_PASSWORD:?VAULT_POSTGRES_PASSWORD must be provided by the Vault launcher}

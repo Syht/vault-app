@@ -1,0 +1,37 @@
+# Configuration for the launcher-managed local Compose deployment.
+# `vault-local.yml` supplies SPRING_DATASOURCE_* and SPRING_LIQUIBASE_* from
+# the required VAULT_POSTGRES_* launcher variables. Those Compose values use
+# the PostgreSQL service address (postgresql:5432).
+spring:
+  datasource:
+    hikari:
+      auto-commit: false
+  docker:
+    compose:
+      enabled: false
+  liquibase:
+    # Do not activate test-specific changesets in the local application.
+    contexts: prod
+  mail:
+    test-connection: false
+  lifecycle:
+    # Compose's default stop grace period is 10 seconds. Leave time for the
+    # graceful web-server shutdown to complete before Docker sends SIGKILL.
+    timeout-per-shutdown-phase: 8s
+
+application:
+  liquibase:
+    # Readiness must not be reported before schema initialization completes.
+    async-start: false
+
+server:
+  port: 8080
+  shutdown: graceful
+
+jhipster:
+  security:
+    authentication:
+      jwt:
+        base64-secret: ${VAULT_JWT_SECRET:}
+        token-validity-in-seconds: 86400
+        token-validity-in-seconds-for-remember-me: 2592000

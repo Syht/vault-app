@@ -700,10 +700,6 @@
           <configuration>
             <from>
               <image>${jib-maven-plugin.image}</image>
-              <auth>
-                <username>syht13</username>
-                <password>grandioprouge</password>
-              </auth>
               <platforms>
                 <platform>
                   <architecture>${jib-maven-plugin.architecture}</architecture>
