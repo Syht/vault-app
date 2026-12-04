@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/vaultapp")
+@RequestMapping("/api")
 public class AnimeResource implements AnimeApi {
 
     private final AnimeService animeService;
@@ -31,7 +31,7 @@ public class AnimeResource implements AnimeApi {
     @Override
     public ResponseEntity<AnimeDTO> createAnime(final AnimeDTO pAnimeDTO) {
         final AnimeDTO animeDTO = animeService.createAnime(pAnimeDTO);
-        return ResponseEntity.created(URI.create("/anime/" + animeDTO.getId())).body(animeDTO);
+        return ResponseEntity.created(URI.create("/api/anime/" + animeDTO.getId())).body(animeDTO);
     }
 
     /**
