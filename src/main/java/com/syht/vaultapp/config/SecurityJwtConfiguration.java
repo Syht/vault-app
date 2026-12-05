@@ -7,8 +7,7 @@ import com.syht.vaultapp.management.SecurityMetersService;
 import java.util.Base64;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,9 +18,9 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 @Configuration
+@Slf4j
 public class SecurityJwtConfiguration {
 
-    private static final Logger LOG = LoggerFactory.getLogger(SecurityJwtConfiguration.class);
     private static final String INVALID_LOCAL_SECRET = "VAULT_JWT_SECRET must be standard Base64 encoding of exactly 64 bytes";
 
     private final SecretKey secretKey;
@@ -54,7 +53,7 @@ public class SecurityJwtConfiguration {
                 ) {
                     metersService.trackTokenMalformed();
                 } else {
-                    LOG.error("Unknown JWT error {}", e.getMessage());
+                    log.error("Unknown JWT error {}", e.getMessage());
                 }
                 throw e;
             }

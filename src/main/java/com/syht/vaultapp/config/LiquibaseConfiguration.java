@@ -3,8 +3,7 @@ package com.syht.vaultapp.config;
 import java.util.concurrent.Executor;
 import javax.sql.DataSource;
 import liquibase.integration.spring.SpringLiquibase;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,9 +17,8 @@ import tech.jhipster.config.JHipsterConstants;
 import tech.jhipster.config.liquibase.SpringLiquibaseUtil;
 
 @Configuration
+@Slf4j
 public class LiquibaseConfiguration {
-
-    private static final Logger LOG = LoggerFactory.getLogger(LiquibaseConfiguration.class);
 
     private final Environment env;
 
@@ -70,11 +68,11 @@ public class LiquibaseConfiguration {
         liquibase.setRollbackFile(liquibaseProperties.getRollbackFile());
         liquibase.setTestRollbackOnUpdate(liquibaseProperties.isTestRollbackOnUpdate());
         if (env.matchesProfiles(JHipsterConstants.SPRING_PROFILE_NO_LIQUIBASE)) {
-            LOG.info("NO LIQUIBASE - Skiping SpringLiquibase configuration");
+            log.info("NO LIQUIBASE - Skiping SpringLiquibase configuration");
             liquibase.setShouldRun(false);
         } else {
             liquibase.setShouldRun(liquibaseProperties.isEnabled());
-            LOG.info("Configuring Liquibase");
+            log.info("Configuring Liquibase");
         }
         return liquibase;
     }

@@ -12,9 +12,8 @@ import com.syht.vaultapp.web.rest.vm.KeyAndPasswordVM;
 import com.syht.vaultapp.web.rest.vm.ManagedUserVM;
 import jakarta.validation.Valid;
 import java.util.*;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +24,7 @@ import tech.jhipster.web.rest.errors.ProblemDetailWithCause.ProblemDetailWithCau
  */
 @RestController
 @RequestMapping("/api")
+@Slf4j
 public class AccountResource {
 
     private static class AccountResourceException extends RuntimeException {
@@ -33,8 +33,6 @@ public class AccountResource {
             super(message);
         }
     }
-
-    private static final Logger LOG = LoggerFactory.getLogger(AccountResource.class);
 
     private final UserRepository userRepository;
 
@@ -164,7 +162,7 @@ public class AccountResource {
         } else {
             // Pretend the request has been successful to prevent checking which emails really exist
             // but log that an invalid attempt has been made
-            LOG.warn("Password reset requested for non existing mail");
+            log.warn("Password reset requested for non existing mail");
         }
     }
 
