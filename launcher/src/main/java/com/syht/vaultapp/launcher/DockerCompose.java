@@ -20,8 +20,8 @@ final class DockerCompose {
     private static final Pattern CONTAINER_ID = Pattern.compile("[0-9a-f]{12}(?:[0-9a-f]{52})?");
     private static final Pattern APP_PORT = Pattern.compile("127\\.0\\.0\\.1:([0-9]{1,5})(?:\\r?\\n)?");
     private static final String APP_PORT_BINDINGS =
-        "{{range $i, $binding := index .NetworkSettings.Ports \"8080/tcp\"}}{{if $i}}{{println}}{{end}}" +
-        "{{$binding.HostIp}}:{{$binding.HostPort}}{{end}}";
+        "{{$first := true}}{{range $port, $bindings := .NetworkSettings.Ports}}{{range $binding := $bindings}}" +
+        "{{if $first}}{{$first = false}}{{else}}{{println}}{{end}}{{$port}} {{$binding.HostIp}}:{{$binding.HostPort}}{{end}}{{end}}";
 
     private final DockerPrerequisites.Execution execution;
     private final InstallationConfig installation;
@@ -102,7 +102,16 @@ final class DockerCompose {
             CHECK_TIMEOUT
         );
         requireSuccess(bindings, Problem.PORT_DISCOVERY_FAILED);
-        if (parseAppPort(bindings.stdout()) != port) {
+        List<String> bindingLines = lines(bindings.stdout(), Problem.PORT_DISCOVERY_FAILED);
+        if (bindingLines.stream().anyMatch(line -> !line.matches("[0-9]+/(?:tcp|udp|sctp) [^\\s]+"))) {
+            throw failure(Problem.PORT_DISCOVERY_FAILED, false);
+        }
+        List<String> matching = bindingLines
+            .stream()
+            .filter(line -> line.startsWith("8080/tcp "))
+            .map(line -> line.substring("8080/tcp ".length()))
+            .toList();
+        if (matching.size() != 1 || parseAppPort(new ProcessRunner.Output(matching.getFirst(), false, true)) != port) {
             throw failure(Problem.PORT_DISCOVERY_FAILED, false);
         }
         return port;

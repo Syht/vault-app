@@ -88,7 +88,10 @@ class DockerComposeTest {
     @Test
     void discoversTheOnlyLoopbackPublicationWithTheSameComposeScope() throws Exception {
         compose.start();
-        scenario = call -> success(call.has("ps") ? CONTAINER : "127.0.0.1:65535\r\n");
+        scenario = call ->
+            success(
+                call.has("ps") ? CONTAINER : call.has("inspect") ? "80/tcp 0.0.0.0:80\n8080/tcp 127.0.0.1:65535\r\n" : "127.0.0.1:65535\r\n"
+            );
         assertEquals(65535, compose.discoverAppPort());
         assertCompose(4, 15, "port", "app", "8080");
         assertCompose(5, 15, "ps", "--all", "--quiet", "app");
@@ -101,8 +104,8 @@ class DockerComposeTest {
                 "container",
                 "inspect",
                 "--format",
-                "{{range $i, $binding := index .NetworkSettings.Ports \"8080/tcp\"}}{{if $i}}{{println}}{{end}}" +
-                "{{$binding.HostIp}}:{{$binding.HostPort}}{{end}}",
+                "{{$first := true}}{{range $port, $bindings := .NetworkSettings.Ports}}{{range $binding := $bindings}}" +
+                "{{if $first}}{{$first = false}}{{else}}{{println}}{{end}}{{$port}} {{$binding.HostIp}}:{{$binding.HostPort}}{{end}}{{end}}",
                 CONTAINER.strip()
             ),
             inspect.command()
@@ -124,7 +127,14 @@ class DockerComposeTest {
     @ValueSource(strings = { "127.0.0.1:8081\n127.0.0.1:8082\n", "127.0.0.1:8081\n[::]:8081\n", "127.0.0.1:8082\n", "" })
     void refusesHiddenBindingsAndDisagreementWithTheComposePort(String bindings) throws Exception {
         compose.start();
-        scenario = call -> success(call.has("ps") ? CONTAINER : call.has("inspect") ? bindings : "127.0.0.1:8081\n");
+        scenario = call ->
+            success(
+                call.has("ps")
+                    ? CONTAINER
+                    : call.has("inspect")
+                        ? bindings.replace("127.0.0.1:", "8080/tcp 127.0.0.1:").replace("[::]:", "8080/tcp [::]:")
+                        : "127.0.0.1:8081\n"
+            );
         assertProblem(PORT_DISCOVERY_FAILED, compose::discoverAppPort);
         assertEquals(7, calls.size());
     }

@@ -386,7 +386,7 @@ class LauncherStartupTest {
         if (command.contains("up")) return respond("up", "");
         if (command.contains("port")) return respond("port", "127.0.0.1:12345");
         if (command.contains("ps")) return respond("ps", "0123456789ab");
-        if (command.contains("inspect")) return respond("bindings", "127.0.0.1:12345");
+        if (command.contains("inspect")) return respond("bindings", "8080/tcp 127.0.0.1:12345");
         if (command.contains("down")) return respond("down", "");
         throw new AssertionError("Unexpected Docker command");
     }
