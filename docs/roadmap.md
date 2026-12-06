@@ -91,13 +91,13 @@ R1–R8 is complete. It aligned application logging, constructor injection, DTO 
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | A    | Dedicated local Compose project                                                                                                                                                                 | Completed                           |
 | B    | Spring `local` profile, Liquibase, readiness, graceful shutdown, JWT, and optional SMTP                                                                                                         | Completed and technically validated |
-| C    | Standalone Vault launcher, including secret generation and storage per installation                                                                                                             | C1 and C2 complete. C3 remains.     |
+| C    | Standalone Vault launcher, including secret generation and storage per installation                                                                                                             | Completed and technically validated |
 | D    | Persistence guarantees, incident recovery, installation isolation and locking, and backup and restore                                                                                           | Not started                         |
 | E    | Integrated validation and packaging, including image versioning and offline distribution, platform selection and validation, and completion of in-flight HTTP requests during graceful shutdown | Not started                         |
 
 These steps cover the local lifecycle within Lot 1. The account work still includes full registration, activation, and password recovery, including SMTP delivery failures, email resend, and the choice between confirmation links and codes.
 
-The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-future-remote-operation) describes the runtime now in place and the approved launcher design.
+The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-future-remote-operation) describes the implemented launcher, its validation and remaining lifecycle limitations. Step D addresses crash recovery and installation isolation; step E includes validation of an in-flight HTTP request during graceful shutdown.
 
 **Dependencies:** None among the roadmap lots. This lot establishes prerequisites for Lot 2.
 
