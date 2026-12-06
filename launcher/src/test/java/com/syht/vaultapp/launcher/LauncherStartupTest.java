@@ -4,17 +4,26 @@ import static com.syht.vaultapp.launcher.LauncherStartup.Stage.*;
 import static com.syht.vaultapp.launcher.ProcessRunner.Status.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.PrintStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class LauncherStartupTest {
 
@@ -174,6 +183,184 @@ class LauncherStartupTest {
         session.close();
         assertEquals(1, operations.stream().filter("down"::equals).count());
         assertUnlocked();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void runsInteractivelyUntilEnterOrEof(boolean initialize) throws Exception {
+        var console = new Console();
+        if (!initialize) {
+            InstallationConfig.init(directory, composeFile);
+        }
+        var browserAttempt = new CountDownLatch(1);
+        var opened = new AtomicReference<URI>();
+        var launcher = startup(port -> {
+            operations.add("readiness");
+            return true;
+        });
+        var args = new ArrayList<>(List.of("run", "--installation-dir", directory.toString()));
+        if (initialize) {
+            args.addAll(List.of("--init", "--compose-file", composeFile.toString()));
+        }
+        var input = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                try {
+                    if (!(initialize ? browserAttempt : console.browserWarning).await(5, TimeUnit.SECONDS)) {
+                        throw new IOException("Browser did not run");
+                    }
+                    return initialize ? '\n' : -1;
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(ex);
+                }
+            }
+        };
+        assertEquals(
+            0,
+            console.run(
+                launcher,
+                input,
+                url -> {
+                    assertEquals("readiness", operations.getLast());
+                    opened.set(url);
+                    browserAttempt.countDown();
+                    if (!initialize) {
+                        throw new UnsupportedOperationException("private fixture");
+                    }
+                },
+                args.toArray(String[]::new)
+            )
+        );
+        assertEquals(URI.create("http://127.0.0.1:12345/"), opened.get());
+        assertTrue(console.output().contains("Press Enter or Ctrl+C"));
+        assertTrue(console.output().contains(opened.get().toString()));
+        assertEquals(!initialize, console.diagnostics().contains("Open " + opened.get() + " manually."));
+        assertFalse(console.diagnostics().contains("private fixture"));
+        assertTrue(operations.indexOf("readiness") < operations.indexOf("down"));
+        assertUnlocked();
+    }
+
+    @Test
+    void shutdownInterruptsReadinessAndWaitsForLockedRollback() throws Exception {
+        var console = new Console();
+        var launcher = startup(port -> {
+            console.hook.get().start();
+            if (!new CountDownLatch(1).await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("Hook did not interrupt startup");
+            }
+            return true;
+        });
+        try {
+            assertEquals(130, console.run(launcher, InputStream.nullInputStream(), url -> fail("Browser opened during startup")));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+        console.joinHook();
+        assertEquals(1, operations.stream().filter("down"::equals).count());
+        assertUnlocked();
+    }
+
+    @Test
+    void concurrentConsoleAndShutdownRequestsStopOnceAndReportUncertainStop() throws Exception {
+        var console = new Console();
+        failedOperation = "down";
+        failedStatus = TIMED_OUT;
+        var input = new InputStream() {
+            @Override
+            public int read() {
+                console.hook.get().start();
+                return '\n';
+            }
+        };
+        assertEquals(1, console.run(startup(port -> true), input, url -> {}));
+        console.joinHook();
+        assertEquals(1, operations.stream().filter("down"::equals).count());
+        assertTrue(console.diagnostics().contains("STOP_UNCERTAIN"));
+        assertFalse(console.diagnostics().contains("private fixture"));
+        assertUnlocked();
+    }
+
+    @Test
+    void hookStopsActiveSessionWithoutWaitingForTerminalInput() throws Exception {
+        var console = new Console();
+        var releaseInput = new CountDownLatch(1);
+        var input = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                try {
+                    if (!releaseInput.await(5, TimeUnit.SECONDS)) {
+                        throw new IOException("Terminal read remained blocked");
+                    }
+                    return -1;
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(ex);
+                }
+            }
+        };
+        try {
+            assertEquals(0, console.run(startup(port -> true), input, url -> console.hook.get().start()));
+        } finally {
+            releaseInput.countDown();
+        }
+        console.joinHook();
+        assertFalse(Thread.currentThread().isInterrupted());
+        assertEquals(1, operations.stream().filter("down"::equals).count());
+        assertUnlocked();
+    }
+
+    @Test
+    void interactiveRunReportsUncertainStartupWithoutAttemptingStop() throws Exception {
+        var console = new Console();
+        failedOperation = "up";
+        failedStatus = TIMED_OUT;
+        assertEquals(1, console.run(startup(port -> true), InputStream.nullInputStream(), url -> fail("Browser opened during startup")));
+        assertTrue(console.diagnostics().contains("START_UNCERTAIN"));
+        assertFalse(console.diagnostics().contains("private fixture"));
+        assertFalse(operations.contains("down"));
+        assertUnlocked();
+    }
+
+    private final class Console {
+
+        private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        private final ByteArrayOutputStream err = new ByteArrayOutputStream();
+        private final AtomicReference<Thread> hook = new AtomicReference<>();
+        private final CountDownLatch browserWarning = new CountDownLatch(1);
+
+        private int run(LauncherStartup launcher, InputStream input, InteractiveRun.Browser browser, String... args) {
+            var interactive = new InteractiveRun(launcher, browser, thread -> {
+                hook.set(thread);
+                return () -> {};
+            });
+            String[] command = args.length == 0
+                ? new String[] { "run", "--init", "--installation-dir", directory.toString(), "--compose-file", composeFile.toString() }
+                : args;
+            var diagnostics = new PrintStream(err, true, StandardCharsets.UTF_8) {
+                @Override
+                public void println(String message) {
+                    super.println(message);
+                    if (message.startsWith("Could not open the browser")) {
+                        browserWarning.countDown();
+                    }
+                }
+            };
+            return VaultLauncher.execute(command, input, new PrintStream(out, true, StandardCharsets.UTF_8), diagnostics, interactive);
+        }
+
+        private void joinHook() throws InterruptedException {
+            assertTrue(hook.get().join(java.time.Duration.ofSeconds(5)));
+        }
+
+        private String output() {
+            return out.toString(StandardCharsets.UTF_8);
+        }
+
+        private String diagnostics() {
+            return err.toString(StandardCharsets.UTF_8);
+        }
     }
 
     private LauncherStartup startup(LauncherStartup.Readiness readiness) {

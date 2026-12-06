@@ -257,6 +257,27 @@ class DockerComposeTest {
     }
 
     @Test
+    void preservesAnInterruptAtTheTransitionToHealthRollback() {
+        scenario = call -> {
+            if (call.has("up")) {
+                return result(NON_ZERO_EXIT, "", "application not healthy after 5m0s\n");
+            }
+            if (calls.size() >= 5) {
+                assertFalse(Thread.currentThread().isInterrupted());
+            }
+            return call.has("container") && calls.size() == 5 ? success(CONTAINER) : null;
+        };
+        try {
+            assertProblem(SERVICE_NOT_HEALTHY, () -> compose.start(Thread.currentThread()::interrupt));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals(6, calls.size());
+        assertCompose(5, 45, "down", "--timeout", "20");
+    }
+
+    @Test
     void reportsHealthFailureWithoutCleanupWhenNoProjectContainersAreFound() {
         scenario = call ->
             call.has("up")

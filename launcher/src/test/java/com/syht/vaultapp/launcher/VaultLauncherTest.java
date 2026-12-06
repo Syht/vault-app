@@ -35,7 +35,7 @@ class VaultLauncherTest {
     }
 
     @Test
-    void rejectsRunUntilItIsImplemented() {
+    void rejectsRunWithoutInstallationDirectory() {
         assertEquals(2, execute("run"));
         assertEquals(0, out.size());
         assertTrue(err.toString(StandardCharsets.UTF_8).contains("Unsupported arguments"));
@@ -61,7 +61,7 @@ class VaultLauncherTest {
     }
 
     @Test
-    void acceptsValidSyntaxWithoutStartingOrInitializing(@TempDir Path root) {
+    void validInitReportsConfigurationFailureWhenComposeFileIsMissing(@TempDir Path root) {
         Path installation = root.resolve("new installation");
         assertEquals(
             1,
@@ -75,7 +75,7 @@ class VaultLauncherTest {
             )
         );
         assertFalse(Files.exists(installation));
-        assertTrue(err.toString(StandardCharsets.UTF_8).contains("disabled"));
+        assertTrue(err.toString(StandardCharsets.UTF_8).contains("Could not initialize"));
     }
 
     @ParameterizedTest

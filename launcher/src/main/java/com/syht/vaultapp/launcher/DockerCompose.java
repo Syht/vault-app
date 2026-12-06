@@ -37,6 +37,10 @@ final class DockerCompose {
     }
 
     synchronized void start() throws Failure {
+        start(() -> {});
+    }
+
+    synchronized void start(Runnable beforeRollback) throws Failure {
         if (state == State.UNCERTAIN) {
             throw failure(Problem.START_UNCERTAIN, true);
         }
@@ -63,7 +67,7 @@ final class DockerCompose {
                 state = State.UNCERTAIN;
                 throw failure(Problem.START_UNCERTAIN, true);
             }
-            case NON_ZERO_EXIT -> handleFailedStart(result);
+            case NON_ZERO_EXIT -> handleFailedStart(result, beforeRollback);
         }
     }
 
@@ -116,7 +120,7 @@ final class DockerCompose {
         return port;
     }
 
-    private void handleFailedStart(ProcessRunner.Result result) throws Failure {
+    private void handleFailedStart(ProcessRunner.Result result, Runnable beforeRollback) throws Failure {
         state = State.UNCERTAIN;
         if (!isTerminalHealthFailure(result)) {
             // A generic CLI failure may have lost contact with an operation still running in Docker.
@@ -124,6 +128,8 @@ final class DockerCompose {
         }
         // A terminal Compose health failure ends its wait. The exact project had no
         // containers beforehand, and the installation lock is still held.
+        beforeRollback.run();
+        boolean interrupted = Thread.interrupted();
         try {
             if (hasProjectContainers()) {
                 down();
@@ -134,6 +140,10 @@ final class DockerCompose {
             var failure = failure(Problem.SERVICE_NOT_HEALTHY, true);
             failure.addSuppressed(cleanupFailure);
             throw failure;
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
         throw failure(Problem.SERVICE_NOT_HEALTHY, false);
     }

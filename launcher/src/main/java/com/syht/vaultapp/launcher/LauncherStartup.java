@@ -18,6 +18,10 @@ final class LauncherStartup {
     }
 
     Session start(RunOptions options) throws Failure {
+        return start(options, () -> {});
+    }
+
+    Session start(RunOptions options, Runnable beforeRollback) throws Failure {
         InstallationConfig installation;
         try {
             installation = options.composeFile() == null
@@ -42,7 +46,7 @@ final class LauncherStartup {
             var docker = prerequisites.verify(installation.installationDirectory());
             stage = Stage.STARTUP;
             compose = new DockerCompose(docker, installation);
-            compose.start();
+            compose.start(beforeRollback);
             started = true;
             stage = Stage.PORT;
             checkInterrupted();
@@ -54,21 +58,21 @@ final class LauncherStartup {
             checkInterrupted();
             return new Session(URI.create("http://127.0.0.1:" + port + "/"), compose, lock);
         } catch (DockerPrerequisites.Failure ex) {
-            throw abort(stage.failure(ex.problem().name()), null, lock);
+            throw abort(stage.failure(ex.problem().name()), null, lock, beforeRollback);
         } catch (DockerCompose.Failure ex) {
             if (ex.problem() == DockerCompose.Problem.INVALID_CONFIGURATION) {
                 stage = Stage.COMPOSE_CONFIGURATION;
             }
-            throw abort(composeFailure(stage, ex), started ? compose : null, lock);
+            throw abort(composeFailure(stage, ex), started ? compose : null, lock, beforeRollback);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            throw abort(stage.failure("The operation was interrupted."), started ? compose : null, lock);
+            throw abort(stage.failure("The operation was interrupted."), started ? compose : null, lock, beforeRollback);
         } catch (Failure ex) {
-            throw abort(ex, started ? compose : null, lock);
+            throw abort(ex, started ? compose : null, lock, beforeRollback);
         } catch (RuntimeException ex) {
-            throw abort(stage.failure(null), started ? compose : null, lock);
+            throw abort(stage.failure(null), started ? compose : null, lock, beforeRollback);
         } catch (Error error) {
-            throw abort(error, started ? compose : null, lock);
+            throw abort(error, started ? compose : null, lock, beforeRollback);
         }
     }
 
@@ -78,9 +82,11 @@ final class LauncherStartup {
         }
     }
 
-    private static <T extends Throwable> T abort(T failure, DockerCompose startedCompose, InstallationLock lock) throws Failure {
+    private static <T extends Throwable> T abort(T failure, DockerCompose startedCompose, InstallationLock lock, Runnable beforeRollback)
+        throws Failure {
         try {
             if (startedCompose != null) {
+                beforeRollback.run();
                 stop(startedCompose);
             }
         } catch (Failure stopFailure) {
