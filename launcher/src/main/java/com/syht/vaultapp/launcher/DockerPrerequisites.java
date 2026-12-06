@@ -21,7 +21,7 @@ final class DockerPrerequisites {
     );
     private static final Pattern PULL_OPTION = Pattern.compile("(?m)^\\h+--pull\\h+[^\\r\\n]*(?:\\R\\h++(?!-)[^\\r\\n]*)*");
     private static final Pattern NEVER_POLICY = Pattern.compile("\\bnever\\b");
-    private static final List<String> REQUIRED_IMAGES = List.of("vaultapp:latest", "postgres:16.4");
+    static final List<String> REQUIRED_IMAGES = List.of("vaultapp:latest", "postgres:16.4");
     private static final Set<String> DISCOVERY_VARIABLES = Set.of(
         "DOCKER_CONTEXT",
         "DOCKER_HOST",
@@ -253,7 +253,7 @@ final class DockerPrerequisites {
             this.environment = Map.copyOf(environment);
         }
 
-        private ProcessRunner.Result run(List<String> arguments, Path directory, Duration timeout) {
+        ProcessRunner.Result run(List<String> arguments, Path directory, Duration timeout) {
             return run(arguments, directory, environment, timeout);
         }
 
