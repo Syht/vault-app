@@ -24,18 +24,17 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
-import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.proxy.HibernateProxy;
 
 @Getter
 @Setter
 @ToString(onlyExplicitlyIncluded = true, doNotUseGetters = true)
 @NoArgsConstructor
-@EqualsAndHashCode
 @Entity
 @Table(name = "media")
 @Inheritance(strategy = InheritanceType.JOINED)
@@ -77,4 +76,26 @@ public abstract class Media implements Serializable {
 
     @Enumerated(EnumType.STRING)
     private ProgressState progressState;
+
+    @Override
+    public final boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        // A proxy for the root type represents the same identity as its concrete media.
+        if (!(other instanceof Media media)) {
+            return false;
+        }
+        Long identifier = identifier(this);
+        return identifier != null && identifier.equals(identifier(media));
+    }
+
+    @Override
+    public final int hashCode() {
+        return Media.class.hashCode();
+    }
+
+    private static Long identifier(Media media) {
+        return media instanceof HibernateProxy proxy ? (Long) proxy.getHibernateLazyInitializer().getInternalIdentifier() : media.id;
+    }
 }

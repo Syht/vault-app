@@ -12,15 +12,14 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.proxy.HibernateProxy;
 
 @Getter
 @Setter
-@EqualsAndHashCode
 @ToString(onlyExplicitlyIncluded = true, doNotUseGetters = true)
 @Builder
 @NoArgsConstructor
@@ -39,4 +38,25 @@ public class Genre {
     @Column(unique = true, nullable = false)
     @ToString.Include
     private MediaGenre name;
+
+    @Override
+    public final boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof Genre genre)) {
+            return false;
+        }
+        Long identifier = identifier(this);
+        return identifier != null && identifier.equals(identifier(genre));
+    }
+
+    @Override
+    public final int hashCode() {
+        return Genre.class.hashCode();
+    }
+
+    private static Long identifier(Genre genre) {
+        return genre instanceof HibernateProxy proxy ? (Long) proxy.getHibernateLazyInitializer().getInternalIdentifier() : genre.id;
+    }
 }
