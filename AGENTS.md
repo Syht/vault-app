@@ -41,6 +41,7 @@ The coordinator is responsible for:
 
 - Understand the existing implementation before modifying it.
 - Prefer simple and maintainable solutions.
+- Favor functional value and proportionate solutions. Avoid overengineering and do not anticipate resilience, distribution, or scaling requirements without a concrete need.
 - Avoid unnecessary abstractions.
 - Respect separation of responsibilities.
 - Keep changes scoped to the requested feature.

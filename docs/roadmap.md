@@ -12,7 +12,7 @@
 
 Vault is a standalone application for tracking cultural works, including anime, TV series, movies, books, comics, and manga. Users can discover or manually create works, reuse entries in a shared catalog, keep separate personal libraries, record their current consumption status and progress, and rate works. The personal rating remains private to its user; an arithmetic mean is visible to users of the same installation.
 
-The target initial mode is a web application backed by a local PostgreSQL service whose lifecycle is managed with Vault. The catalog and accounts are local to an installation. Core local workflows should not depend on external discovery providers. A future remote PostgreSQL operating mode and a future Android application are possibilities to preserve, not deliverables of the initial scope.
+The current delivery target is a Windows and Linux web application backed by a local PostgreSQL service whose lifecycle is managed with Vault. The catalog and accounts are local to an installation. Core local workflows should not depend on external discovery providers. A standalone Android application is a major long-term objective; its architecture is not selected. Server deployment and shared remote access are secondary possibilities, not prerequisites for functional development.
 
 This is a progressive refactor, not a presumption that every current component must be replaced. The existing project is a JHipster-generated Spring Boot and Angular application. The backend has media-oriented CRUD and a prototype media model; the Angular client is largely generated scaffolding. The target work therefore reuses useful foundations where they fit, while replacing global media tracking behavior with shared catalog and account-specific library behavior.
 
@@ -40,7 +40,7 @@ These decisions constrain all lots. They are not open roadmap questions.
 - Multiple accounts can use one installation, sharing its catalog but not their personal tracking.
 - Creating an account requires Internet access for email confirmation. Signing in to an existing account must work offline.
 - PostgreSQL is the local database for the initial web mode. Vault manages its local service lifecycle and stored data persists across application and database restarts.
-- Separate installations do not automatically share or synchronize their data. Remote-hosted PostgreSQL for future shared access and Android remain future possibilities, not initial delivery scope.
+- Separate installations do not automatically share or synchronize their data. Remote-hosted PostgreSQL is a secondary future option; standalone Android is a major long-term objective. Neither is part of the current web delivery scope.
 - There is no existing business data to preserve or migrate. Liquibase schema migrations are still required to create the full schema from a blank PostgreSQL database and evolve it over time. Example CSV data is disposable.
 - External providers are optional discovery and metadata sources. Search results are not saved to the catalog automatically; a confirmed addition reuses a matching local work or creates one. Manual work creation and local catalog use must not depend on providers.
 
@@ -87,17 +87,17 @@ R1–R8 is complete. It aligned application logging, constructor injection, DTO 
 
 **Local lifecycle delivery steps**
 
-| Step | Scope                                                                                                                                                                                           | Status                              |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| A    | Dedicated local Compose project                                                                                                                                                                 | Completed                           |
-| B    | Spring `local` profile, Liquibase, readiness, graceful shutdown, JWT, and optional SMTP                                                                                                         | Completed and technically validated |
-| C    | Standalone Vault launcher, including secret generation and storage per installation                                                                                                             | C1 and C2 complete. C3 remains.     |
-| D    | Persistence guarantees, incident recovery, installation isolation and locking, and backup and restore                                                                                           | Not started                         |
-| E    | Integrated validation and packaging, including image versioning and offline distribution, platform selection and validation, and completion of in-flight HTTP requests during graceful shutdown | Not started                         |
+| Step | Scope                                                                                                                                   | Status                              |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| A    | Dedicated local Compose project                                                                                                         | Completed                           |
+| B    | Spring `local` profile, Liquibase, readiness, graceful shutdown, JWT, and optional SMTP                                                 | Completed and technically validated |
+| C    | Standalone Vault launcher, including secret generation and storage per installation                                                     | Completed and technically validated |
+| D    | Persistence guarantees, incident recovery, installation isolation and locking, and backup and restore                                   | Deferred for reassessment in Lot 6  |
+| E    | Advanced integrated validation and packaging, including distribution and completion of in-flight HTTP requests during graceful shutdown | Deferred for reassessment in Lot 6  |
 
-These steps cover the local lifecycle within Lot 1. The account work still includes full registration, activation, and password recovery, including SMTP delivery failures, email resend, and the choice between confirmation links and codes.
+The completed A–C foundation is sufficient to continue functional development. D and advanced E are not prerequisites for completing Lot 1 or beginning the functional lots. The account work still includes full registration, activation, and password recovery, including SMTP delivery failures, email resend, and the choice between confirmation links and codes.
 
-The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-future-remote-operation) describes the runtime now in place and the approved launcher design.
+The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-future-remote-operation) records launcher limitations and the deferred D1 decisions. Reassess D and E in Lot 6, including validation of an in-flight HTTP request during graceful shutdown.
 
 **Dependencies:** None among the roadmap lots. This lot establishes prerequisites for Lot 2.
 
@@ -260,6 +260,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 - Verify complete schema creation from a blank PostgreSQL database and reproducible application of successive schema changes.
 - Verify start, stop, and restart behavior for Vault and its local PostgreSQL service, plus persistence of newly created accounts, catalog works, libraries, statuses, progress, and ratings.
 - Run integrated local and offline acceptance scenarios, including provider-independent core workflows.
+- Reassess deferred D resilience, recovery, isolation, and backup/restore work and advanced E distribution and packaging needs against the actual release requirements. Validate an in-flight HTTP request during graceful shutdown by this lot.
 - Resolve integration defects and record any remaining limitations against the roadmap.
 
 This lot covers **schema** evolution only. No business-data migration, conversion, or preservation work is planned. Example CSV data remains disposable.
@@ -343,7 +344,7 @@ These questions are not prerequisites for the local data model unless noted. Res
 | External providers and the media categories/metadata each will support                                           | Lot 5                                                 | Before provider-specific implementation                      | Provider integration cannot be scoped or accepted; provider research may continue without commitment.                           |
 | Representation of unusual work variants, such as editions of the same book                                       | Lots 2–3, potentially Lot 5                           | Before adding matching rules for such variants               | Duplicate matching may remain ambiguous for those cases; do not broaden the initial scope implicitly.                           |
 | Whether separate adaptations, remakes, or reboots should be linked for navigation                                | Lots 2–4                                              | Before implementing related-work navigation                  | Separate work entries remain valid; no relationship behavior should be implied.                                                 |
-| Android local runtime and storage approach                                                                       | Future platform work; may inform Lot 2 boundaries     | Before Android architecture or implementation                | Android reuse and local database lifecycle remain uncommitted; do not constrain initial web delivery with an invented solution. |
+| Android local runtime and storage approach                                                                       | Major long-term objective; architecture remains open  | Before Android architecture or implementation                | Android reuse and local database lifecycle remain uncommitted; do not constrain initial web delivery with an invented solution. |
 | Hosting and access topology for a future remote PostgreSQL mode                                                  | Future deployment; may affect Lots 1 and 3 boundaries | Before enabling multi-device/multi-installation access       | A remote database alone is not a complete or secure multi-device mode; no such access is part of the initial release.           |
 
 The following are explicitly **not open**: publication status values; personal consumption statuses and unrestricted transitions; fixed progress units; rating range, increments, arithmetic mean, and two-decimal display; catalog deletion conditions; no business-data migration; local PostgreSQL for the initial web mode; email-confirmed account creation; and offline sign-in to an existing account.

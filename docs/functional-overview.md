@@ -348,9 +348,9 @@ The local catalog and personal libraries must remain independent of those servic
 
 ## 7. Target Platforms and Data Isolation
 
-Vault is initially developed as a web application, with the possibility of providing an Android application in the future.
+Vault is initially developed as a web application for Windows and Linux. A standalone Android application for maintaining and consulting a personal library is a major long-term product objective.
 
-Any future platform, including a possible Android application, should be evaluated against the same fundamental requirements:
+Each target platform, including Android, should be evaluated against the same fundamental requirements:
 
 - The application operates autonomously.
 - Its data is stored locally.
