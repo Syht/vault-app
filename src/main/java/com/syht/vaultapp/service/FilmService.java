@@ -8,6 +8,7 @@ import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.service.mapper.MediaMapper;
 import jakarta.transaction.Transactional;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -15,24 +16,12 @@ import org.springframework.stereotype.Service;
 
 @Service
 @Transactional
+@RequiredArgsConstructor
 public class FilmService {
 
     private final MediaRepository mediaRepository;
     private final MediaMapper mediaMapper;
     private final GenreRepository genreRepository;
-
-    /**
-     * Constructor for dependencies injection
-     *
-     * @param pMediaRepository media repository
-     * @param pMediaMapper media mapper
-     * @param pGenreRepository genre repository
-     */
-    public FilmService(final MediaRepository pMediaRepository, final MediaMapper pMediaMapper, final GenreRepository pGenreRepository) {
-        mediaRepository = pMediaRepository;
-        mediaMapper = pMediaMapper;
-        genreRepository = pGenreRepository;
-    }
 
     public FilmDTO createFilm(final FilmDTO filmDTO) {
         return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(filmDTO, genreRepository)));

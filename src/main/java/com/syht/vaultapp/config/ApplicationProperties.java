@@ -1,5 +1,7 @@
 package com.syht.vaultapp.config;
 
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -11,27 +13,18 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "application", ignoreUnknownFields = false)
 public class ApplicationProperties {
 
+    @Getter
     private final Liquibase liquibase = new Liquibase();
 
     // jhipster-needle-application-properties-property
 
-    public Liquibase getLiquibase() {
-        return liquibase;
-    }
-
     // jhipster-needle-application-properties-property-getter
 
+    @Getter
+    @Setter
     public static class Liquibase {
 
         private Boolean asyncStart;
-
-        public Boolean getAsyncStart() {
-            return asyncStart;
-        }
-
-        public void setAsyncStart(Boolean asyncStart) {
-            this.asyncStart = asyncStart;
-        }
     }
     // jhipster-needle-application-properties-property-class
 }

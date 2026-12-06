@@ -5,19 +5,17 @@ import com.syht.vaultapp.api.model.FilmDTO;
 import com.syht.vaultapp.service.FilmService;
 import java.net.URI;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api")
+@RequiredArgsConstructor
 public class FilmResource implements FilmApi {
 
     private final FilmService filmService;
-
-    public FilmResource(final FilmService pFilmService) {
-        filmService = pFilmService;
-    }
 
     /**
      * POST /film : Create a new film

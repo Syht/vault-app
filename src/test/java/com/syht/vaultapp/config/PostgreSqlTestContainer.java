@@ -1,15 +1,13 @@
 package com.syht.vaultapp.config;
 
 import java.util.Collections;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.testcontainers.containers.JdbcDatabaseContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.output.Slf4jLogConsumer;
 
+@Slf4j
 public class PostgreSqlTestContainer implements SqlTestContainer {
-
-    private static final Logger LOG = LoggerFactory.getLogger(PostgreSqlTestContainer.class);
 
     private PostgreSQLContainer<?> postgreSQLContainer;
 
@@ -26,7 +24,7 @@ public class PostgreSqlTestContainer implements SqlTestContainer {
             postgreSQLContainer = new PostgreSQLContainer<>("postgres:16.4")
                 .withDatabaseName("vaultApp")
                 .withTmpFs(Collections.singletonMap("/testtmpfs", "rw"))
-                .withLogConsumer(new Slf4jLogConsumer(LOG))
+                .withLogConsumer(new Slf4jLogConsumer(log))
                 .withReuse(true);
         }
         if (!postgreSQLContainer.isRunning()) {

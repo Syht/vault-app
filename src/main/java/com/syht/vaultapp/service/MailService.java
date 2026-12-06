@@ -5,8 +5,7 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
 import org.springframework.lang.Nullable;
 import org.springframework.mail.MailException;
@@ -25,9 +24,8 @@ import tech.jhipster.config.JHipsterProperties;
  * We use the {@link Async} annotation to send emails asynchronously.
  */
 @Service
+@Slf4j
 public class MailService {
-
-    private static final Logger LOG = LoggerFactory.getLogger(MailService.class);
 
     private static final String USER = "user";
 
@@ -67,7 +65,7 @@ public class MailService {
 
     private void sendEmailSync(String to, String subject, String content, boolean isMultipart, boolean isHtml) {
         if (javaMailSender == null) {
-            LOG.debug("Skipping email because no mail transport is configured");
+            log.debug("Skipping email because no mail transport is configured");
             return;
         }
 
@@ -79,9 +77,9 @@ public class MailService {
             message.setSubject(subject);
             message.setText(content, isHtml);
             javaMailSender.send(mimeMessage);
-            LOG.debug("Sent email to User '{}'", to);
+            log.debug("Sent email");
         } catch (MailException | MessagingException e) {
-            LOG.warn("Email could not be sent ({})", e.getClass().getSimpleName());
+            log.warn("Email could not be sent ({})", e.getClass().getSimpleName());
         }
     }
 
@@ -92,11 +90,11 @@ public class MailService {
 
     private void sendEmailFromTemplateSync(User user, String templateName, String titleKey) {
         if (!isMailConfigured()) {
-            LOG.debug("Skipping email because no mail transport is configured");
+            log.debug("Skipping email because no mail transport is configured");
             return;
         }
         if (user.getEmail() == null) {
-            LOG.debug("Email doesn't exist for user '{}'", user.getLogin());
+            log.debug("Skipping email because the recipient has no email address");
             return;
         }
         Locale locale = Locale.forLanguageTag(user.getLangKey());
@@ -110,19 +108,19 @@ public class MailService {
 
     @Async
     public void sendActivationEmail(User user) {
-        LOG.debug("Sending activation email to '{}'", user.getEmail());
+        log.debug("Sending activation email");
         this.sendEmailFromTemplateSync(user, "mail/activationEmail", "email.activation.title");
     }
 
     @Async
     public void sendCreationEmail(User user) {
-        LOG.debug("Sending creation email to '{}'", user.getEmail());
+        log.debug("Sending creation email");
         this.sendEmailFromTemplateSync(user, "mail/creationEmail", "email.activation.title");
     }
 
     @Async
     public void sendPasswordResetMail(User user) {
-        LOG.debug("Sending password reset email to '{}'", user.getEmail());
+        log.debug("Sending password reset email");
         this.sendEmailFromTemplateSync(user, "mail/passwordResetEmail", "email.reset.title");
     }
 }

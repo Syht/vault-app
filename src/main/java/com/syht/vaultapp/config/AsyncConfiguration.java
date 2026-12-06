@@ -1,10 +1,9 @@
 package com.syht.vaultapp.config;
 
 import java.util.concurrent.Executor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
-import org.springframework.aop.interceptor.SimpleAsyncUncaughtExceptionHandler;
 import org.springframework.boot.autoconfigure.task.TaskExecutionProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,30 +18,37 @@ import tech.jhipster.async.ExceptionHandlingAsyncTaskExecutor;
 @EnableAsync
 @EnableScheduling
 @Profile("!testdev & !testprod")
+@Slf4j
+@RequiredArgsConstructor
 public class AsyncConfiguration implements AsyncConfigurer {
 
-    private static final Logger LOG = LoggerFactory.getLogger(AsyncConfiguration.class);
-
     private final TaskExecutionProperties taskExecutionProperties;
-
-    public AsyncConfiguration(TaskExecutionProperties taskExecutionProperties) {
-        this.taskExecutionProperties = taskExecutionProperties;
-    }
 
     @Override
     @Bean(name = "taskExecutor")
     public Executor getAsyncExecutor() {
-        LOG.debug("Creating Async Task Executor");
+        log.debug("Creating Async Task Executor");
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(taskExecutionProperties.getPool().getCoreSize());
         executor.setMaxPoolSize(taskExecutionProperties.getPool().getMaxSize());
         executor.setQueueCapacity(taskExecutionProperties.getPool().getQueueCapacity());
         executor.setThreadNamePrefix(taskExecutionProperties.getThreadNamePrefix());
-        return new ExceptionHandlingAsyncTaskExecutor(executor);
+        return new ExceptionHandlingAsyncTaskExecutor(executor) {
+            @Override
+            protected void handle(Exception exception) {
+                log.error("Exception in asynchronous task of type {}", exception.getClass().getName());
+            }
+        };
     }
 
     @Override
     public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
-        return new SimpleAsyncUncaughtExceptionHandler();
+        return (exception, method, parameters) ->
+            log.error(
+                "Exception in asynchronous method {}.{}() of type {}",
+                method.getDeclaringClass().getName(),
+                method.getName(),
+                exception.getClass().getName()
+            );
     }
 }

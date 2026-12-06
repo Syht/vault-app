@@ -5,19 +5,17 @@ import com.syht.vaultapp.api.model.SeriesDTO;
 import com.syht.vaultapp.service.SeriesService;
 import java.net.URI;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api")
+@RequiredArgsConstructor
 public class SeriesResource implements SeriesApi {
 
     private final SeriesService seriesService;
-
-    public SeriesResource(final SeriesService pSeriesService) {
-        seriesService = pSeriesService;
-    }
 
     /**
      * POST /series : Create a new series
