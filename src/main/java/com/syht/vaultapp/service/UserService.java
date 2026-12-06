@@ -42,7 +42,7 @@ public class UserService {
     private final CacheManager cacheManager;
 
     public Optional<User> activateRegistration(String key) {
-        log.debug("Activating user for activation key {}", key);
+        log.debug("Activating user");
         return userRepository
             .findOneByActivationKey(key)
             .map(user -> {
@@ -50,13 +50,13 @@ public class UserService {
                 user.setActivated(true);
                 user.setActivationKey(null);
                 this.clearUserCaches(user);
-                log.debug("Activated user: {}", user);
+                log.debug("Activated user with ID {}", user.getId());
                 return user;
             });
     }
 
     public Optional<User> completePasswordReset(String newPassword, String key) {
-        log.debug("Reset user password for reset key {}", key);
+        log.debug("Resetting user password");
         return userRepository
             .findOneByResetKey(key)
             .filter(user -> user.getResetDate().isAfter(Instant.now().minus(1, ChronoUnit.DAYS)))
@@ -119,7 +119,7 @@ public class UserService {
         newUser.setAuthorities(authorities);
         userRepository.save(newUser);
         this.clearUserCaches(newUser);
-        log.debug("Created Information for User: {}", newUser);
+        log.debug("Created user with ID {}", newUser.getId());
         return newUser;
     }
 
@@ -164,7 +164,7 @@ public class UserService {
         }
         userRepository.save(user);
         this.clearUserCaches(user);
-        log.debug("Created Information for User: {}", user);
+        log.debug("Created user with ID {}", user.getId());
         return user;
     }
 
@@ -200,7 +200,7 @@ public class UserService {
                     .forEach(managedAuthorities::add);
                 userRepository.save(user);
                 this.clearUserCaches(user);
-                log.debug("Changed Information for User: {}", user);
+                log.debug("Changed information for user with ID {}", user.getId());
                 return user;
             })
             .map(AdminUserDTO::new);
@@ -212,7 +212,7 @@ public class UserService {
             .ifPresent(user -> {
                 userRepository.delete(user);
                 this.clearUserCaches(user);
-                log.debug("Deleted User: {}", user);
+                log.debug("Deleted user with ID {}", user.getId());
             });
     }
 
@@ -238,7 +238,7 @@ public class UserService {
                 user.setImageUrl(imageUrl);
                 userRepository.save(user);
                 this.clearUserCaches(user);
-                log.debug("Changed Information for User: {}", user);
+                log.debug("Changed information for user with ID {}", user.getId());
             });
     }
 
@@ -254,7 +254,7 @@ public class UserService {
                 String encryptedPassword = passwordEncoder.encode(newPassword);
                 user.setPassword(encryptedPassword);
                 this.clearUserCaches(user);
-                log.debug("Changed password for User: {}", user);
+                log.debug("Changed password for user with ID {}", user.getId());
             });
     }
 
@@ -288,7 +288,7 @@ public class UserService {
         userRepository
             .findAllByActivatedIsFalseAndActivationKeyIsNotNullAndCreatedDateBefore(Instant.now().minus(3, ChronoUnit.DAYS))
             .forEach(user -> {
-                log.debug("Deleting not activated user {}", user.getLogin());
+                log.debug("Deleting inactive user with ID {}", user.getId());
                 userRepository.delete(user);
                 this.clearUserCaches(user);
             });

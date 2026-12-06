@@ -8,14 +8,17 @@ import java.io.Serializable;
 import java.time.Instant;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.ToString;
 
 /**
  * A DTO representing a user, with his authorities.
  */
+@ToString(onlyExplicitlyIncluded = true, doNotUseGetters = true)
 public class AdminUserDTO implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    @ToString.Include
     private Long id;
 
     @NotBlank
@@ -36,6 +39,7 @@ public class AdminUserDTO implements Serializable {
     @Size(max = 256)
     private String imageUrl;
 
+    @ToString.Include
     private boolean activated = false;
 
     @Size(min = 2, max = 10)
@@ -173,24 +177,5 @@ public class AdminUserDTO implements Serializable {
 
     public void setAuthorities(Set<String> authorities) {
         this.authorities = authorities;
-    }
-
-    // prettier-ignore
-    @Override
-    public String toString() {
-        return "AdminUserDTO{" +
-            "login='" + login + '\'' +
-            ", firstName='" + firstName + '\'' +
-            ", lastName='" + lastName + '\'' +
-            ", email='" + email + '\'' +
-            ", imageUrl='" + imageUrl + '\'' +
-            ", activated=" + activated +
-            ", langKey='" + langKey + '\'' +
-            ", createdBy=" + createdBy +
-            ", createdDate=" + createdDate +
-            ", lastModifiedBy='" + lastModifiedBy + '\'' +
-            ", lastModifiedDate=" + lastModifiedDate +
-            ", authorities=" + authorities +
-            "}";
     }
 }

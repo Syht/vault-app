@@ -3,14 +3,17 @@ package com.syht.vaultapp.service.dto;
 import com.syht.vaultapp.domain.User;
 import java.io.Serializable;
 import java.util.Objects;
+import lombok.ToString;
 
 /**
  * A DTO representing a user, with only the public attributes.
  */
+@ToString(onlyExplicitlyIncluded = true, doNotUseGetters = true)
 public class UserDTO implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
+    @ToString.Include
     private Long id;
 
     private String login;
@@ -61,14 +64,5 @@ public class UserDTO implements Serializable {
     @Override
     public int hashCode() {
         return Objects.hash(getId(), getLogin());
-    }
-
-    // prettier-ignore
-    @Override
-    public String toString() {
-        return "UserDTO{" +
-            "id='" + id + '\'' +
-            ", login='" + login + '\'' +
-            "}";
     }
 }

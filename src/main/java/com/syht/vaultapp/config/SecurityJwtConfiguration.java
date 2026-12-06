@@ -5,6 +5,7 @@ import static com.syht.vaultapp.security.SecurityUtils.JWT_ALGORITHM;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.syht.vaultapp.management.SecurityMetersService;
 import java.util.Base64;
+import java.util.Objects;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import lombok.extern.slf4j.Slf4j;
@@ -42,18 +43,19 @@ public class SecurityJwtConfiguration {
             try {
                 return jwtDecoder.decode(token);
             } catch (Exception e) {
-                if (e.getMessage().contains("Invalid signature")) {
+                String message = Objects.toString(e.getMessage(), "");
+                if (message.contains("Invalid signature")) {
                     metersService.trackTokenInvalidSignature();
-                } else if (e.getMessage().contains("Jwt expired at")) {
+                } else if (message.contains("Jwt expired at")) {
                     metersService.trackTokenExpired();
                 } else if (
-                    e.getMessage().contains("Invalid JWT serialization") ||
-                    e.getMessage().contains("Malformed token") ||
-                    e.getMessage().contains("Invalid unsecured/JWS/JWE")
+                    message.contains("Invalid JWT serialization") ||
+                    message.contains("Malformed token") ||
+                    message.contains("Invalid unsecured/JWS/JWE")
                 ) {
                     metersService.trackTokenMalformed();
                 } else {
-                    log.error("Unknown JWT error {}", e.getMessage());
+                    log.error("Unknown JWT error of type {}", e.getClass().getName());
                 }
                 throw e;
             }

@@ -77,7 +77,7 @@ public class MailService {
             message.setSubject(subject);
             message.setText(content, isHtml);
             javaMailSender.send(mimeMessage);
-            log.debug("Sent email to User '{}'", to);
+            log.debug("Sent email");
         } catch (MailException | MessagingException e) {
             log.warn("Email could not be sent ({})", e.getClass().getSimpleName());
         }
@@ -94,7 +94,7 @@ public class MailService {
             return;
         }
         if (user.getEmail() == null) {
-            log.debug("Email doesn't exist for user '{}'", user.getLogin());
+            log.debug("Skipping email because the recipient has no email address");
             return;
         }
         Locale locale = Locale.forLanguageTag(user.getLangKey());
@@ -108,19 +108,19 @@ public class MailService {
 
     @Async
     public void sendActivationEmail(User user) {
-        log.debug("Sending activation email to '{}'", user.getEmail());
+        log.debug("Sending activation email");
         this.sendEmailFromTemplateSync(user, "mail/activationEmail", "email.activation.title");
     }
 
     @Async
     public void sendCreationEmail(User user) {
-        log.debug("Sending creation email to '{}'", user.getEmail());
+        log.debug("Sending creation email");
         this.sendEmailFromTemplateSync(user, "mail/creationEmail", "email.activation.title");
     }
 
     @Async
     public void sendPasswordResetMail(User user) {
-        log.debug("Sending password reset email to '{}'", user.getEmail());
+        log.debug("Sending password reset email");
         this.sendEmailFromTemplateSync(user, "mail/passwordResetEmail", "email.reset.title");
     }
 }

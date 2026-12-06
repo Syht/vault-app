@@ -27,7 +27,7 @@ public class DomainUserDetailsService implements UserDetailsService {
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(final String login) {
-        log.debug("Authenticating {}", login);
+        log.debug("Authenticating user");
 
         if (new EmailValidator().isValid(login, null)) {
             return userRepository
