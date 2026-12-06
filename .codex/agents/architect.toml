@@ -1,4 +1,6 @@
 name = "architect"
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
 
 description = "Software architect responsible for analyzing requirements, understanding the existing architecture, and proposing technical solutions without modifying code."
 

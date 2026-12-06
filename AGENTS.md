@@ -195,14 +195,41 @@ and decide which specialized agents should participate.
 
 ### General rules
 
-- Do not delegate every task automatically.
-- Use specialized agents only when their expertise
-  provides meaningful value.
+- Handle simple work directly when appropriate. Delegate when specialized expertise,
+  independent review, or parallel work adds meaningful value.
+- Give each agent a bounded scope, the relevant context or diff, and a concise
+  expected result. Avoid duplicate analysis, file reads, and validation.
+- Reuse verified results for the same revision and rerun affected checks after changes.
+  Run all required tests even when no Tester is assigned. Preserve quality, security,
+  and validation requirements and obtain independent review for significant implementations.
+- Reserve Jib rebuilds and Compose smoke tests for changes that can affect the
+  integrated runtime and relevant validation milestones, or run them when explicitly requested.
 - Always inform the user when a specialized agent
   is being consulted.
-- Consolidate the results before responding.
+- Consolidate the results into a concise report before responding.
 - Do not expose unnecessary internal agent discussions.
 - The coordinator remains responsible for the final response.
+
+### Model selection for Developer and Tester
+
+Explicitly select the model and reasoning effort when launching either role. Use these
+defaults as guidance and choose a more capable model or higher effort when complexity
+or risk warrants it.
+
+| Role      | Mission                                                            | Model           | Effort             |
+| --------- | ------------------------------------------------------------------ | --------------- | ------------------ |
+| Developer | Elementary mechanical changes                                      | `gpt-6-luna`    | `medium`           |
+| Developer | Routine refactoring                                                | `gpt-6.1-terra` | `low`              |
+| Developer | Well-scoped functional changes                                     | `gpt-6.1-terra` | `medium`           |
+| Developer | Complex or sensitive development                                   | `gpt-6.2-sol`   | `medium` or `high` |
+| Tester    | Test execution and result collection                               | `gpt-6-luna`    | `medium`           |
+| Tester    | Simple investigations                                              | `gpt-6-luna`    | `high`             |
+| Tester    | Routine test implementation                                        | `gpt-6.1-terra` | `medium`           |
+| Tester    | Complex security, concurrency, persistence, or integration testing | `gpt-6.2-sol`   | `medium` or `high` |
+
+Use only model and effort combinations supported by the current environment. If Luna
+does not support `medium`, use `high`. To change the model of an existing agent, launch
+a new agent in the same role with a concise handoff and keep its permanent configuration intact.
 
 ### Architect
 
