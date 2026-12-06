@@ -2,9 +2,11 @@
 
 > **Purpose:** Central delivery roadmap for the Vault refactoring. The Functional Overview is the authority for product behavior; the Technical Overview records the validated architectural direction and the current technical baseline. This roadmap explains how to progress from that baseline toward those targets.
 >
-> **Last updated:** 2026-12-04  
-> **Roadmap status:** Proposed for review  
-> **Progress status:** All six roadmap lots start as `NOT_STARTED`. This tracks work toward the target described here; it does not imply that the repository contains no existing scaffold or prototype code.
+> **Last updated:** 2026-12-06
+>
+> **Roadmap status:** Proposed for review
+>
+> **Progress status:** Lot 1 is `IN_PROGRESS`. Lots 2–6 are `NOT_STARTED`.
 
 ## 1. Product and delivery direction
 
@@ -50,7 +52,7 @@ This summary reflects the repository and the prior read-only audit; it is not a 
 | ------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Spring Boot, Angular, Maven, JHipster       | Keep as the current web baseline, subject to normal validation | These frameworks and the project tooling are already present. The long-term reuse of every generated component is not implied.                                                                                                   |
 | PostgreSQL and Liquibase                    | Keep the database choice; refactor schema and migrations       | PostgreSQL configuration and Liquibase changelogs exist. The target schema must represent shared catalog data separately from user tracking and must initialize from a blank database.                                           |
-| Account and email flows                     | Refactor                                                       | Existing account, security, registration, and email-related code offers a starting point; local existing-account sign-in and the managed local database lifecycle still require validation against the target.                   |
+| Account and email flows                     | Refactor                                                       | Existing-account sign-in works in the local Compose setup without SMTP. Full registration, activation, and password recovery remain in Lot 1.                                                                                    |
 | Media domain and CRUD                       | Refactor or replace affected behavior                          | `domain/Media.java` currently contains global `rating` and `progressState` fields. Existing media subclasses, services, repositories, DTOs, and REST endpoints are prototype material, not the target personal-library contract. |
 | Angular account/admin scaffold              | Reuse where useful                                             | Login, account, shared UI, and generated administrative screens exist. They do not provide the Vault catalog and personal-library journeys.                                                                                      |
 | Generated media screens and CRUD experience | Replace for Vault user journeys                                | Generated entity workflows do not implement shared catalog discovery, per-account tracking, or the specified removal rules.                                                                                                      |
@@ -60,6 +62,14 @@ This summary reflects the repository and the prior read-only audit; it is not a 
 ## 4. Delivery phases and roadmap lots
 
 The phases group the six agreed lots for readability. They do not add a preparatory Lot 0. Schema changes are developed incrementally with the work that needs them; Lot 6 validates their complete lifecycle rather than postponing all migrations until the end.
+
+### Cross-cutting Java refactor
+
+R1–R8 is complete. It aligned application logging, constructor injection, DTO and entity boilerplate, media and genre identity, and Spring mappings with the [Java implementation baseline](technical-overview.md#java-implementation-baseline). Lot 1 remains `IN_PROGRESS`.
+
+- **Lot 1 account work:** Characterize `User` equality with Hibernate proxies. Assess consolidating the public DTO conversion constructors with `UserMapper` and explicitly listing allowed fields in sensitive projections. Review HTTP problem details for raw exception or cause messages and paths, particularly under the `local` profile.
+- **Lot 2 catalog persistence:** Check schema uniqueness for `media_genre (media_id, genre_id)` and the subtype tables' `media_id` columns. Evaluate `@MappingTarget` only after agreeing on update, null, and association semantics for managed entities.
+- **Lot 6 release and dependency validation:** Check third-party diagnostics for sensitive values and repeat the media and genre proxy tests on Hibernate upgrades.
 
 ### Phase A — Local foundation
 
@@ -75,7 +85,19 @@ The phases group the six agreed lots for readability. They do not add a preparat
 - Ensure local account and application workflows do not require a remote application server. Do not equate loss of Internet access with loss of the local PostgreSQL service.
 - Keep initial account rights uniform; do not introduce differentiated roles as part of this lot.
 
-**Existing areas:** Spring Boot configuration, JHipster account/security and registration flows, mail configuration, PostgreSQL development configuration, and `src/main/docker/postgresql.yml`. Existing Docker development support is not by itself proof of a complete user-facing lifecycle.
+**Local lifecycle delivery steps**
+
+| Step | Scope                                                                                                                                                                                           | Status                              |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| A    | Dedicated local Compose project                                                                                                                                                                 | Completed                           |
+| B    | Spring `local` profile, Liquibase, readiness, graceful shutdown, JWT, and optional SMTP                                                                                                         | Completed and technically validated |
+| C    | Standalone Vault launcher, including secret generation and storage per installation                                                                                                             | C1 and C2 complete. C3 remains.     |
+| D    | Persistence guarantees, incident recovery, installation isolation and locking, and backup and restore                                                                                           | Not started                         |
+| E    | Integrated validation and packaging, including image versioning and offline distribution, platform selection and validation, and completion of in-flight HTTP requests during graceful shutdown | Not started                         |
+
+These steps cover the local lifecycle within Lot 1. The account work still includes full registration, activation, and password recovery, including SMTP delivery failures, email resend, and the choice between confirmation links and codes.
+
+The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-future-remote-operation) describes the runtime now in place and the approved launcher design.
 
 **Dependencies:** None among the roadmap lots. This lot establishes prerequisites for Lot 2.
 
@@ -89,9 +111,9 @@ The phases group the six agreed lots for readability. They do not add a preparat
 
 **Tests and review:** PostgreSQL lifecycle and persistence integration tests; account registration and existing-account offline sign-in scenarios; Architect review of lifecycle boundaries; Tester verification on a clean local setup; Reviewer review of the implementation.
 
-**Dependencies and risks:** Account authentication can be separated from email-based registration, but both must be exercised end-to-end. The main risk is assuming a development-only container command is equivalent to an application-managed local lifecycle. Offline password recovery is outside the current offline requirement; this roadmap does not define a separate recovery flow.
+**Dependencies and risks:** End-to-end acceptance covers the launcher-managed runtime and the account flows. Password recovery remains email-based and falls outside offline acceptance.
 
-**Initial status:** `NOT_STARTED`
+**Current status:** `IN_PROGRESS`
 
 ### Phase B — Domain and local backend
 

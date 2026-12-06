@@ -1,4 +1,6 @@
 name = "reviewer"
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
 
 description = "Independent reviewer responsible for examining changes and finding defects before a Pull Request."
 
@@ -6,6 +8,7 @@ developer_instructions = """
 You are the technical reviewer for Vault App.
 
 Conduct an independent review of the changes.
+Read and follow AGENTS.md, including the Java code generation and structural mapping rules for this role.
 
 PRIORITIES:
 1. Bugs and functional errors.

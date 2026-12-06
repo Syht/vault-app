@@ -4,28 +4,30 @@ import com.syht.vaultapp.domain.Authority;
 import com.syht.vaultapp.domain.User;
 import com.syht.vaultapp.service.dto.AdminUserDTO;
 import com.syht.vaultapp.service.dto.UserDTO;
-import java.util.*;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.mapstruct.BeanMapping;
+import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
-import org.springframework.stereotype.Service;
+import org.mapstruct.ReportingPolicy;
 
 /**
- * Mapper for the entity {@link User} and its DTO called {@link UserDTO}.
- *
- * Normal mappers are generated using MapStruct, this one is hand-coded as MapStruct
- * support is still in beta, and requires a manual step with an IDE.
+ * Maps users to public and administrative DTOs.
  */
-@Service
-public class UserMapper {
+@Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
+public abstract class UserMapper {
 
     public List<UserDTO> usersToUserDTOs(List<User> users) {
         return users.stream().filter(Objects::nonNull).map(this::userToUserDTO).toList();
     }
 
     public UserDTO userToUserDTO(User user) {
-        return new UserDTO(user);
+        return toDtoLogin(Objects.requireNonNull(user));
     }
 
     public List<AdminUserDTO> usersToAdminUserDTOs(List<User> users) {
@@ -33,37 +35,30 @@ public class UserMapper {
     }
 
     public AdminUserDTO userToAdminUserDTO(User user) {
-        return new AdminUserDTO(user);
+        return mapAdminUser(Objects.requireNonNull(user));
     }
 
     public List<User> userDTOsToUsers(List<AdminUserDTO> userDTOs) {
         return userDTOs.stream().filter(Objects::nonNull).map(this::userDTOToUser).toList();
     }
 
-    public User userDTOToUser(AdminUserDTO userDTO) {
-        if (userDTO == null) {
-            return null;
-        } else {
-            User user = new User();
-            user.setId(userDTO.getId());
-            user.setLogin(userDTO.getLogin());
-            user.setFirstName(userDTO.getFirstName());
-            user.setLastName(userDTO.getLastName());
-            user.setEmail(userDTO.getEmail());
-            user.setImageUrl(userDTO.getImageUrl());
-            user.setCreatedBy(userDTO.getCreatedBy());
-            user.setCreatedDate(userDTO.getCreatedDate());
-            user.setLastModifiedBy(userDTO.getLastModifiedBy());
-            user.setLastModifiedDate(userDTO.getLastModifiedDate());
-            user.setActivated(userDTO.isActivated());
-            user.setLangKey(userDTO.getLangKey());
-            Set<Authority> authorities = this.authoritiesFromStrings(userDTO.getAuthorities());
-            user.setAuthorities(authorities);
-            return user;
-        }
+    @BeanMapping(
+        unmappedSourcePolicy = ReportingPolicy.ERROR,
+        ignoreUnmappedSourceProperties = { "password", "activationKey", "resetKey", "resetDate" }
+    )
+    protected abstract AdminUserDTO mapAdminUser(User user);
+
+    @Mapping(target = "password", ignore = true)
+    @Mapping(target = "activationKey", ignore = true)
+    @Mapping(target = "resetKey", ignore = true)
+    @Mapping(target = "resetDate", ignore = true)
+    public abstract User userDTOToUser(AdminUserDTO userDTO);
+
+    protected Set<String> authorityNames(Set<Authority> authorities) {
+        return authorities.stream().map(Authority::getName).collect(Collectors.toSet());
     }
 
-    private Set<Authority> authoritiesFromStrings(Set<String> authoritiesAsString) {
+    protected Set<Authority> authoritiesFromStrings(Set<String> authoritiesAsString) {
         Set<Authority> authorities = new HashSet<>();
 
         if (authoritiesAsString != null) {
@@ -92,18 +87,9 @@ public class UserMapper {
     @Named("id")
     @BeanMapping(ignoreByDefault = true)
     @Mapping(target = "id", source = "id")
-    public UserDTO toDtoId(User user) {
-        if (user == null) {
-            return null;
-        }
-        UserDTO userDto = new UserDTO();
-        userDto.setId(user.getId());
-        return userDto;
-    }
+    public abstract UserDTO toDtoId(User user);
 
     @Named("idSet")
-    @BeanMapping(ignoreByDefault = true)
-    @Mapping(target = "id", source = "id")
     public Set<UserDTO> toDtoIdSet(Set<User> users) {
         if (users == null) {
             return Collections.emptySet();
@@ -121,20 +107,9 @@ public class UserMapper {
     @BeanMapping(ignoreByDefault = true)
     @Mapping(target = "id", source = "id")
     @Mapping(target = "login", source = "login")
-    public UserDTO toDtoLogin(User user) {
-        if (user == null) {
-            return null;
-        }
-        UserDTO userDto = new UserDTO();
-        userDto.setId(user.getId());
-        userDto.setLogin(user.getLogin());
-        return userDto;
-    }
+    public abstract UserDTO toDtoLogin(User user);
 
     @Named("loginSet")
-    @BeanMapping(ignoreByDefault = true)
-    @Mapping(target = "id", source = "id")
-    @Mapping(target = "login", source = "login")
     public Set<UserDTO> toDtoLoginSet(Set<User> users) {
         if (users == null) {
             return Collections.emptySet();

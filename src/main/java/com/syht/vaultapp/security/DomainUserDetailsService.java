@@ -4,9 +4,9 @@ import com.syht.vaultapp.domain.Authority;
 import com.syht.vaultapp.domain.User;
 import com.syht.vaultapp.repository.UserRepository;
 import java.util.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.hibernate.validator.internal.constraintvalidators.hv.EmailValidator;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -18,20 +18,16 @@ import org.springframework.transaction.annotation.Transactional;
  * Authenticate a user from the database.
  */
 @Component("userDetailsService")
+@Slf4j
+@RequiredArgsConstructor
 public class DomainUserDetailsService implements UserDetailsService {
 
-    private static final Logger LOG = LoggerFactory.getLogger(DomainUserDetailsService.class);
-
     private final UserRepository userRepository;
-
-    public DomainUserDetailsService(UserRepository userRepository) {
-        this.userRepository = userRepository;
-    }
 
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(final String login) {
-        LOG.debug("Authenticating {}", login);
+        log.debug("Authenticating user");
 
         if (new EmailValidator().isValid(login, null)) {
             return userRepository
