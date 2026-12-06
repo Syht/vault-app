@@ -55,6 +55,18 @@ Adding a local work reuses its catalog entry. An external result is not persiste
 
 The current CRUD surface is a prototype baseline, not a finalized API contract. The target behavior should be described in terms of user operations rather than preserving the current endpoint or service layout.
 
+### Java implementation baseline
+
+The completed R1–R8 refactor uses targeted Lombok annotations for routine accessors, class loggers, and simple Spring constructor injection. Constructors and methods that enforce framework or domain contracts remain explicit. MapStruct generates Spring mappers for structural conversions. Java methods still handle collection contracts, genre resolution, and business logic. The media mapper leaves the Hibernate-managed creation timestamp outside the API mapping. User projections preserve their existing shape, and DTO-to-entity mapping excludes passwords and activation and reset fields. [AGENTS.md](../AGENTS.md) defines the development conventions.
+
+Application logs use selected diagnostic fields. Automatic method tracing records method names and exception types without arguments, return values, exception messages, causes, or stack traces. Sensitive DTO and entity string representations expose only explicitly selected fields. PostgreSQL and Liquibase log at INFO by default. Third-party diagnostics and HTTP problem details remain separate confidentiality surfaces for review.
+
+### Persisted media and genre identity
+
+- All `Media` subtypes share identity by the non-null ID of the root `media` row. A root proxy and a concrete subtype for that row therefore compare equal. `Genre` has its own ID-based identity. Distinct transient instances with null IDs compare unequal.
+- Each identity family uses a stable class-based hash code, independent of concrete type, proxy class, identifier assignment, and mutable fields. This keeps members reachable in hash collections across persistence and proxy comparisons.
+- The identity methods use `HibernateProxy` and `getInternalIdentifier()` for proxies so comparisons can use the identifier without initializing the proxy. The `final` identity methods are a deliberate departure from Jakarta Persistence portability requirements. On Hibernate upgrades, verify symmetry and hash stability for transient, managed, and detached instances, including root and subtype proxies, and verify that equality and hashing issue no SQL. Retest genre collections through persist and merge.
+
 ## 6. Web client and future Android platform
 
 **Current baseline:** the repository contains an Angular client with JHipster account, administration, and shared UI scaffolding. It does not yet contain the Vault catalog or personal-library experience.
@@ -75,7 +87,7 @@ Android is a future platform constraint, not a confirmed implementation target f
 
 ### Approved launcher design
 
-A standalone Java Vault launcher will own the lifecycle of the Compose project. It will reuse a stable project name per installation, supply the local configuration and secrets, discover the assigned host port, wait for the readiness endpoint, and open the browser. The launcher remains to be implemented. The versioning and offline delivery strategy for the images must be defined before distribution.
+A standalone Java Vault launcher will own the lifecycle of the Compose project. It uses standard Java 21 with no external runtime dependencies. C1 provides the launcher scaffold. C2 adds private per-installation configuration and session locking. C3 and later work will connect the launcher to Compose, discover the assigned host port, wait for readiness, and open the browser. The versioning and offline delivery strategy for the images must be defined before distribution.
 
 The user wants to preserve the possibility of a future PostgreSQL instance hosted on a server for multi-user or multi-device access. That is a future operating mode, not the current data-sharing behavior. Moving or exposing PostgreSQL alone would not provide safe multi-device access. Such a mode would require revisiting where the application services run, how clients reach them, authentication and authorization, and the security boundaries around the data. No topology or synchronization behavior is selected here.
 
@@ -83,7 +95,7 @@ The user wants to preserve the possibility of a future PostgreSQL instance hoste
 
 Creating an account requires email confirmation and Internet access. Existing activated accounts can sign in offline using local PostgreSQL. Password recovery requires email.
 
-- **JWT contract.** Compose requires `VAULT_JWT_SECRET` and passes it to the application. The local profile uses it as `jhipster.security.authentication.jwt.base64-secret` for HS512. Spring requires exactly 64 bytes encoded in standard padded Base64 at startup. Tokens expire after 86,400 seconds, or 2,592,000 seconds with Remember Me enabled. Until the launcher exists, validation uses temporary keys supplied at runtime. The launcher will generate a cryptographically random key per installation and store it securely for reuse across restarts. Reusing the key preserves the validity of unexpired tokens. Keep key material out of the repository, distributed configuration, and logs.
+- **JWT contract.** Compose requires `VAULT_JWT_SECRET` and passes it to the application. The local profile uses it as `jhipster.security.authentication.jwt.base64-secret` for HS512. Spring requires exactly 64 bytes encoded in standard padded Base64 at startup. Tokens expire after 86,400 seconds, or 2,592,000 seconds with Remember Me enabled. C2 generates and stores a cryptographically random key per installation. Until Compose is wired into the launcher, runtime validation supplies temporary keys directly. Reusing the key preserves the validity of unexpired tokens. Keep key material out of the repository, distributed configuration, and logs.
 - **SMTP behavior.** With SMTP absent or unreachable, Spring can start and reach readiness. With no SMTP transport configured, registration returns HTTP 503 with `error.registration.mailUnavailable` before writing an account. Password reset requests keep a uniform response and leave stored reset state unchanged. If a configured transport fails during asynchronous delivery, an inactive account can remain pending. Delivery failure handling, resend, and the confirmation link or code design remain part of the account work in Lot 1.
 
 Local account, catalog, and library operations do not depend on external providers. External discovery is attempted only when connectivity is available. Results from providers remain temporary until the user confirms adding a work. Provider selection, supported media, and handling of provider-specific metadata remain open decisions.

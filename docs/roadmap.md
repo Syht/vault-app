@@ -2,8 +2,10 @@
 
 > **Purpose:** Central delivery roadmap for the Vault refactoring. The Functional Overview is the authority for product behavior; the Technical Overview records the validated architectural direction and the current technical baseline. This roadmap explains how to progress from that baseline toward those targets.
 >
-> **Last updated:** 2026-12-04  
-> **Roadmap status:** Proposed for review  
+> **Last updated:** 2026-12-06
+>
+> **Roadmap status:** Proposed for review
+>
 > **Progress status:** Lot 1 is `IN_PROGRESS`. Lots 2–6 are `NOT_STARTED`.
 
 ## 1. Product and delivery direction
@@ -61,6 +63,14 @@ This summary reflects the repository and the prior read-only audit; it is not a 
 
 The phases group the six agreed lots for readability. They do not add a preparatory Lot 0. Schema changes are developed incrementally with the work that needs them; Lot 6 validates their complete lifecycle rather than postponing all migrations until the end.
 
+### Cross-cutting Java refactor
+
+R1–R8 is complete. It aligned application logging, constructor injection, DTO and entity boilerplate, media and genre identity, and Spring mappings with the [Java implementation baseline](technical-overview.md#java-implementation-baseline). Lot 1 remains `IN_PROGRESS`.
+
+- **Lot 1 account work:** Characterize `User` equality with Hibernate proxies. Assess consolidating the public DTO conversion constructors with `UserMapper` and explicitly listing allowed fields in sensitive projections. Review HTTP problem details for raw exception or cause messages and paths, particularly under the `local` profile.
+- **Lot 2 catalog persistence:** Check schema uniqueness for `media_genre (media_id, genre_id)` and the subtype tables' `media_id` columns. Evaluate `@MappingTarget` only after agreeing on update, null, and association semantics for managed entities.
+- **Lot 6 release and dependency validation:** Check third-party diagnostics for sensitive values and repeat the media and genre proxy tests on Hibernate upgrades.
+
 ### Phase A — Local foundation
 
 #### Lot 1 — Local lifecycle, persistence, and accounts
@@ -81,7 +91,7 @@ The phases group the six agreed lots for readability. They do not add a preparat
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | A    | Dedicated local Compose project                                                                                                                                                                 | Completed                           |
 | B    | Spring `local` profile, Liquibase, readiness, graceful shutdown, JWT, and optional SMTP                                                                                                         | Completed and technically validated |
-| C    | Standalone Vault launcher, including secret generation and storage per installation                                                                                                             | Not started                         |
+| C    | Standalone Vault launcher, including secret generation and storage per installation                                                                                                             | C1 and C2 complete. C3 remains.     |
 | D    | Persistence guarantees, incident recovery, installation isolation and locking, and backup and restore                                                                                           | Not started                         |
 | E    | Integrated validation and packaging, including image versioning and offline distribution, platform selection and validation, and completion of in-flight HTTP requests during graceful shutdown | Not started                         |
 
