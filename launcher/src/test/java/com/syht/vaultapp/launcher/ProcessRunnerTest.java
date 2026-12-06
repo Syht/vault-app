@@ -17,6 +17,8 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 @Timeout(15)
@@ -54,6 +56,25 @@ class ProcessRunnerTest {
         assertFalse(result.stderr().truncated());
         assertFalse(result.toString().contains(TEST_VALUE));
         assertFalse(result.toString().contains(STDERR_TEXT));
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void rejectsBatchFilesAndPreQuotedExecutablesOnWindows() throws IOException {
+        ProcessRunner runner = new ProcessRunner(4096);
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
+        assertEquals(
+            ProcessRunner.Status.SUCCESS,
+            runner.run(List.of(java.toString(), "-version"), directory, Map.of(), COMMAND_TIMEOUT).status()
+        );
+        Path cmd = Files.writeString(directory.resolve("probe.CmD"), "@exit /b 0\r\n");
+        Path bat = Files.writeString(directory.resolve("probe.BaT"), "@exit /b 0\r\n");
+        for (String executable : List.of(cmd.toString(), bat.toString(), "\"" + cmd + "\"", "\"" + java + "\"")) {
+            assertEquals(
+                ProcessRunner.Status.START_FAILED,
+                runner.run(List.of(executable, "-version"), directory, Map.of(), COMMAND_TIMEOUT).status()
+            );
+        }
     }
 
     @Test
