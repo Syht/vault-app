@@ -86,6 +86,99 @@ class DockerComposeTest {
     }
 
     @Test
+    void discoversTheOnlyLoopbackPublicationWithTheSameComposeScope() throws Exception {
+        compose.start();
+        scenario = call -> success(call.has("ps") ? CONTAINER : "127.0.0.1:65535\r\n");
+        assertEquals(65535, compose.discoverAppPort());
+        assertCompose(4, 15, "port", "app", "8080");
+        assertCompose(5, 15, "ps", "--all", "--quiet", "app");
+        Call inspect = calls.get(6);
+        assertEquals(
+            List.of(
+                "docker",
+                "--host",
+                ENDPOINT,
+                "container",
+                "inspect",
+                "--format",
+                "{{range $i, $binding := index .NetworkSettings.Ports \"8080/tcp\"}}{{if $i}}{{println}}{{end}}" +
+                "{{$binding.HostIp}}:{{$binding.HostPort}}{{end}}",
+                CONTAINER.strip()
+            ),
+            inspect.command()
+        );
+        assertEquals(Map.of("PATH", "fixture", "COMPOSE_DISABLE_ENV_FILE", "1"), inspect.environment());
+        assertEquals(installation.installationDirectory(), inspect.directory());
+        assertEquals(Duration.ofSeconds(15), inspect.timeout());
+    }
+
+    @Test
+    void refusesMultipleAppContainersEvenWithOneReportedComposePort() throws Exception {
+        compose.start();
+        scenario = call -> success(call.has("ps") ? CONTAINER + "1234567890ab\n" : "127.0.0.1:8081\n");
+        assertProblem(PORT_DISCOVERY_FAILED, compose::discoverAppPort);
+        assertEquals(6, calls.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "127.0.0.1:8081\n127.0.0.1:8082\n", "127.0.0.1:8081\n[::]:8081\n", "127.0.0.1:8082\n", "" })
+    void refusesHiddenBindingsAndDisagreementWithTheComposePort(String bindings) throws Exception {
+        compose.start();
+        scenario = call -> success(call.has("ps") ? CONTAINER : call.has("inspect") ? bindings : "127.0.0.1:8081\n");
+        assertProblem(PORT_DISCOVERY_FAILED, compose::discoverAppPort);
+        assertEquals(7, calls.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "",
+            "0.0.0.0:8080\n",
+            "[::1]:8080",
+            "localhost:8080",
+            "127.0.0.1:0",
+            "127.0.0.1:65536",
+            "127.0.0.1:80 garbage",
+            "127.0.0.1:80\n127.0.0.1:81\n",
+            "127.0.0.1:80\n\n",
+        }
+    )
+    void refusesInvalidOrAmbiguousPortPublications(String publication) throws Exception {
+        compose.start();
+        scenario = call -> success(publication);
+        assertProblem(PORT_DISCOVERY_FAILED, compose::discoverAppPort);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void refusesUnreliablePortOutput(boolean truncated) throws Exception {
+        compose.start();
+        scenario = call ->
+            new ProcessRunner.Result(
+                SUCCESS,
+                OptionalInt.of(0),
+                new ProcessRunner.Output("127.0.0.1:80", truncated, truncated),
+                new ProcessRunner.Output("", false, true)
+            );
+        assertProblem(PORT_DISCOVERY_FAILED, compose::discoverAppPort);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProcessRunner.Status.class, names = { "NON_ZERO_EXIT", "START_FAILED", "TIMED_OUT", "INTERRUPTED" })
+    void refusesFailedPortQueries(ProcessRunner.Status status) throws Exception {
+        compose.start();
+        scenario = call -> result(status, "127.0.0.1:80", installation.jwtSecret());
+        assertProblem(
+            switch (status) {
+                case TIMED_OUT -> CHECK_TIMED_OUT;
+                case INTERRUPTED -> CHECK_INTERRUPTED;
+                default -> PORT_DISCOVERY_FAILED;
+            },
+            compose::discoverAppPort
+        );
+    }
+
+    @Test
     void refusesToAdoptOrRemoveExistingContainers() throws Exception {
         scenario = call -> call.has("container") ? success(CONTAINER) : null;
         assertProblem(PROJECT_PREEXISTING, compose::start);

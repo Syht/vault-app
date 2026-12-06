@@ -18,6 +18,10 @@ final class DockerCompose {
     private static final Duration UP_TIMEOUT = Duration.ofSeconds(330);
     private static final Duration DOWN_TIMEOUT = Duration.ofSeconds(45);
     private static final Pattern CONTAINER_ID = Pattern.compile("[0-9a-f]{12}(?:[0-9a-f]{52})?");
+    private static final Pattern APP_PORT = Pattern.compile("127\\.0\\.0\\.1:([0-9]{1,5})(?:\\r?\\n)?");
+    private static final String APP_PORT_BINDINGS =
+        "{{range $i, $binding := index .NetworkSettings.Ports \"8080/tcp\"}}{{if $i}}{{println}}{{end}}" +
+        "{{$binding.HostIp}}:{{$binding.HostPort}}{{end}}";
 
     private final DockerPrerequisites.Execution execution;
     private final InstallationConfig installation;
@@ -70,6 +74,46 @@ final class DockerCompose {
         if (state == State.STARTED) {
             down();
         }
+    }
+
+    synchronized int discoverAppPort() throws Failure {
+        if (state != State.STARTED) {
+            throw failure(Problem.PORT_DISCOVERY_FAILED, false);
+        }
+        var result = compose(CHECK_TIMEOUT, "port", "app", "8080");
+        requireSuccess(result, Problem.PORT_DISCOVERY_FAILED);
+        int port = parseAppPort(result.stdout());
+
+        // Compose port can report only the first binding. Require one app
+        // container and confirm all its actual TCP bindings for port 8080.
+        var app = compose(CHECK_TIMEOUT, "ps", "--all", "--quiet", "app");
+        requireSuccess(app, Problem.PORT_DISCOVERY_FAILED);
+        List<String> ids = lines(app.stdout(), Problem.PORT_DISCOVERY_FAILED);
+        if (ids.size() != 1 || !CONTAINER_ID.matcher(ids.getFirst()).matches()) {
+            throw failure(Problem.PORT_DISCOVERY_FAILED, false);
+        }
+        var bindings = execution.run(
+            List.of("container", "inspect", "--format", APP_PORT_BINDINGS, ids.getFirst()),
+            installation.installationDirectory(),
+            CHECK_TIMEOUT
+        );
+        requireSuccess(bindings, Problem.PORT_DISCOVERY_FAILED);
+        if (parseAppPort(bindings.stdout()) != port) {
+            throw failure(Problem.PORT_DISCOVERY_FAILED, false);
+        }
+        return port;
+    }
+
+    private int parseAppPort(ProcessRunner.Output output) throws Failure {
+        var address = APP_PORT.matcher(output.text());
+        if (!readable(output) || !address.matches()) {
+            throw failure(Problem.PORT_DISCOVERY_FAILED, false);
+        }
+        int port = Integer.parseInt(address.group(1));
+        if (port < 1 || port > 65535) {
+            throw failure(Problem.PORT_DISCOVERY_FAILED, false);
+        }
+        return port;
     }
 
     private void handleFailedStart(ProcessRunner.Result result) throws Failure {
@@ -196,6 +240,7 @@ final class DockerCompose {
         START_UNCERTAIN,
         STOP_FAILED,
         STOP_UNCERTAIN,
+        PORT_DISCOVERY_FAILED,
     }
 
     static final class Failure extends Exception {
