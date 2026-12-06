@@ -2,6 +2,8 @@ package com.syht.vaultapp.web.rest.vm;
 
 import com.syht.vaultapp.service.dto.AdminUserDTO;
 import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.Setter;
 
 /**
  * View Model extending the AdminUserDTO, which is meant to be used in the user management UI.
@@ -13,19 +15,9 @@ public class ManagedUserVM extends AdminUserDTO {
     public static final int PASSWORD_MAX_LENGTH = 100;
 
     @Size(min = PASSWORD_MIN_LENGTH, max = PASSWORD_MAX_LENGTH)
+    @Getter
+    @Setter
     private String password;
-
-    public ManagedUserVM() {
-        // Empty constructor needed for Jackson.
-    }
-
-    public String getPassword() {
-        return password;
-    }
-
-    public void setPassword(String password) {
-        this.password = password;
-    }
 
     // prettier-ignore
     @Override

@@ -2,12 +2,16 @@ package com.syht.vaultapp.web.rest.vm;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.ToString;
 
 /**
  * View Model object for storing a user's credentials.
  */
 @ToString(onlyExplicitlyIncluded = true, doNotUseGetters = true)
+@Getter
+@Setter
 public class LoginVM {
 
     @NotNull
@@ -20,28 +24,4 @@ public class LoginVM {
 
     @ToString.Include
     private boolean rememberMe;
-
-    public String getUsername() {
-        return username;
-    }
-
-    public void setUsername(String username) {
-        this.username = username;
-    }
-
-    public String getPassword() {
-        return password;
-    }
-
-    public void setPassword(String password) {
-        this.password = password;
-    }
-
-    public boolean isRememberMe() {
-        return rememberMe;
-    }
-
-    public void setRememberMe(boolean rememberMe) {
-        this.rememberMe = rememberMe;
-    }
 }
