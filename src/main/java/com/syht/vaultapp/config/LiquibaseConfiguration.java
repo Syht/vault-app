@@ -3,6 +3,7 @@ package com.syht.vaultapp.config;
 import java.util.concurrent.Executor;
 import javax.sql.DataSource;
 import liquibase.integration.spring.SpringLiquibase;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -18,13 +19,10 @@ import tech.jhipster.config.liquibase.SpringLiquibaseUtil;
 
 @Configuration
 @Slf4j
+@RequiredArgsConstructor
 public class LiquibaseConfiguration {
 
     private final Environment env;
-
-    public LiquibaseConfiguration(Environment env) {
-        this.env = env;
-    }
 
     @Value("${application.liquibase.async-start:true}")
     private Boolean asyncStart;

@@ -1,6 +1,7 @@
 package com.syht.vaultapp.config;
 
 import java.util.concurrent.Executor;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
 import org.springframework.aop.interceptor.SimpleAsyncUncaughtExceptionHandler;
@@ -19,13 +20,10 @@ import tech.jhipster.async.ExceptionHandlingAsyncTaskExecutor;
 @EnableScheduling
 @Profile("!testdev & !testprod")
 @Slf4j
+@RequiredArgsConstructor
 public class AsyncConfiguration implements AsyncConfigurer {
 
     private final TaskExecutionProperties taskExecutionProperties;
-
-    public AsyncConfiguration(TaskExecutionProperties taskExecutionProperties) {
-        this.taskExecutionProperties = taskExecutionProperties;
-    }
 
     @Override
     @Bean(name = "taskExecutor")

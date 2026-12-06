@@ -8,6 +8,7 @@ import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.SpringApplication;
@@ -21,13 +22,10 @@ import tech.jhipster.config.JHipsterConstants;
 @SpringBootApplication
 @EnableConfigurationProperties({ LiquibaseProperties.class, ApplicationProperties.class })
 @Slf4j
+@RequiredArgsConstructor
 public class VaultApp {
 
     private final Environment env;
-
-    public VaultApp(Environment env) {
-        this.env = env;
-    }
 
     /**
      * Initializes vaultApp.

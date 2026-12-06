@@ -5,19 +5,17 @@ import com.syht.vaultapp.api.model.ComicsDTO;
 import com.syht.vaultapp.service.ComicsService;
 import java.net.URI;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api")
+@RequiredArgsConstructor
 public class ComicsResource implements ComicsApi {
 
     private final ComicsService comicsService;
-
-    public ComicsResource(final ComicsService pComicsService) {
-        comicsService = pComicsService;
-    }
 
     /**
      * POST /comics : Create a new comics

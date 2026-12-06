@@ -5,19 +5,17 @@ import com.syht.vaultapp.api.model.AnimeDTO;
 import com.syht.vaultapp.service.AnimeService;
 import java.net.URI;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api")
+@RequiredArgsConstructor
 public class AnimeResource implements AnimeApi {
 
     private final AnimeService animeService;
-
-    public AnimeResource(final AnimeService pAnimeService) {
-        animeService = pAnimeService;
-    }
 
     /**
      * POST /anime : Create a new anime

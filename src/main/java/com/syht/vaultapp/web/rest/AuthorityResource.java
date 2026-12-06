@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -24,6 +25,7 @@ import tech.jhipster.web.util.ResponseUtil;
 @RequestMapping("/api/authorities")
 @Transactional
 @Slf4j
+@RequiredArgsConstructor
 public class AuthorityResource {
 
     private static final String ENTITY_NAME = "adminAuthority";
@@ -32,10 +34,6 @@ public class AuthorityResource {
     private String applicationName;
 
     private final AuthorityRepository authorityRepository;
-
-    public AuthorityResource(AuthorityRepository authorityRepository) {
-        this.authorityRepository = authorityRepository;
-    }
 
     /**
      * {@code POST  /authorities} : Create a new authority.

@@ -4,6 +4,7 @@ import com.syht.vaultapp.service.UserService;
 import com.syht.vaultapp.service.dto.UserDTO;
 import java.util.*;
 import java.util.Collections;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +19,7 @@ import tech.jhipster.web.util.PaginationUtil;
 @RestController
 @RequestMapping("/api")
 @Slf4j
+@RequiredArgsConstructor
 public class PublicUserResource {
 
     private static final List<String> ALLOWED_ORDERED_PROPERTIES = Collections.unmodifiableList(
@@ -25,10 +27,6 @@ public class PublicUserResource {
     );
 
     private final UserService userService;
-
-    public PublicUserResource(UserService userService) {
-        this.userService = userService;
-    }
 
     /**
      * {@code GET /users} : get all users with only public information - calling this method is allowed for anyone.

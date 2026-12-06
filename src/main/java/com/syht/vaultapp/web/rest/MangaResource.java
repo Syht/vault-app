@@ -5,19 +5,17 @@ import com.syht.vaultapp.api.model.MangaDTO;
 import com.syht.vaultapp.service.MangaService;
 import java.net.URI;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api")
+@RequiredArgsConstructor
 public class MangaResource implements MangaApi {
 
     private final MangaService mangaService;
-
-    public MangaResource(final MangaService pMangaService) {
-        mangaService = pMangaService;
-    }
 
     /**
      * POST /manga : Create a new manga

@@ -4,6 +4,7 @@ import com.syht.vaultapp.domain.Authority;
 import com.syht.vaultapp.domain.User;
 import com.syht.vaultapp.repository.UserRepository;
 import java.util.*;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.validator.internal.constraintvalidators.hv.EmailValidator;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -18,13 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component("userDetailsService")
 @Slf4j
+@RequiredArgsConstructor
 public class DomainUserDetailsService implements UserDetailsService {
 
     private final UserRepository userRepository;
-
-    public DomainUserDetailsService(UserRepository userRepository) {
-        this.userRepository = userRepository;
-    }
 
     @Override
     @Transactional(readOnly = true)
