@@ -1,82 +1,54 @@
-import { AfterViewInit, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { RouterModule } from '@angular/router';
-import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-
-import { EMAIL_ALREADY_USED_TYPE, LOGIN_ALREADY_USED_TYPE } from 'app/config/error.constants';
+import { Router, RouterModule } from '@angular/router';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import SharedModule from 'app/shared/shared.module';
-import PasswordStrengthBarComponent from '../password/password-strength-bar/password-strength-bar.component';
 import { RegisterService } from './register.service';
+import { finalize } from 'rxjs';
 
 @Component({
   standalone: true,
   selector: 'jhi-register',
-  imports: [SharedModule, RouterModule, FormsModule, ReactiveFormsModule, PasswordStrengthBarComponent],
+  imports: [SharedModule, RouterModule, ReactiveFormsModule],
   templateUrl: './register.component.html',
 })
-export default class RegisterComponent implements AfterViewInit {
-  login = viewChild.required<ElementRef>('login');
-
-  doNotMatch = signal(false);
-  error = signal(false);
-  errorEmailExists = signal(false);
-  errorUserExists = signal(false);
-  success = signal(false);
-
+export default class RegisterComponent {
+  error = signal('');
+  busy = signal(false);
   registerForm = new FormGroup({
     login: new FormControl('', {
       nonNullable: true,
       validators: [
         Validators.required,
-        Validators.minLength(1),
         Validators.maxLength(50),
         Validators.pattern('^[a-zA-Z0-9!$&*+=?^_`{|}~.-]+@[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)*$|^[_.@A-Za-z0-9-]+$'),
       ],
     }),
     email: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.minLength(5), Validators.maxLength(254), Validators.email],
-    }),
-    password: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.minLength(4), Validators.maxLength(50)],
-    }),
-    confirmPassword: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.minLength(4), Validators.maxLength(50)],
+      validators: [Validators.required, Validators.email, Validators.minLength(5), Validators.maxLength(254)],
     }),
   });
-
-  private registerService = inject(RegisterService);
-
-  ngAfterViewInit(): void {
-    this.login().nativeElement.focus();
-  }
-
+  private service = inject(RegisterService);
+  private router = inject(Router);
   register(): void {
-    this.doNotMatch.set(false);
-    this.error.set(false);
-    this.errorEmailExists.set(false);
-    this.errorUserExists.set(false);
-
-    const { password, confirmPassword } = this.registerForm.getRawValue();
-    if (password !== confirmPassword) {
-      this.doNotMatch.set(true);
-    } else {
-      const { login, email } = this.registerForm.getRawValue();
-      this.registerService
-        .save({ login, email, password, langKey: 'en' })
-        .subscribe({ next: () => this.success.set(true), error: response => this.processError(response) });
-    }
-  }
-
-  private processError(response: HttpErrorResponse): void {
-    if (response.status === 400 && response.error.type === LOGIN_ALREADY_USED_TYPE) {
-      this.errorUserExists.set(true);
-    } else if (response.status === 400 && response.error.type === EMAIL_ALREADY_USED_TYPE) {
-      this.errorEmailExists.set(true);
-    } else {
-      this.error.set(true);
-    }
+    if (this.registerForm.invalid || this.busy()) return;
+    this.error.set('');
+    const { login, email } = this.registerForm.getRawValue();
+    this.busy.set(true);
+    this.service
+      .save({ login, email, langKey: 'en' })
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () => void this.router.navigate(['/account/activate'], { state: { email } }),
+        error: (response: HttpErrorResponse) =>
+          this.error.set(
+            response.status === 503
+              ? 'Email confirmation is unavailable. Please try later.'
+              : response.status === 409 || response.status === 400
+                ? 'Registration could not be completed. Check your details or resume activation.'
+                : 'Registration failed. Please try again later.',
+          ),
+      });
   }
 }
