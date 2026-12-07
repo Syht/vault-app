@@ -49,7 +49,13 @@ Adding a local work reuses its catalog entry. An external result is not persiste
 
 ## 5. Backend responsibilities
 
-**Current baseline:** Spring Boot services expose the current media CRUD operations, with persistence through JPA repositories and database migrations through Liquibase. The media APIs and DTOs are generated from OpenAPI specifications.
+**Current baseline:** The catalog backend is technically complete on `feature/catalog-management` and awaits integration. Authenticated users can browse, search, create, replace and explicitly delete shared works through six typed media APIs. Personal-library operations and the transactional create-and-add journey remain in [#13](https://github.com/Syht/vault-app/issues/13). The media APIs and DTOs are generated from OpenAPI specifications.
+
+### Local catalog REST contract
+
+The authenticated collections are `/api/anime`, `/api/book`, `/api/comics`, `/api/film`, `/api/manga` and `/api/series`, with details at `/{id}`. IDs are `int64`. Lists accept `title`, `releaseState` and `genre` filters, `page` and `size` (default 0 and 10; maximum size 100). Title search uses the shared normalization rules and literal matching; results are ordered by normalized title and ID. `X-Total-Count` and `Link` provide pagination metadata. Lists and details expose the shared `overallRating` when available and `inLibrary` for the authenticated account, without exposing personal ratings. Related data is loaded in batches.
+
+`POST` creates a catalog work without a client-supplied ID. `PUT /{id}` replaces editable fields completely: absent optional values are cleared, as are genres when absent or empty. The body ID must be absent or match the path. The type, creation date, calculated values and personal library entries are not client-editable. `DELETE /{id}` removes only an unreferenced work and retains shared genres. Invalid input returns `400`; a missing work or wrong subtype returns `404`; duplicate identity and referenced deletion return `409` with `error.catalog.duplicate` and `error.catalog.referenced`, respectively. PostgreSQL enforces the final integrity checks under concurrency. See the [OpenAPI contract](../src/main/resources/openapi/media-api-contract.yaml) for request and response details.
 
 **Target direction:** the local application services should enforce the distinction between catalog operations and personal library operations. Each request involving personal tracking must be associated with the authenticated account. Shared metadata, publication status, and the overall rating are common to all accounts; consumption status, progress, and each user's personal rating are private to that account. The overall rating is the arithmetic mean of the personal ratings for the work. The backend remains responsible for consistent validation and error reporting across clients.
 
@@ -169,6 +175,8 @@ The following assessment records the baseline and direction for the local web ap
 ## 11. Migration and test strategy
 
 The media schema is initialized directly from the refactored changelog. Databases initialized with the former media changelogs are incompatible with this rewritten history: Liquibase may reject their recorded checksums, and no upgrade path or conversion of old business data is provided. Do not bypass Liquibase checks or delete existing data or volumes to address this incompatibility. Account, authority, activation, and recovery schema and system data remain in their existing changelogs. The old global rating and progress values and old `RELEASED` value are not converted.
+
+The corrected genre CSV is loaded only in the test context. A persistent test database initialized with its earlier contents may also fail Liquibase checksum validation and requires an explicit migration or recreation of disposable test data.
 
 Testing should be built around observable responsibilities and user journeys:
 
