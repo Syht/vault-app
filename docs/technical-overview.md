@@ -156,19 +156,19 @@ Android storage remains an open architectural decision. These rules and their Un
 
 The following assessment records the baseline and direction for the local web application.
 
-| Existing area                                           | Assessment                                         | Reason                                                                                                                                            |
-| ------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spring Boot, Angular, Maven, and JHipster baseline      | **Keep as the current web baseline**               | These are the technologies present in the repository. Continued long-term use of every generated component has not been separately decided.       |
-| PostgreSQL                                              | **Keep**                                           | PostgreSQL is the validated local database choice.                                                                                                |
-| Local account authentication                            | **Keep local sign-in and completed account flows** | Activated accounts can sign in without SMTP; registration and recovery use email codes.                                                           |
-| Descriptive media fields and supported media categories | **Refactor**                                       | Shared catalog metadata remains separate from personal tracking.                                                                                  |
-| Current media status, rating, and CRUD behavior         | **Replace**                                        | These do not support independent account tracking, position-based progress, or removal from a personal library without deleting the catalog work. |
-| Current Angular home and generated entity screens       | **Replace for Vault user journeys**                | They are scaffolding and do not implement catalog discovery or personal tracking.                                                                 |
-| Liquibase media schema and sample data                  | **Refactor for Lot 2**                             | The schema represents personal libraries; disposable media samples are loaded in the test context.                                                |
+| Existing area                                           | Assessment                                         | Reason                                                                                                                                      |
+| ------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spring Boot, Angular, Maven, and JHipster baseline      | **Keep as the current web baseline**               | These are the technologies present in the repository. Continued long-term use of every generated component has not been separately decided. |
+| PostgreSQL                                              | **Keep**                                           | PostgreSQL is the validated local database choice.                                                                                          |
+| Local account authentication                            | **Keep local sign-in and completed account flows** | Activated accounts can sign in without SMTP; registration and recovery use email codes.                                                     |
+| Descriptive media fields and supported media categories | **Refactor**                                       | Shared catalog metadata remains separate from personal tracking.                                                                            |
+| Media tracking model and CRUD behavior                  | **Model implemented; CRUD to replace**             | `LibraryEntry` holds independent tracking; the existing CRUD does not yet expose the target library operations.                             |
+| Current Angular home and generated entity screens       | **Replace for Vault user journeys**                | They are scaffolding and do not implement catalog discovery or personal tracking.                                                           |
+| Liquibase media schema and sample data                  | **Refactored in Lot 2**                            | The schema represents personal libraries; disposable media samples are loaded in the test context.                                          |
 
 ## 11. Migration and test strategy
 
-The media schema is initialized directly from the refactored changelog. Compatibility with databases initialized using the former media schema and migration of prior business data are outside scope. Account, authority, activation, and recovery schema and system data remain in their existing changelogs. The old global rating and progress values and old `RELEASED` value are not converted.
+The media schema is initialized directly from the refactored changelog. Databases initialized with the former media changelogs are incompatible with this rewritten history: Liquibase may reject their recorded checksums, and no upgrade path or conversion of old business data is provided. Do not bypass Liquibase checks or delete existing data or volumes to address this incompatibility. Account, authority, activation, and recovery schema and system data remain in their existing changelogs. The old global rating and progress values and old `RELEASED` value are not converted.
 
 Testing should be built around observable responsibilities and user journeys:
 

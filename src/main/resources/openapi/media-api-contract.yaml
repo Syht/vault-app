@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: VaultApp Media API
-  description: REST API for managing different types of media (manga, series, films, comics, books, anime)
+  description: REST API for managing media; titles are required and must contain a non-whitespace character.
   version: 1.0.0
 servers:
   - url: http://localhost:8080/api

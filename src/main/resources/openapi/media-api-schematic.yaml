@@ -12,12 +12,14 @@ components:
           anime: "#/components/schemas/AnimeDTO"
       type: object
       required:
+        - title
         - releaseState
       properties:
         id:
           type: integer
         title:
           type: string
+          x-field-extra-annotation: '@com.syht.vaultapp.web.rest.validation.ValidMediaTitle'
         description:
           type: string
         releaseDate:

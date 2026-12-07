@@ -111,6 +111,15 @@ class LibraryEntryPersistenceIT {
             assertThat(remaining.getTitle()).isEqualTo("Library entry lifecycle");
             assertThat(remaining.getGenres()).extracting(Genre::getId).containsExactly(genreId);
         });
+        libraryEntryRepository.delete(libraryEntryRepository.findByUserIdAndMediaId(firstUser.getId(), mediaId).orElseThrow());
+        libraryEntryRepository.flush();
+        entityManager.clear();
+        assertThat(mediaRepository.findMangaById(mediaId)).isPresent();
+        mediaRepository.deleteById(mediaId);
+        mediaRepository.flush();
+        entityManager.clear();
+        assertThat(mediaRepository.findMangaById(mediaId)).isEmpty();
+        assertThat(genreRepository.findById(genreId)).isPresent();
     }
 
     @Test
