@@ -92,13 +92,7 @@ paths:
 
   /library/entries/{mediaId}:
     parameters:
-      - name: mediaId
-        in: path
-        required: true
-        description: The shared catalog media identifier
-        schema:
-          type: integer
-          format: int64
+      - $ref: '#/components/parameters/LibraryEntryMediaId'
     get:
       tags: [Library]
       summary: Get the authenticated account's library entry for a work
@@ -111,7 +105,7 @@ paths:
         '401':
           description: Authentication required
         '404':
-          description: The work is absent from the account's library
+          $ref: '#/components/responses/LibraryEntryNotFound'
     put:
       tags: [Library]
       summary: Add an existing catalog work to the library
@@ -140,6 +134,118 @@ paths:
           description: The work is absent from the account's library
         '401':
           description: Authentication required
+
+  /library/entries/{mediaId}/progress-state:
+    parameters:
+      - $ref: '#/components/parameters/LibraryEntryMediaId'
+    put:
+      tags: [Library]
+      summary: Set the authenticated account's consumption status for a work
+      description: Any status can be selected at any time. The entry's progress position and rating are preserved.
+      operationId: updateLibraryProgressState
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LibraryProgressStateRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/UpdatedLibraryEntry'
+        '400':
+          $ref: '#/components/responses/LibraryTrackingBadRequest'
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/LibraryEntryNotFound'
+
+  /library/entries/{mediaId}/progress:
+    parameters:
+      - $ref: '#/components/parameters/LibraryEntryMediaId'
+    put:
+      tags: [Library]
+      summary: Set the authenticated account's progress position for a work
+      description: >-
+        Supply a page for books, a volume for comics, a chapter for manga, or a season and episode together for anime and series.
+        Films have no progress position. The entry's consumption status and personal rating are preserved.
+      operationId: updateLibraryProgress
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LibraryProgressRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/UpdatedLibraryEntry'
+        '400':
+          $ref: '#/components/responses/LibraryTrackingBadRequest'
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/LibraryEntryNotFound'
+    delete:
+      tags: [Library]
+      summary: Clear the authenticated account's progress position for a work
+      description: Clearing an unset position returns the same response. The entry's consumption status and personal rating are preserved.
+      operationId: clearLibraryProgress
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: The progress position is unset
+        '400':
+          description: Invalid media identifier
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/LibraryEntryNotFound'
+
+  /library/entries/{mediaId}/rating:
+    parameters:
+      - $ref: '#/components/parameters/LibraryEntryMediaId'
+    put:
+      tags: [Library]
+      summary: Set the authenticated account's personal rating for a work
+      description: The entry's consumption status and progress position are preserved. The shared overall rating reflects the new personal rating.
+      operationId: updateLibraryRating
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LibraryRatingRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/UpdatedLibraryEntry'
+        '400':
+          $ref: '#/components/responses/LibraryTrackingBadRequest'
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/LibraryEntryNotFound'
+    delete:
+      tags: [Library]
+      summary: Clear the authenticated account's personal rating for a work
+      description: Clearing an unset rating returns the same response. The entry's consumption status and progress position are preserved.
+      operationId: clearLibraryRating
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: The personal rating is unset
+        '400':
+          description: Invalid media identifier
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/LibraryEntryNotFound'
 
   /manga:
     get:
@@ -1090,6 +1196,14 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    LibraryEntryMediaId:
+      name: mediaId
+      in: path
+      required: true
+      description: The shared catalog media identifier
+      schema:
+        type: integer
+        format: int64
     CatalogPage:
       name: page
       in: query
@@ -1165,6 +1279,16 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/LibraryEntryDTO'
+    UpdatedLibraryEntry:
+      description: The account's updated library entry and shared catalog work
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LibraryEntryDTO'
+    LibraryTrackingBadRequest:
+      description: Invalid request body, media identifier or tracking value
+    LibraryEntryNotFound:
+      description: The work is absent from the account's library
     CatalogWriteBadRequest:
       description: Invalid request body, identifier or catalog data
     CatalogWriteNotFound:
@@ -1174,6 +1298,55 @@ components:
     CatalogWorkReferenced:
       description: At least one personal library references this work. The problem message is `error.catalog.referenced`.
   schemas:
+    LibraryProgressStateRequest:
+      type: object
+      required: [progressState]
+      properties:
+        progressState:
+          $ref: '#/components/schemas/ProgressState'
+    LibraryProgressRequest:
+      type: object
+      description: Specify one position for the media type. For episodic works, season and episode are both required.
+      properties:
+        page:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+          x-field-extra-annotation: '@com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = com.syht.vaultapp.api.json.LibraryTrackingNumbers.Position.class)'
+        volume:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+          x-field-extra-annotation: '@com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = com.syht.vaultapp.api.json.LibraryTrackingNumbers.Position.class)'
+        chapter:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+          x-field-extra-annotation: '@com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = com.syht.vaultapp.api.json.LibraryTrackingNumbers.Position.class)'
+        season:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+          x-field-extra-annotation: '@com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = com.syht.vaultapp.api.json.LibraryTrackingNumbers.Position.class)'
+        episode:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+          x-field-extra-annotation: '@com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = com.syht.vaultapp.api.json.LibraryTrackingNumbers.Position.class)'
+    LibraryRatingRequest:
+      type: object
+      required: [personalRating]
+      properties:
+        personalRating:
+          type: number
+          minimum: 1
+          maximum: 10
+          multipleOf: 0.5
     LibraryEntryDTO:
       type: object
       required: [media, progressState]

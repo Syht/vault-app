@@ -20,10 +20,14 @@ import com.syht.vaultapp.IntegrationTest;
 import com.syht.vaultapp.api.model.MediaGenre;
 import com.syht.vaultapp.api.model.ProgressState;
 import com.syht.vaultapp.api.model.ReleaseState;
+import com.syht.vaultapp.domain.Anime;
 import com.syht.vaultapp.domain.Book;
+import com.syht.vaultapp.domain.Comics;
+import com.syht.vaultapp.domain.Film;
 import com.syht.vaultapp.domain.LibraryEntry;
 import com.syht.vaultapp.domain.Manga;
 import com.syht.vaultapp.domain.Media;
+import com.syht.vaultapp.domain.Series;
 import com.syht.vaultapp.domain.User;
 import com.syht.vaultapp.repository.GenreRepository;
 import com.syht.vaultapp.repository.LibraryEntryRepository;
@@ -40,13 +44,16 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -71,6 +78,9 @@ class LibraryResourceIT {
 
     private static final String LIBRARY = "/api/library/entries";
     private static final String ENTRY = LIBRARY + "/{mediaId}";
+    private static final String PROGRESS_STATE = ENTRY + "/progress-state";
+    private static final String PROGRESS = ENTRY + "/progress";
+    private static final String RATING = ENTRY + "/rating";
     private static final String CATALOG_WORK_CREATED = "X-Catalog-Work-Created";
     private static final LocalDate RELEASE_DATE = LocalDate.of(2024, 5, 1);
 
@@ -134,6 +144,11 @@ class LibraryResourceIT {
         mockMvc.perform(put(ENTRY, 1)).andExpect(status().isUnauthorized());
         mockMvc.perform(post(LIBRARY).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
         mockMvc.perform(delete(ENTRY, 1)).andExpect(status().isUnauthorized());
+        mockMvc.perform(trackingRequest(PROGRESS_STATE, 1, "{\"progressState\":\"IN_PROGRESS\"}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(trackingRequest(PROGRESS, 1, "{\"chapter\":3}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(trackingRequest(RATING, 1, "{\"personalRating\":7.5}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(PROGRESS, 1)).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(RATING, 1)).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -351,6 +366,241 @@ class LibraryResourceIT {
     }
 
     @Test
+    void updatesEveryProgressStateWithoutChangingPositionOrRating() throws Exception {
+        var manga = new Manga();
+        long mediaId = saveMedia(manga, title("State changes"), null);
+        saveEntry(owner, manga, ProgressState.TO_CONSUME, 4, "7.5");
+
+        for (ProgressState target : List.of(
+            ProgressState.IN_PROGRESS,
+            ProgressState.FINISHED,
+            ProgressState.IN_PROGRESS,
+            ProgressState.DROPPED,
+            ProgressState.DROPPED,
+            ProgressState.TO_CONSUME
+        )) {
+            String payload =
+                """
+                {"progressState":"%s"}
+                """.formatted(target);
+            as(owner, trackingRequest(PROGRESS_STATE, mediaId, payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.media.id").value(mediaId))
+                .andExpect(jsonPath("$.progressState").value(target.toString()))
+                .andExpect(jsonPath("$.chapter").value(4))
+                .andExpect(jsonPath("$.personalRating").value(7.5));
+            as(owner, get(LIBRARY).param("progressState", target.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].progressState").value(target.toString()));
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("positionRequests")
+    void updatesAndClearsThePositionForEachSupportedMediaType(Media media, String position, String invalidPosition) throws Exception {
+        long mediaId = saveMedia(media, title("Tracked position"), null);
+        saveEntry(owner, media, ProgressState.DROPPED, null, "8.5");
+
+        String saved = as(owner, trackingRequest(PROGRESS, mediaId, position))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressState").value("DROPPED"))
+            .andExpect(jsonPath("$.personalRating").value(8.5))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+        var positionFields = objectMapper.readTree(position).properties();
+        var entry = objectMapper.readTree(saved);
+        positionFields.forEach(field -> assertThat(entry.get(field.getKey())).isEqualTo(field.getValue()));
+
+        as(owner, trackingRequest(PROGRESS, mediaId, invalidPosition)).andExpect(status().isBadRequest());
+        as(owner, get(ENTRY, mediaId)).andExpect(status().isOk()).andExpect(content().json(saved));
+
+        as(owner, delete(PROGRESS, mediaId)).andExpect(status().isNoContent());
+        as(owner, delete(PROGRESS, mediaId)).andExpect(status().isNoContent());
+        var cleared = as(owner, get(ENTRY, mediaId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressState").value("DROPPED"))
+            .andExpect(jsonPath("$.personalRating").value(8.5));
+        for (var field : positionFields) {
+            cleared.andExpect(jsonPath("$." + field.getKey()).doesNotExist());
+        }
+    }
+
+    static Stream<Arguments> positionRequests() {
+        return Stream.of(
+            Arguments.of(new Book(), "{\"page\":12}", "{\"chapter\":7}"),
+            Arguments.of(new Comics(), "{\"volume\":2}", "{\"page\":12}"),
+            Arguments.of(new Manga(), "{\"chapter\":7}", "{\"volume\":2}"),
+            Arguments.of(new Anime(), "{\"season\":1,\"episode\":3}", "{\"season\":1}"),
+            Arguments.of(new Series(), "{\"season\":2,\"episode\":4}", "{\"episode\":4}")
+        );
+    }
+
+    @Test
+    void rejectsAnyPositionForAFilmAndAllowsRepeatedClearing() throws Exception {
+        long mediaId = saveMedia(new Film(), title("Film without position"), null);
+        as(owner, put(ENTRY, mediaId)).andExpect(status().isCreated());
+
+        as(owner, trackingRequest(PROGRESS, mediaId, "{\"page\":3}")).andExpect(status().isBadRequest());
+        as(owner, trackingRequest(PROGRESS, mediaId, "{\"season\":1,\"episode\":3}")).andExpect(status().isBadRequest());
+        as(owner, delete(PROGRESS, mediaId)).andExpect(status().isNoContent());
+        as(owner, delete(PROGRESS, mediaId)).andExpect(status().isNoContent());
+        as(owner, get(ENTRY, mediaId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressState").value("TO_CONSUME"))
+            .andExpect(jsonPath("$.page").doesNotExist())
+            .andExpect(jsonPath("$.season").doesNotExist())
+            .andExpect(jsonPath("$.episode").doesNotExist());
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|',
+        value = {
+            "progress-state | {}",
+            "progress-state | {\"progressState\":null}",
+            "progress-state | {\"progressState\":\"UNKNOWN\"}",
+            "progress | {}",
+            "progress | {\"chapter\":null}",
+            "progress | {\"chapter\":0}",
+            "progress | {\"chapter\":-1}",
+            "progress | {\"chapter\":2.5}",
+            "progress | {\"chapter\":\"3\"}",
+            "progress | {\"chapter\":2147483648}",
+            "progress | {\"page\":2,\"chapter\":3}",
+            "rating | {}",
+            "rating | {\"personalRating\":null}",
+            "rating | {\"personalRating\":0.5}",
+            "rating | {\"personalRating\":10.5}",
+            "rating | {\"personalRating\":7.25}",
+            "rating | {\"personalRating\":\"7.5\"}",
+        }
+    )
+    void rejectsInvalidTrackingWithoutChangingTheEntry(String suffix, String payload) throws Exception {
+        var manga = new Manga();
+        long mediaId = saveMedia(manga, title("Invalid tracking"), null);
+        saveEntry(owner, manga, ProgressState.IN_PROGRESS, 4, "7.5");
+
+        as(owner, trackingRequest(ENTRY + "/" + suffix, mediaId, payload))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        as(owner, get(ENTRY, mediaId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressState").value("IN_PROGRESS"))
+            .andExpect(jsonPath("$.chapter").value(4))
+            .andExpect(jsonPath("$.personalRating").value(7.5));
+    }
+
+    @Test
+    void recalculatesTheCatalogMeanAfterRatingChangesAndClears() throws Exception {
+        var manga = new Manga();
+        long mediaId = saveMedia(manga, title("Rating changes"), null);
+        saveEntry(owner, manga, ProgressState.FINISHED, 4, null);
+        saveEntry(otherUser, manga, ProgressState.IN_PROGRESS, 12, "8.5");
+
+        as(owner, trackingRequest(RATING, mediaId, "{\"personalRating\":1}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressState").value("FINISHED"))
+            .andExpect(jsonPath("$.chapter").value(4))
+            .andExpect(jsonPath("$.personalRating").value(1.0))
+            .andExpect(jsonPath("$.media.overallRating").value(4.75));
+        as(owner, trackingRequest(RATING, mediaId, "{\"personalRating\":10}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.personalRating").value(10.0))
+            .andExpect(jsonPath("$.media.overallRating").value(9.25));
+        as(otherUser, get("/api/manga/{id}", mediaId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.overallRating").value(9.25))
+            .andExpect(jsonPath("$.personalRating").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.progressState").doesNotHaveJsonPath());
+
+        as(owner, delete(RATING, mediaId)).andExpect(status().isNoContent());
+        as(owner, delete(RATING, mediaId)).andExpect(status().isNoContent());
+        as(owner, get(ENTRY, mediaId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressState").value("FINISHED"))
+            .andExpect(jsonPath("$.chapter").value(4))
+            .andExpect(jsonPath("$.personalRating").doesNotExist())
+            .andExpect(jsonPath("$.media.overallRating").value(8.5));
+        as(otherUser, get(ENTRY, mediaId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressState").value("IN_PROGRESS"))
+            .andExpect(jsonPath("$.chapter").value(12))
+            .andExpect(jsonPath("$.personalRating").value(8.5));
+
+        as(otherUser, delete(RATING, mediaId)).andExpect(status().isNoContent());
+        as(owner, get("/api/manga/{id}", mediaId)).andExpect(status().isOk()).andExpect(jsonPath("$.overallRating").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void neverCreatesAnEntryOrUsesAnotherAccountsEntryWhenMutating() throws Exception {
+        var manga = new Manga();
+        long mediaId = saveMedia(manga, title("Untracked by the caller"), null);
+        saveEntry(otherUser, manga, ProgressState.FINISHED, 12, "8.5");
+
+        for (long missingId : new long[] { mediaId, Long.MAX_VALUE }) {
+            as(owner, trackingRequest(PROGRESS_STATE, missingId, "{\"progressState\":\"DROPPED\"}")).andExpect(status().isNotFound());
+            as(owner, trackingRequest(PROGRESS, missingId, "{\"chapter\":3}")).andExpect(status().isNotFound());
+            as(owner, trackingRequest(RATING, missingId, "{\"personalRating\":5}")).andExpect(status().isNotFound());
+            as(owner, delete(PROGRESS, missingId)).andExpect(status().isNotFound());
+            as(owner, delete(RATING, missingId)).andExpect(status().isNotFound());
+        }
+        assertThat(entryCount(mediaId)).isEqualTo(1);
+        as(otherUser, get(ENTRY, mediaId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressState").value("FINISHED"))
+            .andExpect(jsonPath("$.chapter").value(12))
+            .andExpect(jsonPath("$.personalRating").value(8.5));
+    }
+
+    @Test
+    @Timeout(30)
+    void preservesBothTrackingChangesWhenTwoRequestsWaitOnTheSameEntry() throws Exception {
+        var manga = new Manga();
+        long mediaId = saveMedia(manga, title("Concurrent tracking"), null);
+        saveEntry(owner, manga, ProgressState.FINISHED, 4, "7.5");
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var requests = transactions.execute(status -> {
+                jdbcTemplate.queryForObject(
+                    "SELECT id FROM library_entry WHERE user_id = ? AND media_id = ? FOR UPDATE",
+                    Long.class,
+                    owner.getId(),
+                    mediaId
+                );
+                var progress = executor.submit(() -> as(owner, trackingRequest(PROGRESS, mediaId, "{\"chapter\":15}")));
+                var rating = executor.submit(() -> as(owner, trackingRequest(RATING, mediaId, "{\"personalRating\":9.5}")));
+                await()
+                    .pollInSameThread()
+                    .atMost(Duration.ofSeconds(5))
+                    .untilAsserted(() ->
+                        assertThat(
+                            jdbcTemplate.queryForObject(
+                                """
+                                SELECT COUNT(DISTINCT waiting.pid)
+                                FROM pg_locks waiting
+                                JOIN pg_locks target ON target.pid = waiting.pid
+                                WHERE NOT waiting.granted AND target.relation = 'library_entry'::regclass
+                                  AND target.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                                """,
+                                Integer.class
+                            )
+                        ).isEqualTo(2)
+                    );
+                return List.of(progress, rating);
+            });
+            requests.getFirst().get(10, TimeUnit.SECONDS).andExpect(status().isOk()).andExpect(jsonPath("$.chapter").value(15));
+            requests.getLast().get(10, TimeUnit.SECONDS).andExpect(status().isOk()).andExpect(jsonPath("$.personalRating").value(9.5));
+        }
+
+        as(owner, get(ENTRY, mediaId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.progressState").value("FINISHED"))
+            .andExpect(jsonPath("$.chapter").value(15))
+            .andExpect(jsonPath("$.personalRating").value(9.5));
+    }
+
+    @Test
     void rollsBackCatalogCreationWhenPostgreSqlRejectsTheLibraryInsert() throws Exception {
         String constraint = "ck_test_library_insert_" + testKey.replace("-", "");
         ObjectNode payload = request("book", title("Rolled back catalog work")).put("author", "Rollback test author");
@@ -526,6 +776,10 @@ class LibraryResourceIT {
 
     private MockHttpServletRequestBuilder createRequest(ObjectNode payload) {
         return post(LIBRARY).contentType(MediaType.APPLICATION_JSON).content(payload.toString());
+    }
+
+    private static MockHttpServletRequestBuilder trackingRequest(String path, long mediaId, String payload) {
+        return put(path, mediaId).contentType(MediaType.APPLICATION_JSON).content(payload);
     }
 
     private long create(User user, ObjectNode payload) throws Exception {

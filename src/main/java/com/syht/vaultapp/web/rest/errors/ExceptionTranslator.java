@@ -227,6 +227,12 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
                 case PERSISTENCE_FAILURE -> HttpStatus.INTERNAL_SERVER_ERROR;
             };
         }
+        if (err instanceof LibraryWriteException libraryWriteException) {
+            return switch (libraryWriteException.getReason()) {
+                case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
+                case PERSISTENCE_FAILURE -> HttpStatus.INTERNAL_SERVER_ERROR;
+            };
+        }
         if (err instanceof AccessDeniedException) return HttpStatus.FORBIDDEN;
         if (err instanceof ConcurrencyFailureException) return HttpStatus.CONFLICT;
         if (err instanceof BadCredentialsException) return HttpStatus.UNAUTHORIZED;

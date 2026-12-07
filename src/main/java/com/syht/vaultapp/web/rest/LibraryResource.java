@@ -2,9 +2,12 @@ package com.syht.vaultapp.web.rest;
 
 import com.syht.vaultapp.api.controller.LibraryApi;
 import com.syht.vaultapp.api.model.LibraryEntryDTO;
+import com.syht.vaultapp.api.model.LibraryProgressRequest;
 import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ProgressState;
+import com.syht.vaultapp.api.request.LibraryProgressStateRequest;
+import com.syht.vaultapp.api.request.LibraryRatingRequest;
 import com.syht.vaultapp.service.LibraryService;
 import com.syht.vaultapp.service.LibraryService.Addition;
 import com.syht.vaultapp.service.LibraryService.CatalogAddition;
@@ -63,6 +66,31 @@ public class LibraryResource implements LibraryApi {
     public ResponseEntity<Void> removeLibraryEntry(Long mediaId) {
         libraryService.remove(mediaId);
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<LibraryEntryDTO> updateLibraryProgressState(Long mediaId, LibraryProgressStateRequest request) {
+        return ResponseEntity.of(libraryService.updateProgressState(mediaId, request.progressState()));
+    }
+
+    @Override
+    public ResponseEntity<LibraryEntryDTO> updateLibraryProgress(Long mediaId, LibraryProgressRequest request) {
+        return ResponseEntity.of(libraryService.updateProgress(mediaId, request));
+    }
+
+    @Override
+    public ResponseEntity<Void> clearLibraryProgress(Long mediaId) {
+        return libraryService.clearProgress(mediaId) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+    }
+
+    @Override
+    public ResponseEntity<LibraryEntryDTO> updateLibraryRating(Long mediaId, LibraryRatingRequest request) {
+        return ResponseEntity.of(libraryService.updateRating(mediaId, request.personalRating()));
+    }
+
+    @Override
+    public ResponseEntity<Void> clearLibraryRating(Long mediaId) {
+        return libraryService.clearRating(mediaId) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
     }
 
     private static ResponseEntity.BodyBuilder additionResponse(Addition addition) {

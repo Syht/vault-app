@@ -3,6 +3,7 @@ package com.syht.vaultapp.repository;
 import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ProgressState;
 import com.syht.vaultapp.domain.LibraryEntry;
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
@@ -11,6 +12,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,6 +20,10 @@ import org.springframework.data.repository.query.Param;
 public interface LibraryEntryRepository extends JpaRepository<LibraryEntry, Long> {
     @EntityGraph(attributePaths = "media")
     Optional<LibraryEntry> findByUserIdAndMediaId(Long userId, Long mediaId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT entry FROM LibraryEntry entry WHERE entry.user.id = :userId AND entry.media.id = :mediaId")
+    Optional<LibraryEntry> lockByUserIdAndMediaId(@Param("userId") Long userId, @Param("mediaId") Long mediaId);
 
     @Query(
         value = """

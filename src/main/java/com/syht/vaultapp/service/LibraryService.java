@@ -1,6 +1,7 @@
 package com.syht.vaultapp.service;
 
 import com.syht.vaultapp.api.model.LibraryEntryDTO;
+import com.syht.vaultapp.api.model.LibraryProgressRequest;
 import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ProgressState;
@@ -12,12 +13,15 @@ import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.repository.UserRepository;
 import com.syht.vaultapp.security.SecurityUtils;
 import com.syht.vaultapp.service.CatalogWriteService.CatalogWork;
+import com.syht.vaultapp.service.LibraryWriteException.Reason;
 import com.syht.vaultapp.service.mapper.LibraryEntryMapper;
 import com.syht.vaultapp.service.mapper.MediaMapper;
 import com.syht.vaultapp.shared.TitleNormalizer;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
 import org.springframework.dao.DataAccessException;
@@ -65,7 +69,7 @@ public class LibraryService {
 
     @Transactional(readOnly = true)
     public Optional<LibraryEntryDTO> findByMediaId(Long mediaId) {
-        return libraryEntryRepository.findByUserIdAndMediaId(currentUser().getId(), mediaId).map(entry -> toDto(entry, entry.getMedia()));
+        return libraryEntryRepository.findByUserIdAndMediaId(currentUser().getId(), mediaId).map(this::toDto);
     }
 
     @Transactional
@@ -105,10 +109,64 @@ public class LibraryService {
         }
     }
 
+    @Transactional
+    public Optional<LibraryEntryDTO> updateProgressState(Long mediaId, ProgressState progressState) {
+        return updateTracking(mediaId, entry -> entry.setProgressState(progressState)).map(this::toDto);
+    }
+
+    @Transactional
+    public Optional<LibraryEntryDTO> updateProgress(Long mediaId, LibraryProgressRequest progress) {
+        return updateTracking(mediaId, entry -> {
+            Integer page = progress.getPage();
+            Integer volume = progress.getVolume();
+            Integer chapter = progress.getChapter();
+            Integer season = progress.getSeason();
+            Integer episode = progress.getEpisode();
+            if (page == null && volume == null && chapter == null && season == null && episode == null) {
+                throw new IllegalArgumentException("A progress position is required");
+            }
+            entry.updateProgress(page, volume, chapter, season, episode);
+        }).map(this::toDto);
+    }
+
+    @Transactional
+    public boolean clearProgress(Long mediaId) {
+        return updateTracking(mediaId, entry -> entry.updateProgress(null, null, null, null, null)).isPresent();
+    }
+
+    @Transactional
+    public Optional<LibraryEntryDTO> updateRating(Long mediaId, BigDecimal personalRating) {
+        return updateTracking(mediaId, entry -> entry.setPersonalRating(personalRating)).map(this::toDto);
+    }
+
+    @Transactional
+    public boolean clearRating(Long mediaId) {
+        return updateTracking(mediaId, entry -> entry.setPersonalRating(null)).isPresent();
+    }
+
+    private Optional<LibraryEntry> updateTracking(Long mediaId, Consumer<LibraryEntry> update) {
+        return libraryEntryRepository
+            .lockByUserIdAndMediaId(currentUser().getId(), mediaId)
+            .map(entry -> {
+                try {
+                    update.accept(entry);
+                } catch (IllegalArgumentException exception) {
+                    throw new LibraryWriteException(Reason.INVALID_INPUT, exception.getMessage(), exception);
+                }
+                try {
+                    // Flush before the native catalog rating query so it sees the updated personal rating.
+                    libraryEntryRepository.flush();
+                } catch (DataAccessException exception) {
+                    throw new LibraryWriteException("Unable to update tracking in the library", exception);
+                }
+                return entry;
+            });
+    }
+
     private Addition add(User user, Media media) {
         Optional<LibraryEntry> existing = libraryEntryRepository.findByUserIdAndMediaId(user.getId(), media.getId());
         if (existing.isPresent()) {
-            return new Addition(toDto(existing.orElseThrow(), media), false);
+            return new Addition(toDto(existing.orElseThrow()), false);
         }
 
         LibraryEntry entry = new LibraryEntry(user, media, ProgressState.TO_CONSUME);
@@ -117,11 +175,11 @@ public class LibraryService {
         } catch (DataAccessException exception) {
             throw new LibraryWriteException("Unable to add the work to the library", exception);
         }
-        return new Addition(toDto(entry, media), true);
+        return new Addition(toDto(entry), true);
     }
 
-    private LibraryEntryDTO toDto(LibraryEntry entry, Media media) {
-        MediaDTO catalog = catalogReadService.toCatalogDto(Hibernate.unproxy(media, Media.class), mediaMapper::toDto);
+    private LibraryEntryDTO toDto(LibraryEntry entry) {
+        MediaDTO catalog = catalogReadService.toCatalogDto(Hibernate.unproxy(entry.getMedia(), Media.class), mediaMapper::toDto);
         return libraryEntryMapper.toDto(entry, catalog);
     }
 
