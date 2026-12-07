@@ -1,16 +1,52 @@
 package com.syht.vaultapp.repository;
 
+import com.syht.vaultapp.api.model.MediaType;
+import com.syht.vaultapp.api.model.ProgressState;
 import com.syht.vaultapp.domain.LibraryEntry;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface LibraryEntryRepository extends JpaRepository<LibraryEntry, Long> {
+    @EntityGraph(attributePaths = "media")
     Optional<LibraryEntry> findByUserIdAndMediaId(Long userId, Long mediaId);
+
+    @Query(
+        value = """
+        SELECT entry FROM LibraryEntry entry JOIN FETCH entry.media media
+        WHERE entry.user.id = :userId
+          AND (:normalizedTitle = '' OR LOCATE(:normalizedTitle, media.normalizedTitle) > 0)
+          AND (:mediaType IS NULL OR media.mediaType = :mediaType)
+          AND (:progressState IS NULL OR entry.progressState = :progressState)
+        ORDER BY media.normalizedTitle, media.id
+        """,
+        countQuery = """
+        SELECT COUNT(entry) FROM LibraryEntry entry JOIN entry.media media
+        WHERE entry.user.id = :userId
+          AND (:normalizedTitle = '' OR LOCATE(:normalizedTitle, media.normalizedTitle) > 0)
+          AND (:mediaType IS NULL OR media.mediaType = :mediaType)
+          AND (:progressState IS NULL OR entry.progressState = :progressState)
+        """
+    )
+    Page<LibraryEntry> findLibraryEntries(
+        @Param("userId") Long userId,
+        @Param("normalizedTitle") String normalizedTitle,
+        @Param("mediaType") MediaType mediaType,
+        @Param("progressState") ProgressState progressState,
+        Pageable pageable
+    );
+
+    @Modifying
+    @Query("DELETE FROM LibraryEntry entry WHERE entry.user.id = :userId AND entry.media.id = :mediaId")
+    void removeLibraryEntry(@Param("userId") Long userId, @Param("mediaId") Long mediaId);
 
     boolean existsByMediaId(Long mediaId);
 

@@ -9,6 +9,7 @@ import com.syht.vaultapp.repository.LibraryEntryRepository;
 import com.syht.vaultapp.repository.LibraryEntryRepository.CatalogMetadata;
 import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.security.SecurityUtils;
+import com.syht.vaultapp.service.mapper.MediaMapper;
 import com.syht.vaultapp.shared.TitleNormalizer;
 import java.util.Collection;
 import java.util.List;
@@ -35,6 +36,7 @@ public class CatalogReadService {
 
     private final MediaRepository mediaRepository;
     private final LibraryEntryRepository libraryEntryRepository;
+    private final MediaMapper mediaMapper;
 
     public <M extends Media, D extends MediaDTO> Page<D> findAll(
         MediaType mediaType,
@@ -84,6 +86,17 @@ public class CatalogReadService {
 
     <M extends Media, D extends MediaDTO> D toCatalogDto(M media, Function<M, D> mapper) {
         return toCatalogDto(media, mapper, loadMetadata(List.of(media.getId())).get(media.getId()));
+    }
+
+    Map<Long, MediaDTO> toCatalogDtos(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, CatalogMetadata> metadata = loadMetadata(ids);
+        return mediaRepository
+            .findCatalogMediaWithGenres(null, ids)
+            .stream()
+            .collect(Collectors.toMap(Media::getId, media -> toCatalogDto(media, mediaMapper::toDto, metadata.get(media.getId()))));
     }
 
     private Map<Long, CatalogMetadata> loadMetadata(Collection<Long> ids) {

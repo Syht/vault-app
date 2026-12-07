@@ -3,6 +3,7 @@ package com.syht.vaultapp.web.rest.errors;
 import static org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation;
 
 import com.syht.vaultapp.service.CatalogWriteException;
+import com.syht.vaultapp.service.LibraryWriteException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
@@ -207,7 +208,7 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
     }
 
     private String getCustomizedErrorDetails(Throwable err) {
-        if (err instanceof CatalogWriteException) return err.getMessage();
+        if (err instanceof CatalogWriteException || err instanceof LibraryWriteException) return err.getMessage();
         Collection<String> activeProfiles = Arrays.asList(env.getActiveProfiles());
         if (activeProfiles.contains(JHipsterConstants.SPRING_PROFILE_PRODUCTION)) {
             if (err instanceof HttpMessageConversionException) return "Unable to convert http message";

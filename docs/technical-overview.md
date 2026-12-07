@@ -49,7 +49,7 @@ Adding a local work reuses its catalog entry. An external result is not persiste
 
 ## 5. Backend responsibilities
 
-**Current baseline:** The catalog backend is technically complete on `feature/catalog-management` and awaits integration. Authenticated users can browse, search, create, replace and explicitly delete shared works through six typed media APIs. Personal-library operations and the transactional create-and-add journey remain in [#13](https://github.com/Syht/vault-app/issues/13). The media APIs and DTOs are generated from OpenAPI specifications.
+**Current baseline:** The catalog backend is complete and integrated into `main`. Authenticated users can browse, search, create, replace and explicitly delete shared works through six typed media APIs. Personal-library operations and the transactional create-and-add journey remain in [#13](https://github.com/Syht/vault-app/issues/13). The media APIs and DTOs are generated from OpenAPI specifications.
 
 ### Local catalog REST contract
 

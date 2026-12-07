@@ -6,7 +6,7 @@
 >
 > **Roadmap status:** Proposed for review
 >
-> **Progress status:** Lots 1 and 2 are `COMPLETED`. Lots 3–6 are `NOT_STARTED`; Lot 2 remains on its feature branch pending integration.
+> **Progress status:** Lots 1 and 2 are `COMPLETED`. Lot 3 is `IN_PROGRESS`; Lots 4–6 are `NOT_STARTED`.
 
 ## 1. Product and delivery direction
 
@@ -181,7 +181,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Dependencies and risks:** The API contract is a gating input to full frontend integration in Lot 4. Avoid parallel changes to domain constraints and API semantics without coordination. The implemented normalized-title search and filters form the initial baseline; further search and filter options remain open.
 
-**Current status:** `IN_PROGRESS`. Catalog management ([#2](https://github.com/Syht/vault-app/issues/2)) is technically complete on `feature/catalog-management` and awaits integration into `main`. Personal-library operations and the create-and-add workflow remain in [#13](https://github.com/Syht/vault-app/issues/13); the complete two-account library journey remains to be validated there.
+**Current status:** `IN_PROGRESS`. Catalog management ([#2](https://github.com/Syht/vault-app/issues/2)) is complete and integrated into `main`. Personal-library operations and the create-and-add workflow remain in [#13](https://github.com/Syht/vault-app/issues/13); the complete two-account library journey remains to be validated there.
 
 ### Phase C — User-facing local workflows
 
