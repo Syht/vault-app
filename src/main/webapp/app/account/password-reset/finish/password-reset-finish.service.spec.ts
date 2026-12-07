@@ -27,11 +27,12 @@ describe('PasswordResetFinish Service', () => {
   describe('Service methods', () => {
     it('should call reset-password/finish endpoint with correct values', () => {
       // GIVEN
-      const key = 'abc';
+      const email = 'user@example.com';
+      const code = '000123';
       const newPassword = 'password';
 
       // WHEN
-      service.save(key, newPassword).subscribe();
+      service.save(email, code, newPassword).subscribe();
 
       const testRequest = httpMock.expectOne({
         method: 'POST',
@@ -39,7 +40,7 @@ describe('PasswordResetFinish Service', () => {
       });
 
       // THEN
-      expect(testRequest.request.body).toEqual({ key, newPassword });
+      expect(testRequest.request.body).toEqual({ email, code, newPassword });
     });
   });
 });

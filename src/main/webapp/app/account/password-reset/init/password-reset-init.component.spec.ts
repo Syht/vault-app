@@ -2,7 +2,8 @@ import { ElementRef, signal } from '@angular/core';
 import { ComponentFixture, TestBed, inject } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { FormBuilder } from '@angular/forms';
-import { of, throwError } from 'rxjs';
+import { provideRouter, Router } from '@angular/router';
+import { of, Subject, throwError } from 'rxjs';
 
 import PasswordResetInitComponent from './password-reset-init.component';
 import { PasswordResetInitService } from './password-reset-init.service';
@@ -14,7 +15,7 @@ describe('PasswordResetInitComponent', () => {
   beforeEach(() => {
     fixture = TestBed.configureTestingModule({
       imports: [PasswordResetInitComponent],
-      providers: [provideHttpClient(), FormBuilder],
+      providers: [provideHttpClient(), FormBuilder, provideRouter([])],
     })
       .overrideTemplate(PasswordResetInitComponent, '')
       .createComponent(PasswordResetInitComponent);
@@ -34,6 +35,7 @@ describe('PasswordResetInitComponent', () => {
 
   it('notifies of success upon successful requestReset', inject([PasswordResetInitService], (service: PasswordResetInitService) => {
     jest.spyOn(service, 'save').mockReturnValue(of({}));
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     comp.resetRequestForm.patchValue({
       email: 'user@domain.com',
     });
@@ -41,8 +43,19 @@ describe('PasswordResetInitComponent', () => {
     comp.requestReset();
 
     expect(service.save).toHaveBeenCalledWith('user@domain.com');
-    expect(comp.success()).toBe(true);
+    expect(navigate).toHaveBeenCalledWith(['/account/reset/finish'], { state: { email: 'user@domain.com' } });
   }));
+
+  it('does not navigate after destruction', () => {
+    const pending = new Subject<unknown>();
+    jest.spyOn(TestBed.inject(PasswordResetInitService), 'save').mockReturnValue(pending);
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate');
+    comp.resetRequestForm.patchValue({ email: 'user@domain.com' });
+    comp.requestReset();
+    fixture.destroy();
+    pending.next({});
+    expect(navigate).not.toHaveBeenCalled();
+  });
 
   it('no notification of success upon error response', inject([PasswordResetInitService], (service: PasswordResetInitService) => {
     const err = { status: 503, data: 'something else' };
@@ -53,6 +66,6 @@ describe('PasswordResetInitComponent', () => {
     comp.requestReset();
 
     expect(service.save).toHaveBeenCalledWith('user@domain.com');
-    expect(comp.success()).toBe(false);
+    expect(comp.error()).toBe(true);
   }));
 });

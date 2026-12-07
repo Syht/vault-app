@@ -261,6 +261,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 - Verify start, stop, and restart behavior for Vault and its local PostgreSQL service, plus persistence of newly created accounts, catalog works, libraries, statuses, progress, and ratings.
 - Run integrated local and offline acceptance scenarios, including provider-independent core workflows.
 - Reassess deferred D resilience, recovery, isolation, and backup/restore work and advanced E distribution and packaging needs against the actual release requirements. Validate an in-flight HTTP request during graceful shutdown by this lot.
+- Reassess per-account JWT revocation after password recovery; issued tokens currently remain valid until expiration.
 - Resolve integration defects and record any remaining limitations against the roadmap.
 
 This lot covers **schema** evolution only. No business-data migration, conversion, or preservation work is planned. Example CSV data remains disposable.

@@ -38,7 +38,7 @@ describe('PasswordResetInit Service', () => {
       });
 
       // THEN
-      expect(testRequest.request.body).toEqual(mail);
+      expect(testRequest.request.body).toEqual({ email: mail });
     });
   });
 });

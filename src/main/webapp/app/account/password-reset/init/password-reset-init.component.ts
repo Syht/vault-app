@@ -1,21 +1,27 @@
-import { AfterViewInit, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import SharedModule from 'app/shared/shared.module';
 
+import { Router, RouterModule } from '@angular/router';
+import { finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { PasswordResetInitService } from './password-reset-init.service';
 
 @Component({
   standalone: true,
   selector: 'jhi-password-reset-init',
-  imports: [SharedModule, FormsModule, ReactiveFormsModule],
+  imports: [SharedModule, FormsModule, ReactiveFormsModule, RouterModule],
   templateUrl: './password-reset-init.component.html',
 })
 export default class PasswordResetInitComponent implements AfterViewInit {
   email = viewChild.required<ElementRef>('email');
 
-  success = signal(false);
+  busy = signal(false);
+  error = signal(false);
   resetRequestForm;
 
+  private destroyRef = inject(DestroyRef);
+  private router = inject(Router);
   private passwordResetInitService = inject(PasswordResetInitService);
   private fb = inject(FormBuilder);
 
@@ -30,6 +36,20 @@ export default class PasswordResetInitComponent implements AfterViewInit {
   }
 
   requestReset(): void {
-    this.passwordResetInitService.save(this.resetRequestForm.get(['email'])!.value).subscribe(() => this.success.set(true));
+    if (this.busy() || this.resetRequestForm.invalid) return;
+    const email = this.resetRequestForm.get(['email'])!.value as string;
+    this.busy.set(true);
+    this.passwordResetInitService
+      .save(email)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.busy.set(false)),
+      )
+      .subscribe({
+        next: () => {
+          void this.router.navigate(['/account/reset/finish'], { state: { email } });
+        },
+        error: () => this.error.set(true),
+      });
   }
 }
