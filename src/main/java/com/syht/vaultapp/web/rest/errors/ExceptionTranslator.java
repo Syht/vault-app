@@ -3,12 +3,15 @@ package com.syht.vaultapp.web.rest.errors;
 import static org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.ElementKind;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.StreamSupport;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -210,6 +213,17 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
         if (err instanceof AccessDeniedException) return HttpStatus.FORBIDDEN;
         if (err instanceof ConcurrencyFailureException) return HttpStatus.CONFLICT;
         if (err instanceof BadCredentialsException) return HttpStatus.UNAUTHORIZED;
+        if (
+            err instanceof ConstraintViolationException violations &&
+            violations
+                .getConstraintViolations()
+                .stream()
+                .anyMatch(violation ->
+                    StreamSupport.stream(violation.getPropertyPath().spliterator(), false).anyMatch(
+                        node -> node.getKind() == ElementKind.PARAMETER
+                    )
+                )
+        ) return HttpStatus.BAD_REQUEST;
         return null;
     }
 

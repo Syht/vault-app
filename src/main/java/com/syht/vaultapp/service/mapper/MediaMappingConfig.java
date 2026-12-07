@@ -16,8 +16,11 @@ import org.mapstruct.ReportingPolicy;
 interface MediaMappingConfig {
     // The timestamp, search key, and persistence discriminator are managed internally.
     @BeanMapping(ignoreUnmappedSourceProperties = { "creationDate", "normalizedTitle", "mediaType" })
+    @Mapping(target = "overallRating", ignore = true)
+    @Mapping(target = "inLibrary", ignore = true)
     MediaDTO toDto(Media media);
 
+    @BeanMapping(ignoreUnmappedSourceProperties = { "overallRating", "inLibrary" })
     @Mapping(target = "creationDate", ignore = true)
     Media toEntity(MediaDTO dto);
 }

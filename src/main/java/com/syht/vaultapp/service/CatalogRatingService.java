@@ -16,6 +16,10 @@ public class CatalogRatingService {
     private final LibraryEntryRepository libraryEntryRepository;
 
     public Optional<BigDecimal> findOverallRating(Long mediaId) {
-        return libraryEntryRepository.findAveragePersonalRatingByMediaId(mediaId).map(average -> average.setScale(2, RoundingMode.HALF_UP));
+        return libraryEntryRepository.findAveragePersonalRatingByMediaId(mediaId).map(CatalogRatingService::roundAverage);
+    }
+
+    static BigDecimal roundAverage(BigDecimal average) {
+        return average == null ? null : average.setScale(2, RoundingMode.HALF_UP);
     }
 }

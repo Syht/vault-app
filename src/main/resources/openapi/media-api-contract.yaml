@@ -10,30 +10,34 @@ paths:
   /manga:
     get:
       summary: Get all mangas
-      description: Retrieve a list of all mangas in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllManga
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of mangas
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/MangaDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
@@ -64,6 +68,8 @@ paths:
       summary: Get a specific manga by ID
       description: Retrieve a specific manga by its unique identifier.
       operationId: getMangaById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -71,6 +77,7 @@ paths:
           description: The ID of the manga to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The manga object
@@ -78,6 +85,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MangaDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Manga not found
         '500':
@@ -93,6 +102,7 @@ paths:
           description: The ID of the manga to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated manga object
         required: true
@@ -124,6 +134,7 @@ paths:
           description: The ID of the manga to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Manga deleted successfully
@@ -135,30 +146,34 @@ paths:
   /series:
     get:
       summary: Get all series
-      description: Retrieve a list of all series in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllSeries
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of series
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/SeriesDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
@@ -189,6 +204,8 @@ paths:
       summary: Get a specific series by ID
       description: Retrieve a specific series by its unique identifier.
       operationId: getSeriesById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -196,6 +213,7 @@ paths:
           description: The ID of the series to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The series object
@@ -203,6 +221,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SeriesDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Series not found
         '500':
@@ -218,6 +238,7 @@ paths:
           description: The ID of the series to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated series object
         required: true
@@ -249,6 +270,7 @@ paths:
           description: The ID of the series to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Series deleted successfully
@@ -260,30 +282,34 @@ paths:
   /film:
     get:
       summary: Get all films
-      description: Retrieve a list of all films in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllFilms
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of films
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/FilmDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
@@ -314,6 +340,8 @@ paths:
       summary: Get a specific film by ID
       description: Retrieve a specific film by its unique identifier.
       operationId: getFilmById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -321,6 +349,7 @@ paths:
           description: The ID of the film to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The film object
@@ -328,6 +357,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FilmDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Film not found
         '500':
@@ -343,6 +374,7 @@ paths:
           description: The ID of the film to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated film object
         required: true
@@ -374,6 +406,7 @@ paths:
           description: The ID of the film to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Film deleted successfully
@@ -385,30 +418,34 @@ paths:
   /comics:
     get:
       summary: Get all comics
-      description: Retrieve a list of all comics in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllComics
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of comics
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/ComicsDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
@@ -439,6 +476,8 @@ paths:
       summary: Get a specific comic by ID
       description: Retrieve a specific comic by its unique identifier.
       operationId: getComicsById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -446,6 +485,7 @@ paths:
           description: The ID of the comic to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The comic object
@@ -453,6 +493,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ComicsDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Comic not found
         '500':
@@ -468,6 +510,7 @@ paths:
           description: The ID of the comic to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated comics object
         required: true
@@ -499,6 +542,7 @@ paths:
           description: The ID of the comic to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Comic deleted successfully
@@ -510,30 +554,34 @@ paths:
   /book:
     get:
       summary: Get all books
-      description: Retrieve a list of all books in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllBooks
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of books
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/BookDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
@@ -564,6 +612,8 @@ paths:
       summary: Get a specific book by ID
       description: Retrieve a specific book by its unique identifier.
       operationId: getBookById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -571,6 +621,7 @@ paths:
           description: The ID of the book to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The book object
@@ -578,6 +629,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BookDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Book not found
         '500':
@@ -593,6 +646,7 @@ paths:
           description: The ID of the book to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated book object
         required: true
@@ -624,6 +678,7 @@ paths:
           description: The ID of the book to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Book deleted successfully
@@ -635,30 +690,34 @@ paths:
   /anime:
     get:
       summary: Get all anime
-      description: Retrieve a list of all anime in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllAnime
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of anime
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/AnimeDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
@@ -689,6 +748,8 @@ paths:
       summary: Get a specific anime by ID
       description: Retrieve a specific anime by its unique identifier.
       operationId: getAnimeById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -696,6 +757,7 @@ paths:
           description: The ID of the anime to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The anime object
@@ -703,6 +765,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AnimeDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Anime not found
         '500':
@@ -718,6 +782,7 @@ paths:
           description: The ID of the anime to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated anime object
         required: true
@@ -749,6 +814,7 @@ paths:
           description: The ID of the anime to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Anime deleted successfully
@@ -758,6 +824,57 @@ paths:
           description: Internal server error
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CatalogPage:
+      name: page
+      in: query
+      description: Zero-based page number. The page number multiplied by the page size must fit in a signed 32-bit integer.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    CatalogSize:
+      name: size
+      in: query
+      description: Number of works per page
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+    CatalogTitle:
+      name: title
+      in: query
+      description: Literal substring of the normalized title. Case and redundant Unicode whitespace are ignored, and accents and punctuation are preserved. A blank value applies no title filter.
+      schema:
+        type: string
+    CatalogReleaseState:
+      name: releaseState
+      in: query
+      description: Filter by publication status
+      schema:
+        $ref: './media-api-schematic.yaml#/components/schemas/ReleaseState'
+    CatalogGenre:
+      name: genre
+      in: query
+      description: Return works that have this genre
+      schema:
+        $ref: './media-api-schematic.yaml#/components/schemas/MediaGenre'
+  headers:
+    CatalogTotalCount:
+      description: Total number of works matching the filters
+      schema:
+        type: integer
+        format: int64
+    CatalogPageLinks:
+      description: Pagination links, present when at least one work matches the filters
+      schema:
+        type: string
   schemas:
     MediaType:
       $ref: './media-api-schematic.yaml#/components/schemas/MediaType'

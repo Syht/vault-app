@@ -417,7 +417,7 @@
                 <skipDefaultInterface>true</skipDefaultInterface>
                 <!--suppress UnresolvedMavenProperty -->
                 <additionalModelTypeAnnotations>
-                  @lombok.Setter;@lombok.Getter;@lombok.NoArgsConstructor;@lombok.AllArgsConstructor;@lombok.experimental.SuperBuilder;@lombok.EqualsAndHashCode(callSuper
+                  @lombok.Setter;@lombok.Getter;@lombok.NoArgsConstructor;@lombok.AllArgsConstructor;@lombok.experimental.SuperBuilder;@lombok.ToString(onlyExplicitlyIncluded = true);@lombok.EqualsAndHashCode(callSuper
                   = false)
                 </additionalModelTypeAnnotations>
                 <openApiNullable>false</openApiNullable>

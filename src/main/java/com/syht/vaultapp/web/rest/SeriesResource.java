@@ -1,6 +1,8 @@
 package com.syht.vaultapp.web.rest;
 
 import com.syht.vaultapp.api.controller.SeriesApi;
+import com.syht.vaultapp.api.model.MediaGenre;
+import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.api.model.SeriesDTO;
 import com.syht.vaultapp.service.SeriesService;
 import java.net.URI;
@@ -42,43 +44,28 @@ public class SeriesResource implements SeriesApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<Void> deleteSeries(final Integer id) {
+    public ResponseEntity<Void> deleteSeries(final Long id) {
         if (seriesService.deleteSeries(id)) {
             return ResponseEntity.noContent().build();
         }
         return ResponseEntity.notFound().build();
     }
 
-    /**
-     * GET /series : Get all series
-     * Retrieve a list of all series in the database, with optional pagination.
-     *
-     * @param page Page number for pagination (optional, default to 0)
-     * @param size Page size for pagination (optional, default to 10)
-     * @return List of series (status code 200)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<List<SeriesDTO>> getAllSeries(final Integer page, final Integer size) {
-        return ResponseEntity.ok(this.seriesService.getAllSeries(page, size));
+    public ResponseEntity<List<SeriesDTO>> getAllSeries(
+        Integer page,
+        Integer size,
+        String title,
+        ReleaseState releaseState,
+        MediaGenre genre
+    ) {
+        CatalogResponses.validatePageOffset(page, size);
+        return CatalogResponses.page(seriesService.getAllSeries(page, size, title, releaseState, genre));
     }
 
-    /**
-     * GET /series/{id} : Get a specific series by ID
-     * Retrieve a specific series by its unique identifier.
-     *
-     * @param id The ID of the series to retrieve (required)
-     * @return The series object (status code 200)
-     * or Series not found (status code 404)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<SeriesDTO> getSeriesById(final Integer id) {
-        final SeriesDTO seriesDTO = this.seriesService.getSeriesById(id);
-        if (seriesDTO != null) {
-            return ResponseEntity.ok(seriesDTO);
-        }
-        return ResponseEntity.notFound().build();
+    public ResponseEntity<SeriesDTO> getSeriesById(Long id) {
+        return ResponseEntity.of(seriesService.getSeriesById(id));
     }
 
     /**
@@ -93,7 +80,7 @@ public class SeriesResource implements SeriesApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<SeriesDTO> updateSeries(final Integer id, final SeriesDTO pSeriesDTO) {
+    public ResponseEntity<SeriesDTO> updateSeries(final Long id, final SeriesDTO pSeriesDTO) {
         final SeriesDTO seriesDTO = this.seriesService.updateSeries(id, pSeriesDTO);
         if (seriesDTO != null) {
             return ResponseEntity.ok(seriesDTO);

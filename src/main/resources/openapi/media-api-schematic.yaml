@@ -4,12 +4,12 @@ components:
       discriminator:
         propertyName: mediaType
         mapping:
-          manga: "#/components/schemas/MangaDTO"
-          series: "#/components/schemas/SeriesDTO"
-          film: "#/components/schemas/FilmDTO"
-          comics: "#/components/schemas/ComicsDTO"
-          book: "#/components/schemas/BookDTO"
-          anime: "#/components/schemas/AnimeDTO"
+          manga: '#/components/schemas/MangaDTO'
+          series: '#/components/schemas/SeriesDTO'
+          film: '#/components/schemas/FilmDTO'
+          comics: '#/components/schemas/ComicsDTO'
+          book: '#/components/schemas/BookDTO'
+          anime: '#/components/schemas/AnimeDTO'
       type: object
       required:
         - title
@@ -17,6 +17,7 @@ components:
       properties:
         id:
           type: integer
+          format: int64
         title:
           type: string
           x-field-extra-annotation: '@com.syht.vaultapp.validation.ValidMediaTitle'
@@ -43,6 +44,17 @@ components:
           allOf:
             - $ref: '#/components/schemas/ReleaseState'
           x-field-extra-annotation: '@jakarta.validation.constraints.NotNull'
+
+        overallRating:
+          type: number
+          description: Shared mean of all personal ratings, rounded to two decimal places. Omitted from catalog reads when no rating exists.
+          readOnly: true
+          x-field-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        inLibrary:
+          type: boolean
+          description: Whether the work is in the authenticated account's library. Returned on catalog reads.
+          readOnly: true
+          x-field-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
 
     MangaDTO:
       allOf:

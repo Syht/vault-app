@@ -2,6 +2,8 @@ package com.syht.vaultapp.web.rest;
 
 import com.syht.vaultapp.api.controller.AnimeApi;
 import com.syht.vaultapp.api.model.AnimeDTO;
+import com.syht.vaultapp.api.model.MediaGenre;
+import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.service.AnimeService;
 import java.net.URI;
 import java.util.List;
@@ -42,43 +44,28 @@ public class AnimeResource implements AnimeApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<Void> deleteAnime(final Integer id) {
+    public ResponseEntity<Void> deleteAnime(final Long id) {
         if (animeService.deleteAnime(id)) {
             return ResponseEntity.noContent().build();
         }
         return ResponseEntity.notFound().build();
     }
 
-    /**
-     * GET /anime : Get all anime
-     * Retrieve a list of all anime in the database, with optional pagination.
-     *
-     * @param page Page number for pagination (optional, default to 0)
-     * @param size Page size for pagination (optional, default to 10)
-     * @return List of anime (status code 200)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<List<AnimeDTO>> getAllAnime(final Integer page, final Integer size) {
-        return ResponseEntity.ok(this.animeService.getAllAnime(page, size));
+    public ResponseEntity<List<AnimeDTO>> getAllAnime(
+        Integer page,
+        Integer size,
+        String title,
+        ReleaseState releaseState,
+        MediaGenre genre
+    ) {
+        CatalogResponses.validatePageOffset(page, size);
+        return CatalogResponses.page(animeService.getAllAnime(page, size, title, releaseState, genre));
     }
 
-    /**
-     * GET /anime/{id} : Get a specific anime by ID
-     * Retrieve a specific anime by its unique identifier.
-     *
-     * @param id The ID of the anime to retrieve (required)
-     * @return The anime object (status code 200)
-     * or Anime not found (status code 404)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<AnimeDTO> getAnimeById(final Integer id) {
-        final AnimeDTO animeDTO = this.animeService.getAnimeById(id);
-        if (animeDTO != null) {
-            return ResponseEntity.ok(animeDTO);
-        }
-        return ResponseEntity.notFound().build();
+    public ResponseEntity<AnimeDTO> getAnimeById(Long id) {
+        return ResponseEntity.of(animeService.getAnimeById(id));
     }
 
     /**
@@ -93,7 +80,7 @@ public class AnimeResource implements AnimeApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<AnimeDTO> updateAnime(final Integer id, final AnimeDTO pAnimeDTO) {
+    public ResponseEntity<AnimeDTO> updateAnime(final Long id, final AnimeDTO pAnimeDTO) {
         final AnimeDTO animeDTO = this.animeService.updateAnime(id, pAnimeDTO);
         if (animeDTO != null) {
             return ResponseEntity.ok(animeDTO);

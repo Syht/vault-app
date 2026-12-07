@@ -133,7 +133,7 @@ class MangaResourceIT {
             .map(cacheName -> this.cacheManager.getCache(cacheName))
             .filter(Objects::nonNull)
             .forEach(Cache::clear);
-        if (manga.getId() != null && mangaService.deleteManga(Math.toIntExact(manga.getId()))) {
+        if (manga.getId() != null && mangaService.deleteManga(manga.getId())) {
             if (!CollectionUtils.isEmpty(manga.getGenres())) {
                 manga.getGenres().forEach(genre -> genreRepository.delete(genre));
             }

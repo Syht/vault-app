@@ -1,18 +1,19 @@
 package com.syht.vaultapp.service;
 
 import com.syht.vaultapp.api.model.MangaDTO;
+import com.syht.vaultapp.api.model.MediaGenre;
+import com.syht.vaultapp.api.model.MediaType;
+import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.domain.Manga;
-import com.syht.vaultapp.domain.Media;
 import com.syht.vaultapp.repository.GenreRepository;
 import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.service.mapper.MediaMapper;
-import jakarta.transaction.Transactional;
-import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
@@ -22,35 +23,33 @@ public class MangaService {
     private final MediaRepository mediaRepository;
     private final MediaMapper mediaMapper;
     private final GenreRepository genreRepository;
+    private final CatalogReadService catalogReadService;
 
     public MangaDTO createManga(final MangaDTO mangaDTO) {
         return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(mangaDTO, genreRepository)));
     }
 
-    public boolean deleteManga(final Integer id) {
+    public boolean deleteManga(final Long id) {
         try {
-            this.mediaRepository.deleteById(id.longValue());
+            this.mediaRepository.deleteById(id);
             return true;
         } catch (EmptyResultDataAccessException e) {
             return false;
         }
     }
 
-    public List<MangaDTO> getAllManga(final Integer page, final Integer size) {
-        Page<Manga> mangaPage = this.mediaRepository.findAllManga(PageRequest.of(page, size));
-        return this.mediaMapper.mapList(mangaPage.getContent(), this.mediaMapper::toDto);
+    @Transactional(readOnly = true)
+    public Page<MangaDTO> getAllManga(Integer page, Integer size, String title, ReleaseState releaseState, MediaGenre genre) {
+        return catalogReadService.findAll(MediaType.MANGA, Manga.class, mediaMapper::toDto, page, size, title, releaseState, genre);
     }
 
-    public MangaDTO getMangaById(final Integer id) {
-        final Media media = this.mediaRepository.findById(id.longValue()).orElse(null);
-        if (media instanceof Manga) {
-            return this.mediaMapper.toDto((Manga) media);
-        }
-        return null;
+    @Transactional(readOnly = true)
+    public Optional<MangaDTO> getMangaById(Long id) {
+        return catalogReadService.findById(MediaType.MANGA, Manga.class, mediaMapper::toDto, id);
     }
 
-    public MangaDTO updateManga(final Integer id, final MangaDTO mangaDTO) {
-        if (this.mediaRepository.existsById(id.longValue())) {
+    public MangaDTO updateManga(final Long id, final MangaDTO mangaDTO) {
+        if (this.mediaRepository.existsById(id)) {
             mangaDTO.setId(id);
             return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(mangaDTO, genreRepository)));
         }

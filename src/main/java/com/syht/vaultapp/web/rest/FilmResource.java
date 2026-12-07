@@ -2,6 +2,8 @@ package com.syht.vaultapp.web.rest;
 
 import com.syht.vaultapp.api.controller.FilmApi;
 import com.syht.vaultapp.api.model.FilmDTO;
+import com.syht.vaultapp.api.model.MediaGenre;
+import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.service.FilmService;
 import java.net.URI;
 import java.util.List;
@@ -42,43 +44,28 @@ public class FilmResource implements FilmApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<Void> deleteFilm(final Integer id) {
+    public ResponseEntity<Void> deleteFilm(final Long id) {
         if (filmService.deleteFilm(id)) {
             return ResponseEntity.noContent().build();
         }
         return ResponseEntity.notFound().build();
     }
 
-    /**
-     * GET /film : Get all film
-     * Retrieve a list of all film in the database, with optional pagination.
-     *
-     * @param page Page number for pagination (optional, default to 0)
-     * @param size Page size for pagination (optional, default to 10)
-     * @return List of film (status code 200)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<List<FilmDTO>> getAllFilms(final Integer page, final Integer size) {
-        return ResponseEntity.ok(this.filmService.getAllFilm(page, size));
+    public ResponseEntity<List<FilmDTO>> getAllFilms(
+        Integer page,
+        Integer size,
+        String title,
+        ReleaseState releaseState,
+        MediaGenre genre
+    ) {
+        CatalogResponses.validatePageOffset(page, size);
+        return CatalogResponses.page(filmService.getAllFilm(page, size, title, releaseState, genre));
     }
 
-    /**
-     * GET /film/{id} : Get a specific film by ID
-     * Retrieve a specific film by its unique identifier.
-     *
-     * @param id The ID of the film to retrieve (required)
-     * @return The film object (status code 200)
-     * or Film not found (status code 404)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<FilmDTO> getFilmById(final Integer id) {
-        final FilmDTO filmDTO = this.filmService.getFilmById(id);
-        if (filmDTO != null) {
-            return ResponseEntity.ok(filmDTO);
-        }
-        return ResponseEntity.notFound().build();
+    public ResponseEntity<FilmDTO> getFilmById(Long id) {
+        return ResponseEntity.of(filmService.getFilmById(id));
     }
 
     /**
@@ -93,7 +80,7 @@ public class FilmResource implements FilmApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<FilmDTO> updateFilm(final Integer id, final FilmDTO pFilmDTO) {
+    public ResponseEntity<FilmDTO> updateFilm(final Long id, final FilmDTO pFilmDTO) {
         final FilmDTO filmDTO = this.filmService.updateFilm(id, pFilmDTO);
         if (filmDTO != null) {
             return ResponseEntity.ok(filmDTO);
