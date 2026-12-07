@@ -167,6 +167,8 @@ without explicit approval.
 
 ## 9. Testing requirements
 
+- Run architecture tests when changes affect package dependencies, custom annotations, or generated models.
+- Reports must distinguish validation of the current revision from results reused from earlier revisions.
 - Never claim that a test passed unless it was executed.
 - Never delete a failing test to obtain a successful build.
 - Investigate failures before modifying code.

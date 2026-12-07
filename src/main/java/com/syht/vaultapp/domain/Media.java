@@ -2,6 +2,7 @@ package com.syht.vaultapp.domain;
 
 import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ReleaseState;
+import com.syht.vaultapp.shared.TitleNormalizer;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorColumn;
@@ -22,13 +23,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serial;
 import java.io.Serializable;
-import java.text.Normalizer;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -49,9 +47,6 @@ public abstract class Media implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
-
-    private static final Pattern TITLE_WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
-    private static final Pattern TITLE_EDGE_SPACE = Pattern.compile("\\A | \\z");
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "sequenceGenerator")
@@ -104,12 +99,7 @@ public abstract class Media implements Serializable {
     }
 
     public static String normalizeTitle(String title) {
-        if (title == null) {
-            return null;
-        }
-        String collapsed = TITLE_WHITESPACE.matcher(Normalizer.normalize(title, Normalizer.Form.NFC)).replaceAll(" ");
-        String lowercase = TITLE_EDGE_SPACE.matcher(collapsed).replaceAll("").toLowerCase(Locale.ROOT);
-        return Normalizer.normalize(lowercase, Normalizer.Form.NFC);
+        return TitleNormalizer.normalize(title);
     }
 
     @Override

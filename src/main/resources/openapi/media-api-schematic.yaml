@@ -19,7 +19,7 @@ components:
           type: integer
         title:
           type: string
-          x-field-extra-annotation: '@com.syht.vaultapp.web.rest.validation.ValidMediaTitle'
+          x-field-extra-annotation: '@com.syht.vaultapp.validation.ValidMediaTitle'
         description:
           type: string
         releaseDate:

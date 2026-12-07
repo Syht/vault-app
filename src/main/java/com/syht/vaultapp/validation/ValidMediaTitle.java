@@ -1,6 +1,6 @@
-package com.syht.vaultapp.web.rest.validation;
+package com.syht.vaultapp.validation;
 
-import com.syht.vaultapp.domain.Media;
+import com.syht.vaultapp.shared.TitleNormalizer;
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
@@ -24,7 +24,7 @@ public @interface ValidMediaTitle {
 
         @Override
         public boolean isValid(String value, ConstraintValidatorContext context) {
-            String normalized = Media.normalizeTitle(value);
+            String normalized = TitleNormalizer.normalize(value);
             return normalized != null && !normalized.isEmpty();
         }
     }
