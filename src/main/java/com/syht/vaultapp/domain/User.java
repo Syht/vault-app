@@ -17,7 +17,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.io.Serializable;
-import java.time.Instant;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -85,14 +84,6 @@ public class User extends AbstractAuditingEntity<Long> implements Serializable {
     @Column(name = "image_url", length = 256)
     private String imageUrl;
 
-    @Size(max = 20)
-    @Column(name = "reset_key", length = 20)
-    @JsonIgnore
-    private String resetKey;
-
-    @Column(name = "reset_date")
-    private Instant resetDate = null;
-
     @JsonIgnore
     @ManyToMany
     @JoinTable(
@@ -112,10 +103,6 @@ public class User extends AbstractAuditingEntity<Long> implements Serializable {
     // Keep @JsonIgnore on the fields only. Lombok would copy it to the generated setters.
     public void setPassword(String password) {
         this.password = password;
-    }
-
-    public void setResetKey(String resetKey) {
-        this.resetKey = resetKey;
     }
 
     public void setAuthorities(Set<Authority> authorities) {

@@ -129,29 +129,25 @@ class LocalProfileLiquibaseReadinessIT {
                         activated boolean NOT NULL,
                         password_hash varchar(60) NOT NULL,
                         activation_key varchar(20),
-                        reset_key varchar(20)
+                        reset_key varchar(20),
+                        reset_date timestamp
                     )
                     """
                 );
                 statement.execute(
                     """
                     INSERT INTO jhi_user VALUES
-                       (1, true, 'active-hash', NULL, 'existing-reset-key'),
-                       (2, false, 'untrusted-hash', 'legacy-activation', NULL),
-                       (3, false, 'disabled-hash', NULL, NULL)
+                       (1, true, 'active-hash', NULL, 'existing-reset-key', CURRENT_TIMESTAMP),
+                       (2, false, 'untrusted-hash', 'legacy-activation', NULL, NULL),
+                       (3, false, 'disabled-hash', NULL, NULL, NULL)
                     """
                 );
                 var database = new PostgresDatabase();
                 database.setConnection(new JdbcConnection(connection));
                 database.setDefaultSchemaName(schema);
                 database.setLiquibaseSchemaName(schema);
-                try (
-                    var migration = new Liquibase(
-                        "config/liquibase/changelog/02_registration_activation.xml",
-                        new ClassLoaderResourceAccessor(),
-                        database
-                    )
-                ) {
+                for (String changeLog : List.of("02_registration_activation.xml", "03_password_recovery.xml")) {
+                    var migration = new Liquibase("config/liquibase/changelog/" + changeLog, new ClassLoaderResourceAccessor(), database);
                     migration.setChangeLogParameter("datetimeType", "timestamp");
                     migration.update(new Contexts(), new LabelExpression());
                 }
@@ -162,9 +158,7 @@ class LocalProfileLiquibaseReadinessIT {
             assertThat(
                 jdbcTemplate.queryForObject("SELECT password_hash FROM " + schema + ".jhi_user WHERE id = 1", String.class)
             ).isEqualTo("active-hash");
-            assertThat(jdbcTemplate.queryForObject("SELECT reset_key FROM " + schema + ".jhi_user WHERE id = 1", String.class)).isEqualTo(
-                "existing-reset-key"
-            );
+            assertThat(jdbcTemplate.queryForList("SELECT user_id FROM " + schema + ".password_recovery", Long.class)).isEmpty();
             assertThat(
                 jdbcTemplate.queryForObject("SELECT password_hash FROM " + schema + ".jhi_user WHERE id = 2", String.class)
             ).isNull();
@@ -173,7 +167,7 @@ class LocalProfileLiquibaseReadinessIT {
             ).isEqualTo("disabled-hash");
             assertThat(
                 jdbcTemplate.queryForObject(
-                    "SELECT count(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'jhi_user' AND column_name = 'activation_key'",
+                    "SELECT count(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'jhi_user' AND column_name IN ('activation_key', 'reset_key', 'reset_date')",
                     Integer.class,
                     schema
                 )
@@ -245,12 +239,16 @@ class LocalProfileLiquibaseReadinessIT {
         User before = userRepository.findOneByEmailIgnoreCase(email).orElseThrow();
 
         mockMvc
-            .perform(post("/api/account/reset-password/init").contentType(MediaType.TEXT_PLAIN).content(email))
-            .andExpect(status().isOk());
+            .perform(
+                post("/api/account/reset-password/init").contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + email + "\"}")
+            )
+            .andExpect(status().isAccepted());
 
         User after = userRepository.findOneByEmailIgnoreCase(email).orElseThrow();
-        assertThat(after.getResetKey()).isEqualTo(before.getResetKey());
-        assertThat(after.getResetDate()).isEqualTo(before.getResetDate());
+        assertThat(after.getPassword()).isEqualTo(before.getPassword());
+        assertThat(
+            jdbcTemplate.queryForList("SELECT user_id FROM password_recovery WHERE user_id = ?", Long.class, before.getId())
+        ).isEmpty();
     }
 
     @Test
@@ -265,7 +263,7 @@ class LocalProfileLiquibaseReadinessIT {
             target.sendEmailFromTemplate(user, "mail/activationEmail", "email.activation.title");
             target.sendActivationEmail(user.getEmail(), "en", "012345");
             target.sendCreationEmail(user);
-            target.sendPasswordResetMail(user);
+            target.sendPasswordResetMail(user.getEmail(), "en", "012345");
         }).doesNotThrowAnyException();
     }
 

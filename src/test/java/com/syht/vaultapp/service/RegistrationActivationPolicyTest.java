@@ -2,10 +2,15 @@ package com.syht.vaultapp.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.syht.vaultapp.domain.EmailCodeState;
+import com.syht.vaultapp.domain.PasswordRecovery;
 import com.syht.vaultapp.domain.RegistrationActivation;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class RegistrationActivationPolicyTest {
 
@@ -13,20 +18,20 @@ class RegistrationActivationPolicyTest {
 
     @Test
     void sixDigitsIncludeLeadingZeros() {
-        assertThat(RegistrationActivationService.formatCode(42)).isEqualTo("000042");
+        assertThat(EmailCodeSupport.formatCode(42)).isEqualTo("000042");
     }
 
-    @Test
-    void codeExpiresAtExactlyFifteenMinutes() {
-        var activation = new RegistrationActivation(1L);
+    @ParameterizedTest
+    @MethodSource("emailCodeStates")
+    void codeExpiresAtExactlyFifteenMinutes(EmailCodeState activation) {
         issue(activation, START);
         assertThat(activation.canVerify(START.plusSeconds(899))).isTrue();
         assertThat(activation.canVerify(START.plusSeconds(900))).isFalse();
     }
 
-    @Test
-    void resendsKeepTheRollingFailureWindow() {
-        var activation = new RegistrationActivation(1L);
+    @ParameterizedTest
+    @MethodSource("emailCodeStates")
+    void resendsKeepTheRollingFailureWindow(EmailCodeState activation) {
         issue(activation, START);
         for (int i = 0; i < 5; i++) {
             assertThat(activation.canVerify(START.plusSeconds(5))).isTrue();
@@ -42,9 +47,9 @@ class RegistrationActivationPolicyTest {
         assertThat(activation.canVerify(START.plusSeconds(3605))).isTrue();
     }
 
-    @Test
-    void firstSendCountsAndEachOlderSendExpiresIndividually() {
-        var activation = new RegistrationActivation(1L);
+    @ParameterizedTest
+    @MethodSource("emailCodeStates")
+    void firstSendCountsAndEachOlderSendExpiresIndividually(EmailCodeState activation) {
         issue(activation, START);
         assertThat(activation.canSend(START.plusSeconds(59))).isFalse();
         for (int i = 1; i < 5; i++) {
@@ -58,7 +63,21 @@ class RegistrationActivationPolicyTest {
         assertThat(activation.canSend(START.plusSeconds(3659))).isFalse();
     }
 
-    private static void issue(RegistrationActivation activation, Instant now) {
+    @Test
+    void consumingRecoveryCodeKeepsTheSendCooldown() {
+        var recovery = new PasswordRecovery(1L);
+        issue(recovery, START);
+        recovery.consume();
+        assertThat(recovery.canVerify(START.plusSeconds(5))).isFalse();
+        assertThat(recovery.canSend(START.plusSeconds(59))).isFalse();
+        assertThat(recovery.canSend(START.plusSeconds(60))).isTrue();
+    }
+
+    private static Stream<EmailCodeState> emailCodeStates() {
+        return Stream.of(new RegistrationActivation(1L), new PasswordRecovery(1L));
+    }
+
+    private static void issue(EmailCodeState activation, Instant now) {
         activation.issue(UUID.randomUUID(), "test-verifier", now);
     }
 }

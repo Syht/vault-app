@@ -21,7 +21,6 @@ import com.syht.vaultapp.service.MailService;
 import com.syht.vaultapp.service.UserService;
 import com.syht.vaultapp.service.dto.AdminUserDTO;
 import com.syht.vaultapp.service.dto.PasswordChangeDTO;
-import com.syht.vaultapp.web.rest.vm.KeyAndPasswordVM;
 import com.syht.vaultapp.web.rest.vm.ManagedUserVM;
 import java.time.Instant;
 import java.util.*;
@@ -790,119 +789,159 @@ class AccountResourceIT {
     }
 
     @Test
-    @Transactional
-    void testRequestPasswordReset() throws Exception {
+    void recoveryRequestsAreGenericAndOnlyActiveAccountsReceiveCodes() throws Exception {
+        String active = "recovery-active";
+        String inactive = "recovery-inactive";
+        try {
+            createRecoveryAccount(active, true);
+            createRecoveryAccount(inactive, false);
+            for (String email : List.of(active + "@EXAMPLE.COM", inactive + "@example.com", "recovery-unknown@example.com")) {
+                restAccountMockMvc.perform(recoveryRequest(email)).andExpect(status().isAccepted()).andExpect(content().string(""));
+            }
+            var codes = ArgumentCaptor.forClass(String.class);
+            verify(mail).sendPasswordResetMail(anyString(), anyString(), codes.capture());
+            assertThat(recoveryCode(active + "@example.com", 1)).matches("[0-9]{6}");
+            restAccountMockMvc
+                .perform(recoveryFinish(inactive + "@example.com", codes.getValue(), "replacement-password"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("error.passwordRecovery.invalidCode"));
+        } finally {
+            userService.deleteUser(active);
+            userService.deleteUser(inactive);
+        }
+    }
+
+    @Test
+    void recoveryCanResumeAfterMailFailureAndOnlyNewestCodeChangesThePassword() throws Exception {
+        String login = "recovery-resend";
+        String email = login + "@example.com";
+        String mixedCase = login + "@EXAMPLE.COM";
+        String oldPassword = "original-password";
+        String newPassword = "replacement-password";
+        try {
+            User account = createRecoveryAccount(login, true);
+            doThrow(new IllegalStateException("private-smtp-details"))
+                .when(mail)
+                .sendPasswordResetMail(eq(email), anyString(), anyString());
+            expectAuthentication(mixedCase, oldPassword, 200);
+            restAccountMockMvc.perform(recoveryRequest(email)).andExpect(status().isAccepted()).andExpect(content().string(""));
+            String original = recoveryCode(email, 1);
+            restAccountMockMvc.perform(recoveryRequest(email)).andExpect(status().isAccepted());
+            recoveryCode(email, 1);
+            new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                jdbc.update(
+                    "UPDATE password_recovery SET send_history = ? WHERE user_id = ?",
+                    Long.toString(Instant.now().minusSeconds(61).toEpochMilli()),
+                    account.getId()
+                )
+            );
+            restAccountMockMvc.perform(recoveryRequest(email)).andExpect(status().isAccepted());
+            String replacement = recoveryCode(email, 2);
+            assertThat(replacement).isNotEqualTo(original);
+            restAccountMockMvc
+                .perform(recoveryFinish(email, original, newPassword))
+                .andExpect(status().isBadRequest())
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).doesNotContain(original, newPassword));
+            expectAuthentication(mixedCase, oldPassword, 200);
+            restAccountMockMvc.perform(recoveryFinish(email, replacement, newPassword)).andExpect(status().isNoContent());
+            restAccountMockMvc.perform(recoveryFinish(email, replacement, oldPassword)).andExpect(status().isBadRequest());
+            expectAuthentication(mixedCase, oldPassword, 401);
+            expectAuthentication(mixedCase, newPassword, 200);
+            expectAuthentication(login, newPassword, 200);
+            assertThat(
+                jdbc.queryForObject("SELECT code_verifier FROM password_recovery WHERE user_id = ?", String.class, account.getId())
+            ).isNull();
+        } finally {
+            userService.deleteUser(login);
+        }
+    }
+
+    @Test
+    void concurrentRecoveryCanChangeThePasswordOnlyOnce() throws Exception {
+        String login = "recovery-concurrent";
+        String email = login + "@example.com";
+        try {
+            createRecoveryAccount(login, true);
+            restAccountMockMvc.perform(recoveryRequest(email)).andExpect(status().isAccepted());
+            String code = recoveryCode(email, 1);
+            var start = new CountDownLatch(1);
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var one = pool.submit(() -> recoveryStatus(start, email, code, "first-password"));
+                var two = pool.submit(() -> recoveryStatus(start, email, code, "second-password"));
+                start.countDown();
+                int firstStatus = one.get(10, TimeUnit.SECONDS);
+                assertThat(List.of(firstStatus, two.get(10, TimeUnit.SECONDS))).containsExactlyInAnyOrder(204, 400);
+                expectAuthentication(login, firstStatus == 204 ? "first-password" : "second-password", 200);
+                expectAuthentication(login, firstStatus == 204 ? "second-password" : "first-password", 401);
+            }
+        } finally {
+            userService.deleteUser(login);
+        }
+    }
+
+    @Test
+    void recoveryRejectsLegacyPayloadsAndDoesNotConsumeCodesOnInvalidInput() throws Exception {
+        String login = "recovery-input";
+        String email = login + "@example.com";
+        try {
+            createRecoveryAccount(login, true);
+            restAccountMockMvc
+                .perform(post("/api/account/reset-password/init").contentType(MediaType.TEXT_PLAIN).content(email))
+                .andExpect(status().isUnsupportedMediaType());
+            restAccountMockMvc
+                .perform(jsonPost("/api/account/reset-password/finish", Map.of("key", "legacy-key", "newPassword", "owner-password")))
+                .andExpect(status().isBadRequest());
+            restAccountMockMvc.perform(recoveryRequest(email)).andExpect(status().isAccepted());
+            String code = recoveryCode(email, 1);
+            restAccountMockMvc
+                .perform(
+                    jsonPost("/api/account/reset-password/finish", Map.of("email", email, "code", 123456, "newPassword", "owner-password"))
+                )
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("error.passwordRecovery.invalidRequest"));
+            restAccountMockMvc.perform(recoveryFinish(email, code, "foo")).andExpect(status().isBadRequest());
+            restAccountMockMvc.perform(recoveryFinish(email, code, "owner-password")).andExpect(status().isNoContent());
+        } finally {
+            userService.deleteUser(login);
+        }
+    }
+
+    private User createRecoveryAccount(String login, boolean activated) {
         User user = new User();
-        user.setPassword(RandomStringUtils.randomAlphanumeric(60));
-        user.setActivated(true);
-        user.setLogin("password-reset");
-        user.setEmail("password-reset@example.com");
+        user.setLogin(login);
+        user.setEmail(login + "@example.com");
         user.setLangKey("en");
-        userRepository.saveAndFlush(user);
-
-        restAccountMockMvc
-            .perform(post("/api/account/reset-password/init").content("password-reset@example.com"))
-            .andExpect(status().isOk());
-
-        userService.deleteUser("password-reset");
+        user.setActivated(activated);
+        user.setPassword(passwordEncoder.encode("original-password"));
+        return userRepository.saveAndFlush(user);
     }
 
-    @Test
-    @Transactional
-    void testRequestPasswordResetUpperCaseEmail() throws Exception {
-        User user = new User();
-        user.setPassword(RandomStringUtils.randomAlphanumeric(60));
-        user.setActivated(true);
-        user.setLogin("password-reset-upper-case");
-        user.setEmail("password-reset-upper-case@example.com");
-        user.setLangKey("en");
-        userRepository.saveAndFlush(user);
-
-        restAccountMockMvc
-            .perform(post("/api/account/reset-password/init").content("password-reset-upper-case@EXAMPLE.COM"))
-            .andExpect(status().isOk());
-
-        userService.deleteUser("password-reset-upper-case");
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder recoveryRequest(String email) throws Exception {
+        return jsonPost("/api/account/reset-password/init", Map.of("email", email));
     }
 
-    @Test
-    void testRequestPasswordResetWrongEmail() throws Exception {
-        restAccountMockMvc
-            .perform(post("/api/account/reset-password/init").content("password-reset-wrong-email@example.com"))
-            .andExpect(status().isOk());
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder recoveryFinish(
+        String email,
+        String code,
+        String password
+    ) throws Exception {
+        return jsonPost("/api/account/reset-password/finish", Map.of("email", email, "code", code, "newPassword", password));
     }
 
-    @Test
-    @Transactional
-    void testFinishPasswordReset() throws Exception {
-        User user = new User();
-        user.setPassword(RandomStringUtils.randomAlphanumeric(60));
-        user.setLogin("finish-password-reset");
-        user.setEmail("finish-password-reset@example.com");
-        user.setResetDate(Instant.now().plusSeconds(60));
-        user.setResetKey("reset key");
-        userRepository.saveAndFlush(user);
-
-        KeyAndPasswordVM keyAndPassword = new KeyAndPasswordVM();
-        keyAndPassword.setKey(user.getResetKey());
-        keyAndPassword.setNewPassword("new password");
-
-        restAccountMockMvc
-            .perform(
-                post("/api/account/reset-password/finish")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(om.writeValueAsBytes(keyAndPassword))
-            )
-            .andExpect(status().isOk());
-
-        User updatedUser = userRepository.findOneByLogin(user.getLogin()).orElse(null);
-        assertThat(passwordEncoder.matches(keyAndPassword.getNewPassword(), updatedUser.getPassword())).isTrue();
-
-        userService.deleteUser("finish-password-reset");
+    private int recoveryStatus(CountDownLatch start, String email, String code, String password) throws Exception {
+        assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+        return restAccountMockMvc.perform(recoveryFinish(email, code, password)).andReturn().getResponse().getStatus();
     }
 
-    @Test
-    @Transactional
-    void testFinishPasswordResetTooSmall() throws Exception {
-        User user = new User();
-        user.setPassword(RandomStringUtils.randomAlphanumeric(60));
-        user.setLogin("finish-password-reset-too-small");
-        user.setEmail("finish-password-reset-too-small@example.com");
-        user.setResetDate(Instant.now().plusSeconds(60));
-        user.setResetKey("reset key too small");
-        userRepository.saveAndFlush(user);
-
-        KeyAndPasswordVM keyAndPassword = new KeyAndPasswordVM();
-        keyAndPassword.setKey(user.getResetKey());
-        keyAndPassword.setNewPassword("foo");
-
-        restAccountMockMvc
-            .perform(
-                post("/api/account/reset-password/finish")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(om.writeValueAsBytes(keyAndPassword))
-            )
-            .andExpect(status().isBadRequest());
-
-        User updatedUser = userRepository.findOneByLogin(user.getLogin()).orElse(null);
-        assertThat(passwordEncoder.matches(keyAndPassword.getNewPassword(), updatedUser.getPassword())).isFalse();
-
-        userService.deleteUser("finish-password-reset-too-small");
+    private String recoveryCode(String email, int sends) {
+        var codes = ArgumentCaptor.forClass(String.class);
+        verify(mail, times(sends)).sendPasswordResetMail(eq(email), eq("en"), codes.capture());
+        return codes.getValue();
     }
 
-    @Test
-    @Transactional
-    void testFinishPasswordResetWrongKey() throws Exception {
-        KeyAndPasswordVM keyAndPassword = new KeyAndPasswordVM();
-        keyAndPassword.setKey("wrong reset key");
-        keyAndPassword.setNewPassword("new password");
-
+    private void expectAuthentication(String username, String password, int expectedStatus) throws Exception {
         restAccountMockMvc
-            .perform(
-                post("/api/account/reset-password/finish")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(om.writeValueAsBytes(keyAndPassword))
-            )
-            .andExpect(status().isInternalServerError());
+            .perform(jsonPost("/api/authenticate", Map.of("username", username, "password", password)))
+            .andExpect(status().is(expectedStatus));
     }
 }

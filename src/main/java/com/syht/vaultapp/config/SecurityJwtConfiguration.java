@@ -4,6 +4,7 @@ import static com.syht.vaultapp.security.SecurityUtils.JWT_ALGORITHM;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.syht.vaultapp.management.SecurityMetersService;
+import com.syht.vaultapp.security.EmailCodeMac;
 import java.util.Base64;
 import java.util.Objects;
 import javax.crypto.SecretKey;
@@ -40,8 +41,8 @@ public class SecurityJwtConfiguration {
     }
 
     @Bean
-    public com.syht.vaultapp.security.ActivationCodeMac activationCodeMac() {
-        return new com.syht.vaultapp.security.ActivationCodeMac(secretKey.getEncoded());
+    public EmailCodeMac emailCodeMac() {
+        return new EmailCodeMac(secretKey.getEncoded());
     }
 
     @Bean

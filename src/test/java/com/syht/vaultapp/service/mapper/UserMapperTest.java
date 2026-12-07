@@ -302,8 +302,6 @@ class UserMapperTest {
 
     @Test
     void mappedDtosSerializeOnlyTheirContractFields() {
-        user.setResetKey("fixture-reset-key");
-        user.setResetDate(Instant.now());
         var json = JsonMapper.builder().findAndAddModules().build();
         var properties = new TypeReference<Map<String, Object>>() {};
 
@@ -334,8 +332,6 @@ class UserMapperTest {
 
         assertThat(mapped.getLogin()).isEqualTo("uppercase");
         assertThat(mapped.getPassword()).isNull();
-        assertThat(mapped.getResetKey()).isNull();
-        assertThat(mapped.getResetDate()).isNull();
         assertThat(mapped.isActivated()).isFalse();
         assertThat(mapped.getCreatedDate()).isNull();
         assertThat(mapped.getLastModifiedDate()).isNull();

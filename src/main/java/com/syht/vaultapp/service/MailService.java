@@ -108,19 +108,27 @@ public class MailService {
 
     @Async
     public void sendActivationEmail(String email, String language, String code) {
-        log.debug("Sending activation email");
+        sendCodeEmail(email, language, code, "mail/activationEmail", "email.activation.title", "activationCode");
+    }
+
+    @Async
+    public void sendPasswordResetMail(String email, String language, String code) {
+        sendCodeEmail(email, language, code, "mail/passwordResetEmail", "email.reset.title", "recoveryCode");
+    }
+
+    private void sendCodeEmail(String email, String language, String code, String template, String titleKey, String variable) {
         if (!isMailConfigured()) {
             return;
         }
         try {
             Locale locale = language == null ? Locale.ENGLISH : Locale.forLanguageTag(language);
             Context context = new Context(locale);
-            context.setVariable("activationCode", code);
-            String subject = messageSource.getMessage("email.activation.title", null, locale);
-            String content = templateEngine.process("mail/activationEmail", context);
+            context.setVariable(variable, code);
+            String subject = messageSource.getMessage(titleKey, null, locale);
+            String content = templateEngine.process(template, context);
             this.sendEmailSync(email, subject, content, false, true);
         } catch (RuntimeException ex) {
-            log.warn("Activation email could not be prepared ({})", ex.getClass().getSimpleName());
+            log.warn("Code email could not be prepared ({})", ex.getClass().getSimpleName());
         }
     }
 
@@ -128,11 +136,5 @@ public class MailService {
     public void sendCreationEmail(User user) {
         log.debug("Sending creation email");
         this.sendEmailFromTemplateSync(user, "mail/creationEmail", "email.activation.title");
-    }
-
-    @Async
-    public void sendPasswordResetMail(User user) {
-        log.debug("Sending password reset email");
-        this.sendEmailFromTemplateSync(user, "mail/passwordResetEmail", "email.reset.title");
     }
 }

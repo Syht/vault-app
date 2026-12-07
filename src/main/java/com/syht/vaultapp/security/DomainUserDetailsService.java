@@ -30,8 +30,8 @@ public class DomainUserDetailsService implements UserDetailsService {
         log.debug("Authenticating user");
 
         Optional<User> candidate = new EmailValidator().isValid(login, null)
-            ? userRepository.findOneWithAuthoritiesByEmailIgnoreCase(login)
-            : userRepository.findOneWithAuthoritiesByLogin(login.toLowerCase(Locale.ENGLISH));
+            ? userRepository.findForAuthenticationByEmailIgnoreCase(login)
+            : userRepository.findForAuthenticationByLogin(login.toLowerCase(Locale.ENGLISH));
         return candidate
             .filter(user -> user.isActivated() && user.getPassword() != null)
             .map(this::createSpringSecurityUser)

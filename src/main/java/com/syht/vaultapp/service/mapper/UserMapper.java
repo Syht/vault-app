@@ -42,12 +42,10 @@ public abstract class UserMapper {
         return userDTOs.stream().filter(Objects::nonNull).map(this::userDTOToUser).toList();
     }
 
-    @BeanMapping(unmappedSourcePolicy = ReportingPolicy.ERROR, ignoreUnmappedSourceProperties = { "password", "resetKey", "resetDate" })
+    @BeanMapping(unmappedSourcePolicy = ReportingPolicy.ERROR, ignoreUnmappedSourceProperties = { "password" })
     protected abstract AdminUserDTO mapAdminUser(User user);
 
     @Mapping(target = "password", ignore = true)
-    @Mapping(target = "resetKey", ignore = true)
-    @Mapping(target = "resetDate", ignore = true)
     public abstract User userDTOToUser(AdminUserDTO userDTO);
 
     protected Set<String> authorityNames(Set<Authority> authorities) {
