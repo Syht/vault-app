@@ -14,8 +14,8 @@ import org.mapstruct.ReportingPolicy;
     unmappedTargetPolicy = ReportingPolicy.ERROR
 )
 interface MediaMappingConfig {
-    // The creation timestamp is managed by Hibernate and is absent from the API model.
-    @BeanMapping(ignoreUnmappedSourceProperties = "creationDate")
+    // The timestamp, search key, and persistence discriminator are managed internally.
+    @BeanMapping(ignoreUnmappedSourceProperties = { "creationDate", "normalizedTitle", "mediaType" })
     MediaDTO toDto(Media media);
 
     @Mapping(target = "creationDate", ignore = true)

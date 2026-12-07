@@ -6,23 +6,23 @@
   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd
                           http://www.liquibase.org/xml/ns/dbchangelog-ext http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-ext.xsd">
 
-  <changeSet id="00000000000011" author="syht">
+  <changeSet id="00000000000011" author="syht" context="@test">
     <!-- Load Media data -->
     <loadData
       file="config/liquibase/data/media.csv"
       separator=";"
       tableName="media">
       <column name="id" type="numeric"/>
+      <column name="media_type" type="string"/>
+      <column name="normalized_title" type="string"/>
       <column name="title" type="string"/>
       <column name="description" type="string"/>
       <column name="release_date" type="date"/>
       <column name="end_date" type="date"/>
-      <column name="rating" type="numeric"/>
       <column name="cover_image" type="bytea"/>
       <column name="thumbnail" type="bytea"/>
       <column name="creation_date" type="timestamp"/>
       <column name="release_state" type="string"/>
-      <column name="progress_state" type="string"/>
     </loadData>
 
     <!-- Load Manga data -->
@@ -121,8 +121,8 @@
       separator=";"
       tableName="media_genre"
       usePreparedStatements="true">
-      <column name="id_genre" type="numeric"/>
-      <column name="id_media" type="numeric"/>
+      <column name="genre_id" type="numeric"/>
+      <column name="media_id" type="numeric"/>
     </loadData>
 
   </changeSet>

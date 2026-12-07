@@ -13,7 +13,6 @@ import com.syht.vaultapp.IntegrationTest;
 import com.syht.vaultapp.api.model.Demographic;
 import com.syht.vaultapp.api.model.MangaDTO;
 import com.syht.vaultapp.api.model.MediaGenre;
-import com.syht.vaultapp.api.model.ProgressState;
 import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.domain.Genre;
 import com.syht.vaultapp.domain.Manga;
@@ -115,7 +114,7 @@ class MangaResourceIT {
         persistManga.setVolumeCount(10);
         persistManga.setChaptersCount(100);
         persistManga.setDescription(RandomStringUtils.randomAlphanumeric(1000));
-        persistManga.setProgressState(ProgressState.IN_PROGRESS);
+        persistManga.setReleaseState(ReleaseState.ONGOING);
         persistManga.setGenres(
             new HashSet<>(Set.of(Genre.builder().name(MediaGenre.CRIME).build(), Genre.builder().name(MediaGenre.CYBERPUNK).build()))
         );
@@ -155,9 +154,8 @@ class MangaResourceIT {
             .thumbnail(new byte[] { 1, 2, 3 })
             .illustrator("illustrator")
             .genres(Collections.singleton(MediaGenre.FANTASY))
-            .progressState(ProgressState.TO_CONSUME)
             .title("title")
-            .releaseState(ReleaseState.RELEASED)
+            .releaseState(ReleaseState.COMPLETE)
             .releaseDate(LocalDate.now())
             .build();
 
@@ -170,7 +168,6 @@ class MangaResourceIT {
 
         // Validate the returned Manga
         assertThat(returnedMangaDTO.getMangaka()).isEqualTo(mangaDTO.getMangaka());
-        assertThat(returnedMangaDTO.getProgressState()).isEqualTo(mangaDTO.getProgressState());
         assertThat(returnedMangaDTO.getReleaseState()).isEqualTo(mangaDTO.getReleaseState());
         assertThat(returnedMangaDTO.getId()).isNotNull();
     }

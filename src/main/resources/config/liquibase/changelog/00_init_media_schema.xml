@@ -12,18 +12,24 @@
       <column name="id" type="bigint">
         <constraints primaryKey="true" nullable="false"/>
       </column>
+      <column name="media_type" type="varchar(16)">
+        <constraints nullable="false"/>
+      </column>
+      <column name="normalized_title" type="varchar(768)">
+        <constraints nullable="false"/>
+      </column>
       <column name="title" type="varchar(255)">
         <constraints nullable="false"/>
       </column>
       <column name="description" type="text"/>
       <column name="release_date" type="date"/>
       <column name="end_date" type="date"/>
-      <column name="rating" type="decimal(3,2)"/>
       <column name="cover_image" type="bytea"/>
       <column name="thumbnail" type="bytea"/>
       <column name="creation_date" type="timestamp"/>
-      <column name="release_state" type="varchar(50)"/>
-      <column name="progress_state" type="varchar(50)"/>
+      <column name="release_state" type="varchar(50)">
+        <constraints nullable="false"/>
+      </column>
     </createTable>
 
     <!-- Create Genre Table for Element Collection (Set<MediaGenre>) -->
@@ -45,6 +51,8 @@
         <constraints nullable="false"/>
       </column>
     </createTable>
+
+    <addPrimaryKey tableName="media_genre" columnNames="media_id, genre_id" constraintName="pk_media_genre"/>
 
     <!-- Add Foreign Key for media_genre to media -->
     <addForeignKeyConstraint baseColumnNames="media_id"
@@ -70,7 +78,7 @@
       <column name="volume_count" type="integer"/>
       <column name="demographic" type="varchar(50)"/>
       <column name="media_id" type="bigint">
-        <constraints nullable="false"/>
+        <constraints nullable="false" primaryKey="true"/>
       </column>
     </createTable>
 
@@ -91,7 +99,7 @@
       <column name="budget" type="decimal(15,2)"/>
       <column name="saga" type="varchar(255)"/>
       <column name="media_id" type="bigint">
-        <constraints nullable="false"/>
+        <constraints nullable="false" primaryKey="true"/>
       </column>
     </createTable>
 
@@ -112,7 +120,7 @@
       <column name="network" type="varchar(255)"/>
       <column name="episode_format" type="varchar(50)"/>
       <column name="media_id" type="bigint">
-        <constraints nullable="false"/>
+        <constraints nullable="false" primaryKey="true"/>
       </column>
     </createTable>
 
@@ -131,7 +139,7 @@
       <column name="episodes_count" type="integer"/>
       <column name="adapted_from" type="varchar(50)"/>
       <column name="media_id" type="bigint">
-        <constraints nullable="false"/>
+        <constraints nullable="false" primaryKey="true"/>
       </column>
     </createTable>
 
@@ -150,7 +158,7 @@
       <column name="edition" type="varchar(255)"/>
       <column name="page_count" type="integer"/>
       <column name="media_id" type="bigint">
-        <constraints nullable="false"/>
+        <constraints nullable="false" primaryKey="true"/>
       </column>
     </createTable>
 
@@ -171,7 +179,7 @@
       <column name="colorist" type="varchar(255)"/>
       <column name="publisher" type="varchar(255)"/>
       <column name="media_id" type="bigint">
-        <constraints nullable="false"/>
+        <constraints nullable="false" primaryKey="true"/>
       </column>
     </createTable>
 
@@ -183,31 +191,34 @@
                              referencedTableName="media"/>
   </changeSet>
 
-  <!-- Create Indexes for Better Performance on media_id columns -->
   <changeSet id="00000000000010" author="syht">
-    <createIndex indexName="idx_manga_media_id" tableName="manga">
-      <column name="media_id"/>
-    </createIndex>
-
-    <createIndex indexName="idx_film_media_id" tableName="film">
-      <column name="media_id"/>
-    </createIndex>
-
-    <createIndex indexName="idx_series_media_id" tableName="series">
-      <column name="media_id"/>
-    </createIndex>
-
-    <createIndex indexName="idx_anime_media_id" tableName="anime">
-      <column name="media_id"/>
-    </createIndex>
-
-    <createIndex indexName="idx_book_media_id" tableName="book">
-      <column name="media_id"/>
-    </createIndex>
-
-    <createIndex indexName="idx_comics_media_id" tableName="comics">
-      <column name="media_id"/>
-    </createIndex>
+    <sql>
+      ALTER TABLE media ADD CONSTRAINT ck_media_type CHECK (media_type IN ('MANGA', 'ANIME', 'SERIES', 'FILM', 'COMICS', 'BOOK'));
+      ALTER TABLE media ADD CONSTRAINT ck_media_release_state CHECK (release_state IN ('UPCOMING', 'ONGOING', 'HIATUS', 'COMPLETE', 'CANCELED'));
+      CREATE UNIQUE INDEX ux_media_known_release ON media (normalized_title, media_type, release_date) WHERE release_date IS NOT NULL;
+      CREATE UNIQUE INDEX ux_media_unknown_release ON media (normalized_title, media_type) WHERE release_date IS NULL;
+    </sql>
+    <createTable tableName="library_entry">
+      <column name="id" type="bigint"><constraints primaryKey="true" nullable="false"/></column>
+      <column name="user_id" type="bigint"><constraints nullable="false"/></column>
+      <column name="media_id" type="bigint"><constraints nullable="false"/></column>
+      <column name="progress_state" type="varchar(50)"><constraints nullable="false"/></column>
+      <column name="personal_rating" type="numeric"/>
+      <column name="page" type="integer"/>
+      <column name="volume" type="integer"/>
+      <column name="chapter" type="integer"/>
+      <column name="season" type="integer"/>
+      <column name="episode" type="integer"/>
+    </createTable>
+    <addUniqueConstraint tableName="library_entry" columnNames="user_id, media_id" constraintName="ux_library_entry_user_media"/>
+    <addForeignKeyConstraint baseTableName="library_entry" baseColumnNames="user_id" referencedTableName="jhi_user" referencedColumnNames="id" constraintName="fk_library_entry_user" onDelete="CASCADE"/>
+    <addForeignKeyConstraint baseTableName="library_entry" baseColumnNames="media_id" referencedTableName="media" referencedColumnNames="id" constraintName="fk_library_entry_media"/>
+    <createIndex tableName="library_entry" indexName="idx_library_entry_media"><column name="media_id"/></createIndex>
+    <sql>
+      ALTER TABLE library_entry ADD CONSTRAINT ck_library_progress_state CHECK (progress_state IN ('TO_CONSUME', 'IN_PROGRESS', 'FINISHED', 'DROPPED'));
+      ALTER TABLE library_entry ADD CONSTRAINT ck_library_rating CHECK (personal_rating IS NULL OR (personal_rating BETWEEN 1 AND 10 AND MOD(personal_rating * 2, 1) = 0));
+      ALTER TABLE library_entry ADD CONSTRAINT ck_library_position CHECK ((page IS NULL OR page &gt; 0) AND (volume IS NULL OR volume &gt; 0) AND (chapter IS NULL OR chapter &gt; 0) AND (season IS NULL OR season &gt; 0) AND (episode IS NULL OR episode &gt; 0) AND ((season IS NULL AND episode IS NULL) OR (season IS NOT NULL AND episode IS NOT NULL)) AND ((CASE WHEN page IS NULL THEN 0 ELSE 1 END) + (CASE WHEN volume IS NULL THEN 0 ELSE 1 END) + (CASE WHEN chapter IS NULL THEN 0 ELSE 1 END) + (CASE WHEN season IS NULL THEN 0 ELSE 1 END) &lt;= 1));
+    </sql>
   </changeSet>
 
 </databaseChangeLog>

@@ -3,7 +3,6 @@ package com.syht.vaultapp.repository;
 import com.syht.vaultapp.api.model.AdaptedFrom;
 import com.syht.vaultapp.api.model.Demographic;
 import com.syht.vaultapp.api.model.EpisodeFormat;
-import com.syht.vaultapp.api.model.ProgressState;
 import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.domain.Anime;
 import com.syht.vaultapp.domain.Book;
@@ -34,8 +33,6 @@ public interface MediaRepository extends JpaRepository<Media, Long> {
 
     List<Media> findByReleaseState(ReleaseState releaseState);
 
-    List<Media> findByProgressState(ProgressState progressState);
-
     List<Media> findByReleaseDateBetween(LocalDate startDate, LocalDate endDate);
 
     // ---------------------------------------------
@@ -64,7 +61,7 @@ public interface MediaRepository extends JpaRepository<Media, Long> {
     // ---------------------------------------------
 
     @Query("SELECT s FROM Series s WHERE s.id = ?1")
-    Optional<Manga> findSeriesById(Long id);
+    Optional<Series> findSeriesById(Long id);
 
     @Query("SELECT s FROM Series s")
     Page<Series> findAllSeries(Pageable pageable);
@@ -85,7 +82,7 @@ public interface MediaRepository extends JpaRepository<Media, Long> {
     // ---------------------------------------------
 
     @Query("SELECT f FROM Film f WHERE f.id = ?1")
-    Optional<Manga> findFilmById(Long id);
+    Optional<Film> findFilmById(Long id);
 
     @Query("SELECT f FROM Film f")
     Page<Film> findAllFilms(Pageable pageable);

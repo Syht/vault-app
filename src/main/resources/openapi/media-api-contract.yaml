@@ -759,6 +759,10 @@ paths:
 
 components:
   schemas:
+    MediaType:
+      $ref: './media-api-schematic.yaml#/components/schemas/MediaType'
+    ProgressState:
+      $ref: './media-api-schematic.yaml#/components/schemas/ProgressState'
     MangaDTO:
       $ref: './media-api-schematic.yaml#/components/schemas/MangaDTO'
     SeriesDTO:

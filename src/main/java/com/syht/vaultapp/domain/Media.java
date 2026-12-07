@@ -1,8 +1,10 @@
 package com.syht.vaultapp.domain;
 
-import com.syht.vaultapp.api.model.ProgressState;
+import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ReleaseState;
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -16,14 +18,18 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serial;
 import java.io.Serializable;
-import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -34,14 +40,18 @@ import org.hibernate.proxy.HibernateProxy;
 @Getter
 @Setter
 @ToString(onlyExplicitlyIncluded = true, doNotUseGetters = true)
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "media")
 @Inheritance(strategy = InheritanceType.JOINED)
+@DiscriminatorColumn(name = "media_type", length = 16)
 public abstract class Media implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
+
+    private static final Pattern TITLE_WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
+    private static final Pattern TITLE_EDGE_SPACE = Pattern.compile("\\A | \\z");
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "sequenceGenerator")
@@ -51,6 +61,16 @@ public abstract class Media implements Serializable {
 
     @NotNull
     private String title;
+
+    @NotBlank
+    @Setter(AccessLevel.NONE)
+    @Column(name = "normalized_title", nullable = false, length = 768)
+    private String normalizedTitle;
+
+    @Setter(AccessLevel.NONE)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "media_type", length = 16, nullable = false, insertable = false, updatable = false)
+    private MediaType mediaType;
 
     private String description;
 
@@ -62,8 +82,6 @@ public abstract class Media implements Serializable {
     @JoinTable(name = "media_genre", joinColumns = @JoinColumn(name = "media_id"), inverseJoinColumns = @JoinColumn(name = "genre_id"))
     private Set<Genre> genres = new HashSet<>();
 
-    private BigDecimal rating;
-
     private byte[] coverImage;
 
     private byte[] thumbnail;
@@ -71,11 +89,28 @@ public abstract class Media implements Serializable {
     @CreationTimestamp
     private Instant creationDate;
 
+    @NotNull
     @Enumerated(EnumType.STRING)
+    @Column(name = "release_state", length = 50, nullable = false)
     private ReleaseState releaseState;
 
-    @Enumerated(EnumType.STRING)
-    private ProgressState progressState;
+    protected Media(MediaType mediaType) {
+        this.mediaType = mediaType;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+        this.normalizedTitle = normalizeTitle(title);
+    }
+
+    public static String normalizeTitle(String title) {
+        if (title == null) {
+            return null;
+        }
+        String collapsed = TITLE_WHITESPACE.matcher(Normalizer.normalize(title, Normalizer.Form.NFC)).replaceAll(" ");
+        String lowercase = TITLE_EDGE_SPACE.matcher(collapsed).replaceAll("").toLowerCase(Locale.ROOT);
+        return Normalizer.normalize(lowercase, Normalizer.Form.NFC);
+    }
 
     @Override
     public final boolean equals(Object other) {
