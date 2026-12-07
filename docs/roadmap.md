@@ -6,7 +6,7 @@
 >
 > **Roadmap status:** Proposed for review
 >
-> **Progress status:** Lots 1 and 2 are `COMPLETED`. Lots 3–6 are `NOT_STARTED`; Lot 2 remains on its feature branch pending integration.
+> **Progress status:** Lots 1 and 2 are `COMPLETED`. Lot 3 is technically complete on its feature branch and awaits integration; Lots 4–6 are `NOT_STARTED`.
 
 ## 1. Product and delivery direction
 
@@ -48,16 +48,16 @@ These decisions constrain all lots. They are not open roadmap questions.
 
 This summary reflects the repository and the prior read-only audit; it is not a requirement to preserve the existing design.
 
-| Area                                        | Roadmap posture                                                | Current evidence and implication                                                                                                                                                                     |
-| ------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spring Boot, Angular, Maven, JHipster       | Keep as the current web baseline, subject to normal validation | These frameworks and the project tooling are already present. The long-term reuse of every generated component is not implied.                                                                       |
-| PostgreSQL and Liquibase                    | Keep the database choice; refactor schema and migrations       | PostgreSQL configuration and Liquibase changelogs exist. The target schema must represent shared catalog data separately from user tracking and must initialize from a blank database.               |
-| Account and email flows                     | Implemented                                                    | Registration, activation and recovery use email codes; activated accounts can sign in offline.                                                                                                       |
-| Media domain and CRUD                       | Refactor or replace affected behavior                          | `Media` holds shared catalog information and `LibraryEntry` holds personal tracking. Existing media services and REST endpoints remain prototype material, not the target personal-library contract. |
-| Angular account/admin scaffold              | Reuse where useful                                             | Login, account, shared UI, and generated administrative screens exist. They do not provide the Vault catalog and personal-library journeys.                                                          |
-| Generated media screens and CRUD experience | Replace for Vault user journeys                                | Generated entity workflows do not implement shared catalog discovery, per-account tracking, or the specified removal rules.                                                                          |
-| Sample CSV data                             | Disposable                                                     | Files under `src/main/resources/config/liquibase/data/` are test/example data and are not business data to preserve.                                                                                 |
-| External discovery                          | Build as an optional capability                                | No selected provider is a baseline dependency. Local catalog and manual workflows must stand independently.                                                                                          |
+| Area                                        | Roadmap posture                                                | Current evidence and implication                                                                                                                                                       |
+| ------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spring Boot, Angular, Maven, JHipster       | Keep as the current web baseline, subject to normal validation | These frameworks and the project tooling are already present. The long-term reuse of every generated component is not implied.                                                         |
+| PostgreSQL and Liquibase                    | Keep the database choice; refactor schema and migrations       | PostgreSQL configuration and Liquibase changelogs exist. The target schema must represent shared catalog data separately from user tracking and must initialize from a blank database. |
+| Account and email flows                     | Implemented                                                    | Registration, activation and recovery use email codes; activated accounts can sign in offline.                                                                                         |
+| Media domain and CRUD                       | Refactor or replace affected behavior                          | `Media` holds shared catalog information and `LibraryEntry` holds personal tracking. Typed catalog APIs and separate personal-library operations are implemented.                      |
+| Angular account/admin scaffold              | Reuse where useful                                             | Login, account, shared UI, and generated administrative screens exist. They do not provide the Vault catalog and personal-library journeys.                                            |
+| Generated media screens and CRUD experience | Replace for Vault user journeys                                | Generated entity workflows do not implement shared catalog discovery, per-account tracking, or the specified removal rules.                                                            |
+| Sample CSV data                             | Disposable                                                     | Files under `src/main/resources/config/liquibase/data/` are test/example data and are not business data to preserve.                                                                   |
+| External discovery                          | Build as an optional capability                                | No selected provider is a baseline dependency. Local catalog and manual workflows must stand independently.                                                                            |
 
 ## 4. Delivery phases and roadmap lots
 
@@ -70,7 +70,7 @@ R1–R8 is complete. It aligned application logging, constructor injection, DTO 
 - **Deferred account follow-up:** Characterize `User` equality with Hibernate proxies. Assess consolidating the public DTO conversion constructors with `UserMapper` and explicitly listing allowed fields in sensitive projections. Review HTTP problem details for raw exception or cause messages and paths, particularly under the `local` profile.
 - **Catalog persistence:** Schema uniqueness for `media_genre (media_id, genre_id)` and subtype `media_id` columns is implemented. Catalog replacement uses `@MappingTarget` on the managed entity, with explicit genre handling ([#2](https://github.com/Syht/vault-app/issues/2)).
 - **Lot 6 release and dependency validation:** Check third-party diagnostics for sensitive values and repeat the media and genre proxy tests on Hibernate upgrades.
-- **Build warnings to investigate:** Maven reports dependency convergence warnings (including `jsr305`, `commons-io`, and `commons-text`) and Lombok reports that the generated `MediaDTO` collection initializer is ignored by `@SuperBuilder`. Assess the effective dependencies and builder defaults before changing tooling or behavior.
+- **Build warnings to investigate:** Maven reports dependency convergence warnings (including `jsr305`, `commons-io`, and `commons-text`) and Lombok reports that the generated `MediaDTO` collection initializer is ignored by `@SuperBuilder`. Assess the effective dependencies and builder defaults before changing tooling or behavior. Javadoc generation also reports missing comments and tags, including in generated sources; track these documentation warnings here without treating a successful incremental Javadoc invocation as a fresh generation.
 
 ### Phase A — Local foundation
 
@@ -165,7 +165,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 - Permit explicit catalog deletion by any user only when no personal library references the work; never delete automatically on personal library removal.
 - Apply consistent input validation, authentication context, error behavior, and transactional integrity across operations.
 
-**Existing areas:** Six typed catalog REST resources, DTOs and OpenAPI descriptions, media services, repositories and mappers. Personal-library operations remain separate.
+**Existing areas:** Six typed catalog REST resources and separate personal-library operations, with shared DTOs, OpenAPI descriptions, services, repositories and mappers.
 
 **Dependencies:** Lot 2's validated domain and persistence model. Lot 1 account identity is required for every personal operation.
 
@@ -181,7 +181,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Dependencies and risks:** The API contract is a gating input to full frontend integration in Lot 4. Avoid parallel changes to domain constraints and API semantics without coordination. The implemented normalized-title search and filters form the initial baseline; further search and filter options remain open.
 
-**Current status:** `IN_PROGRESS`. Catalog management ([#2](https://github.com/Syht/vault-app/issues/2)) is technically complete on `feature/catalog-management` and awaits integration into `main`. Personal-library operations and the create-and-add workflow remain in [#13](https://github.com/Syht/vault-app/issues/13); the complete two-account library journey remains to be validated there.
+**Current status:** Technically complete on `feature/library-management`; integration into `main` remains pending. Catalog management ([#2](https://github.com/Syht/vault-app/issues/2)) is integrated, and personal-library operations and transactional create-and-add are implemented in [#13](https://github.com/Syht/vault-app/issues/13). Backend account isolation, two-account behavior, concurrency and integrity were validated; browser and offline end-to-end journeys remain for Lots 4 and 6.
 
 ### Phase C — User-facing local workflows
 

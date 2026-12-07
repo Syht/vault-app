@@ -408,6 +408,10 @@
               <apiPackage>com.syht.vaultapp.api.controller</apiPackage>
               <modelPackage>com.syht.vaultapp.api.model</modelPackage>
               <skipIfSpecIsUnchanged>true</skipIfSpecIsUnchanged>
+              <schemaMappings>
+                <schemaMapping>LibraryProgressStateRequest=com.syht.vaultapp.api.request.LibraryProgressStateRequest</schemaMapping>
+                <schemaMapping>LibraryRatingRequest=com.syht.vaultapp.api.request.LibraryRatingRequest</schemaMapping>
+              </schemaMappings>
               <configOptions>
                 <openApiNullable>false</openApiNullable>
                 <useJakartaEe>true</useJakartaEe>

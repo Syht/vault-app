@@ -49,7 +49,7 @@ Adding a local work reuses its catalog entry. An external result is not persiste
 
 ## 5. Backend responsibilities
 
-**Current baseline:** The catalog backend is technically complete on `feature/catalog-management` and awaits integration. Authenticated users can browse, search, create, replace and explicitly delete shared works through six typed media APIs. Personal-library operations and the transactional create-and-add journey remain in [#13](https://github.com/Syht/vault-app/issues/13). The media APIs and DTOs are generated from OpenAPI specifications.
+**Current baseline:** The catalog backend is complete and integrated into `main`. Authenticated users can browse, search, create, replace and explicitly delete shared works through six typed media APIs. Personal-library operations and the transactional create-and-add journey are technically complete on `feature/library-management` in [#13](https://github.com/Syht/vault-app/issues/13), pending integration into `main`. The media APIs and DTOs are generated from OpenAPI specifications.
 
 ### Local catalog REST contract
 
@@ -57,9 +57,19 @@ The authenticated collections are `/api/anime`, `/api/book`, `/api/comics`, `/ap
 
 `POST` creates a catalog work without a client-supplied ID. `PUT /{id}` replaces editable fields completely: absent optional values are cleared, as are genres when absent or empty. The body ID must be absent or match the path. The type, creation date, calculated values and personal library entries are not client-editable. `DELETE /{id}` removes only an unreferenced work and retains shared genres. Invalid input returns `400`; a missing work or wrong subtype returns `404`; duplicate identity and referenced deletion return `409` with `error.catalog.duplicate` and `error.catalog.referenced`, respectively. PostgreSQL enforces the final integrity checks under concurrency. See the [OpenAPI contract](../src/main/resources/openapi/media-api-contract.yaml) for request and response details.
 
+### Personal-library REST contract
+
+The authenticated `/api/library/entries` collection accepts `GET` with combinable `title`, `mediaType`, `progressState`, `page` and `size` parameters. Results use normalized literal title matching, stable title-and-ID ordering, and the catalog pagination conventions. Each entry contains shared catalog data and the current account's personal tracking. `GET /{mediaId}` reads one entry; `PUT /{mediaId}` adds an existing catalog work idempotently; `DELETE /{mediaId}` removes only the personal entry and returns `204` even if it is absent. New entries start at `TO_CONSUME`; repeated addition preserves all existing tracking.
+
+`POST /api/library/entries` accepts a typed catalog creation body, reuses the exact normalized-title, media-type and release-date identity when present, and otherwise creates the work. Matching metadata is never overwritten. The response is `201` for a new library entry or `200` for an existing one; `X-Catalog-Work-Created` separately reports whether the catalog work was created. A `201` includes `Location`. The development CORS configuration exposes the creation header; actual browser validation remains in [#14](https://github.com/Syht/vault-app/issues/14).
+
+`PUT /{mediaId}/progress-state` changes status, `PUT` or `DELETE /{mediaId}/progress` sets or clears progress, and `PUT` or `DELETE /{mediaId}/rating` sets or clears the personal rating. Successful updates return the entry; clearing an already unset value is idempotent and returns `204`. An inaccessible entry returns `404`. The [OpenAPI contract](../src/main/resources/openapi/media-api-contract.yaml) specifies bodies and error responses.
+
+The authenticated identity determines ownership; no other account's tracking is returned. Catalog creation or reuse and entry insertion commit together. PostgreSQL uniqueness and foreign-key constraints provide final integrity; a recognized concurrent catalog identity conflict is retried once in a fresh transaction. Additions coordinate with catalog deletion through the catalog row lock. Tracking changes lock the current account's entry to prevent lost updates of separate fields. Shared averages are calculated from current non-null ratings and rounded to two decimals using HALF_UP. Batched loading keeps paginated reads from issuing one query per entry.
+
 **Target direction:** the local application services should enforce the distinction between catalog operations and personal library operations. Each request involving personal tracking must be associated with the authenticated account. Shared metadata, publication status, and the overall rating are common to all accounts; consumption status, progress, and each user's personal rating are private to that account. The overall rating is the arithmetic mean of the personal ratings for the work. The backend remains responsible for consistent validation and error reporting across clients.
 
-The current CRUD surface is a prototype baseline, not a finalized API contract. The target behavior should be described in terms of user operations rather than preserving the current endpoint or service layout.
+The catalog and library API contracts describe the current local backend operations; user-facing workflows remain to be implemented in Lot 4.
 
 ### Java implementation baseline
 
@@ -168,7 +178,7 @@ The following assessment records the baseline and direction for the local web ap
 | PostgreSQL                                              | **Keep**                                           | PostgreSQL is the validated local database choice.                                                                                          |
 | Local account authentication                            | **Keep local sign-in and completed account flows** | Activated accounts can sign in without SMTP; registration and recovery use email codes.                                                     |
 | Descriptive media fields and supported media categories | **Refactor**                                       | Shared catalog metadata remains separate from personal tracking.                                                                            |
-| Media tracking model and CRUD behavior                  | **Model implemented; CRUD to replace**             | `LibraryEntry` holds independent tracking; the existing CRUD does not yet expose the target library operations.                             |
+| Media tracking model and CRUD behavior                  | **Implemented; integration pending**               | `LibraryEntry` holds independent tracking, exposed through the personal-library API on the feature branch.                                  |
 | Current Angular home and generated entity screens       | **Replace for Vault user journeys**                | They are scaffolding and do not implement catalog discovery or personal tracking.                                                           |
 | Liquibase media schema and sample data                  | **Refactored in Lot 2**                            | The schema represents personal libraries; disposable media samples are loaded in the test context.                                          |
 

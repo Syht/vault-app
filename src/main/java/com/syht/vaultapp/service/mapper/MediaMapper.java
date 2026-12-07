@@ -5,6 +5,7 @@ import com.syht.vaultapp.api.model.BookDTO;
 import com.syht.vaultapp.api.model.ComicsDTO;
 import com.syht.vaultapp.api.model.FilmDTO;
 import com.syht.vaultapp.api.model.MangaDTO;
+import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaGenre;
 import com.syht.vaultapp.api.model.SeriesDTO;
 import com.syht.vaultapp.domain.Anime;
@@ -13,6 +14,7 @@ import com.syht.vaultapp.domain.Comics;
 import com.syht.vaultapp.domain.Film;
 import com.syht.vaultapp.domain.Genre;
 import com.syht.vaultapp.domain.Manga;
+import com.syht.vaultapp.domain.Media;
 import com.syht.vaultapp.domain.Series;
 import com.syht.vaultapp.repository.GenreRepository;
 import java.math.BigDecimal;
@@ -30,6 +32,19 @@ import org.mapstruct.Named;
 
 @Mapper(componentModel = "spring", config = MediaMappingConfig.class)
 public interface MediaMapper {
+    default MediaDTO toDto(Media media) {
+        return switch (media) {
+            case null -> null;
+            case Anime anime -> toDto(anime);
+            case Book book -> toDto(book);
+            case Comics comics -> toDto(comics);
+            case Film film -> toDto(film);
+            case Manga manga -> toDto(manga);
+            case Series series -> toDto(series);
+            default -> throw new IllegalArgumentException("Unsupported catalog media type");
+        };
+    }
+
     AnimeDTO toDto(Anime anime);
 
     @InheritConfiguration(name = "toEntity")

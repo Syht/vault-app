@@ -61,13 +61,31 @@ public interface MediaRepository extends JpaRepository<Media, Long> {
         """
         SELECT DISTINCT media FROM Media media
         LEFT JOIN FETCH media.genres
-        WHERE media.mediaType = :mediaType AND media.id IN :mediaIds
+        WHERE (:mediaType IS NULL OR media.mediaType = :mediaType) AND media.id IN :mediaIds
         """
     )
     List<Media> findCatalogMediaWithGenres(@Param("mediaType") MediaType mediaType, @Param("mediaIds") Collection<Long> mediaIds);
 
     @Query(value = "SELECT id FROM media WHERE id = :id AND media_type = :mediaType FOR NO KEY UPDATE", nativeQuery = true)
     Optional<Long> lockCatalogId(@Param("mediaType") String mediaType, @Param("id") Long id);
+
+    @Query(value = "SELECT id FROM media WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<Long> lockCatalogId(@Param("id") Long id);
+
+    @Query(
+        value = """
+        SELECT id FROM media
+        WHERE normalized_title = :normalizedTitle AND media_type = :mediaType
+          AND ((CAST(:releaseDate AS DATE) IS NULL AND release_date IS NULL) OR release_date = CAST(:releaseDate AS DATE))
+        FOR NO KEY UPDATE
+        """,
+        nativeQuery = true
+    )
+    Optional<Long> lockCatalogIdentity(
+        @Param("normalizedTitle") String normalizedTitle,
+        @Param("mediaType") String mediaType,
+        @Param("releaseDate") LocalDate releaseDate
+    );
 
     // ---------------------------------------------
     // Manga specific queries

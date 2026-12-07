@@ -1,15 +1,28 @@
 package com.syht.vaultapp.service;
 
+import com.syht.vaultapp.api.model.AnimeDTO;
+import com.syht.vaultapp.api.model.BookDTO;
+import com.syht.vaultapp.api.model.ComicsDTO;
 import com.syht.vaultapp.api.model.FilmDTO;
+import com.syht.vaultapp.api.model.MangaDTO;
 import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaGenre;
 import com.syht.vaultapp.api.model.MediaType;
+import com.syht.vaultapp.api.model.SeriesDTO;
+import com.syht.vaultapp.domain.Anime;
+import com.syht.vaultapp.domain.Book;
+import com.syht.vaultapp.domain.Comics;
+import com.syht.vaultapp.domain.Film;
 import com.syht.vaultapp.domain.Genre;
+import com.syht.vaultapp.domain.Manga;
 import com.syht.vaultapp.domain.Media;
+import com.syht.vaultapp.domain.Series;
 import com.syht.vaultapp.repository.GenreRepository;
 import com.syht.vaultapp.repository.LibraryEntryRepository;
 import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.service.CatalogWriteException.Reason;
+import com.syht.vaultapp.service.mapper.MediaMapper;
+import com.syht.vaultapp.shared.TitleNormalizer;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
@@ -37,18 +50,41 @@ public class CatalogWriteService {
     private final GenreRepository genreRepository;
     private final LibraryEntryRepository libraryEntryRepository;
     private final CatalogReadService catalogReadService;
+    private final MediaMapper mediaMapper;
 
     public <M extends Media, D extends MediaDTO> D create(M media, D dto, BiConsumer<D, M> replaceDetails, Function<M, D> toDto) {
-        if (dto.getId() != null) {
-            throw new CatalogWriteException(Reason.INVALID_INPUT, "A new catalog work cannot specify an identifier");
-        }
+        validateNewWork(dto);
+        return catalogReadService.toCatalogDto(persistNew(media, dto, replaceDetails), toDto);
+    }
+
+    CatalogWork findOrCreateForLibrary(MediaDTO dto) {
+        validateNewWork(dto);
+        return switch (dto) {
+            case AnimeDTO anime -> findOrCreateForLibrary(new Anime(), anime, mediaMapper::replaceDetails);
+            case BookDTO book -> findOrCreateForLibrary(new Book(), book, mediaMapper::replaceDetails);
+            case ComicsDTO comics -> findOrCreateForLibrary(new Comics(), comics, mediaMapper::replaceDetails);
+            case FilmDTO film -> findOrCreateForLibrary(new Film(), film, mediaMapper::replaceDetails);
+            case MangaDTO manga -> findOrCreateForLibrary(new Manga(), manga, mediaMapper::replaceDetails);
+            case SeriesDTO series -> findOrCreateForLibrary(new Series(), series, mediaMapper::replaceDetails);
+            default -> throw new CatalogWriteException(Reason.INVALID_INPUT, "A supported catalog media type is required");
+        };
+    }
+
+    private <M extends Media, D extends MediaDTO> CatalogWork findOrCreateForLibrary(M media, D dto, BiConsumer<D, M> replaceDetails) {
+        return mediaRepository
+            .lockCatalogIdentity(TitleNormalizer.normalize(dto.getTitle()), media.getMediaType().name(), dto.getReleaseDate())
+            .flatMap(mediaRepository::findById)
+            .map(existing -> new CatalogWork(existing, false))
+            .orElseGet(() -> new CatalogWork(persistNew(media, dto, replaceDetails), true));
+    }
+
+    private <M extends Media, D extends MediaDTO> M persistNew(M media, D dto, BiConsumer<D, M> replaceDetails) {
         applyDetails(media, dto, replaceDetails);
         try {
-            mediaRepository.saveAndFlush(media);
+            return mediaRepository.saveAndFlush(media);
         } catch (DataIntegrityViolationException exception) {
             throw translateIntegrityViolation(exception);
         }
-        return catalogReadService.toCatalogDto(media, toDto);
     }
 
     public <M extends Media, D extends MediaDTO> Optional<D> replace(
@@ -65,6 +101,7 @@ public class CatalogWriteService {
         return findForWrite(mediaType, id)
             .map(mediaClass::cast)
             .map(media -> {
+                validateDetails(dto);
                 applyDetails(media, dto, replaceDetails);
                 flush();
                 return catalogReadService.toCatalogDto(media, toDto);
@@ -93,15 +130,27 @@ public class CatalogWriteService {
     }
 
     private <M extends Media, D extends MediaDTO> void applyDetails(M media, D dto, BiConsumer<D, M> replaceDetails) {
-        if (dto instanceof FilmDTO film) {
-            validateFilmAmount(film.getBoxOffice());
-            validateFilmAmount(film.getBudget());
-        }
-
         Collection<Genre> genres = resolveGenres(dto.getGenres());
         replaceDetails.accept(dto, media);
         media.getGenres().retainAll(genres);
         media.getGenres().addAll(genres);
+    }
+
+    private static void validateNewWork(MediaDTO dto) {
+        if (dto.getId() != null) {
+            throw new CatalogWriteException(Reason.INVALID_INPUT, "A new catalog work cannot specify an identifier");
+        }
+        validateDetails(dto);
+    }
+
+    private static void validateDetails(MediaDTO dto) {
+        if (dto instanceof FilmDTO film) {
+            validateFilmAmount(film.getBoxOffice());
+            validateFilmAmount(film.getBudget());
+        }
+        if (dto.getGenres() != null && dto.getGenres().stream().anyMatch(Objects::isNull)) {
+            throw new CatalogWriteException(Reason.INVALID_INPUT, "Catalog genres cannot contain null");
+        }
     }
 
     private static void validateFilmAmount(Float amount) {
@@ -113,9 +162,6 @@ public class CatalogWriteService {
     private Collection<Genre> resolveGenres(Set<MediaGenre> names) {
         if (names == null || names.isEmpty()) {
             return Set.of();
-        }
-        if (names.stream().anyMatch(Objects::isNull)) {
-            throw new CatalogWriteException(Reason.INVALID_INPUT, "Catalog genres cannot contain null");
         }
         // Acquire uniqueness checks in a consistent order when requests introduce overlapping genres.
         names.stream().sorted().forEach(name -> genreRepository.ensureExists(name.name()));
@@ -164,4 +210,6 @@ public class CatalogWriteService {
     private static CatalogWriteException inUse(Throwable cause) {
         return new CatalogWriteException(Reason.REFERENCED, "A personal library references this catalog work", cause);
     }
+
+    record CatalogWork(Media media, boolean created) {}
 }

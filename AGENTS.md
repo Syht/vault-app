@@ -165,6 +165,25 @@ Lint:
 Do not replace existing project tooling
 without explicit approval.
 
+### Maven on Windows (issue #18)
+
+- Prefer the Unix Maven wrapper from Git Bash: `./mvnw` with the required project goals and profiles. `./mvnw -version` has been verified in this environment with Git Bash at `C:/Program Files/Git/bin/bash.exe`.
+  The following full backend validation command was verified in Git Bash:
+
+  ```bash
+  ./mvnw -o -ntp --batch-mode -Pprod -Dskip.installnodenpm -Dskip.npm -Dlogging.level.ROOT=OFF -Dlogging.level.tech.jhipster=OFF -Dlogging.level.com.syht.vaultapp=OFF -Dlogging.level.org.springframework=OFF -Dlogging.level.org.springframework.web=OFF -Dlogging.level.org.springframework.security=OFF javadoc:javadoc checkstyle:check verify
+  ```
+
+- If Git Bash cannot run the wrapper, invoke the wrapper-installed Maven distribution directly from PowerShell, selecting the version in `.mvn/wrapper/maven-wrapper.properties` (currently 3.9.9). The following commands were verified in this environment; the first resolves the executable and the second runs the L3.2.1 backend validation:
+
+  ```powershell
+  $vaultWrapperMaven = Get-ChildItem -LiteralPath (Join-Path ([Environment]::GetFolderPath('UserProfile')) '.m2/wrapper/dists/apache-maven-3.9.9') -Filter mvn.cmd -Recurse | Select-Object -First 1 -ExpandProperty FullName
+  & $vaultWrapperMaven -o -ntp --batch-mode '-Dskip.installnodenpm' '-Dskip.npm' '-Pprod' '-Dit.test=LibraryResourceIT,CatalogReadResourceIT,CatalogWriteResourceIT,LibraryEntryPersistenceIT' '-Dlogging.level.ROOT=OFF' '-Dlogging.level.org.springframework=OFF' verify
+  ```
+
+- Do not repeatedly try `mvnw.cmd` or reinvestigate the known invocation failures. Report a blocker only if the documented methods are insufficient.
+- Preserve both wrapper scripts for cross-platform compatibility.
+
 ## 9. Testing requirements
 
 - Run architecture tests when changes affect package dependencies, custom annotations, or generated models.
