@@ -29,24 +29,16 @@ public class DomainUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(final String login) {
         log.debug("Authenticating user");
 
-        if (new EmailValidator().isValid(login, null)) {
-            return userRepository
-                .findOneWithAuthoritiesByEmailIgnoreCase(login)
-                .map(user -> createSpringSecurityUser(login, user))
-                .orElseThrow(() -> new UsernameNotFoundException("User with email " + login + " was not found in the database"));
-        }
-
-        String lowercaseLogin = login.toLowerCase(Locale.ENGLISH);
-        return userRepository
-            .findOneWithAuthoritiesByLogin(lowercaseLogin)
-            .map(user -> createSpringSecurityUser(lowercaseLogin, user))
-            .orElseThrow(() -> new UsernameNotFoundException("User " + lowercaseLogin + " was not found in the database"));
+        Optional<User> candidate = new EmailValidator().isValid(login, null)
+            ? userRepository.findOneWithAuthoritiesByEmailIgnoreCase(login)
+            : userRepository.findOneWithAuthoritiesByLogin(login.toLowerCase(Locale.ENGLISH));
+        return candidate
+            .filter(user -> user.isActivated() && user.getPassword() != null)
+            .map(this::createSpringSecurityUser)
+            .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }
 
-    private org.springframework.security.core.userdetails.User createSpringSecurityUser(String lowercaseLogin, User user) {
-        if (!user.isActivated() || user.getPassword() == null) {
-            throw new UserNotActivatedException("User " + lowercaseLogin + " was not activated");
-        }
+    private org.springframework.security.core.userdetails.User createSpringSecurityUser(User user) {
         List<SimpleGrantedAuthority> grantedAuthorities = user
             .getAuthorities()
             .stream()

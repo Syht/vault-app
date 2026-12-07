@@ -6,8 +6,8 @@
     }
     <form (ngSubmit)="register()" [formGroup]="registerForm">
       <div class="mb-3">
-        <label class="form-label" for="login">Username</label
-        ><input id="login" class="form-control" formControlName="login" data-cy="username" autocomplete="username" />
+        <label class="form-label" for="register-login">Username</label
+        ><input id="register-login" class="form-control" formControlName="login" data-cy="username" autocomplete="username" />
         @if (registerForm.controls.login.touched && registerForm.controls.login.invalid) {
           <small class="text-danger">Enter a valid username of at most 50 characters.</small>
         }

@@ -29,3 +29,18 @@ describe('RegisterComponent', () => {
     expect(comp.error()).toContain('unavailable');
   });
 });
+
+describe('RegisterComponent template', () => {
+  it('associates the username label with its unique registration field', async () => {
+    await TestBed.configureTestingModule({
+      imports: [RegisterComponent],
+      providers: [provideHttpClient(), provideRouter([])],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(RegisterComponent);
+    fixture.detectChanges();
+    const label: HTMLLabelElement = fixture.nativeElement.querySelector('label[for="register-login"]');
+    const field: HTMLInputElement = fixture.nativeElement.querySelector('input[data-cy="username"]');
+    expect(label.htmlFor).toBe(field.id);
+    expect(field.id).toBe('register-login');
+  });
+});
