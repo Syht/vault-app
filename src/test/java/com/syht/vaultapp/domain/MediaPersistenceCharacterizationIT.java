@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.syht.vaultapp.IntegrationTest;
 import com.syht.vaultapp.api.model.MangaDTO;
 import com.syht.vaultapp.api.model.MediaGenre;
+import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.domain.MediaEqualityCharacterizationTest.MediaType;
 import com.syht.vaultapp.repository.GenreRepository;
 import com.syht.vaultapp.service.mapper.MediaMapper;
@@ -46,6 +47,7 @@ class MediaPersistenceCharacterizationIT {
     @EnumSource(MediaType.class)
     void comparesAnyProxyOfTheSameMediaWithoutInitializingIt(MediaType type) {
         Media media = type.create("Hibernate equality contract");
+        media.setReleaseState(ReleaseState.COMPLETE);
         media.getGenres().add(genreRepository.findByName(MediaGenre.FANTASY).orElseThrow());
         var beforePersist = new LinkedHashSet<Media>();
         beforePersist.add(media);
@@ -161,6 +163,7 @@ class MediaPersistenceCharacterizationIT {
     void diagnosticsDoNotInitializeGenresOnAnEntityOrAnAttachedProxy() {
         var media = new Manga();
         media.setTitle("Hibernate diagnostics characterization");
+        media.setReleaseState(ReleaseState.COMPLETE);
         media.getGenres().add(genreRepository.findByName(MediaGenre.FANTASY).orElseThrow());
         entityManager.persist(media);
         entityManager.flush();
@@ -200,6 +203,7 @@ class MediaPersistenceCharacterizationIT {
 
         var dto = MangaDTO.builder()
             .title("Genre persistence contract")
+            .releaseState(ReleaseState.COMPLETE)
             .genres(new LinkedHashSet<>(List.of(existingName, absentAtCreation)))
             .build();
         Manga media = mediaMapper.toEntity(dto, genreRepository);

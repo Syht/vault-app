@@ -171,7 +171,7 @@ This applies whether the work was originally created manually or imported using 
 
 The goal is to maintain one shared representation of a given work within an application installation, avoiding unnecessary duplicates. If the work is already in the current user's library, the application should show that distinction rather than add it again.
 
-The precise matching and duplicate detection rules will be defined during the design phase.
+A work is unique within an installation by its normalized title, media type, and release date. An unknown release date remains absent and participates in the identity as the unknown-date case: only one work with the same normalized title and media type may have an unknown date. Titles are compared without case or redundant Unicode whitespace while preserving accents and punctuation. The exact normalization rules are recorded in the [Technical Overview](technical-overview.md#catalog-identity-and-portable-title-comparison).
 
 ---
 

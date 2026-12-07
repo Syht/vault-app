@@ -2,11 +2,11 @@
 
 > **Purpose:** Central delivery roadmap for the Vault refactoring. The Functional Overview is the authority for product behavior; the Technical Overview records the validated architectural direction and the current technical baseline. This roadmap explains how to progress from that baseline toward those targets.
 >
-> **Last updated:** 2026-12-06
+> **Last updated:** 2026-12-07
 >
 > **Roadmap status:** Proposed for review
 >
-> **Progress status:** Lot 1 is `COMPLETED`. Lots 2–6 are `NOT_STARTED`; Lot 2 is next.
+> **Progress status:** Lots 1 and 2 are `COMPLETED`. Lots 3–6 are `NOT_STARTED`; Lot 2 remains on its feature branch pending integration.
 
 ## 1. Product and delivery direction
 
@@ -48,16 +48,16 @@ These decisions constrain all lots. They are not open roadmap questions.
 
 This summary reflects the repository and the prior read-only audit; it is not a requirement to preserve the existing design.
 
-| Area                                        | Roadmap posture                                                | Current evidence and implication                                                                                                                                                                                                 |
-| ------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spring Boot, Angular, Maven, JHipster       | Keep as the current web baseline, subject to normal validation | These frameworks and the project tooling are already present. The long-term reuse of every generated component is not implied.                                                                                                   |
-| PostgreSQL and Liquibase                    | Keep the database choice; refactor schema and migrations       | PostgreSQL configuration and Liquibase changelogs exist. The target schema must represent shared catalog data separately from user tracking and must initialize from a blank database.                                           |
-| Account and email flows                     | Implemented                                                    | Registration, activation and recovery use email codes; activated accounts can sign in offline.                                                                                                                                   |
-| Media domain and CRUD                       | Refactor or replace affected behavior                          | `domain/Media.java` currently contains global `rating` and `progressState` fields. Existing media subclasses, services, repositories, DTOs, and REST endpoints are prototype material, not the target personal-library contract. |
-| Angular account/admin scaffold              | Reuse where useful                                             | Login, account, shared UI, and generated administrative screens exist. They do not provide the Vault catalog and personal-library journeys.                                                                                      |
-| Generated media screens and CRUD experience | Replace for Vault user journeys                                | Generated entity workflows do not implement shared catalog discovery, per-account tracking, or the specified removal rules.                                                                                                      |
-| Sample CSV data                             | Disposable                                                     | Files under `src/main/resources/config/liquibase/data/` are test/example data and are not business data to preserve.                                                                                                             |
-| External discovery                          | Build as an optional capability                                | No selected provider is a baseline dependency. Local catalog and manual workflows must stand independently.                                                                                                                      |
+| Area                                        | Roadmap posture                                                | Current evidence and implication                                                                                                                                                                     |
+| ------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spring Boot, Angular, Maven, JHipster       | Keep as the current web baseline, subject to normal validation | These frameworks and the project tooling are already present. The long-term reuse of every generated component is not implied.                                                                       |
+| PostgreSQL and Liquibase                    | Keep the database choice; refactor schema and migrations       | PostgreSQL configuration and Liquibase changelogs exist. The target schema must represent shared catalog data separately from user tracking and must initialize from a blank database.               |
+| Account and email flows                     | Implemented                                                    | Registration, activation and recovery use email codes; activated accounts can sign in offline.                                                                                                       |
+| Media domain and CRUD                       | Refactor or replace affected behavior                          | `Media` holds shared catalog information and `LibraryEntry` holds personal tracking. Existing media services and REST endpoints remain prototype material, not the target personal-library contract. |
+| Angular account/admin scaffold              | Reuse where useful                                             | Login, account, shared UI, and generated administrative screens exist. They do not provide the Vault catalog and personal-library journeys.                                                          |
+| Generated media screens and CRUD experience | Replace for Vault user journeys                                | Generated entity workflows do not implement shared catalog discovery, per-account tracking, or the specified removal rules.                                                                          |
+| Sample CSV data                             | Disposable                                                     | Files under `src/main/resources/config/liquibase/data/` are test/example data and are not business data to preserve.                                                                                 |
+| External discovery                          | Build as an optional capability                                | No selected provider is a baseline dependency. Local catalog and manual workflows must stand independently.                                                                                          |
 
 ## 4. Delivery phases and roadmap lots
 
@@ -68,7 +68,7 @@ The phases group the six agreed lots for readability. They do not add a preparat
 R1–R8 is complete. It aligned application logging, constructor injection, DTO and entity boilerplate, media and genre identity, and Spring mappings with the [Java implementation baseline](technical-overview.md#java-implementation-baseline). Lot 1 is complete.
 
 - **Deferred account follow-up:** Characterize `User` equality with Hibernate proxies. Assess consolidating the public DTO conversion constructors with `UserMapper` and explicitly listing allowed fields in sensitive projections. Review HTTP problem details for raw exception or cause messages and paths, particularly under the `local` profile.
-- **Lot 2 catalog persistence:** Check schema uniqueness for `media_genre (media_id, genre_id)` and the subtype tables' `media_id` columns. Evaluate `@MappingTarget` only after agreeing on update, null, and association semantics for managed entities.
+- **Lot 2 catalog persistence:** Schema uniqueness for `media_genre (media_id, genre_id)` and the subtype tables' `media_id` columns is implemented. Evaluate `@MappingTarget` in Lot 3 only after agreeing on update, null, and association semantics for managed entities ([#2](https://github.com/Syht/vault-app/issues/2)).
 - **Lot 6 release and dependency validation:** Check third-party diagnostics for sensitive values and repeat the media and genre proxy tests on Hibernate upgrades.
 
 ### Phase A — Local foundation
@@ -130,7 +130,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 - Apply the validated unrestricted status transitions, one fixed progress unit per media type, and explicit catalog deletion eligibility. No session-history feature is in scope.
 - Produce Liquibase schema changes alongside this work, sufficient to create the evolving model from a blank database. No business-data migration is required.
 
-**Existing areas:** `domain/Media.java` and its media subclasses, `Genre`, media DTOs/mappers/repositories/services, `src/main/resources/config/liquibase/changelog/00_init_media_schema.xml`, related changelogs, and media sample CSV files. Current global rating and progress fields do not represent the target relationship and should not be carried forward as if they were personal.
+**Existing areas:** `domain/Media.java` and its media subclasses, `Genre`, `LibraryEntry`, media DTOs/mappers/repositories/services, `src/main/resources/config/liquibase/changelog/00_init_media_schema.xml`, related changelogs, and media sample CSV files. Personal rating and progress are held on the library entry.
 
 **Dependencies:** Lot 1's account identity and persistent local database foundations.
 
@@ -147,7 +147,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Dependencies and risks:** This is the main structural pivot from the existing global `Media` tracking fields. Avoid designing frontend behavior against a provisional model. No old business ratings, progress values, or publication values need conversion because there is no business data to retain.
 
-**Initial status:** `NOT_STARTED`
+**Current status:** `COMPLETED` on `feature/catalog-data-model`; integration remains pending under [#12](https://github.com/Syht/vault-app/issues/12).
 
 #### Lot 3 — Catalog and library backend operations
 
@@ -264,7 +264,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 - Reassess per-account JWT revocation after password recovery; issued tokens currently remain valid until expiration.
 - Resolve integration defects and record any remaining limitations against the roadmap.
 
-This lot covers **schema** evolution only. No business-data migration, conversion, or preservation work is planned. Example CSV data remains disposable.
+This lot covers **schema** evolution only. No business-data migration, conversion, or preservation work is planned. Example CSV data remains disposable. The former media changelogs were rewritten in Lot 2: databases initialized with that former media schema are not an upgrade target and may fail Liquibase checksum validation. Existing data and volumes must not be deleted or Liquibase checks bypassed to work around this limitation.
 
 **Existing areas:** `src/main/resources/config/liquibase/`, PostgreSQL configuration and Compose files, application packaging/startup configuration, CI test scripts, and the tests added with preceding lots.
 

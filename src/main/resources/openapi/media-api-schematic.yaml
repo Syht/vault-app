@@ -11,11 +11,15 @@ components:
           book: "#/components/schemas/BookDTO"
           anime: "#/components/schemas/AnimeDTO"
       type: object
+      required:
+        - title
+        - releaseState
       properties:
         id:
           type: integer
         title:
           type: string
+          x-field-extra-annotation: '@com.syht.vaultapp.validation.ValidMediaTitle'
         description:
           type: string
         releaseDate:
@@ -29,9 +33,6 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/MediaGenre'
-        rating:
-          type: number
-          format: float
         coverImage:
           type: string
           format: byte
@@ -39,9 +40,9 @@ components:
           type: string
           format: byte
         releaseState:
-          $ref: '#/components/schemas/ReleaseState'
-        progressState:
-          $ref: '#/components/schemas/ProgressState'
+          allOf:
+            - $ref: '#/components/schemas/ReleaseState'
+          x-field-extra-annotation: '@jakarta.validation.constraints.NotNull'
 
     MangaDTO:
       allOf:
@@ -199,6 +200,16 @@ components:
         - POST-APOCALYPTIC
         - STEAMPUNK
 
+    MediaType:
+      type: string
+      enum:
+        - ANIME
+        - BOOK
+        - COMICS
+        - FILM
+        - MANGA
+        - SERIES
+
     ProgressState:
       type: string
       enum:
@@ -210,9 +221,8 @@ components:
     ReleaseState:
       type: string
       enum:
-        - ONGOING
-        - CANCELED
-        - RELEASED
-        - HIATUS
         - UPCOMING
-        - REBOOTED
+        - ONGOING
+        - HIATUS
+        - COMPLETE
+        - CANCELED

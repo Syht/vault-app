@@ -92,6 +92,7 @@ class MediaMapperTest {
         Media source = mapping.entity().get();
         source.setId(42L);
         source.setTitle("Title");
+        source.setReleaseState(ReleaseState.COMPLETE);
         source.setCreationDate(Instant.parse("2020-01-01T00:00:00Z"));
         source.setCoverImage(new byte[] { 1, 2 });
         source.setThumbnail(new byte[] { 3, 4 });
@@ -101,6 +102,7 @@ class MediaMapperTest {
         MediaDTO dto = mapping.dto().apply(source);
         assertThat(dto.getId()).isEqualTo(42);
         assertThat(dto.getTitle()).isEqualTo("Title");
+        assertThat(dto.getReleaseState()).isEqualTo(ReleaseState.COMPLETE);
         assertThat(dto).extracting(mapping.subtype()).isEqualTo("value");
         assertThat(dto.getGenres()).containsExactlyInAnyOrder(MediaGenre.FANTASY, MediaGenre.HORROR);
         assertThat(dto.getCoverImage()).containsExactly(1, 2).isNotSameAs(source.getCoverImage());
@@ -109,6 +111,8 @@ class MediaMapperTest {
         Media result = mapping.reverse().apply(dto, repository);
         assertThat(result.getId()).isEqualTo(42L);
         assertThat(result.getTitle()).isEqualTo("Title");
+        assertThat(result.getNormalizedTitle()).isEqualTo("title");
+        assertThat(result.getReleaseState()).isEqualTo(ReleaseState.COMPLETE);
         assertThat(result).extracting(mapping.subtype()).isEqualTo("value");
         assertThat(result.getCreationDate()).isNull();
         assertThat(result.getGenres()).anySatisfy(genre -> assertThat(genre).isSameAs(existing));
@@ -155,6 +159,10 @@ class MediaMapperTest {
         MediaDTO dto = mapping.dto().apply(mapping.entity().get());
         String expected = dto.getClass().getSimpleName().replace("DTO", "").toLowerCase(java.util.Locale.ROOT);
         var json = JsonMapper.builder().findAndAddModules().build();
-        assertThat(json.readTree(json.writeValueAsString(dto)).get("mediaType").asText()).isEqualTo(expected);
+        var serialized = json.readTree(json.writeValueAsString(dto));
+        assertThat(serialized.get("mediaType").asText()).isEqualTo(expected);
+        assertThat(serialized.has("normalizedTitle")).isFalse();
+        assertThat(serialized.has("progressState")).isFalse();
+        assertThat(serialized.has("personalRating")).isFalse();
     }
 }

@@ -66,6 +66,14 @@ All changes must be associated with a GitHub Issue.
 
 Every completed task must be submitted through a Pull Request.
 
+### GitHub tracking
+
+- GitHub Issues provide operational tracking. The roadmap and reference documents remain the functional and technical sources of truth.
+- Codex may consult, create, and update issues for validated work. Associate issues with the relevant Pull Requests.
+- Close an issue only when its completion has actually been validated. Do not delete issues without explicit user authorization.
+- Creating branches or Pull Requests, staging, committing, pushing, and merging require explicit user authorization.
+- Write GitHub issue and Pull Request titles and descriptions in English.
+
 Never:
 
 - Commit directly to main.
@@ -159,6 +167,8 @@ without explicit approval.
 
 ## 9. Testing requirements
 
+- Run architecture tests when changes affect package dependencies, custom annotations, or generated models.
+- Reports must distinguish validation of the current revision from results reused from earlier revisions.
 - Never claim that a test passed unless it was executed.
 - Never delete a failing test to obtain a successful build.
 - Investigate failures before modifying code.

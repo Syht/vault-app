@@ -22,7 +22,7 @@ Vault supports various types of media, including anime, books, comics, manga, mo
 
 Vault is currently under development and is not yet a functional, finished application.
 
-The local lifecycle and account foundation (Lot 1) is complete, including email-code registration and password recovery. Lot 2, the catalog and personal library model, is the next step. See the [roadmap](docs/roadmap.md) for scope and deferred release work.
+The local lifecycle and account foundation (Lot 1) and the catalog and personal library model (Lot 2) are complete. Lot 2 remains on its feature branch pending integration; the next development step is the catalog and library backend (Lot 3). See the [roadmap](docs/roadmap.md) for scope and deferred release work.
 
 The existing backend is incomplete and will require substantial refactoring. The frontend currently consists mainly of the initial JHipster-generated scaffold; the actual application interface and user experience have not yet been implemented.
 
