@@ -6,7 +6,7 @@
 >
 > **Roadmap status:** Proposed for review
 >
-> **Progress status:** Lot 1 is `IN_PROGRESS`. Lots 2–6 are `NOT_STARTED`.
+> **Progress status:** Lot 1 is `COMPLETED`. Lots 2–6 are `NOT_STARTED`; Lot 2 is next.
 
 ## 1. Product and delivery direction
 
@@ -52,7 +52,7 @@ This summary reflects the repository and the prior read-only audit; it is not a 
 | ------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Spring Boot, Angular, Maven, JHipster       | Keep as the current web baseline, subject to normal validation | These frameworks and the project tooling are already present. The long-term reuse of every generated component is not implied.                                                                                                   |
 | PostgreSQL and Liquibase                    | Keep the database choice; refactor schema and migrations       | PostgreSQL configuration and Liquibase changelogs exist. The target schema must represent shared catalog data separately from user tracking and must initialize from a blank database.                                           |
-| Account and email flows                     | Refactor                                                       | Existing-account sign-in works in the local Compose setup without SMTP. Full registration, activation, and password recovery remain in Lot 1.                                                                                    |
+| Account and email flows                     | Implemented                                                    | Registration, activation and recovery use email codes; activated accounts can sign in offline.                                                                                                                                   |
 | Media domain and CRUD                       | Refactor or replace affected behavior                          | `domain/Media.java` currently contains global `rating` and `progressState` fields. Existing media subclasses, services, repositories, DTOs, and REST endpoints are prototype material, not the target personal-library contract. |
 | Angular account/admin scaffold              | Reuse where useful                                             | Login, account, shared UI, and generated administrative screens exist. They do not provide the Vault catalog and personal-library journeys.                                                                                      |
 | Generated media screens and CRUD experience | Replace for Vault user journeys                                | Generated entity workflows do not implement shared catalog discovery, per-account tracking, or the specified removal rules.                                                                                                      |
@@ -65,9 +65,9 @@ The phases group the six agreed lots for readability. They do not add a preparat
 
 ### Cross-cutting Java refactor
 
-R1–R8 is complete. It aligned application logging, constructor injection, DTO and entity boilerplate, media and genre identity, and Spring mappings with the [Java implementation baseline](technical-overview.md#java-implementation-baseline). Lot 1 remains `IN_PROGRESS`.
+R1–R8 is complete. It aligned application logging, constructor injection, DTO and entity boilerplate, media and genre identity, and Spring mappings with the [Java implementation baseline](technical-overview.md#java-implementation-baseline). Lot 1 is complete.
 
-- **Lot 1 account work:** Characterize `User` equality with Hibernate proxies. Assess consolidating the public DTO conversion constructors with `UserMapper` and explicitly listing allowed fields in sensitive projections. Review HTTP problem details for raw exception or cause messages and paths, particularly under the `local` profile.
+- **Deferred account follow-up:** Characterize `User` equality with Hibernate proxies. Assess consolidating the public DTO conversion constructors with `UserMapper` and explicitly listing allowed fields in sensitive projections. Review HTTP problem details for raw exception or cause messages and paths, particularly under the `local` profile.
 - **Lot 2 catalog persistence:** Check schema uniqueness for `media_genre (media_id, genre_id)` and the subtype tables' `media_id` columns. Evaluate `@MappingTarget` only after agreeing on update, null, and association semantics for managed entities.
 - **Lot 6 release and dependency validation:** Check third-party diagnostics for sensitive values and repeat the media and genre proxy tests on Hibernate upgrades.
 
@@ -95,7 +95,7 @@ R1–R8 is complete. It aligned application logging, constructor injection, DTO 
 | D    | Persistence guarantees, incident recovery, installation isolation and locking, and backup and restore                                   | Deferred for reassessment in Lot 6  |
 | E    | Advanced integrated validation and packaging, including distribution and completion of in-flight HTTP requests during graceful shutdown | Deferred for reassessment in Lot 6  |
 
-The completed A–C foundation is sufficient to continue functional development. D and advanced E are not prerequisites for completing Lot 1 or beginning the functional lots. The account work still includes full registration, activation, and password recovery, including SMTP delivery failures, email resend, and the choice between confirmation links and codes.
+The completed A–C foundation and email-code account flows complete Lot 1. D and advanced E are deferred to Lot 6 and do not block the functional lots. Integrated validation covered registration, activation, recovery, SMTP failure and retry, persistence, and offline sign-in.
 
 The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-future-remote-operation) records launcher limitations and the deferred D1 decisions. Reassess D and E in Lot 6, including validation of an in-flight HTTP request during graceful shutdown.
 
@@ -113,7 +113,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Dependencies and risks:** End-to-end acceptance covers the launcher-managed runtime and the account flows. Password recovery remains email-based and falls outside offline acceptance.
 
-**Current status:** `IN_PROGRESS`
+**Current status:** `COMPLETED`
 
 ### Phase B — Domain and local backend
 

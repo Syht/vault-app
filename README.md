@@ -22,6 +22,8 @@ Vault supports various types of media, including anime, books, comics, manga, mo
 
 Vault is currently under development and is not yet a functional, finished application.
 
+The local lifecycle and account foundation (Lot 1) is complete, including email-code registration and password recovery. Lot 2, the catalog and personal library model, is the next step. See the [roadmap](docs/roadmap.md) for scope and deferred release work.
+
 The existing backend is incomplete and will require substantial refactoring. The frontend currently consists mainly of the initial JHipster-generated scaffold; the actual application interface and user experience have not yet been implemented.
 
 This repository therefore contains an evolving foundation rather than a complete representation of the intended product.
@@ -55,8 +57,9 @@ For IDE development and deployment, set `VAULT_JWT_SECRET` to a private, persist
 standard Base64 value encoding exactly 64 bytes before starting the backend. Use a
 different secret per installation and do not commit it. The launcher supplies its
 existing per-installation value for the local profile. Changing the secret invalidates
-existing JWTs and pending account activation codes; users must sign in again and request
-a new activation code. Tests use a separate fictitious fixture.
+existing JWTs and pending activation and recovery codes; users must sign in again and request
+a new code. Configure SMTP for email delivery; activated accounts can sign in without SMTP.
+Tests use a separate fictitious fixture. See the [technical overview](docs/technical-overview.md#8-offline-use-accounts-and-external-services) for limits and accepted limitations.
 
 The build system will install automatically the recommended version of Node and npm.
 

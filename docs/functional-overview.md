@@ -87,6 +87,8 @@ Vault retains an account and authentication system.
 
 Multiple accounts can coexist within the same application installation. Accounts are local to that installation, and signing in to an existing account must not require a remote server or an Internet connection.
 
+Registration requires email confirmation with a six-digit code; the user sets a password when activating the account. Password recovery also uses an emailed six-digit code and requires Internet access. An activated account can sign in offline while the local services are available.
+
 Each account has its own personal library, while all accounts share the same local catalog.
 
 Account management is part of the intended product. Initially, all users have the same administrative and maintenance rights; differentiated roles are a possible future evolution, not an initial requirement.
