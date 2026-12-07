@@ -857,6 +857,35 @@ class AccountResourceIT {
     }
 
     @Test
+    void expiredRecoveryCodeDoesNotChangeThePassword() throws Exception {
+        String login = "recovery-expired";
+        String email = login + "@example.com";
+        String newPassword = "replacement-password";
+        try {
+            User account = createRecoveryAccount(login, true);
+            restAccountMockMvc.perform(recoveryRequest(email)).andExpect(status().isAccepted());
+            String code = recoveryCode(email, 1);
+            new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                assertThat(
+                    jdbc.update(
+                        "UPDATE password_recovery SET expires_at = TIMESTAMP '2000-01-01 00:00:00' WHERE user_id = ?",
+                        account.getId()
+                    )
+                ).isEqualTo(1)
+            );
+
+            restAccountMockMvc
+                .perform(recoveryFinish(email, code, newPassword))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("error.passwordRecovery.invalidCode"));
+            expectAuthentication(login, "original-password", 200);
+            expectAuthentication(login, newPassword, 401);
+        } finally {
+            userService.deleteUser(login);
+        }
+    }
+
+    @Test
     void concurrentRecoveryCanChangeThePasswordOnlyOnce() throws Exception {
         String login = "recovery-concurrent";
         String email = login + "@example.com";
