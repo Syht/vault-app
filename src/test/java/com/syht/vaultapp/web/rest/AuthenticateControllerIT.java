@@ -1,5 +1,6 @@
 package com.syht.vaultapp.web.rest;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
@@ -9,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.syht.vaultapp.IntegrationTest;
 import com.syht.vaultapp.domain.User;
@@ -89,14 +91,39 @@ class AuthenticateControllerIT {
     }
 
     @Test
-    void testAuthorizeFails() throws Exception {
+    @Transactional
+    void authenticationFailuresHaveTheSameGenericResponse() throws Exception {
+        User inactive = new User();
+        inactive.setLogin("inactive-jwt-controller");
+        inactive.setEmail("inactive-jwt-controller@example.com");
+        userRepository.saveAndFlush(inactive);
+
+        User active = new User();
+        active.setLogin("active-jwt-controller");
+        active.setEmail("active-jwt-controller@example.com");
+        active.setActivated(true);
+        active.setPassword(passwordEncoder.encode("active-password"));
+        userRepository.saveAndFlush(active);
+
+        JsonNode unknown = authenticationFailure("unknown-jwt-controller", "wrong password");
+        assertThat(unknown.path("message").asText()).isEqualTo("error.http.401");
+        assertThat(unknown.path("detail").asText()).isEqualTo("Bad credentials");
+        assertThat(authenticationFailure(inactive.getLogin(), "wrong password")).isEqualTo(unknown);
+        assertThat(authenticationFailure(inactive.getEmail(), "wrong password")).isEqualTo(unknown);
+        assertThat(authenticationFailure(active.getLogin(), "wrong password")).isEqualTo(unknown);
+    }
+
+    private JsonNode authenticationFailure(String username, String password) throws Exception {
         LoginVM login = new LoginVM();
-        login.setUsername("wrong-user");
-        login.setPassword("wrong password");
-        mockMvc
+        login.setUsername(username);
+        login.setPassword(password);
+        var response = mockMvc
             .perform(post("/api/authenticate").contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(login)))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.id_token").doesNotExist())
-            .andExpect(header().doesNotExist("Authorization"));
+            .andExpect(header().doesNotExist("Authorization"))
+            .andReturn()
+            .getResponse();
+        return om.readTree(response.getContentAsByteArray());
     }
 }

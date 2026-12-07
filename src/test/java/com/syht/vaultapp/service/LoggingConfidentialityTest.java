@@ -15,23 +15,22 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.syht.vaultapp.aop.logging.LoggingAspect;
 import com.syht.vaultapp.config.AsyncConfiguration;
 import com.syht.vaultapp.config.SecurityJwtConfiguration;
 import com.syht.vaultapp.domain.User;
 import com.syht.vaultapp.management.SecurityMetersService;
-import com.syht.vaultapp.repository.AuthorityRepository;
-import com.syht.vaultapp.repository.UserRepository;
 import com.syht.vaultapp.service.dto.AdminUserDTO;
 import com.syht.vaultapp.service.dto.UserDTO;
+import com.syht.vaultapp.web.rest.PasswordRecoveryResource.RecoveryConfirmation;
+import com.syht.vaultapp.web.rest.PasswordRecoveryResource.RecoveryRequest;
 import com.syht.vaultapp.web.rest.vm.LoginVM;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -41,7 +40,6 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.boot.autoconfigure.task.TaskExecutionProperties;
-import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Profile;
@@ -49,7 +47,6 @@ import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.env.MockEnvironment;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.stereotype.Service;
@@ -94,8 +91,6 @@ class LoggingConfidentialityTest {
     @Test
     void userRepresentationsExcludeCredentialsAndContactData() {
         User user = privateUser();
-        user.setActivationKey(SENTINEL + "-activation");
-        user.setResetKey(SENTINEL + "-reset");
         LoginVM login = new LoginVM();
         login.setUsername(user.getLogin());
         login.setPassword(user.getPassword());
@@ -107,39 +102,14 @@ class LoggingConfidentialityTest {
     }
 
     @Test
-    void activationAndPasswordResetDoNotLogKeysOrUserData() {
-        UserRepository repository = mock(UserRepository.class);
-        PasswordEncoder encoder = mock(PasswordEncoder.class);
-        var users = new UserService(
-            repository,
-            encoder,
-            mock(AuthorityRepository.class),
-            new ConcurrentMapCacheManager(UserRepository.USERS_BY_LOGIN_CACHE, UserRepository.USERS_BY_EMAIL_CACHE)
+    void recoveryRequestRepresentationsExcludeCredentialsAndContactData() {
+        var confirmation = new RecoveryConfirmation(
+            SENTINEL + "@example.com",
+            TextNode.valueOf(SENTINEL + "-code"),
+            TextNode.valueOf(SENTINEL + "-password")
         );
-        User user = privateUser();
-        String activationKey = SENTINEL + "-activation";
-        String resetKey = SENTINEL + "-reset";
-        String password = SENTINEL + "-new-password";
-        String hash = SENTINEL + "-new-hash";
-        user.setActivationKey(activationKey);
-        user.setResetKey(resetKey);
-        user.setResetDate(Instant.now());
-        when(repository.findOneByActivationKey(activationKey)).thenReturn(Optional.of(user));
-        when(repository.findOneByResetKey(resetKey)).thenReturn(Optional.of(user));
-        when(encoder.encode(password)).thenReturn(hash);
-
-        try (var capture = new LogCapture(UserService.class)) {
-            assertTrue(users.activateRegistration(activationKey).isPresent());
-            assertTrue(user.isActivated());
-            assertNull(user.getActivationKey());
-            assertTrue(users.completePasswordReset(password, resetKey).isPresent());
-            assertNull(user.getResetKey());
-            assertNull(user.getResetDate());
-            assertTrue(hash.equals(user.getPassword()), "The new password hash must be stored");
-
-            assertTrue(capture.events().stream().anyMatch(event -> event.getLevel() == Level.DEBUG));
-            capture.assertConfidential();
-        }
+        assertPrivate(confirmation.toString());
+        assertPrivate(new RecoveryRequest(SENTINEL + "@example.com").toString());
     }
 
     @Test

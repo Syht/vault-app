@@ -9,7 +9,7 @@ export class PasswordResetFinishService {
   private http = inject(HttpClient);
   private applicationConfigService = inject(ApplicationConfigService);
 
-  save(key: string, newPassword: string): Observable<{}> {
-    return this.http.post(this.applicationConfigService.getEndpointFor('api/account/reset-password/finish'), { key, newPassword });
+  save(email: string, code: string, newPassword: string): Observable<unknown> {
+    return this.http.post(this.applicationConfigService.getEndpointFor('api/account/reset-password/finish'), { email, code, newPassword });
   }
 }

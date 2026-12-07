@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="02-registration-activation" author="vault">
+        <dropNotNullConstraint tableName="jhi_user" columnName="password_hash" columnDataType="varchar(60)"/>
+        <createTable tableName="registration_activation">
+            <column name="user_id" type="bigint">
+                <constraints nullable="false" primaryKey="true"/>
+            </column>
+            <column name="code_nonce" type="varchar(36)"/>
+            <column name="code_verifier" type="varchar(64)"/>
+            <column name="expires_at" type="${datetimeType}"/>
+            <column name="code_failures" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="failure_history" type="varchar(300)"/>
+            <column name="send_history" type="varchar(150)"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="registration_activation"
+                                 baseColumnNames="user_id"
+                                 referencedTableName="jhi_user"
+                                 referencedColumnNames="id"
+                                 onDelete="CASCADE"
+                                 constraintName="fk_registration_activation_user"/>
+        <sql>
+            INSERT INTO registration_activation (user_id)
+            SELECT id FROM jhi_user WHERE activated = false AND activation_key IS NOT NULL;
+            UPDATE jhi_user SET password_hash = NULL
+            WHERE activated = false AND activation_key IS NOT NULL;
+            ALTER TABLE jhi_user ADD CONSTRAINT ck_activated_user_has_password
+            CHECK (NOT activated OR password_hash IS NOT NULL);
+        </sql>
+        <dropColumn tableName="jhi_user" columnName="activation_key"/>
+    </changeSet>
+</databaseChangeLog>

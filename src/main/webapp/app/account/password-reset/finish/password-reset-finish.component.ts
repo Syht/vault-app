@@ -1,66 +1,84 @@
-import { AfterViewInit, Component, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
-import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterModule } from '@angular/router';
-import PasswordStrengthBarComponent from 'app/account/password/password-strength-bar/password-strength-bar.component';
+import { Component, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Router, RouterModule } from '@angular/router';
+import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import SharedModule from 'app/shared/shared.module';
-
+import PasswordStrengthBarComponent from '../../password/password-strength-bar/password-strength-bar.component';
+import { PasswordResetInitService } from '../init/password-reset-init.service';
 import { PasswordResetFinishService } from './password-reset-finish.service';
+import { finalize } from 'rxjs';
+
+function passwordBytes(control: AbstractControl): ValidationErrors | null {
+  return new TextEncoder().encode(String(control.value)).length <= 72 ? null : { passwordBytes: true };
+}
 
 @Component({
   standalone: true,
   selector: 'jhi-password-reset-finish',
-  imports: [SharedModule, RouterModule, FormsModule, ReactiveFormsModule, PasswordStrengthBarComponent],
+  imports: [SharedModule, RouterModule, ReactiveFormsModule, PasswordStrengthBarComponent],
   templateUrl: './password-reset-finish.component.html',
 })
-export default class PasswordResetFinishComponent implements OnInit, AfterViewInit {
-  newPassword = viewChild.required<ElementRef>('newPassword');
-
-  initialized = signal(false);
-  doNotMatch = signal(false);
-  error = signal(false);
+export default class PasswordResetFinishComponent {
   success = signal(false);
-  key = signal('');
-
-  passwordForm = new FormGroup({
-    newPassword: new FormControl('', {
+  error = signal('');
+  resendMessage = signal('');
+  busy = signal(false);
+  form = new FormGroup({
+    email: new FormControl((inject(Router).getCurrentNavigation()?.extras.state?.['email'] as string | undefined) ?? '', {
       nonNullable: true,
-      validators: [Validators.required, Validators.minLength(4), Validators.maxLength(50)],
+      validators: [Validators.required, Validators.email, Validators.minLength(5), Validators.maxLength(254)],
     }),
-    confirmPassword: new FormControl('', {
+    code: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern('^[0-9]{6}$')] }),
+    password: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.minLength(4), Validators.maxLength(50)],
+      validators: [Validators.required, Validators.minLength(4), Validators.maxLength(100), passwordBytes],
     }),
+    confirmPassword: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
   });
-
-  private passwordResetFinishService = inject(PasswordResetFinishService);
-  private route = inject(ActivatedRoute);
-
-  ngOnInit(): void {
-    this.route.queryParams.subscribe(params => {
-      if (params.key) {
-        this.key.set(params.key);
-      }
-      this.initialized.set(true);
-    });
-  }
-
-  ngAfterViewInit(): void {
-    this.newPassword().nativeElement.focus();
-  }
-
+  private service = inject(PasswordResetFinishService);
+  private initService = inject(PasswordResetInitService);
   finishReset(): void {
-    this.doNotMatch.set(false);
-    this.error.set(false);
-
-    const { newPassword, confirmPassword } = this.passwordForm.getRawValue();
-
-    if (newPassword !== confirmPassword) {
-      this.doNotMatch.set(true);
-    } else {
-      this.passwordResetFinishService.save(this.key(), newPassword).subscribe({
-        next: () => this.success.set(true),
-        error: () => this.error.set(true),
-      });
+    if (this.form.invalid || this.busy()) return;
+    const { email, code, password, confirmPassword } = this.form.getRawValue();
+    if (password !== confirmPassword) {
+      this.error.set('The passwords do not match.');
+      return;
     }
+    this.error.set('');
+    this.busy.set(true);
+    this.service
+      .save(email, code, password)
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () => {
+          this.form.controls.password.reset();
+          this.form.controls.confirmPassword.reset();
+          this.form.controls.code.reset();
+          this.success.set(true);
+        },
+        error: (response: HttpErrorResponse) =>
+          this.error.set(
+            response.error?.message === 'error.passwordRecovery.invalidRequest'
+              ? 'Check the email, code and password format.'
+              : 'Password recovery failed. The code may be invalid, expired or temporarily limited. Check your details and try again.',
+          ),
+      });
+  }
+  resend(): void {
+    if (this.busy()) return;
+    if (this.form.controls.email.invalid) {
+      this.error.set('Enter a valid email address.');
+      return;
+    }
+    this.error.set('');
+    this.resendMessage.set('');
+    this.busy.set(true);
+    this.initService
+      .save(this.form.controls.email.value)
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () => this.resendMessage.set('If eligible, a code has been requested. Please allow at least 60 seconds between requests.'),
+        error: () => this.error.set('The request could not be processed. Please try again.'),
+      });
   }
 }

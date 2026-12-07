@@ -30,9 +30,8 @@ describe('RegisterService Service', () => {
       // GIVEN
       const login = 'abc';
       const email = 'test@test.com';
-      const password = 'pass';
       const langKey = 'FR';
-      const registration = new Registration(login, email, password, langKey);
+      const registration: Registration = { login, email, langKey };
 
       // WHEN
       service.save(registration).subscribe();
@@ -43,7 +42,7 @@ describe('RegisterService Service', () => {
       });
 
       // THEN
-      expect(testRequest.request.body).toEqual({ email, langKey, login, password });
+      expect(testRequest.request.body).toEqual({ email, langKey, login });
     });
   });
 });
