@@ -1,0 +1,507 @@
+package com.syht.vaultapp.web.rest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.syht.vaultapp.IntegrationTest;
+import com.syht.vaultapp.api.model.MediaGenre;
+import com.syht.vaultapp.api.model.ProgressState;
+import com.syht.vaultapp.domain.LibraryEntry;
+import com.syht.vaultapp.domain.Media;
+import com.syht.vaultapp.repository.GenreRepository;
+import com.syht.vaultapp.repository.LibraryEntryRepository;
+import com.syht.vaultapp.repository.MediaRepository;
+import com.syht.vaultapp.repository.UserRepository;
+import com.syht.vaultapp.security.AuthoritiesConstants;
+import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@IntegrationTest
+@AutoConfigureMockMvc
+@TestPropertySource(properties = "spring.datasource.hikari.maximum-pool-size=2")
+class CatalogWriteResourceIT {
+
+    private static final String READER = "user";
+    private static final String OTHER_READER = "admin";
+    private static final String RELEASE_DATE = "2020-05-01";
+
+    private final String testKey = UUID.randomUUID().toString();
+    private final MockMvc mockMvc;
+    private final ObjectMapper objectMapper;
+    private final MediaRepository mediaRepository;
+    private final GenreRepository genreRepository;
+    private final LibraryEntryRepository libraryEntryRepository;
+    private final UserRepository userRepository;
+    private final EntityManager entityManager;
+    private final JdbcTemplate jdbcTemplate;
+    private final TransactionTemplate transactions;
+
+    @Autowired
+    CatalogWriteResourceIT(
+        MockMvc mockMvc,
+        ObjectMapper objectMapper,
+        MediaRepository mediaRepository,
+        GenreRepository genreRepository,
+        LibraryEntryRepository libraryEntryRepository,
+        UserRepository userRepository,
+        EntityManager entityManager,
+        JdbcTemplate jdbcTemplate,
+        PlatformTransactionManager transactionManager
+    ) {
+        this.mockMvc = mockMvc;
+        this.objectMapper = objectMapper;
+        this.mediaRepository = mediaRepository;
+        this.genreRepository = genreRepository;
+        this.libraryEntryRepository = libraryEntryRepository;
+        this.userRepository = userRepository;
+        this.entityManager = entityManager;
+        this.jdbcTemplate = jdbcTemplate;
+        this.transactions = new TransactionTemplate(transactionManager);
+    }
+
+    @AfterEach
+    void removeTestCatalogEntries() {
+        transactions.executeWithoutResult(status -> {
+            List<Media> media = mediaRepository.findByTitleContainingIgnoreCase(testKey);
+            if (!media.isEmpty()) {
+                entityManager
+                    .createQuery("delete from LibraryEntry where media.id in :mediaIds")
+                    .setParameter("mediaIds", media.stream().map(Media::getId).toList())
+                    .executeUpdate();
+                mediaRepository.deleteAll(media);
+            }
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "SCI_FI,9", "SLICE_OF_LIFE,23", "MARTIAL_ARTS,24", "POST_APOCALYPTIC,29" })
+    void loadsTestGenresWithTheDatabaseEnumNamesAndExistingIds(MediaGenre genre, long id) {
+        assertThat(genreRepository.findByName(genre).orElseThrow().getId()).isEqualTo(id);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "anime,studio", "book,author", "comics,scenarist", "film,director", "manga,mangaka", "series,showrunner" })
+    void createsReadsReplacesAndDeletesEverySubtype(String route, String subtypeField) throws Exception {
+        String title = title("Original");
+        ObjectNode original = request(route, title).put(subtypeField, "Original credit");
+        original.putArray("genres").add("FANTASY").add("SCI-FI").add("SLICE OF LIFE").add("MARTIAL ARTS").add("POST-APOCALYPTIC");
+        long id = create(route, original);
+
+        as(READER, get("/api/{route}/{id}", route, id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(id))
+            .andExpect(jsonPath("$.title").value(title))
+            .andExpect(jsonPath("$.mediaType").value(route))
+            .andExpect(jsonPath("$.genres", containsInAnyOrder("FANTASY", "SCI-FI", "SLICE OF LIFE", "MARTIAL ARTS", "POST-APOCALYPTIC")))
+            .andExpect(jsonPath("$." + subtypeField).value("Original credit"));
+
+        String updatedTitle = title("Replacement");
+        ObjectNode replacement = request(route, updatedTitle).put(subtypeField, "Updated credit").put("releaseState", "ONGOING");
+        replacement.putArray("genres").add("COMEDY");
+        send(READER, put("/api/{route}/{id}", route, id), replacement)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(id))
+            .andExpect(jsonPath("$.inLibrary").value(false));
+        as(READER, get("/api/{route}/{id}", route, id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value(updatedTitle))
+            .andExpect(jsonPath("$.releaseState").value("ONGOING"))
+            .andExpect(jsonPath("$.genres", containsInAnyOrder("COMEDY")))
+            .andExpect(jsonPath("$." + subtypeField).value("Updated credit"));
+        as(READER, get("/api/{route}", route).param("title", updatedTitle).param("genre", "COMEDY"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("X-Total-Count", "1"))
+            .andExpect(jsonPath("$[0].id").value(id));
+        as(READER, get("/api/{route}", route).param("title", title)).andExpect(jsonPath("$.length()").value(0));
+
+        as(READER, delete("/api/{route}/{id}", route, id)).andExpect(status().isNoContent());
+        as(READER, get("/api/{route}/{id}", route, id)).andExpect(status().isNotFound());
+        assertThat(mediaRepository.findById(id)).isEmpty();
+    }
+
+    @Test
+    void replacesOptionalMetadataWithoutChangingIdentityOrPersonalTracking() throws Exception {
+        ObjectNode original = request("manga", title("Tracked"))
+            .put("description", "Synopsis")
+            .put("releaseDate", RELEASE_DATE)
+            .put("endDate", "2024-12-01")
+            .put("coverImage", "AQID")
+            .put("thumbnail", "BAUG")
+            .put("mangaka", "Creator")
+            .put("illustrator", "Artist")
+            .put("chaptersCount", 100)
+            .put("volumeCount", 10)
+            .put("demographic", "SHONEN");
+        original.putArray("genres").add("FANTASY");
+        long id = create("manga", original);
+        var creationDate = mediaRepository.findById(id).orElseThrow().getCreationDate();
+        assertThat(creationDate).isNotNull();
+        long firstEntryId = addLibraryEntry(READER, id, ProgressState.IN_PROGRESS, 14, "7.5");
+        long secondEntryId = addLibraryEntry(OTHER_READER, id, ProgressState.FINISHED, 100, "9");
+
+        ObjectNode replacement = request("manga", title("Retitled")).put("id", id).put("inLibrary", false).put("overallRating", 1);
+        replacement.putNull("description");
+        replacement.putNull("illustrator");
+        send(READER, put("/api/manga/{id}", id), replacement)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(id))
+            .andExpect(jsonPath("$.inLibrary").value(true))
+            .andExpect(jsonPath("$.overallRating").value(8.25))
+            .andExpect(jsonPath("$.personalRating").doesNotHaveJsonPath());
+
+        as(OTHER_READER, get("/api/manga/{id}", id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value(title("Retitled")))
+            .andExpect(jsonPath("$.mediaType").value("manga"))
+            .andExpect(jsonPath("$.description").doesNotExist())
+            .andExpect(jsonPath("$.releaseDate").doesNotExist())
+            .andExpect(jsonPath("$.endDate").doesNotExist())
+            .andExpect(jsonPath("$.coverImage").doesNotExist())
+            .andExpect(jsonPath("$.thumbnail").doesNotExist())
+            .andExpect(jsonPath("$.mangaka").doesNotExist())
+            .andExpect(jsonPath("$.illustrator").doesNotExist())
+            .andExpect(jsonPath("$.chaptersCount").doesNotExist())
+            .andExpect(jsonPath("$.volumeCount").doesNotExist())
+            .andExpect(jsonPath("$.demographic").doesNotExist())
+            .andExpect(jsonPath("$.genres").isEmpty())
+            .andExpect(jsonPath("$.inLibrary").value(true))
+            .andExpect(jsonPath("$.overallRating").value(8.25))
+            .andExpect(jsonPath("$.personalRating").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.chapter").doesNotHaveJsonPath());
+        assertThat(mediaRepository.findById(id).orElseThrow().getCreationDate()).isEqualTo(creationDate);
+        assertLibraryEntry(firstEntryId, id, READER, ProgressState.IN_PROGRESS, 14, "7.5");
+        assertLibraryEntry(secondEntryId, id, OTHER_READER, ProgressState.FINISHED, 100, "9");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void clearsGenresForExplicitNullOrEmptyArray(boolean sendNull) throws Exception {
+        ObjectNode original = request("book", title("Genres"));
+        original.putArray("genres").add("FANTASY");
+        long id = create("book", original);
+        ObjectNode replacement = request("book", title("Genres"));
+        if (sendNull) {
+            replacement.putNull("genres");
+        } else {
+            replacement.putArray("genres");
+        }
+
+        send(READER, put("/api/book/{id}", id), replacement).andExpect(status().isOk());
+        as(READER, get("/api/book/{id}", id)).andExpect(status().isOk()).andExpect(jsonPath("$.genres").isEmpty());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = RELEASE_DATE)
+    void returnsConflictForDuplicateNormalizedTitlesOnCreateAndUpdate(String date) throws Exception {
+        String originalTitle = title("Édition originale");
+        String normalizedMatch = "\t" + title("E\u0301DITION\u00A0  ORIGINALE") + " ";
+        String distinctDate = date == null ? RELEASE_DATE : null;
+        long originalId = create("manga", request("manga", originalTitle).put("releaseDate", date));
+        long editableId = create("manga", request("manga", originalTitle).put("releaseDate", distinctDate));
+        create("book", request("book", originalTitle).put("releaseDate", date));
+        create("manga", request("manga", originalTitle).put("releaseDate", "2021-05-01"));
+
+        assertConflict(
+            send(READER, post("/api/manga"), request("manga", normalizedMatch).put("releaseDate", date)),
+            "error.catalog.duplicate"
+        );
+        assertConflict(
+            send(READER, put("/api/manga/{id}", editableId), request("manga", normalizedMatch).put("releaseDate", date)),
+            "error.catalog.duplicate"
+        );
+        as(READER, get("/api/manga/{id}", editableId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value(originalTitle))
+            .andExpect(jsonPath("$.releaseDate").value(distinctDate));
+        as(READER, get("/api/manga/{id}", originalId)).andExpect(status().isOk());
+        assertThat(mediaRepository.findByTitleContainingIgnoreCase(testKey)).hasSize(4);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = RELEASE_DATE)
+    @Timeout(30)
+    void returnsOneCreatedAndOneConflictForConcurrentDuplicateRequests(String date) throws Exception {
+        CountDownLatch writersReady = new CountDownLatch(2);
+        String title = title("Concurrent");
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            ObjectNode original = request("film", title).put("releaseDate", date);
+            ObjectNode duplicate = request("film", " " + title.toUpperCase(Locale.ROOT)).put("releaseDate", date);
+            var first = executor.submit(() -> createConcurrently("film", original, writersReady));
+            var second = executor.submit(() -> createConcurrently("film", duplicate, writersReady));
+
+            assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))).containsExactlyInAnyOrder(201, 409);
+        }
+        assertThat(mediaRepository.findByTitleContainingIgnoreCase(testKey)).hasSize(1);
+    }
+
+    @Test
+    @Timeout(30)
+    void concurrentFirstUseOfAGenreCreatesOneSharedRow() throws Exception {
+        // The test fixtures seed every genre. Temporarily reserve an unused row to test first use.
+        long seedGenreId = transactions.execute(status ->
+            jdbcTemplate.queryForObject(
+                """
+                update genre set name = ? where name = 'STEAMPUNK'
+                and not exists (select 1 from media_genre where genre_id = genre.id)
+                returning id
+                """,
+                Long.class,
+                testKey
+            )
+        );
+        try {
+            CountDownLatch writersReady = new CountDownLatch(2);
+            ObjectNode firstPayload = request("film", title("First genre use"));
+            firstPayload.putArray("genres").add("STEAMPUNK");
+            ObjectNode secondPayload = request("book", title("Second genre use"));
+            secondPayload.putArray("genres").add("STEAMPUNK");
+            try (var executor = Executors.newFixedThreadPool(2)) {
+                var first = executor.submit(() -> createConcurrently("film", firstPayload, writersReady));
+                var second = executor.submit(() -> createConcurrently("book", secondPayload, writersReady));
+                assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))).containsExactly(201, 201);
+            }
+            long genreId = genreRepository.findByName(MediaGenre.STEAMPUNK).orElseThrow().getId();
+            assertThat(genreId).isNotEqualTo(seedGenreId);
+            assertThat(
+                jdbcTemplate.queryForObject("select count(*) from media_genre where genre_id = ?", Integer.class, genreId)
+            ).isEqualTo(2);
+        } finally {
+            removeTestCatalogEntries();
+            transactions.executeWithoutResult(status -> {
+                jdbcTemplate.update("delete from genre where name = 'STEAMPUNK'");
+                jdbcTemplate.update("update genre set name = 'STEAMPUNK' where id = ?", seedGenreId);
+            });
+        }
+    }
+
+    @Test
+    void rejectsWritesToAnotherSubtypeAndProtectsReferencedMediaAndSharedGenres() throws Exception {
+        ObjectNode tracked = request("manga", title("Tracked manga"));
+        tracked.putArray("genres").add("FANTASY");
+        ObjectNode book = request("book", title("Shared genre"));
+        book.putArray("genres").add("FANTASY");
+        long mangaId = create("manga", tracked);
+        long bookId = create("book", book);
+        long genreId = genreRepository.findByName(MediaGenre.FANTASY).orElseThrow().getId();
+        long entryId = addLibraryEntry(OTHER_READER, mangaId, ProgressState.IN_PROGRESS, 2, "8");
+
+        send(READER, put("/api/book/{id}", mangaId), book).andExpect(status().isNotFound());
+        as(READER, delete("/api/book/{id}", mangaId)).andExpect(status().isNotFound());
+        send(READER, put("/api/book/{id}", Long.MAX_VALUE), book).andExpect(status().isNotFound());
+        as(READER, delete("/api/book/{id}", Long.MAX_VALUE)).andExpect(status().isNotFound());
+        assertConflict(as(READER, delete("/api/manga/{id}", mangaId)), "error.catalog.referenced");
+        as(READER, get("/api/manga/{id}", mangaId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value(tracked.get("title").asText()))
+            .andExpect(jsonPath("$.genres[0]").value("FANTASY"))
+            .andExpect(jsonPath("$.inLibrary").value(false));
+
+        libraryEntryRepository.deleteById(entryId);
+        as(READER, get("/api/manga/{id}", mangaId)).andExpect(status().isOk());
+        as(READER, delete("/api/manga/{id}", mangaId)).andExpect(status().isNoContent());
+        as(READER, get("/api/book/{id}", bookId)).andExpect(status().isOk()).andExpect(jsonPath("$.genres[0]").value("FANTASY"));
+        assertThat(genreRepository.findByName(MediaGenre.FANTASY)).get().extracting(genre -> genre.getId()).isEqualTo(genreId);
+        assertThat(jdbcTemplate.queryForObject("select count(*) from media_genre where media_id = ?", Integer.class, mangaId)).isZero();
+    }
+
+    @Test
+    @Timeout(30)
+    void translatesTheDeleteForeignKeyConflictWhenAReferenceCommitsDuringDeletion() throws Exception {
+        long id = create("manga", request("manga", title("Concurrent reference")));
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var deletingRequest = transactions.execute(status -> {
+                addLibraryEntry(OTHER_READER, id, ProgressState.IN_PROGRESS, 3, "8");
+                entityManager.flush();
+                int referencingSession = jdbcTemplate.queryForObject("select pg_backend_pid()", Integer.class);
+
+                var deletion = executor.submit(() -> {
+                    assertConflict(as(READER, delete("/api/manga/{id}", id)), "error.catalog.referenced");
+                    return null;
+                });
+                // The library row is invisible to the precheck until this transaction commits.
+                await()
+                    .pollInSameThread()
+                    .atMost(Duration.ofSeconds(10))
+                    .until(() -> {
+                        jdbcTemplate.execute("select pg_stat_clear_snapshot()");
+                        return jdbcTemplate.queryForObject(
+                            """
+                            select exists (select 1 from pg_stat_activity
+                            where ? = any(pg_blocking_pids(pid)) and query like 'delete from media where %')
+                            """,
+                            Boolean.class,
+                            referencingSession
+                        );
+                    });
+                return deletion;
+            });
+            deletingRequest.get(10, TimeUnit.SECONDS);
+        }
+        as(OTHER_READER, get("/api/manga/{id}", id)).andExpect(status().isOk()).andExpect(jsonPath("$.inLibrary").value(true));
+    }
+
+    @Test
+    void rejectsAnonymousRequestsAndInvalidWriteData() throws Exception {
+        ObjectNode payload = request("manga", title("Validation"));
+        long id = create("manga", payload);
+        mockMvc.perform(json(post("/api/manga"), payload)).andExpect(status().isUnauthorized());
+        mockMvc.perform(json(put("/api/manga/{id}", id), payload)).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/manga/{id}", id)).andExpect(status().isUnauthorized());
+
+        send(READER, post("/api/manga"), payload.deepCopy().put("id", id)).andExpect(status().isBadRequest());
+        send(READER, put("/api/manga/{id}", id), payload.deepCopy().put("id", id + 1)).andExpect(status().isBadRequest());
+        send(READER, post("/api/manga"), payload.deepCopy().put("title", "\t\u00A0 ")).andExpect(status().isBadRequest());
+        send(READER, put("/api/manga/{id}", id), payload.deepCopy().put("title", "a".repeat(256))).andExpect(status().isBadRequest());
+        send(READER, put("/api/manga/{id}", id), payload.deepCopy().putNull("releaseState")).andExpect(status().isBadRequest());
+        send(READER, put("/api/manga/{id}", id), payload.deepCopy().put("mediaType", "book")).andExpect(status().isBadRequest());
+        ObjectNode nullGenre = payload.deepCopy();
+        nullGenre.putArray("genres").addNull();
+        send(READER, put("/api/manga/{id}", id), nullGenre).andExpect(status().isBadRequest());
+        assertThat(mediaRepository.findByTitleContainingIgnoreCase(testKey)).hasSize(1);
+    }
+
+    @Test
+    void rejectsUnsupportedStorageValuesWithoutPersistingPartialChanges() throws Exception {
+        ObjectNode valid = request("film", title("Storage validation")).put("director", "Original director").put("budget", 42);
+        long id = create("film", valid);
+        ObjectNode oversized = valid.deepCopy().put("director", "Director ".repeat(40));
+        send(READER, put("/api/film/{id}", id), oversized)
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(not(containsString("character varying"))));
+        send(READER, put("/api/film/{id}", id), valid.deepCopy().put("budget", new BigDecimal("1e15"))).andExpect(status().isBadRequest());
+        send(READER, post("/api/film"), request("film", title("Invalid budget")).put("budget", new BigDecimal("1e400"))).andExpect(
+            status().isBadRequest()
+        );
+
+        as(READER, get("/api/film/{id}", id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.director").value("Original director"))
+            .andExpect(jsonPath("$.budget").value(42.0));
+        assertThat(mediaRepository.findByTitleContainingIgnoreCase(testKey)).hasSize(1);
+    }
+
+    private void assertConflict(ResultActions result, String messageKey) throws Exception {
+        result
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.status").value(409))
+            .andExpect(jsonPath("$.message").value(messageKey))
+            .andExpect(content().string(not(containsString(testKey))))
+            .andExpect(content().string(not(containsString("ux_media_"))))
+            .andExpect(content().string(not(containsString("library_entry"))));
+    }
+
+    private int createConcurrently(String route, ObjectNode payload, CountDownLatch writersReady) throws Exception {
+        writersReady.countDown();
+        assertThat(writersReady.await(5, TimeUnit.SECONDS)).isTrue();
+        var response = send(READER, post("/api/{route}", route), payload).andReturn().getResponse();
+        if (response.getStatus() == 409) {
+            var problem = objectMapper.readTree(response.getContentAsString());
+            assertThat(problem.path("status").asInt()).isEqualTo(409);
+            assertThat(problem.path("message").asText()).isEqualTo("error.catalog.duplicate");
+            assertThat(response.getContentAsString()).doesNotContain("ux_media_", testKey);
+        }
+        return response.getStatus();
+    }
+
+    private long create(String route, ObjectNode payload) throws Exception {
+        var response = send(READER, post("/api/{route}", route), payload)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.mediaType").value(route))
+            .andExpect(jsonPath("$.inLibrary").value(false))
+            .andExpect(jsonPath("$.overallRating").doesNotHaveJsonPath())
+            .andReturn()
+            .getResponse();
+        long id = objectMapper.readTree(response.getContentAsString()).path("id").asLong();
+        assertThat(id).isPositive();
+        assertThat(response.getHeader(HttpHeaders.LOCATION)).isEqualTo("/api/" + route + "/" + id);
+        return id;
+    }
+
+    private long addLibraryEntry(String login, long mediaId, ProgressState state, int chapter, String rating) {
+        return transactions.execute(status -> {
+            var entry = new LibraryEntry(
+                userRepository.findOneByLogin(login).orElseThrow(),
+                mediaRepository.getReferenceById(mediaId),
+                state
+            );
+            entry.updateProgress(null, null, chapter, null, null);
+            entry.setPersonalRating(new BigDecimal(rating));
+            return libraryEntryRepository.save(entry).getId();
+        });
+    }
+
+    private void assertLibraryEntry(long entryId, long mediaId, String login, ProgressState state, int chapter, String rating) {
+        transactions.executeWithoutResult(status -> {
+            LibraryEntry entry = libraryEntryRepository.findById(entryId).orElseThrow();
+            assertThat(entry.getMedia().getId()).isEqualTo(mediaId);
+            assertThat(entry.getUser().getLogin()).isEqualTo(login);
+            assertThat(entry.getProgressState()).isEqualTo(state);
+            assertThat(entry.getChapter()).isEqualTo(chapter);
+            assertThat(entry.getPersonalRating()).isEqualByComparingTo(rating);
+        });
+    }
+
+    private String title(String suffix) {
+        return "Catalog write " + testKey + " " + suffix;
+    }
+
+    private ObjectNode request(String route, String title) {
+        return objectMapper.createObjectNode().put("mediaType", route).put("title", title).put("releaseState", "COMPLETE");
+    }
+
+    private ResultActions send(String login, MockHttpServletRequestBuilder request, ObjectNode payload) throws Exception {
+        return as(login, json(request, payload));
+    }
+
+    private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, ObjectNode payload) {
+        return request.contentType(MediaType.APPLICATION_JSON).content(payload.toString());
+    }
+
+    private ResultActions as(String login, MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(
+            request.with(jwt().jwt(token -> token.subject(login)).authorities(new SimpleGrantedAuthority(AuthoritiesConstants.USER)))
+        );
+    }
+}

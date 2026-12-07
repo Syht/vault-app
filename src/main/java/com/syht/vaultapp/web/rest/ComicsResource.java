@@ -2,6 +2,8 @@ package com.syht.vaultapp.web.rest;
 
 import com.syht.vaultapp.api.controller.ComicsApi;
 import com.syht.vaultapp.api.model.ComicsDTO;
+import com.syht.vaultapp.api.model.MediaGenre;
+import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.service.ComicsService;
 import java.net.URI;
 import java.util.List;
@@ -42,43 +44,28 @@ public class ComicsResource implements ComicsApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<Void> deleteComics(final Integer id) {
+    public ResponseEntity<Void> deleteComics(final Long id) {
         if (comicsService.deleteComics(id)) {
             return ResponseEntity.noContent().build();
         }
         return ResponseEntity.notFound().build();
     }
 
-    /**
-     * GET /comics : Get all comics
-     * Retrieve a list of all comics in the database, with optional pagination.
-     *
-     * @param page Page number for pagination (optional, default to 0)
-     * @param size Page size for pagination (optional, default to 10)
-     * @return List of comics (status code 200)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<List<ComicsDTO>> getAllComics(final Integer page, final Integer size) {
-        return ResponseEntity.ok(this.comicsService.getAllComics(page, size));
+    public ResponseEntity<List<ComicsDTO>> getAllComics(
+        Integer page,
+        Integer size,
+        String title,
+        ReleaseState releaseState,
+        MediaGenre genre
+    ) {
+        CatalogResponses.validatePageOffset(page, size);
+        return CatalogResponses.page(comicsService.getAllComics(page, size, title, releaseState, genre));
     }
 
-    /**
-     * GET /comics/{id} : Get a specific comics by ID
-     * Retrieve a specific comics by its unique identifier.
-     *
-     * @param id The ID of the comics to retrieve (required)
-     * @return The comics object (status code 200)
-     * or Comics not found (status code 404)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<ComicsDTO> getComicsById(final Integer id) {
-        final ComicsDTO comicsDTO = this.comicsService.getComicsById(id);
-        if (comicsDTO != null) {
-            return ResponseEntity.ok(comicsDTO);
-        }
-        return ResponseEntity.notFound().build();
+    public ResponseEntity<ComicsDTO> getComicsById(Long id) {
+        return ResponseEntity.of(comicsService.getComicsById(id));
     }
 
     /**
@@ -93,7 +80,7 @@ public class ComicsResource implements ComicsApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<ComicsDTO> updateComics(final Integer id, final ComicsDTO pComicsDTO) {
+    public ResponseEntity<ComicsDTO> updateComics(final Long id, final ComicsDTO pComicsDTO) {
         final ComicsDTO comicsDTO = this.comicsService.updateComics(id, pComicsDTO);
         if (comicsDTO != null) {
             return ResponseEntity.ok(comicsDTO);

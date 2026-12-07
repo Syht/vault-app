@@ -232,7 +232,7 @@ class MediaPersistenceCharacterizationIT {
         assertGenreLinks(mediaId, existingId, createdId);
         assertThat(reloaded.getGenres().contains(genreRepository.findByName(absentAtCreation).orElseThrow())).isTrue();
 
-        dto.setId(mediaId.intValue());
+        dto.setId(mediaId);
         dto.setTitle("Same genres update");
         entityManager.merge(mediaMapper.toEntity(dto, genreRepository));
         entityManager.flush();

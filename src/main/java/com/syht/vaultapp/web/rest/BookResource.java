@@ -2,6 +2,8 @@ package com.syht.vaultapp.web.rest;
 
 import com.syht.vaultapp.api.controller.BookApi;
 import com.syht.vaultapp.api.model.BookDTO;
+import com.syht.vaultapp.api.model.MediaGenre;
+import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.service.BookService;
 import java.net.URI;
 import java.util.List;
@@ -42,43 +44,28 @@ public class BookResource implements BookApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<Void> deleteBook(final Integer id) {
+    public ResponseEntity<Void> deleteBook(final Long id) {
         if (bookService.deleteBook(id)) {
             return ResponseEntity.noContent().build();
         }
         return ResponseEntity.notFound().build();
     }
 
-    /**
-     * GET /book : Get all book
-     * Retrieve a list of all book in the database, with optional pagination.
-     *
-     * @param page Page number for pagination (optional, default to 0)
-     * @param size Page size for pagination (optional, default to 10)
-     * @return List of book (status code 200)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<List<BookDTO>> getAllBooks(final Integer page, final Integer size) {
-        return ResponseEntity.ok(this.bookService.getAllBook(page, size));
+    public ResponseEntity<List<BookDTO>> getAllBooks(
+        Integer page,
+        Integer size,
+        String title,
+        ReleaseState releaseState,
+        MediaGenre genre
+    ) {
+        CatalogResponses.validatePageOffset(page, size);
+        return CatalogResponses.page(bookService.getAllBook(page, size, title, releaseState, genre));
     }
 
-    /**
-     * GET /book/{id} : Get a specific book by ID
-     * Retrieve a specific book by its unique identifier.
-     *
-     * @param id The ID of the book to retrieve (required)
-     * @return The book object (status code 200)
-     * or Book not found (status code 404)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<BookDTO> getBookById(final Integer id) {
-        final BookDTO bookDTO = this.bookService.getBookById(id);
-        if (bookDTO != null) {
-            return ResponseEntity.ok(bookDTO);
-        }
-        return ResponseEntity.notFound().build();
+    public ResponseEntity<BookDTO> getBookById(Long id) {
+        return ResponseEntity.of(bookService.getBookById(id));
     }
 
     /**
@@ -93,7 +80,7 @@ public class BookResource implements BookApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<BookDTO> updateBook(final Integer id, final BookDTO pBookDTO) {
+    public ResponseEntity<BookDTO> updateBook(final Long id, final BookDTO pBookDTO) {
         final BookDTO bookDTO = this.bookService.updateBook(id, pBookDTO);
         if (bookDTO != null) {
             return ResponseEntity.ok(bookDTO);

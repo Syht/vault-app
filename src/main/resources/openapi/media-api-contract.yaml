@@ -10,36 +10,42 @@ paths:
   /manga:
     get:
       summary: Get all mangas
-      description: Retrieve a list of all mangas in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllManga
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of mangas
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/MangaDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
       summary: Create a new manga
-      description: Adds a new manga to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createManga
+      security:
+        - bearerAuth: []
       requestBody:
         description: Manga object to be created
         required: true
@@ -50,12 +56,19 @@ paths:
       responses:
         '201':
           description: Manga created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/MangaDTO'
         '400':
-          description: Invalid manga data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -64,6 +77,8 @@ paths:
       summary: Get a specific manga by ID
       description: Retrieve a specific manga by its unique identifier.
       operationId: getMangaById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -71,6 +86,7 @@ paths:
           description: The ID of the manga to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The manga object
@@ -78,14 +94,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MangaDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Manga not found
         '500':
           description: Internal server error
     put:
       summary: Update a manga
-      description: Update the details of an existing manga.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateManga
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -93,6 +113,7 @@ paths:
           description: The ID of the manga to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated manga object
         required: true
@@ -108,15 +129,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/MangaDTO'
         '400':
-          description: Invalid manga data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Manga not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete a manga
-      description: Deletes a manga by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteManga
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -124,47 +151,58 @@ paths:
           description: The ID of the manga to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Manga deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Manga not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
   /series:
     get:
       summary: Get all series
-      description: Retrieve a list of all series in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllSeries
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of series
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/SeriesDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
       summary: Create a new series
-      description: Adds a new series to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createSeries
+      security:
+        - bearerAuth: []
       requestBody:
         description: Series object to be created
         required: true
@@ -175,12 +213,19 @@ paths:
       responses:
         '201':
           description: Series created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/SeriesDTO'
         '400':
-          description: Invalid series data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -189,6 +234,8 @@ paths:
       summary: Get a specific series by ID
       description: Retrieve a specific series by its unique identifier.
       operationId: getSeriesById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -196,6 +243,7 @@ paths:
           description: The ID of the series to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The series object
@@ -203,14 +251,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SeriesDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Series not found
         '500':
           description: Internal server error
     put:
       summary: Update a series
-      description: Update the details of an existing series.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateSeries
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -218,6 +270,7 @@ paths:
           description: The ID of the series to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated series object
         required: true
@@ -233,15 +286,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/SeriesDTO'
         '400':
-          description: Invalid series data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Series not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete a series
-      description: Deletes a series by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteSeries
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -249,47 +308,58 @@ paths:
           description: The ID of the series to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Series deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Series not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
   /film:
     get:
       summary: Get all films
-      description: Retrieve a list of all films in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllFilms
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of films
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/FilmDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
       summary: Create a new film
-      description: Adds a new film to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createFilm
+      security:
+        - bearerAuth: []
       requestBody:
         description: Film object to be created
         required: true
@@ -300,12 +370,19 @@ paths:
       responses:
         '201':
           description: Film created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/FilmDTO'
         '400':
-          description: Invalid film data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -314,6 +391,8 @@ paths:
       summary: Get a specific film by ID
       description: Retrieve a specific film by its unique identifier.
       operationId: getFilmById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -321,6 +400,7 @@ paths:
           description: The ID of the film to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The film object
@@ -328,14 +408,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FilmDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Film not found
         '500':
           description: Internal server error
     put:
       summary: Update a film
-      description: Update the details of an existing film.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateFilm
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -343,6 +427,7 @@ paths:
           description: The ID of the film to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated film object
         required: true
@@ -358,15 +443,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/FilmDTO'
         '400':
-          description: Invalid film data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Film not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete a film
-      description: Deletes a film by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteFilm
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -374,47 +465,58 @@ paths:
           description: The ID of the film to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Film deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Film not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
   /comics:
     get:
       summary: Get all comics
-      description: Retrieve a list of all comics in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllComics
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of comics
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/ComicsDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
       summary: Create a new comic
-      description: Adds a new comic to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createComics
+      security:
+        - bearerAuth: []
       requestBody:
         description: Comics object to be created
         required: true
@@ -425,12 +527,19 @@ paths:
       responses:
         '201':
           description: Comic created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ComicsDTO'
         '400':
-          description: Invalid comics data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -439,6 +548,8 @@ paths:
       summary: Get a specific comic by ID
       description: Retrieve a specific comic by its unique identifier.
       operationId: getComicsById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -446,6 +557,7 @@ paths:
           description: The ID of the comic to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The comic object
@@ -453,14 +565,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ComicsDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Comic not found
         '500':
           description: Internal server error
     put:
       summary: Update a comic
-      description: Update the details of an existing comic.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateComics
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -468,6 +584,7 @@ paths:
           description: The ID of the comic to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated comics object
         required: true
@@ -483,15 +600,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/ComicsDTO'
         '400':
-          description: Invalid comics data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Comic not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete a comic
-      description: Deletes a comic by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteComics
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -499,47 +622,58 @@ paths:
           description: The ID of the comic to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Comic deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Comic not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
   /book:
     get:
       summary: Get all books
-      description: Retrieve a list of all books in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllBooks
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of books
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/BookDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
       summary: Create a new book
-      description: Adds a new book to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createBook
+      security:
+        - bearerAuth: []
       requestBody:
         description: Book object to be created
         required: true
@@ -550,12 +684,19 @@ paths:
       responses:
         '201':
           description: Book created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BookDTO'
         '400':
-          description: Invalid book data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -564,6 +705,8 @@ paths:
       summary: Get a specific book by ID
       description: Retrieve a specific book by its unique identifier.
       operationId: getBookById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -571,6 +714,7 @@ paths:
           description: The ID of the book to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The book object
@@ -578,14 +722,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BookDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Book not found
         '500':
           description: Internal server error
     put:
       summary: Update a book
-      description: Update the details of an existing book.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateBook
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -593,6 +741,7 @@ paths:
           description: The ID of the book to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated book object
         required: true
@@ -608,15 +757,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/BookDTO'
         '400':
-          description: Invalid book data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Book not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete a book
-      description: Deletes a book by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteBook
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -624,47 +779,58 @@ paths:
           description: The ID of the book to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Book deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Book not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
   /anime:
     get:
       summary: Get all anime
-      description: Retrieve a list of all anime in the database, with optional pagination.
+      description: Browse catalog works ordered by normalized title, then by ascending identifier.
       operationId: getAllAnime
+      security:
+        - bearerAuth: []
       parameters:
-        - name: page
-          in: query
-          description: Page number for pagination
-          schema:
-            type: integer
-            default: 0
-        - name: size
-          in: query
-          description: Page size for pagination
-          schema:
-            type: integer
-            default: 10
+        - $ref: '#/components/parameters/CatalogPage'
+        - $ref: '#/components/parameters/CatalogSize'
+        - $ref: '#/components/parameters/CatalogTitle'
+        - $ref: '#/components/parameters/CatalogReleaseState'
+        - $ref: '#/components/parameters/CatalogGenre'
       responses:
         '200':
           description: List of anime
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/CatalogTotalCount'
+            Link:
+              $ref: '#/components/headers/CatalogPageLinks'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/AnimeDTO'
+        '400':
+          description: Invalid pagination or filter
+        '401':
+          description: Authentication required
         '500':
           description: Internal server error
     post:
       summary: Create a new anime
-      description: Adds a new anime to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createAnime
+      security:
+        - bearerAuth: []
       requestBody:
         description: Anime object to be created
         required: true
@@ -675,12 +841,19 @@ paths:
       responses:
         '201':
           description: Anime created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AnimeDTO'
         '400':
-          description: Invalid anime data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -689,6 +862,8 @@ paths:
       summary: Get a specific anime by ID
       description: Retrieve a specific anime by its unique identifier.
       operationId: getAnimeById
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -696,6 +871,7 @@ paths:
           description: The ID of the anime to retrieve
           schema:
             type: integer
+            format: int64
       responses:
         '200':
           description: The anime object
@@ -703,14 +879,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AnimeDTO'
+        '401':
+          description: Authentication required
         '404':
           description: Anime not found
         '500':
           description: Internal server error
     put:
       summary: Update an anime
-      description: Update the details of an existing anime.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateAnime
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -718,6 +898,7 @@ paths:
           description: The ID of the anime to update
           schema:
             type: integer
+            format: int64
       requestBody:
         description: Updated anime object
         required: true
@@ -733,15 +914,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/AnimeDTO'
         '400':
-          description: Invalid anime data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Anime not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete an anime
-      description: Deletes an anime by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteAnime
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -749,15 +936,84 @@ paths:
           description: The ID of the anime to delete
           schema:
             type: integer
+            format: int64
       responses:
         '204':
           description: Anime deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Anime not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CatalogPage:
+      name: page
+      in: query
+      description: Zero-based page number. The page number multiplied by the page size must fit in a signed 32-bit integer.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    CatalogSize:
+      name: size
+      in: query
+      description: Number of works per page
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+    CatalogTitle:
+      name: title
+      in: query
+      description: Literal substring of the normalized title. Case and redundant Unicode whitespace are ignored, and accents and punctuation are preserved. A blank value applies no title filter.
+      schema:
+        type: string
+    CatalogReleaseState:
+      name: releaseState
+      in: query
+      description: Filter by publication status
+      schema:
+        $ref: './media-api-schematic.yaml#/components/schemas/ReleaseState'
+    CatalogGenre:
+      name: genre
+      in: query
+      description: Return works that have this genre
+      schema:
+        $ref: './media-api-schematic.yaml#/components/schemas/MediaGenre'
+  headers:
+    CatalogWorkLocation:
+      description: Relative URI of the created catalog work
+      schema:
+        type: string
+    CatalogTotalCount:
+      description: Total number of works matching the filters
+      schema:
+        type: integer
+        format: int64
+    CatalogPageLinks:
+      description: Pagination links, present when at least one work matches the filters
+      schema:
+        type: string
+  responses:
+    CatalogWriteBadRequest:
+      description: Invalid request body, identifier or catalog data
+    CatalogWriteNotFound:
+      description: No work of this type has the requested identifier
+    CatalogDuplicate:
+      description: A work with the same normalized title, media type and release date already exists. An unknown release date is compared separately. The problem message is `error.catalog.duplicate`.
+    CatalogWorkReferenced:
+      description: At least one personal library references this work. The problem message is `error.catalog.referenced`.
   schemas:
     MediaType:
       $ref: './media-api-schematic.yaml#/components/schemas/MediaType'

@@ -4,12 +4,12 @@ components:
       discriminator:
         propertyName: mediaType
         mapping:
-          manga: "#/components/schemas/MangaDTO"
-          series: "#/components/schemas/SeriesDTO"
-          film: "#/components/schemas/FilmDTO"
-          comics: "#/components/schemas/ComicsDTO"
-          book: "#/components/schemas/BookDTO"
-          anime: "#/components/schemas/AnimeDTO"
+          manga: '#/components/schemas/MangaDTO'
+          series: '#/components/schemas/SeriesDTO'
+          film: '#/components/schemas/FilmDTO'
+          comics: '#/components/schemas/ComicsDTO'
+          book: '#/components/schemas/BookDTO'
+          anime: '#/components/schemas/AnimeDTO'
       type: object
       required:
         - title
@@ -17,9 +17,13 @@ components:
       properties:
         id:
           type: integer
+          format: int64
         title:
           type: string
-          x-field-extra-annotation: '@com.syht.vaultapp.validation.ValidMediaTitle'
+          description: A nonblank title of at most 255 Unicode characters
+          x-field-extra-annotation: >-
+            @com.syht.vaultapp.validation.ValidMediaTitle
+            @org.hibernate.validator.constraints.CodePointLength(max = 255)
         description:
           type: string
         releaseDate:
@@ -44,6 +48,21 @@ components:
             - $ref: '#/components/schemas/ReleaseState'
           x-field-extra-annotation: '@jakarta.validation.constraints.NotNull'
 
+        overallRating:
+          type: number
+          description: Shared mean of all personal ratings, rounded to two decimal places. Omitted when no rating exists.
+          readOnly: true
+          x-field-extra-annotation: >-
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+        inLibrary:
+          type: boolean
+          description: Whether the work is in the authenticated account's library
+          readOnly: true
+          x-field-extra-annotation: >-
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+
     MangaDTO:
       allOf:
         - $ref: '#/components/schemas/MediaDTO'
@@ -51,8 +70,10 @@ components:
           properties:
             mangaka:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
             illustrator:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
             chaptersCount:
               type: integer
             volumeCount:
@@ -71,8 +92,10 @@ components:
               type: integer
             showrunner:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
             network:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
             episodeFormat:
               $ref: '#/components/schemas/EpisodeFormat'
 
@@ -83,16 +106,20 @@ components:
           properties:
             director:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
             duration:
               type: integer
             boxOffice:
               type: number
               format: float
+              description: Finite amount with absolute value below 10000000000000, stored to two decimal places
             budget:
               type: number
               format: float
+              description: Finite amount with absolute value below 10000000000000, stored to two decimal places
             saga:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
 
     ComicsDTO:
       allOf:
@@ -101,14 +128,18 @@ components:
           properties:
             scenarist:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
             illustrator:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
             volumeCount:
               type: integer
             colorist:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
             publisher:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
 
     BookDTO:
       allOf:
@@ -117,8 +148,10 @@ components:
           properties:
             author:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
             edition:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
             pageCount:
               type: integer
 
@@ -129,6 +162,7 @@ components:
           properties:
             studio:
               type: string
+              x-field-extra-annotation: '@org.hibernate.validator.constraints.CodePointLength(max = 255)'
             episodesCount:
               type: integer
             adaptedFrom:

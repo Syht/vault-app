@@ -2,6 +2,7 @@ package com.syht.vaultapp.config;
 
 import static java.net.URLDecoder.decode;
 
+import com.syht.vaultapp.api.model.MediaGenre;
 import jakarta.servlet.*;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -14,10 +15,12 @@ import org.springframework.boot.web.servlet.server.ConfigurableServletWebServerF
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.format.FormatterRegistry;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tech.jhipster.config.JHipsterProperties;
 
 /**
@@ -26,11 +29,16 @@ import tech.jhipster.config.JHipsterProperties;
 @Configuration
 @Slf4j
 @RequiredArgsConstructor
-public class WebConfigurer implements ServletContextInitializer, WebServerFactoryCustomizer<WebServerFactory> {
+public class WebConfigurer implements ServletContextInitializer, WebServerFactoryCustomizer<WebServerFactory>, WebMvcConfigurer {
 
     private final Environment env;
 
     private final JHipsterProperties jHipsterProperties;
+
+    @Override
+    public void addFormatters(FormatterRegistry registry) {
+        registry.addConverter(String.class, MediaGenre.class, MediaGenre::fromValue);
+    }
 
     @Override
     public void onStartup(ServletContext servletContext) {

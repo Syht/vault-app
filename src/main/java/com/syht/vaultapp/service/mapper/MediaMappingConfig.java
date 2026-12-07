@@ -6,6 +6,7 @@ import org.mapstruct.BeanMapping;
 import org.mapstruct.MapperConfig;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingInheritanceStrategy;
+import org.mapstruct.MappingTarget;
 import org.mapstruct.ReportingPolicy;
 
 @MapperConfig(
@@ -16,8 +17,17 @@ import org.mapstruct.ReportingPolicy;
 interface MediaMappingConfig {
     // The timestamp, search key, and persistence discriminator are managed internally.
     @BeanMapping(ignoreUnmappedSourceProperties = { "creationDate", "normalizedTitle", "mediaType" })
+    @Mapping(target = "overallRating", ignore = true)
+    @Mapping(target = "inLibrary", ignore = true)
     MediaDTO toDto(Media media);
 
+    @BeanMapping(ignoreUnmappedSourceProperties = { "overallRating", "inLibrary" })
     @Mapping(target = "creationDate", ignore = true)
     Media toEntity(MediaDTO dto);
+
+    @BeanMapping(ignoreUnmappedSourceProperties = { "id", "genres", "overallRating", "inLibrary" })
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "creationDate", ignore = true)
+    @Mapping(target = "genres", ignore = true)
+    void replaceDetails(MediaDTO dto, @MappingTarget Media media);
 }

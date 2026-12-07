@@ -90,7 +90,8 @@ class MediaMapperTest {
         when(repository.findByName(MediaGenre.FANTASY)).thenReturn(Optional.of(existing));
         when(repository.findByName(MediaGenre.HORROR)).thenReturn(Optional.empty());
         Media source = mapping.entity().get();
-        source.setId(42L);
+        long id = 4_294_967_296L;
+        source.setId(id);
         source.setTitle("Title");
         source.setReleaseState(ReleaseState.COMPLETE);
         source.setCreationDate(Instant.parse("2020-01-01T00:00:00Z"));
@@ -100,7 +101,7 @@ class MediaMapperTest {
         mapping.setSubtype().accept(source);
 
         MediaDTO dto = mapping.dto().apply(source);
-        assertThat(dto.getId()).isEqualTo(42);
+        assertThat(dto.getId()).isEqualTo(id);
         assertThat(dto.getTitle()).isEqualTo("Title");
         assertThat(dto.getReleaseState()).isEqualTo(ReleaseState.COMPLETE);
         assertThat(dto).extracting(mapping.subtype()).isEqualTo("value");
@@ -109,7 +110,7 @@ class MediaMapperTest {
         assertThat(dto.getThumbnail()).containsExactly(3, 4).isNotSameAs(source.getThumbnail());
 
         Media result = mapping.reverse().apply(dto, repository);
-        assertThat(result.getId()).isEqualTo(42L);
+        assertThat(result.getId()).isEqualTo(id);
         assertThat(result.getTitle()).isEqualTo("Title");
         assertThat(result.getNormalizedTitle()).isEqualTo("title");
         assertThat(result.getReleaseState()).isEqualTo(ReleaseState.COMPLETE);

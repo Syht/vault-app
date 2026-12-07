@@ -93,6 +93,10 @@ management:
 spring:
   application:
     name: vaultApp
+  datasource:
+    hikari:
+      data-source-properties:
+        logServerErrorDetail: false
   docker:
     compose:
       enabled: true

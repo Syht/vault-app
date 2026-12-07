@@ -1,59 +1,47 @@
 package com.syht.vaultapp.service;
 
 import com.syht.vaultapp.api.model.ComicsDTO;
+import com.syht.vaultapp.api.model.MediaGenre;
+import com.syht.vaultapp.api.model.MediaType;
+import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.domain.Comics;
-import com.syht.vaultapp.domain.Media;
-import com.syht.vaultapp.repository.GenreRepository;
-import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.service.mapper.MediaMapper;
-import jakarta.transaction.Transactional;
-import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
 @RequiredArgsConstructor
 public class ComicsService {
 
-    private final MediaRepository mediaRepository;
     private final MediaMapper mediaMapper;
-    private final GenreRepository genreRepository;
+    private final CatalogReadService catalogReadService;
+    private final CatalogWriteService catalogWriteService;
 
     public ComicsDTO createComics(final ComicsDTO comicsDTO) {
-        return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(comicsDTO, genreRepository)));
+        return catalogWriteService.create(new Comics(), comicsDTO, mediaMapper::replaceDetails, mediaMapper::toDto);
     }
 
-    public boolean deleteComics(final Integer id) {
-        try {
-            this.mediaRepository.deleteById(id.longValue());
-            return true;
-        } catch (EmptyResultDataAccessException e) {
-            return false;
-        }
+    public boolean deleteComics(final Long id) {
+        return catalogWriteService.delete(MediaType.COMICS, id);
     }
 
-    public List<ComicsDTO> getAllComics(final Integer page, final Integer size) {
-        Page<Comics> comicsPage = this.mediaRepository.findAllComics(PageRequest.of(page, size));
-        return this.mediaMapper.mapList(comicsPage.getContent(), this.mediaMapper::toDto);
+    @Transactional(readOnly = true)
+    public Page<ComicsDTO> getAllComics(Integer page, Integer size, String title, ReleaseState releaseState, MediaGenre genre) {
+        return catalogReadService.findAll(MediaType.COMICS, Comics.class, mediaMapper::toDto, page, size, title, releaseState, genre);
     }
 
-    public ComicsDTO getComicsById(final Integer id) {
-        final Media media = this.mediaRepository.findById(id.longValue()).orElse(null);
-        if (media instanceof Comics) {
-            return this.mediaMapper.toDto((Comics) media);
-        }
-        return null;
+    @Transactional(readOnly = true)
+    public Optional<ComicsDTO> getComicsById(Long id) {
+        return catalogReadService.findById(MediaType.COMICS, Comics.class, mediaMapper::toDto, id);
     }
 
-    public ComicsDTO updateComics(final Integer id, final ComicsDTO comicsDTO) {
-        if (this.mediaRepository.existsById(id.longValue())) {
-            comicsDTO.setId(id);
-            return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(comicsDTO, genreRepository)));
-        }
-        return null;
+    public ComicsDTO updateComics(final Long id, final ComicsDTO comicsDTO) {
+        return catalogWriteService
+            .replace(MediaType.COMICS, Comics.class, id, comicsDTO, mediaMapper::replaceDetails, mediaMapper::toDto)
+            .orElse(null);
     }
 }

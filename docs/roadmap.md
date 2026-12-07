@@ -68,8 +68,9 @@ The phases group the six agreed lots for readability. They do not add a preparat
 R1–R8 is complete. It aligned application logging, constructor injection, DTO and entity boilerplate, media and genre identity, and Spring mappings with the [Java implementation baseline](technical-overview.md#java-implementation-baseline). Lot 1 is complete.
 
 - **Deferred account follow-up:** Characterize `User` equality with Hibernate proxies. Assess consolidating the public DTO conversion constructors with `UserMapper` and explicitly listing allowed fields in sensitive projections. Review HTTP problem details for raw exception or cause messages and paths, particularly under the `local` profile.
-- **Lot 2 catalog persistence:** Schema uniqueness for `media_genre (media_id, genre_id)` and the subtype tables' `media_id` columns is implemented. Evaluate `@MappingTarget` in Lot 3 only after agreeing on update, null, and association semantics for managed entities ([#2](https://github.com/Syht/vault-app/issues/2)).
+- **Catalog persistence:** Schema uniqueness for `media_genre (media_id, genre_id)` and subtype `media_id` columns is implemented. Catalog replacement uses `@MappingTarget` on the managed entity, with explicit genre handling ([#2](https://github.com/Syht/vault-app/issues/2)).
 - **Lot 6 release and dependency validation:** Check third-party diagnostics for sensitive values and repeat the media and genre proxy tests on Hibernate upgrades.
+- **Build warnings to investigate:** Maven reports dependency convergence warnings (including `jsr305`, `commons-io`, and `commons-text`) and Lombok reports that the generated `MediaDTO` collection initializer is ignored by `@SuperBuilder`. Assess the effective dependencies and builder defaults before changing tooling or behavior.
 
 ### Phase A — Local foundation
 
@@ -147,7 +148,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Dependencies and risks:** This is the main structural pivot from the existing global `Media` tracking fields. Avoid designing frontend behavior against a provisional model. No old business ratings, progress values, or publication values need conversion because there is no business data to retain.
 
-**Current status:** `COMPLETED` on `feature/catalog-data-model`; integration remains pending under [#12](https://github.com/Syht/vault-app/issues/12).
+**Current status:** `COMPLETED` and integrated in `main` under [#12](https://github.com/Syht/vault-app/issues/12).
 
 #### Lot 3 — Catalog and library backend operations
 
@@ -164,7 +165,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 - Permit explicit catalog deletion by any user only when no personal library references the work; never delete automatically on personal library removal.
 - Apply consistent input validation, authentication context, error behavior, and transactional integrity across operations.
 
-**Existing areas:** Media REST resources, DTOs and OpenAPI descriptions, media services and repositories, mappers, and global CRUD operations. These are implementation references only; existing endpoints need not remain the target contract.
+**Existing areas:** Six typed catalog REST resources, DTOs and OpenAPI descriptions, media services, repositories and mappers. Personal-library operations remain separate.
 
 **Dependencies:** Lot 2's validated domain and persistence model. Lot 1 account identity is required for every personal operation.
 
@@ -178,9 +179,9 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Tests and review:** Service/domain unit tests; API integration tests with at least two accounts; server-side rejection tests for ratings outside 1–10 or off the 0.5 increments; tests that all accounts see the arithmetic mean displayed to two decimal places; deletion and transaction tests; contract/error validation review. Tester verifies local workflows; Reviewer checks access and integrity boundaries.
 
-**Dependencies and risks:** The API contract is a gating input to full frontend integration in Lot 4. Avoid parallel changes to domain constraints and API semantics without coordination. Search matching and detailed filters remain open; the lot should implement a useful local search baseline without claiming unsettled matching rules as final policy.
+**Dependencies and risks:** The API contract is a gating input to full frontend integration in Lot 4. Avoid parallel changes to domain constraints and API semantics without coordination. The implemented normalized-title search and filters form the initial baseline; further search and filter options remain open.
 
-**Initial status:** `NOT_STARTED`
+**Current status:** `IN_PROGRESS`. Catalog management ([#2](https://github.com/Syht/vault-app/issues/2)) is technically complete on `feature/catalog-management` and awaits integration into `main`. Personal-library operations and the create-and-add workflow remain in [#13](https://github.com/Syht/vault-app/issues/13); the complete two-account library journey remains to be validated there.
 
 ### Phase C — User-facing local workflows
 

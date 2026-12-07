@@ -2,6 +2,8 @@ package com.syht.vaultapp.web.rest;
 
 import com.syht.vaultapp.api.controller.MangaApi;
 import com.syht.vaultapp.api.model.MangaDTO;
+import com.syht.vaultapp.api.model.MediaGenre;
+import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.service.MangaService;
 import java.net.URI;
 import java.util.List;
@@ -42,43 +44,28 @@ public class MangaResource implements MangaApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<Void> deleteManga(final Integer id) {
+    public ResponseEntity<Void> deleteManga(final Long id) {
         if (mangaService.deleteManga(id)) {
             return ResponseEntity.noContent().build();
         }
         return ResponseEntity.notFound().build();
     }
 
-    /**
-     * GET /manga : Get all manga
-     * Retrieve a list of all manga in the database, with optional pagination.
-     *
-     * @param page Page number for pagination (optional, default to 0)
-     * @param size Page size for pagination (optional, default to 10)
-     * @return List of manga (status code 200)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<List<MangaDTO>> getAllManga(final Integer page, final Integer size) {
-        return ResponseEntity.ok(this.mangaService.getAllManga(page, size));
+    public ResponseEntity<List<MangaDTO>> getAllManga(
+        Integer page,
+        Integer size,
+        String title,
+        ReleaseState releaseState,
+        MediaGenre genre
+    ) {
+        CatalogResponses.validatePageOffset(page, size);
+        return CatalogResponses.page(mangaService.getAllManga(page, size, title, releaseState, genre));
     }
 
-    /**
-     * GET /manga/{id} : Get a specific manga by ID
-     * Retrieve a specific manga by its unique identifier.
-     *
-     * @param id The ID of the manga to retrieve (required)
-     * @return The manga object (status code 200)
-     * or Manga not found (status code 404)
-     * or Internal server error (status code 500)
-     */
     @Override
-    public ResponseEntity<MangaDTO> getMangaById(final Integer id) {
-        final MangaDTO mangaDTO = this.mangaService.getMangaById(id);
-        if (mangaDTO != null) {
-            return ResponseEntity.ok(mangaDTO);
-        }
-        return ResponseEntity.notFound().build();
+    public ResponseEntity<MangaDTO> getMangaById(Long id) {
+        return ResponseEntity.of(mangaService.getMangaById(id));
     }
 
     /**
@@ -93,7 +80,7 @@ public class MangaResource implements MangaApi {
      * or Internal server error (status code 500)
      */
     @Override
-    public ResponseEntity<MangaDTO> updateManga(final Integer id, final MangaDTO pMangaDTO) {
+    public ResponseEntity<MangaDTO> updateManga(final Long id, final MangaDTO pMangaDTO) {
         final MangaDTO mangaDTO = this.mangaService.updateManga(id, pMangaDTO);
         if (mangaDTO != null) {
             return ResponseEntity.ok(mangaDTO);
