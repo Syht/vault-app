@@ -6,6 +6,7 @@ import org.mapstruct.BeanMapping;
 import org.mapstruct.MapperConfig;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingInheritanceStrategy;
+import org.mapstruct.MappingTarget;
 import org.mapstruct.ReportingPolicy;
 
 @MapperConfig(
@@ -23,4 +24,10 @@ interface MediaMappingConfig {
     @BeanMapping(ignoreUnmappedSourceProperties = { "overallRating", "inLibrary" })
     @Mapping(target = "creationDate", ignore = true)
     Media toEntity(MediaDTO dto);
+
+    @BeanMapping(ignoreUnmappedSourceProperties = { "id", "genres", "overallRating", "inLibrary" })
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "creationDate", ignore = true)
+    @Mapping(target = "genres", ignore = true)
+    void replaceDetails(MediaDTO dto, @MappingTarget Media media);
 }

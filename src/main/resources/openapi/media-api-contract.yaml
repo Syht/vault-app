@@ -42,8 +42,10 @@ paths:
           description: Internal server error
     post:
       summary: Create a new manga
-      description: Adds a new manga to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createManga
+      security:
+        - bearerAuth: []
       requestBody:
         description: Manga object to be created
         required: true
@@ -54,12 +56,19 @@ paths:
       responses:
         '201':
           description: Manga created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/MangaDTO'
         '400':
-          description: Invalid manga data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -93,8 +102,10 @@ paths:
           description: Internal server error
     put:
       summary: Update a manga
-      description: Update the details of an existing manga.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateManga
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -118,15 +129,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/MangaDTO'
         '400':
-          description: Invalid manga data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Manga not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete a manga
-      description: Deletes a manga by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteManga
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -138,8 +155,12 @@ paths:
       responses:
         '204':
           description: Manga deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Manga not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
@@ -178,8 +199,10 @@ paths:
           description: Internal server error
     post:
       summary: Create a new series
-      description: Adds a new series to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createSeries
+      security:
+        - bearerAuth: []
       requestBody:
         description: Series object to be created
         required: true
@@ -190,12 +213,19 @@ paths:
       responses:
         '201':
           description: Series created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/SeriesDTO'
         '400':
-          description: Invalid series data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -229,8 +259,10 @@ paths:
           description: Internal server error
     put:
       summary: Update a series
-      description: Update the details of an existing series.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateSeries
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -254,15 +286,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/SeriesDTO'
         '400':
-          description: Invalid series data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Series not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete a series
-      description: Deletes a series by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteSeries
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -274,8 +312,12 @@ paths:
       responses:
         '204':
           description: Series deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Series not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
@@ -314,8 +356,10 @@ paths:
           description: Internal server error
     post:
       summary: Create a new film
-      description: Adds a new film to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createFilm
+      security:
+        - bearerAuth: []
       requestBody:
         description: Film object to be created
         required: true
@@ -326,12 +370,19 @@ paths:
       responses:
         '201':
           description: Film created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/FilmDTO'
         '400':
-          description: Invalid film data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -365,8 +416,10 @@ paths:
           description: Internal server error
     put:
       summary: Update a film
-      description: Update the details of an existing film.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateFilm
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -390,15 +443,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/FilmDTO'
         '400':
-          description: Invalid film data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Film not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete a film
-      description: Deletes a film by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteFilm
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -410,8 +469,12 @@ paths:
       responses:
         '204':
           description: Film deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Film not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
@@ -450,8 +513,10 @@ paths:
           description: Internal server error
     post:
       summary: Create a new comic
-      description: Adds a new comic to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createComics
+      security:
+        - bearerAuth: []
       requestBody:
         description: Comics object to be created
         required: true
@@ -462,12 +527,19 @@ paths:
       responses:
         '201':
           description: Comic created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ComicsDTO'
         '400':
-          description: Invalid comics data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -501,8 +573,10 @@ paths:
           description: Internal server error
     put:
       summary: Update a comic
-      description: Update the details of an existing comic.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateComics
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -526,15 +600,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/ComicsDTO'
         '400':
-          description: Invalid comics data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Comic not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete a comic
-      description: Deletes a comic by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteComics
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -546,8 +626,12 @@ paths:
       responses:
         '204':
           description: Comic deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Comic not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
@@ -586,8 +670,10 @@ paths:
           description: Internal server error
     post:
       summary: Create a new book
-      description: Adds a new book to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createBook
+      security:
+        - bearerAuth: []
       requestBody:
         description: Book object to be created
         required: true
@@ -598,12 +684,19 @@ paths:
       responses:
         '201':
           description: Book created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BookDTO'
         '400':
-          description: Invalid book data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -637,8 +730,10 @@ paths:
           description: Internal server error
     put:
       summary: Update a book
-      description: Update the details of an existing book.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateBook
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -662,15 +757,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/BookDTO'
         '400':
-          description: Invalid book data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Book not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete a book
-      description: Deletes a book by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteBook
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -682,8 +783,12 @@ paths:
       responses:
         '204':
           description: Book deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Book not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
@@ -722,8 +827,10 @@ paths:
           description: Internal server error
     post:
       summary: Create a new anime
-      description: Adds a new anime to the database.
+      description: Create a catalog work of this type. Omit the identifier. Computed library and rating values in the request are ignored.
       operationId: createAnime
+      security:
+        - bearerAuth: []
       requestBody:
         description: Anime object to be created
         required: true
@@ -734,12 +841,19 @@ paths:
       responses:
         '201':
           description: Anime created successfully
+          headers:
+            Location:
+              $ref: '#/components/headers/CatalogWorkLocation'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AnimeDTO'
         '400':
-          description: Invalid anime data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
 
@@ -773,8 +887,10 @@ paths:
           description: Internal server error
     put:
       summary: Update an anime
-      description: Update the details of an existing anime.
+      description: Replace the editable details of the catalog work. Omit the body identifier or match the path. Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection. Computed library and rating values in the request are ignored.
       operationId: updateAnime
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -798,15 +914,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/AnimeDTO'
         '400':
-          description: Invalid anime data
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
         '404':
-          description: Anime not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogDuplicate'
         '500':
           description: Internal server error
     delete:
       summary: Delete an anime
-      description: Deletes an anime by its unique identifier.
+      description: Delete the work of this type when no personal library references it.
       operationId: deleteAnime
+      security:
+        - bearerAuth: []
       parameters:
         - name: id
           in: path
@@ -818,8 +940,12 @@ paths:
       responses:
         '204':
           description: Anime deleted successfully
+        '401':
+          description: Authentication required
         '404':
-          description: Anime not found
+          $ref: '#/components/responses/CatalogWriteNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
 
@@ -866,6 +992,10 @@ components:
       schema:
         $ref: './media-api-schematic.yaml#/components/schemas/MediaGenre'
   headers:
+    CatalogWorkLocation:
+      description: Relative URI of the created catalog work
+      schema:
+        type: string
     CatalogTotalCount:
       description: Total number of works matching the filters
       schema:
@@ -875,6 +1005,15 @@ components:
       description: Pagination links, present when at least one work matches the filters
       schema:
         type: string
+  responses:
+    CatalogWriteBadRequest:
+      description: Invalid request body, identifier or catalog data
+    CatalogWriteNotFound:
+      description: No work of this type has the requested identifier
+    CatalogDuplicate:
+      description: A work with the same normalized title, media type and release date already exists. An unknown release date is compared separately. The problem message is `error.catalog.duplicate`.
+    CatalogWorkReferenced:
+      description: At least one personal library references this work. The problem message is `error.catalog.referenced`.
   schemas:
     MediaType:
       $ref: './media-api-schematic.yaml#/components/schemas/MediaType'

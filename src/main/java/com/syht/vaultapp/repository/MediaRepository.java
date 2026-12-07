@@ -66,6 +66,9 @@ public interface MediaRepository extends JpaRepository<Media, Long> {
     )
     List<Media> findCatalogMediaWithGenres(@Param("mediaType") MediaType mediaType, @Param("mediaIds") Collection<Long> mediaIds);
 
+    @Query(value = "SELECT id FROM media WHERE id = :id AND media_type = :mediaType FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<Long> lockCatalogId(@Param("mediaType") String mediaType, @Param("id") Long id);
+
     // ---------------------------------------------
     // Manga specific queries
     // ---------------------------------------------

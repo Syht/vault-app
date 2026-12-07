@@ -70,6 +70,7 @@ R1–R8 is complete. It aligned application logging, constructor injection, DTO 
 - **Deferred account follow-up:** Characterize `User` equality with Hibernate proxies. Assess consolidating the public DTO conversion constructors with `UserMapper` and explicitly listing allowed fields in sensitive projections. Review HTTP problem details for raw exception or cause messages and paths, particularly under the `local` profile.
 - **Lot 2 catalog persistence:** Schema uniqueness for `media_genre (media_id, genre_id)` and the subtype tables' `media_id` columns is implemented. Evaluate `@MappingTarget` in Lot 3 only after agreeing on update, null, and association semantics for managed entities ([#2](https://github.com/Syht/vault-app/issues/2)).
 - **Lot 6 release and dependency validation:** Check third-party diagnostics for sensitive values and repeat the media and genre proxy tests on Hibernate upgrades.
+- **Build warnings to investigate:** Maven reports dependency convergence warnings (including `jsr305`, `commons-io`, and `commons-text`) and Lombok reports that the generated `MediaDTO` collection initializer is ignored by `@SuperBuilder`. Assess the effective dependencies and builder defaults before changing tooling or behavior.
 
 ### Phase A — Local foundation
 

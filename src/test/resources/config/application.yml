@@ -14,6 +14,10 @@
 # ===================================================================
 
 spring:
+  datasource:
+    hikari:
+      data-source-properties:
+        logServerErrorDetail: false
   application:
     name: vaultApp
   cloud:

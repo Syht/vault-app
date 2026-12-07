@@ -5,12 +5,9 @@ import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.api.model.SeriesDTO;
 import com.syht.vaultapp.domain.Series;
-import com.syht.vaultapp.repository.GenreRepository;
-import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.service.mapper.MediaMapper;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,22 +17,16 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SeriesService {
 
-    private final MediaRepository mediaRepository;
     private final MediaMapper mediaMapper;
-    private final GenreRepository genreRepository;
     private final CatalogReadService catalogReadService;
+    private final CatalogWriteService catalogWriteService;
 
     public SeriesDTO createSeries(final SeriesDTO seriesDTO) {
-        return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(seriesDTO, genreRepository)));
+        return catalogWriteService.create(new Series(), seriesDTO, mediaMapper::replaceDetails, mediaMapper::toDto);
     }
 
     public boolean deleteSeries(final Long id) {
-        try {
-            this.mediaRepository.deleteById(id);
-            return true;
-        } catch (EmptyResultDataAccessException e) {
-            return false;
-        }
+        return catalogWriteService.delete(MediaType.SERIES, id);
     }
 
     @Transactional(readOnly = true)
@@ -49,10 +40,8 @@ public class SeriesService {
     }
 
     public SeriesDTO updateSeries(final Long id, final SeriesDTO seriesDTO) {
-        if (this.mediaRepository.existsById(id)) {
-            seriesDTO.setId(id);
-            return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(seriesDTO, genreRepository)));
-        }
-        return null;
+        return catalogWriteService
+            .replace(MediaType.SERIES, Series.class, id, seriesDTO, mediaMapper::replaceDetails, mediaMapper::toDto)
+            .orElse(null);
     }
 }

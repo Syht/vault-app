@@ -5,12 +5,9 @@ import com.syht.vaultapp.api.model.MediaGenre;
 import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.domain.Film;
-import com.syht.vaultapp.repository.GenreRepository;
-import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.service.mapper.MediaMapper;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,22 +17,16 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class FilmService {
 
-    private final MediaRepository mediaRepository;
     private final MediaMapper mediaMapper;
-    private final GenreRepository genreRepository;
     private final CatalogReadService catalogReadService;
+    private final CatalogWriteService catalogWriteService;
 
     public FilmDTO createFilm(final FilmDTO filmDTO) {
-        return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(filmDTO, genreRepository)));
+        return catalogWriteService.create(new Film(), filmDTO, mediaMapper::replaceDetails, mediaMapper::toDto);
     }
 
     public boolean deleteFilm(final Long id) {
-        try {
-            this.mediaRepository.deleteById(id);
-            return true;
-        } catch (EmptyResultDataAccessException e) {
-            return false;
-        }
+        return catalogWriteService.delete(MediaType.FILM, id);
     }
 
     @Transactional(readOnly = true)
@@ -49,10 +40,8 @@ public class FilmService {
     }
 
     public FilmDTO updateFilm(final Long id, final FilmDTO filmDTO) {
-        if (this.mediaRepository.existsById(id)) {
-            filmDTO.setId(id);
-            return this.mediaMapper.toDto(this.mediaRepository.save(this.mediaMapper.toEntity(filmDTO, genreRepository)));
-        }
-        return null;
+        return catalogWriteService
+            .replace(MediaType.FILM, Film.class, id, filmDTO, mediaMapper::replaceDetails, mediaMapper::toDto)
+            .orElse(null);
     }
 }

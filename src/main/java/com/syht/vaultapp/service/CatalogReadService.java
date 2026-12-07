@@ -79,7 +79,11 @@ public class CatalogReadService {
             .findCatalogMediaWithGenres(mediaType, ids)
             .stream()
             .findFirst()
-            .map(media -> toCatalogDto(mediaClass.cast(media), mapper, loadMetadata(ids).get(id)));
+            .map(media -> toCatalogDto(mediaClass.cast(media), mapper));
+    }
+
+    <M extends Media, D extends MediaDTO> D toCatalogDto(M media, Function<M, D> mapper) {
+        return toCatalogDto(media, mapper, loadMetadata(List.of(media.getId())).get(media.getId()));
     }
 
     private Map<Long, CatalogMetadata> loadMetadata(Collection<Long> ids) {

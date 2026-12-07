@@ -2,6 +2,7 @@ package com.syht.vaultapp.web.rest.errors;
 
 import static org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation;
 
+import com.syht.vaultapp.service.CatalogWriteException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
@@ -185,6 +186,13 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
     }
 
     private String getMappedMessageKey(Throwable err) {
+        if (err instanceof CatalogWriteException catalogWriteException) {
+            return switch (catalogWriteException.getReason()) {
+                case DUPLICATE -> "error.catalog.duplicate";
+                case REFERENCED -> "error.catalog.referenced";
+                default -> null;
+            };
+        }
         if (err instanceof MethodArgumentNotValidException) {
             return ErrorConstants.ERR_VALIDATION;
         } else if (err instanceof ConcurrencyFailureException || err.getCause() instanceof ConcurrencyFailureException) {
@@ -199,6 +207,7 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
     }
 
     private String getCustomizedErrorDetails(Throwable err) {
+        if (err instanceof CatalogWriteException) return err.getMessage();
         Collection<String> activeProfiles = Arrays.asList(env.getActiveProfiles());
         if (activeProfiles.contains(JHipsterConstants.SPRING_PROFILE_PRODUCTION)) {
             if (err instanceof HttpMessageConversionException) return "Unable to convert http message";
@@ -210,6 +219,13 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
 
     private HttpStatus getMappedStatus(Throwable err) {
         // Where we disagree with Spring defaults
+        if (err instanceof CatalogWriteException catalogWriteException) {
+            return switch (catalogWriteException.getReason()) {
+                case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
+                case DUPLICATE, REFERENCED -> HttpStatus.CONFLICT;
+                case PERSISTENCE_FAILURE -> HttpStatus.INTERNAL_SERVER_ERROR;
+            };
+        }
         if (err instanceof AccessDeniedException) return HttpStatus.FORBIDDEN;
         if (err instanceof ConcurrencyFailureException) return HttpStatus.CONFLICT;
         if (err instanceof BadCredentialsException) return HttpStatus.UNAUTHORIZED;
