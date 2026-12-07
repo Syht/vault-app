@@ -16,11 +16,21 @@ import com.syht.vaultapp.service.MailService;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.security.SecureRandom;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import liquibase.Contexts;
+import liquibase.LabelExpression;
+import liquibase.Liquibase;
+import liquibase.database.core.PostgresDatabase;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -105,6 +115,84 @@ class LocalProfileLiquibaseReadinessIT {
         mockMvc.perform(get("/management/health/readiness")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
     }
 
+    @Test
+    void registrationMigrationPreservesActiveAndAdministrativelyDisabledAccounts() throws Exception {
+        String schema = "activation_migration_" + UUID.randomUUID().toString().replace("-", "");
+        try {
+            try (var connection = migrationConnection(); var statement = connection.createStatement()) {
+                statement.execute("CREATE SCHEMA " + schema);
+                connection.setSchema(schema);
+                statement.execute(
+                    """
+                    CREATE TABLE jhi_user (
+                        id bigint PRIMARY KEY,
+                        activated boolean NOT NULL,
+                        password_hash varchar(60) NOT NULL,
+                        activation_key varchar(20),
+                        reset_key varchar(20)
+                    )
+                    """
+                );
+                statement.execute(
+                    """
+                    INSERT INTO jhi_user VALUES
+                       (1, true, 'active-hash', NULL, 'existing-reset-key'),
+                       (2, false, 'untrusted-hash', 'legacy-activation', NULL),
+                       (3, false, 'disabled-hash', NULL, NULL)
+                    """
+                );
+                var database = new PostgresDatabase();
+                database.setConnection(new JdbcConnection(connection));
+                database.setDefaultSchemaName(schema);
+                database.setLiquibaseSchemaName(schema);
+                try (
+                    var migration = new Liquibase(
+                        "config/liquibase/changelog/02_registration_activation.xml",
+                        new ClassLoaderResourceAccessor(),
+                        database
+                    )
+                ) {
+                    migration.setChangeLogParameter("datetimeType", "timestamp");
+                    migration.update(new Contexts(), new LabelExpression());
+                }
+            }
+            assertThat(jdbcTemplate.queryForList("SELECT user_id FROM " + schema + ".registration_activation", Long.class)).containsExactly(
+                2L
+            );
+            assertThat(
+                jdbcTemplate.queryForObject("SELECT password_hash FROM " + schema + ".jhi_user WHERE id = 1", String.class)
+            ).isEqualTo("active-hash");
+            assertThat(jdbcTemplate.queryForObject("SELECT reset_key FROM " + schema + ".jhi_user WHERE id = 1", String.class)).isEqualTo(
+                "existing-reset-key"
+            );
+            assertThat(
+                jdbcTemplate.queryForObject("SELECT password_hash FROM " + schema + ".jhi_user WHERE id = 2", String.class)
+            ).isNull();
+            assertThat(
+                jdbcTemplate.queryForObject("SELECT password_hash FROM " + schema + ".jhi_user WHERE id = 3", String.class)
+            ).isEqualTo("disabled-hash");
+            assertThat(
+                jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'jhi_user' AND column_name = 'activation_key'",
+                    Integer.class,
+                    schema
+                )
+            ).isZero();
+        } finally {
+            try (var connection = migrationConnection(); var statement = connection.createStatement()) {
+                statement.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            }
+        }
+    }
+
+    private Connection migrationConnection() throws SQLException {
+        return DriverManager.getConnection(
+            environment.getRequiredProperty("spring.datasource.url"),
+            environment.getRequiredProperty("spring.datasource.username"),
+            environment.getRequiredProperty("spring.datasource.password")
+        );
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void activatedAccountCanSignInWithoutSmtp(boolean rememberMe) throws Exception {
@@ -140,7 +228,7 @@ class LocalProfileLiquibaseReadinessIT {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         """
-                        {"login":"mail-unavailable","email":"mail-unavailable@example.com","password":"valid-test-password"}
+                        {"login":"mail-unavailable","email":"mail-unavailable@example.com"}
                         """
                     )
             )
@@ -175,7 +263,7 @@ class LocalProfileLiquibaseReadinessIT {
         assertThatCode(() -> {
             target.sendEmail(user.getEmail(), "Test", "Test message", false, false);
             target.sendEmailFromTemplate(user, "mail/activationEmail", "email.activation.title");
-            target.sendActivationEmail(user);
+            target.sendActivationEmail(user.getEmail(), "en", "012345");
             target.sendCreationEmail(user);
             target.sendPasswordResetMail(user);
         }).doesNotThrowAnyException();

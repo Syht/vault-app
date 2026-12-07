@@ -1,6 +1,12 @@
 package com.syht.vaultapp.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -11,6 +17,7 @@ import com.syht.vaultapp.domain.User;
 import com.syht.vaultapp.repository.AuthorityRepository;
 import com.syht.vaultapp.repository.UserRepository;
 import com.syht.vaultapp.security.AuthoritiesConstants;
+import com.syht.vaultapp.service.MailService;
 import com.syht.vaultapp.service.UserService;
 import com.syht.vaultapp.service.dto.AdminUserDTO;
 import com.syht.vaultapp.service.dto.PasswordChangeDTO;
@@ -18,6 +25,9 @@ import com.syht.vaultapp.web.rest.vm.KeyAndPasswordVM;
 import com.syht.vaultapp.web.rest.vm.ManagedUserVM;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.AfterEach;
@@ -25,13 +35,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Integration tests for the {@link AccountResource} REST controller.
@@ -60,11 +75,21 @@ class AccountResourceIT {
     @Autowired
     private MockMvc restAccountMockMvc;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @MockBean
+    private MailService mail;
+
     private Long numberOfUsers;
 
     @BeforeEach
     public void countUsers() {
         numberOfUsers = userRepository.count();
+        when(mail.isMailConfigured()).thenReturn(true);
     }
 
     @AfterEach
@@ -145,7 +170,10 @@ class AccountResourceIT {
             .perform(post("/api/register").contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(validUser)))
             .andExpect(status().isCreated());
 
-        assertThat(userRepository.findOneByLogin("test-register-valid")).isPresent();
+        assertThat(userRepository.findOneByLogin("test-register-valid")).hasValueSatisfying(user -> {
+            assertThat(user.isActivated()).isFalse();
+            assertThat(user.getPassword()).isNull();
+        });
 
         userService.deleteUser("test-register-valid");
     }
@@ -175,8 +203,8 @@ class AccountResourceIT {
     static Stream<ManagedUserVM> invalidUsers() {
         return Stream.of(
             createInvalidUser("bob", "password", "Bob", "Green", "invalid", true), // <-- invalid
-            createInvalidUser("bob", "123", "Bob", "Green", "bob@example.com", true), // password with only 3 digits
-            createInvalidUser("bob", null, "Bob", "Green", "bob@example.com", true) // invalid null password
+            createInvalidUser("bob", null, "Bob", "Green", null, true),
+            createInvalidUser("bob", null, "Bob", "Green", "", true)
         );
     }
 
@@ -247,20 +275,12 @@ class AccountResourceIT {
             .perform(post("/api/register").contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(firstUser)))
             .andExpect(status().isCreated());
 
-        // Second (non activated) user
+        Long originalId = userRepository.findOneByLogin("alice").orElseThrow().getId();
         restAccountMockMvc
             .perform(post("/api/register").contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(secondUser)))
-            .andExpect(status().isCreated());
-
-        Optional<User> testUser = userRepository.findOneByEmailIgnoreCase("alice2@example.com");
-        assertThat(testUser).isPresent();
-        testUser.orElseThrow().setActivated(true);
-        userRepository.save(testUser.orElseThrow());
-
-        // Second (already activated) user
-        restAccountMockMvc
-            .perform(post("/api/register").contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(secondUser)))
-            .andExpect(status().is4xxClientError());
+            .andExpect(status().isBadRequest());
+        assertThat(userRepository.findOneByEmailIgnoreCase("alice2@example.com")).isEmpty();
+        assertThat(userRepository.findOneByLogin("alice").orElseThrow().getId()).isEqualTo(originalId);
 
         userService.deleteUser("alice");
     }
@@ -298,16 +318,15 @@ class AccountResourceIT {
         secondUser.setLangKey(firstUser.getLangKey());
         secondUser.setAuthorities(new HashSet<>(firstUser.getAuthorities()));
 
-        // Register second (non activated) user
         restAccountMockMvc
             .perform(post("/api/register").contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(secondUser)))
-            .andExpect(status().isCreated());
+            .andExpect(status().isBadRequest());
 
         Optional<User> testUser2 = userRepository.findOneByLogin("test-register-duplicate-email");
-        assertThat(testUser2).isEmpty();
+        assertThat(testUser2).contains(testUser1.orElseThrow());
 
         Optional<User> testUser3 = userRepository.findOneByLogin("test-register-duplicate-email-2");
-        assertThat(testUser3).isPresent();
+        assertThat(testUser3).isEmpty();
 
         // Duplicate email - with uppercase email address
         ManagedUserVM userWithUpperCaseEmail = new ManagedUserVM();
@@ -321,24 +340,13 @@ class AccountResourceIT {
         userWithUpperCaseEmail.setLangKey(firstUser.getLangKey());
         userWithUpperCaseEmail.setAuthorities(new HashSet<>(firstUser.getAuthorities()));
 
-        // Register third (not activated) user
         restAccountMockMvc
             .perform(post("/api/register").contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(userWithUpperCaseEmail)))
-            .andExpect(status().isCreated());
+            .andExpect(status().isBadRequest());
 
         Optional<User> testUser4 = userRepository.findOneByLogin("test-register-duplicate-email-3");
-        assertThat(testUser4).isPresent();
-        assertThat(testUser4.orElseThrow().getEmail()).isEqualTo("test-register-duplicate-email@example.com");
-
-        testUser4.orElseThrow().setActivated(true);
-        userService.updateUser((new AdminUserDTO(testUser4.orElseThrow())));
-
-        // Register 4th (already activated) user
-        restAccountMockMvc
-            .perform(post("/api/register").contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(secondUser)))
-            .andExpect(status().is4xxClientError());
-
-        userService.deleteUser("test-register-duplicate-email-3");
+        assertThat(testUser4).isEmpty();
+        userService.deleteUser("test-register-duplicate-email");
     }
 
     @Test
@@ -369,30 +377,146 @@ class AccountResourceIT {
     }
 
     @Test
-    @Transactional
     void testActivateAccount() throws Exception {
-        final String activationKey = "some activation key";
-        User user = new User();
-        user.setLogin("activate-account");
-        user.setEmail("activate-account@example.com");
-        user.setPassword(RandomStringUtils.randomAlphanumeric(60));
-        user.setActivated(false);
-        user.setActivationKey(activationKey);
-
-        userRepository.saveAndFlush(user);
-
-        restAccountMockMvc.perform(get("/api/activate?key={activationKey}", activationKey)).andExpect(status().isOk());
-
-        user = userRepository.findOneByLogin(user.getLogin()).orElse(null);
-        assertThat(user.isActivated()).isTrue();
-
-        userService.deleteUser("activate-account");
+        String login = "activate-account";
+        String email = login + "@example.com";
+        try {
+            restAccountMockMvc
+                .perform(jsonPost("/api/register", Map.of("login", login, "email", email, "password", "preselected-password")))
+                .andExpect(status().isCreated())
+                .andExpect(content().string(""));
+            String code = latestCode(email, 1);
+            assertThat(code).matches("[0-9]{6}");
+            User pending = userRepository.findOneByLogin(login).orElseThrow();
+            assertThat(pending.getPassword()).isNull();
+            assertThat(
+                jdbc.queryForObject("SELECT code_verifier FROM registration_activation WHERE user_id = ?", String.class, pending.getId())
+            ).doesNotContain(code);
+            restAccountMockMvc
+                .perform(
+                    jsonPost(
+                        "/api/activate",
+                        Map.of("email", email.toUpperCase(Locale.ROOT), "code", code, "newPassword", "owner-password")
+                    )
+                )
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+            restAccountMockMvc
+                .perform(jsonPost("/api/activate", Map.of("email", email, "code", code, "newPassword", "other-password")))
+                .andExpect(status().isBadRequest());
+            User active = userRepository.findOneByLogin(login).orElseThrow();
+            assertThat(active.isActivated()).isTrue();
+            assertThat(passwordEncoder.matches("owner-password", active.getPassword())).isTrue();
+            assertThat(passwordEncoder.matches("preselected-password", active.getPassword())).isFalse();
+            when(mail.isMailConfigured()).thenReturn(false);
+            restAccountMockMvc
+                .perform(jsonPost("/api/authenticate", Map.of("username", login, "password", "owner-password")))
+                .andExpect(status().isOk());
+        } finally {
+            userService.deleteUser(login);
+        }
     }
 
     @Test
     @Transactional
-    void testActivateAccountWithWrongKey() throws Exception {
-        restAccountMockMvc.perform(get("/api/activate?key=wrongActivationKey")).andExpect(status().isInternalServerError());
+    void testLegacyActivationLinkAndNumericJsonCodeAreRejected() throws Exception {
+        restAccountMockMvc.perform(get("/api/activate?key=legacy-key")).andExpect(status().isMethodNotAllowed());
+        restAccountMockMvc
+            .perform(jsonPost("/api/activate", Map.of("email", "pending@example.com", "code", 123456, "newPassword", "owner-password")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("error.activation.invalidRequest"));
+    }
+
+    @Test
+    void failedMailCanBeResentWithoutReplacingTheAccountAndInvalidatesTheOldCode() throws Exception {
+        String login = "activation-resend";
+        String email = login + "@example.com";
+        try {
+            doThrow(new IllegalStateException("private-smtp-details")).when(mail).sendActivationEmail(eq(email), anyString(), anyString());
+            restAccountMockMvc
+                .perform(jsonPost("/api/register", Map.of("login", login, "email", email)))
+                .andExpect(status().isCreated())
+                .andExpect(content().string(""));
+            String original = latestCode(email, 1);
+            User pending = userRepository.findOneByLogin(login).orElseThrow();
+            restAccountMockMvc
+                .perform(jsonPost("/api/register", Map.of("login", "different-login", "email", email)))
+                .andExpect(status().isBadRequest());
+            restAccountMockMvc
+                .perform(jsonPost("/api/activate/resend", Map.of("email", email)))
+                .andExpect(status().isAccepted())
+                .andExpect(content().string(""));
+            latestCode(email, 1);
+            new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                jdbc.update(
+                    "UPDATE registration_activation SET send_history = ? WHERE user_id = ?",
+                    Long.toString(Instant.now().minusSeconds(61).toEpochMilli()),
+                    pending.getId()
+                )
+            );
+            restAccountMockMvc
+                .perform(jsonPost("/api/activate/resend", Map.of("email", email)))
+                .andExpect(status().isAccepted())
+                .andExpect(content().string(""));
+            String replacement = latestCode(email, 2);
+            assertThat(replacement).isNotEqualTo(original);
+            restAccountMockMvc
+                .perform(jsonPost("/api/activate", Map.of("email", email, "code", original, "newPassword", "owner-password")))
+                .andExpect(status().isBadRequest())
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).doesNotContain(original, "owner-password"));
+            restAccountMockMvc
+                .perform(jsonPost("/api/activate", Map.of("email", email, "code", replacement, "newPassword", "owner-password")))
+                .andExpect(status().isNoContent());
+            assertThat(userRepository.findOneByLogin(login).orElseThrow().getId()).isEqualTo(pending.getId());
+        } finally {
+            userService.deleteUser(login);
+        }
+    }
+
+    @Test
+    void concurrentSubmissionsConsumeTheCodeOnlyOnce() throws Exception {
+        String login = "activation-concurrent";
+        String email = login + "@example.com";
+        try {
+            restAccountMockMvc.perform(jsonPost("/api/register", Map.of("login", login, "email", email))).andExpect(status().isCreated());
+            String code = latestCode(email, 1);
+            var start = new CountDownLatch(1);
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var first = pool.submit(() -> activationStatus(start, email, code, "first-password"));
+                var second = pool.submit(() -> activationStatus(start, email, code, "second-password"));
+                start.countDown();
+                int firstStatus = first.get(10, TimeUnit.SECONDS);
+                int secondStatus = second.get(10, TimeUnit.SECONDS);
+                assertThat(List.of(firstStatus, secondStatus)).containsExactlyInAnyOrder(204, 400);
+                User active = userRepository.findOneByLogin(login).orElseThrow();
+                assertThat(active.isActivated()).isTrue();
+                assertThat(
+                    passwordEncoder.matches(firstStatus == 204 ? "first-password" : "second-password", active.getPassword())
+                ).isTrue();
+            }
+        } finally {
+            userService.deleteUser(login);
+        }
+    }
+
+    private int activationStatus(CountDownLatch start, String email, String code, String password) throws Exception {
+        assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+        return restAccountMockMvc
+            .perform(jsonPost("/api/activate", Map.of("email", email, "code", code, "newPassword", password)))
+            .andReturn()
+            .getResponse()
+            .getStatus();
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder jsonPost(String path, Map<String, ?> body)
+        throws Exception {
+        return post(path).contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(body));
+    }
+
+    private String latestCode(String email, int sends) {
+        var codes = ArgumentCaptor.forClass(String.class);
+        verify(mail, times(sends)).sendActivationEmail(eq(email), anyString(), codes.capture());
+        return codes.getValue();
     }
 
     @Test

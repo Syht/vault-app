@@ -55,9 +55,8 @@ public class User extends AbstractAuditingEntity<Long> implements Serializable {
     private String login;
 
     @JsonIgnore
-    @NotNull
     @Size(min = 60, max = 60)
-    @Column(name = "password_hash", length = 60, nullable = false)
+    @Column(name = "password_hash", length = 60)
     private String password;
 
     @Size(max = 50)
@@ -87,11 +86,6 @@ public class User extends AbstractAuditingEntity<Long> implements Serializable {
     private String imageUrl;
 
     @Size(max = 20)
-    @Column(name = "activation_key", length = 20)
-    @JsonIgnore
-    private String activationKey;
-
-    @Size(max = 20)
     @Column(name = "reset_key", length = 20)
     @JsonIgnore
     private String resetKey;
@@ -118,10 +112,6 @@ public class User extends AbstractAuditingEntity<Long> implements Serializable {
     // Keep @JsonIgnore on the fields only. Lombok would copy it to the generated setters.
     public void setPassword(String password) {
         this.password = password;
-    }
-
-    public void setActivationKey(String activationKey) {
-        this.activationKey = activationKey;
     }
 
     public void setResetKey(String resetKey) {

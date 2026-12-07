@@ -51,6 +51,13 @@ In the project root, JHipster generates configuration files for tools like git, 
 
 ## Development
 
+For IDE development and deployment, set `VAULT_JWT_SECRET` to a private, persistent
+standard Base64 value encoding exactly 64 bytes before starting the backend. Use a
+different secret per installation and do not commit it. The launcher supplies its
+existing per-installation value for the local profile. Changing the secret invalidates
+existing JWTs and pending account activation codes; users must sign in again and request
+a new activation code. Tests use a separate fictitious fixture.
+
 The build system will install automatically the recommended version of Node and npm.
 
 We provide a wrapper to launch npm.

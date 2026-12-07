@@ -107,9 +107,21 @@ public class MailService {
     }
 
     @Async
-    public void sendActivationEmail(User user) {
+    public void sendActivationEmail(String email, String language, String code) {
         log.debug("Sending activation email");
-        this.sendEmailFromTemplateSync(user, "mail/activationEmail", "email.activation.title");
+        if (!isMailConfigured()) {
+            return;
+        }
+        try {
+            Locale locale = language == null ? Locale.ENGLISH : Locale.forLanguageTag(language);
+            Context context = new Context(locale);
+            context.setVariable("activationCode", code);
+            String subject = messageSource.getMessage("email.activation.title", null, locale);
+            String content = templateEngine.process("mail/activationEmail", context);
+            this.sendEmailSync(email, subject, content, false, true);
+        } catch (RuntimeException ex) {
+            log.warn("Activation email could not be prepared ({})", ex.getClass().getSimpleName());
+        }
     }
 
     @Async

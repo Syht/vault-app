@@ -302,7 +302,6 @@ class UserMapperTest {
 
     @Test
     void mappedDtosSerializeOnlyTheirContractFields() {
-        user.setActivationKey("fixture-activation-key");
         user.setResetKey("fixture-reset-key");
         user.setResetDate(Instant.now());
         var json = JsonMapper.builder().findAndAddModules().build();
@@ -335,7 +334,6 @@ class UserMapperTest {
 
         assertThat(mapped.getLogin()).isEqualTo("uppercase");
         assertThat(mapped.getPassword()).isNull();
-        assertThat(mapped.getActivationKey()).isNull();
         assertThat(mapped.getResetKey()).isNull();
         assertThat(mapped.getResetDate()).isNull();
         assertThat(mapped.isActivated()).isFalse();

@@ -94,7 +94,6 @@ class LoggingConfidentialityTest {
     @Test
     void userRepresentationsExcludeCredentialsAndContactData() {
         User user = privateUser();
-        user.setActivationKey(SENTINEL + "-activation");
         user.setResetKey(SENTINEL + "-reset");
         LoginVM login = new LoginVM();
         login.setUsername(user.getLogin());
@@ -107,7 +106,7 @@ class LoggingConfidentialityTest {
     }
 
     @Test
-    void activationAndPasswordResetDoNotLogKeysOrUserData() {
+    void passwordResetDoesNotLogKeysOrUserData() {
         UserRepository repository = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);
         var users = new UserService(
@@ -117,21 +116,15 @@ class LoggingConfidentialityTest {
             new ConcurrentMapCacheManager(UserRepository.USERS_BY_LOGIN_CACHE, UserRepository.USERS_BY_EMAIL_CACHE)
         );
         User user = privateUser();
-        String activationKey = SENTINEL + "-activation";
         String resetKey = SENTINEL + "-reset";
         String password = SENTINEL + "-new-password";
         String hash = SENTINEL + "-new-hash";
-        user.setActivationKey(activationKey);
         user.setResetKey(resetKey);
         user.setResetDate(Instant.now());
-        when(repository.findOneByActivationKey(activationKey)).thenReturn(Optional.of(user));
         when(repository.findOneByResetKey(resetKey)).thenReturn(Optional.of(user));
         when(encoder.encode(password)).thenReturn(hash);
 
         try (var capture = new LogCapture(UserService.class)) {
-            assertTrue(users.activateRegistration(activationKey).isPresent());
-            assertTrue(user.isActivated());
-            assertNull(user.getActivationKey());
             assertTrue(users.completePasswordReset(password, resetKey).isPresent());
             assertNull(user.getResetKey());
             assertNull(user.getResetDate());
