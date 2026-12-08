@@ -4,11 +4,21 @@ import com.syht.vaultapp.api.controller.CatalogApi;
 import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaGenre;
 import com.syht.vaultapp.api.model.ReleaseState;
+import com.syht.vaultapp.api.request.CatalogWorkRequest;
+import com.syht.vaultapp.service.CatalogCoverService;
 import com.syht.vaultapp.service.CatalogReadService;
 import com.syht.vaultapp.service.CatalogWriteService;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import java.net.URI;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,6 +30,7 @@ public class CatalogResource implements CatalogApi {
 
     private final CatalogReadService catalogReadService;
     private final CatalogWriteService catalogWriteService;
+    private final CatalogCoverService catalogCoverService;
 
     @Override
     public ResponseEntity<List<MediaDTO>> getCatalogWorks(
@@ -42,13 +53,38 @@ public class CatalogResource implements CatalogApi {
     }
 
     @Override
-    public ResponseEntity<MediaDTO> createCatalogWork(MediaDTO request) {
+    public ResponseEntity<Resource> getCatalogCover(Long mediaId, String ifNoneMatch) {
+        // Spring MVC evaluates If-None-Match against the response ETag after the security filter chain.
+        return catalogCoverService
+            .findCover(mediaId)
+            .<ResponseEntity<Resource>>map(cover ->
+                ResponseEntity.ok()
+                    .cacheControl(CacheControl.noCache().cachePrivate())
+                    .varyBy(HttpHeaders.AUTHORIZATION)
+                    .eTag(cover.entityTag())
+                    .contentType(MediaType.parseMediaType(cover.contentType()))
+                    .body(new ByteArrayResource(cover.bytes()))
+            )
+            .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @Override
+    public ResponseEntity<MediaDTO> createCatalogWork(
+        @RequestBody(
+            content = @Content(schema = @Schema(implementation = CatalogWorkRequest.CreationSchema.class))
+        ) CatalogWorkRequest request
+    ) {
         MediaDTO created = catalogWriteService.create(request);
         return ResponseEntity.created(URI.create("/api/catalog/" + created.getId())).body(created);
     }
 
     @Override
-    public ResponseEntity<MediaDTO> replaceCatalogWork(Long mediaId, MediaDTO request) {
+    public ResponseEntity<MediaDTO> replaceCatalogWork(
+        Long mediaId,
+        @RequestBody(
+            content = @Content(schema = @Schema(implementation = CatalogWorkRequest.ReplacementSchema.class))
+        ) CatalogWorkRequest request
+    ) {
         return ResponseEntity.of(catalogWriteService.replace(mediaId, request));
     }
 

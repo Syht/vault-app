@@ -5,6 +5,7 @@ import com.syht.vaultapp.api.model.LibraryProgressRequest;
 import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ProgressState;
+import com.syht.vaultapp.api.request.CatalogWorkRequest;
 import com.syht.vaultapp.api.response.LibrarySummaryResponse;
 import com.syht.vaultapp.domain.LibraryEntry;
 import com.syht.vaultapp.domain.Media;
@@ -100,7 +101,7 @@ public class LibraryService {
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public CatalogAddition createOrAdd(MediaDTO request) {
+    public CatalogAddition createOrAdd(CatalogWorkRequest request) {
         try {
             return createOrAddInTransaction(request);
         } catch (CatalogWriteException exception) {
@@ -112,7 +113,7 @@ public class LibraryService {
         }
     }
 
-    private CatalogAddition createOrAddInTransaction(MediaDTO request) {
+    private CatalogAddition createOrAddInTransaction(CatalogWorkRequest request) {
         return transactions.execute(status -> {
             User user = lockCurrentUser();
             CatalogWork work = catalogWriteService.findOrCreateForLibrary(request);

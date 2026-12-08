@@ -18,11 +18,11 @@ import { EMPTY, Subject, catchError, combineLatest, distinctUntilChanged, finali
 
 import { MEDIA_TYPES } from 'app/config/media-types';
 import { LibraryService } from 'app/library/library.service';
-import { MEDIA_GENRES, RELEASE_STATES, CatalogMedia, CatalogMediaWrite, MediaGenre, ReleaseState } from './catalog.model';
+import { MEDIA_GENRES, RELEASE_STATES, CatalogMedia, CatalogMediaWrite, CoverChange, MediaGenre, ReleaseState } from './catalog.model';
 import { CatalogService } from './catalog.service';
 import { catalogMutationError } from './catalog-mutation-error';
 import { WORK_FIELDS, isoDateValidator, titleValidator, workFields } from './catalog-work-fields';
-import { MediaCoverComponent, imageSource } from './media-cover.component';
+import { MediaCoverComponent } from './media-cover.component';
 import { MEDIA_TYPE_LABELS, mediaLabel } from './media-labels';
 
 const MAX_COVER_BYTES = 10 * 1024 * 1024;
@@ -49,8 +49,15 @@ export default class CatalogWorkFormComponent {
   protected readonly coverError = signal('');
   protected readonly requestError = signal('');
   protected readonly result = signal<{ id: number; message: string } | null>(null);
-  protected readonly cover = signal<string | null>(null);
-  protected readonly preview = computed(() => ({ mediaType: this.mediaType(), coverImage: this.cover() }));
+  protected readonly coverPreview = signal<string | null>(null);
+  protected readonly preview = computed(() => {
+    const stored = this.storedCover();
+    return {
+      mediaType: this.mediaType(),
+      id: stored?.id,
+      hasCover: stored?.hasCover === true && this.coverChange().coverAction === 'KEEP',
+    };
+  });
   protected readonly fields = computed(() => WORK_FIELDS[this.mediaType()]);
   protected readonly cancelPath = computed(() => {
     const id = this.mediaId();
@@ -70,6 +77,8 @@ export default class CatalogWorkFormComponent {
   });
   protected specific = workFields(this.mediaType());
 
+  private readonly storedCover = signal<{ id: number; hasCover: boolean } | null>(null);
+  private readonly coverChange = signal<CoverChange>({ coverAction: 'KEEP' });
   private readonly route = inject(ActivatedRoute);
   private readonly catalog = inject(CatalogService);
   private readonly library = inject(LibraryService);
@@ -153,9 +162,10 @@ export default class CatalogWorkFormComponent {
     this.coverReader = reader;
     reader.onload = () => {
       const data = typeof reader.result === 'string' ? reader.result.split(',')[1] : undefined;
-      const source = imageSource(data);
-      if (data && (source?.startsWith('data:image/jpeg;') || source?.startsWith('data:image/png;'))) {
-        this.cover.set(data);
+      const type = coverMimeType(data);
+      if (data && type) {
+        this.coverChange.set({ coverAction: 'REPLACE', coverImage: data });
+        this.coverPreview.set(`data:${type};base64,${data}`);
       } else {
         this.coverError.set('Choose a JPEG or PNG cover.');
       }
@@ -173,7 +183,8 @@ export default class CatalogWorkFormComponent {
   protected removeCover(): void {
     this.coverReader?.abort();
     this.coverError.set('');
-    this.cover.set(null);
+    this.coverChange.set({ coverAction: 'REMOVE' });
+    this.coverPreview.set(null);
   }
 
   protected submit(): void {
@@ -191,11 +202,10 @@ export default class CatalogWorkFormComponent {
       return;
     }
     const original: Readonly<Record<string, unknown>> = { ...this.originalWork };
-    const media: CatalogMediaWrite = {
+    const media = {
       ...Object.fromEntries(
         Object.entries(this.specific.getRawValue()).map(([name, value]) => [name, optionalValue(value, original[name])]),
       ),
-      coverImage: this.cover(),
       mediaType: this.mediaType(),
       title: common.title,
       releaseState: common.releaseState,
@@ -203,16 +213,17 @@ export default class CatalogWorkFormComponent {
       endDate: common.endDate || null,
       genres: common.genres,
       description: optionalValue(common.description, original['description']),
-    };
+    } satisfies CatalogMediaWrite;
     const id = this.mediaId();
     this.requestError.set('');
     this.saving.set(true);
 
+    const coverChange = this.coverChange();
     const operation = id
       ? this.library
-          .enqueueMutation(Number(id), () => this.catalog.replace(id, media))
+          .enqueueMutation(Number(id), () => this.catalog.replace(id, { ...media, ...coverChange }))
           .pipe(map(work => ({ id: work.id, message: 'Shared catalog details updated.' })))
-      : this.library.createOrReuse(media).pipe(
+      : this.library.createOrReuse(coverChange.coverAction === 'REPLACE' ? { ...media, coverImage: coverChange.coverImage } : media).pipe(
           map(response => {
             if (!response.body) {
               throw new Error('Empty library response');
@@ -260,7 +271,9 @@ export default class CatalogWorkFormComponent {
     const type = work?.mediaType ?? 'anime';
     this.mediaType.set(type);
     this.specific = workFields(type, work);
-    this.cover.set(work?.coverImage ?? null);
+    this.storedCover.set(work ? { id: work.id, hasCover: work.hasCover } : null);
+    this.coverChange.set({ coverAction: 'KEEP' });
+    this.coverPreview.set(null);
     this.form.reset({
       title: work?.title ?? '',
       releaseState: work?.releaseState ?? null,
@@ -275,4 +288,12 @@ export default class CatalogWorkFormComponent {
 
 function optionalValue<T extends string | number | null>(value: T, original: unknown): T | null {
   return typeof value === 'string' && value !== original && !value.trim() ? null : value;
+}
+
+function coverMimeType(base64: string | undefined): 'image/jpeg' | 'image/png' | null {
+  const signature = atob(base64?.slice(0, 16) ?? '');
+  if (signature.startsWith('\x89PNG\r\n\x1a\n')) {
+    return 'image/png';
+  }
+  return signature.startsWith('\xff\xd8\xff') ? 'image/jpeg' : null;
 }

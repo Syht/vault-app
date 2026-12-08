@@ -10,7 +10,14 @@ import { CatalogService } from './catalog.service';
 describe('CatalogService', () => {
   const endpoint = '/vault/api/catalog';
   const defaultQuery: CatalogQuery = { page: 0, size: 10, title: '', mediaType: null, releaseState: null, genre: null };
-  const work: CatalogMedia = { id: 21, mediaType: 'anime', title: 'The Signal', releaseState: 'ONGOING', overallRating: 8.5 };
+  const work: CatalogMedia = {
+    id: 21,
+    mediaType: 'anime',
+    title: 'The Signal',
+    hasCover: false,
+    releaseState: 'ONGOING',
+    overallRating: 8.5,
+  };
   let service: CatalogService;
   let http: HttpTestingController;
 

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.syht.vaultapp.IntegrationTest;
 import com.syht.vaultapp.api.model.Demographic;
 import com.syht.vaultapp.api.model.MangaDTO;
@@ -22,7 +23,6 @@ import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.security.AuthoritiesConstants;
 import com.syht.vaultapp.service.mapper.MediaMapper;
 import java.time.LocalDate;
-import java.util.Base64;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -72,7 +72,6 @@ class MangaResourceIT {
             .description("description")
             .mangaka("mangaka")
             .endDate(LocalDate.of(2024, 1, 1))
-            .coverImage(Base64.getDecoder().decode(CatalogWriteResourceIT.pngCover()))
             .illustrator("illustrator")
             .genres(Set.of(MediaGenre.FANTASY))
             .title("Catalog manga creation")
@@ -80,9 +79,12 @@ class MangaResourceIT {
             .releaseDate(LocalDate.of(2020, 1, 1))
             .build();
 
+        ObjectNode request = objectMapper.<ObjectNode>valueToTree(mangaDTO).put("coverImage", CatalogWriteResourceIT.pngCover());
         var creationResult = mockMvc
-            .perform(post(CATALOG).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(mangaDTO)))
+            .perform(post(CATALOG).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(request)))
             .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.hasCover").value(true))
+            .andExpect(jsonPath("$.coverImage").doesNotHaveJsonPath())
             .andReturn();
         assertThat(creationResult.getResponse().getHeader("Location")).startsWith(CATALOG + "/");
         var response = objectMapper.readValue(creationResult.getResponse().getContentAsString(), MediaDTO.class);
@@ -91,7 +93,6 @@ class MangaResourceIT {
             assertThat(returnedMangaDTO.getMangaka()).isEqualTo(mangaDTO.getMangaka());
             assertThat(returnedMangaDTO.getReleaseState()).isEqualTo(mangaDTO.getReleaseState());
             assertThat(returnedMangaDTO.getId()).isNotNull();
-            assertThat(returnedMangaDTO.getCoverImage()).startsWith((byte) 0xff, (byte) 0xd8);
         });
     }
 
@@ -153,15 +154,16 @@ class MangaResourceIT {
 
         MangaDTO mangaDTO = mediaMapper.toDto(updatedManga);
         mangaDTO.setMangaka("Updated creator");
+        ObjectNode request = objectMapper.<ObjectNode>valueToTree(mangaDTO).put("coverAction", "KEEP");
 
         mockMvc
-            .perform(put(WORK, manga.getId()).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(mangaDTO)))
+            .perform(put(WORK, manga.getId()).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(request)))
             .andExpect(status().isOk())
             .andExpect(content().contentType(MediaType.APPLICATION_JSON_VALUE))
             .andExpect(jsonPath("$.id").value(manga.getId()))
             .andExpect(jsonPath("$.mangaka").value(mangaDTO.getMangaka()));
         assertThat(mediaRepository.count()).isEqualTo(databaseSizeBeforeUpdate);
-        assertThat(mediaRepository.findMangaById(manga.getId()).orElseThrow().getCoverImage()).containsExactly(1, 2, 3);
+        assertThat(mediaRepository.findCoverImage(manga.getId()).orElseThrow()).containsExactly(1, 2, 3);
     }
 
     @Test
@@ -185,7 +187,8 @@ class MangaResourceIT {
         manga.setDescription("Original description");
         manga.setReleaseState(ReleaseState.ONGOING);
         manga.getGenres().add(genreRepository.findByName(MediaGenre.FANTASY).orElseThrow());
-        manga.setCoverImage(new byte[] { 1, 2, 3 });
-        return mediaRepository.saveAndFlush(manga);
+        Manga persisted = mediaRepository.saveAndFlush(manga);
+        mediaRepository.replaceCoverImage(persisted.getId(), new byte[] { 1, 2, 3 });
+        return persisted;
     }
 }

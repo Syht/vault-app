@@ -1,7 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
 import { MEDIA_TYPES } from 'app/config/media-types';
+import { CatalogCoverService } from './catalog-cover.service';
 import { CatalogMedia } from './catalog.model';
 
 @Component({
@@ -23,50 +36,65 @@ import { CatalogMedia } from './catalog.model';
   styleUrl: './media-cover.component.scss',
 })
 export class MediaCoverComponent {
-  readonly media = input.required<Pick<CatalogMedia, 'mediaType' | 'coverImage'>>();
+  readonly media = input.required<Pick<CatalogMedia, 'mediaType' | 'hasCover'> & { id?: number }>();
+  readonly previewSource = input<string | null>(null);
   readonly fullSize = input(false);
 
   protected readonly icon = computed(() => MEDIA_TYPES.find(media => media.value.toLowerCase() === this.media().mediaType)?.icon);
   protected readonly source = computed(() => {
-    const source = imageSource(this.media().coverImage);
+    const remote = this.remote();
+    const source = this.previewSource() ?? (remote?.id === this.remoteId() ? remote.url : null);
     return source === this.failedSource() ? null : source;
   });
+
+  private readonly injector = inject(Injector);
+  private readonly nearViewport = signal(false);
+  private readonly remote = signal<{ id: number; url: string } | null>(null);
   private readonly failedSource = signal<string | null>(null);
+  private readonly remoteId = computed(() => {
+    const media = this.media();
+    return this.nearViewport() && this.previewSource() == null && media.hasCover ? (media.id ?? null) : null;
+  });
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef);
+    const destroy = inject(DestroyRef);
+    afterNextRender(() => {
+      if (typeof IntersectionObserver === 'undefined') {
+        this.nearViewport.set(true);
+        return;
+      }
+      const observer = new IntersectionObserver(
+        entries => {
+          if (entries.some(entry => entry.isIntersecting)) {
+            this.nearViewport.set(true);
+            observer.disconnect();
+          }
+        },
+        { rootMargin: '100px' },
+      );
+      observer.observe(host.nativeElement);
+      destroy.onDestroy(() => observer.disconnect());
+    });
+
+    effect(
+      onCleanup => {
+        const id = this.remoteId();
+        if (id == null) {
+          this.remote.set(null);
+          return;
+        }
+        const subscription = this.injector
+          .get(CatalogCoverService)
+          .watch(id)
+          .subscribe(url => this.remote.set(url ? { id, url } : null));
+        onCleanup(() => subscription.unsubscribe());
+      },
+      { allowSignalWrites: true },
+    );
+  }
 
   protected useFallback(source: string): void {
     this.failedSource.set(source);
   }
-}
-
-export function imageSource(base64: string | null | undefined): string | null {
-  if (!base64) {
-    return null;
-  }
-
-  let signature: string;
-  try {
-    signature = atob(base64.slice(0, 16));
-  } catch {
-    return null;
-  }
-
-  if (signature.startsWith('\x89PNG\r\n\x1a\n')) {
-    return `data:image/png;base64,${base64}`;
-  }
-  if (signature.startsWith('\xff\xd8\xff')) {
-    return `data:image/jpeg;base64,${base64}`;
-  }
-  if (signature.startsWith('GIF87a') || signature.startsWith('GIF89a')) {
-    return `data:image/gif;base64,${base64}`;
-  }
-  if (signature.startsWith('RIFF') && signature.slice(8) === 'WEBP') {
-    return `data:image/webp;base64,${base64}`;
-  }
-  if (signature.slice(4) === 'ftypavif') {
-    return `data:image/avif;base64,${base64}`;
-  }
-  if (signature.startsWith('BM')) {
-    return `data:image/bmp;base64,${base64}`;
-  }
-  return null;
 }

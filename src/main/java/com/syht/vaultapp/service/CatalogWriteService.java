@@ -8,6 +8,8 @@ import com.syht.vaultapp.api.model.MangaDTO;
 import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaGenre;
 import com.syht.vaultapp.api.model.SeriesDTO;
+import com.syht.vaultapp.api.request.CatalogWorkRequest;
+import com.syht.vaultapp.api.request.CatalogWorkRequest.CoverAction;
 import com.syht.vaultapp.domain.Anime;
 import com.syht.vaultapp.domain.Book;
 import com.syht.vaultapp.domain.Comics;
@@ -22,7 +24,6 @@ import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.service.CatalogWriteException.Reason;
 import com.syht.vaultapp.service.mapper.MediaMapper;
 import com.syht.vaultapp.shared.TitleNormalizer;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
@@ -52,38 +53,49 @@ public class CatalogWriteService {
     private final MediaMapper mediaMapper;
     private final CoverImageProcessor coverImages;
 
-    public MediaDTO create(MediaDTO dto) {
-        validateNewWork(dto);
-        return catalogReadService.toCatalogDto(persistNew(newMedia(dto), dto));
+    public MediaDTO create(CatalogWorkRequest request) {
+        validateNewWork(request);
+        return catalogReadService.toCatalogDto(persistNew(newMedia(request.details()), request));
     }
 
-    CatalogWork findOrCreateForLibrary(MediaDTO dto) {
-        validateNewWork(dto);
+    CatalogWork findOrCreateForLibrary(CatalogWorkRequest request) {
+        validateNewWork(request);
+        MediaDTO dto = request.details();
         Media media = newMedia(dto);
         return mediaRepository
             .lockCatalogIdentity(TitleNormalizer.normalize(dto.getTitle()), media.getMediaType().name(), dto.getReleaseDate())
             .flatMap(mediaRepository::findById)
             .map(existing -> new CatalogWork(existing, false))
-            .orElseGet(() -> new CatalogWork(persistNew(media, dto), true));
+            .orElseGet(() -> new CatalogWork(persistNew(media, request), true));
     }
 
-    private Media persistNew(Media media, MediaDTO dto) {
-        applyDetails(media, dto);
+    private Media persistNew(Media media, CatalogWorkRequest request) {
+        applyDetails(media, request.details());
+        byte[] optimized = request.coverImage() == null ? null : optimizeCover(request.coverImage());
         try {
-            return mediaRepository.saveAndFlush(media);
+            Media created = mediaRepository.saveAndFlush(media);
+            if (optimized != null) {
+                mediaRepository.replaceCoverImage(created.getId(), optimized);
+                created.setHasCover(true);
+            }
+            return created;
         } catch (DataIntegrityViolationException exception) {
             throw translateIntegrityViolation(exception);
         }
     }
 
-    public Optional<MediaDTO> replace(Long id, MediaDTO dto) {
+    public Optional<MediaDTO> replace(Long id, CatalogWorkRequest request) {
+        MediaDTO dto = request.details();
         if (dto.getId() != null && !dto.getId().equals(id)) {
             throw new CatalogWriteException(Reason.INVALID_INPUT, "The body identifier must match the path identifier");
         }
         return findForWrite(id).map(media -> {
             validateDetails(dto);
+            validateCoverChange(request);
             applyDetails(media, dto);
+            // Translate metadata constraint violations before a native cover query can trigger a flush.
             flush();
+            applyCoverChange(media, request);
             return catalogReadService.toCatalogDto(media);
         });
     }
@@ -134,23 +146,59 @@ public class CatalogWriteService {
     }
 
     private <M extends Media, D extends MediaDTO> void applyDetails(M media, D dto, BiConsumer<D, M> replaceDetails) {
-        byte[] cover = dto.getCoverImage();
-        if (!Arrays.equals(cover, media.getCoverImage())) {
-            try {
-                media.setCoverImage(cover == null ? null : coverImages.optimize(cover));
-            } catch (IllegalArgumentException exception) {
-                throw new CatalogWriteException(Reason.INVALID_INPUT, exception.getMessage());
-            }
-        }
         Collection<Genre> genres = resolveGenres(dto.getGenres());
         replaceDetails.accept(dto, media);
         media.getGenres().retainAll(genres);
         media.getGenres().addAll(genres);
     }
 
-    private static void validateNewWork(MediaDTO dto) {
+    private static void validateCoverChange(CatalogWorkRequest request) {
+        if (request.coverAction() == null) {
+            throw new CatalogWriteException(Reason.INVALID_INPUT, "A cover action is required when replacing a catalog work");
+        }
+        if (request.coverAction() == CoverAction.REPLACE) {
+            if (request.coverImage() == null || request.coverImage().length == 0) {
+                throw new CatalogWriteException(Reason.INVALID_INPUT, "A replacement cover image is required");
+            }
+        } else if (request.coverImage() != null) {
+            throw new CatalogWriteException(Reason.INVALID_INPUT, "A cover image is only allowed with the REPLACE action");
+        }
+    }
+
+    private void applyCoverChange(Media media, CatalogWorkRequest request) {
+        switch (request.coverAction()) {
+            case KEEP -> {
+                // The cover column is managed separately from the entity metadata.
+            }
+            case REPLACE -> {
+                byte[] cover = request.coverImage();
+                if (!media.isHasCover() || !mediaRepository.hasIdenticalCoverImage(media.getId(), cover)) {
+                    mediaRepository.replaceCoverImage(media.getId(), optimizeCover(cover));
+                    media.setHasCover(true);
+                }
+            }
+            case REMOVE -> {
+                mediaRepository.removeCoverImage(media.getId());
+                media.setHasCover(false);
+            }
+        }
+    }
+
+    private byte[] optimizeCover(byte[] cover) {
+        try {
+            return coverImages.optimize(cover);
+        } catch (IllegalArgumentException exception) {
+            throw new CatalogWriteException(Reason.INVALID_INPUT, exception.getMessage());
+        }
+    }
+
+    private static void validateNewWork(CatalogWorkRequest request) {
+        MediaDTO dto = request.details();
         if (dto.getId() != null) {
             throw new CatalogWriteException(Reason.INVALID_INPUT, "A new catalog work cannot specify an identifier");
+        }
+        if (request.coverAction() != null) {
+            throw new CatalogWriteException(Reason.INVALID_INPUT, "A cover action is only allowed when replacing a catalog work");
         }
         validateDetails(dto);
     }

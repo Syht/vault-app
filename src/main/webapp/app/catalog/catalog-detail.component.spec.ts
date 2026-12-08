@@ -14,7 +14,7 @@ import { CatalogMedia } from './catalog.model';
 class CatalogDestinationComponent {}
 
 describe('CatalogDetailComponent', () => {
-  const common = { id: 21, title: 'The Signal', releaseState: 'COMPLETE' } as const;
+  const common = { id: 21, title: 'The Signal', hasCover: false, releaseState: 'COMPLETE' } as const;
   const mediaVariants: { work: CatalogMedia; label: string; details: Record<string, string> }[] = [
     {
       work: { ...common, mediaType: 'anime', studio: 'North Quay Animation', episodesCount: 12, adaptedFrom: 'ANIME_ORIGINAL' },

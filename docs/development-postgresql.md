@@ -16,6 +16,14 @@ Set `VAULT_JWT_SECRET` in your terminal or IDE as described in the [development 
 ./mvnw -Dskip.installnodenpm -Dskip.npm spring-boot:run
 ```
 
+In a separate terminal, start the Angular development server from the repository root:
+
+```bash
+./npmw start
+```
+
+Open the development server URL printed in the terminal; it proxies API requests to the backend. Stop Angular and the backend with Ctrl+C.
+
 To choose another local password or port before the first database start, set the same values for Docker Compose and for the backend. In PowerShell:
 
 ```powershell

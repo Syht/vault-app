@@ -124,6 +124,12 @@ The current launcher is sufficient for functional development. All of D and adva
 
 The user wants to preserve the possibility of a future PostgreSQL instance hosted on a server for multi-user or multi-device access. That is a future operating mode, not the current data-sharing behavior. Moving or exposing PostgreSQL alone would not provide safe multi-device access. Such a mode would require revisiting where the application services run, how clients reach them, authentication and authorization, and the security boundaries around the data. No topology or synchronization behavior is selected here.
 
+### Catalog cover transport
+
+Catalog and library read models expose `hasCover` rather than image bytes. Authenticated `GET /api/catalog/{mediaId}/cover` serves the stored image with a private revalidation cache and ETag. Angular loads visible covers through its authenticated HTTP client and releases cached Blob URLs when no longer used. A conditional response still reads the stored bytes to calculate the ETag.
+
+Create requests retain the existing optional Base64 `coverImage`. Catalog PUT requests explicitly choose `KEEP`, `REPLACE`, or `REMOVE` in `coverAction`; only `REPLACE` supplies `coverImage`. New images pass through the shared JPEG optimization processor. Existing images are not recompressed during metadata changes. Historical images may not meet the current output limits; assess their format, dimensions, and size before deciding on individual replacements. No bulk conversion is performed.
+
 ## 8. Offline use, accounts, and external services
 
 Creating an account requires email confirmation and Internet access. Existing activated accounts can sign in offline using local PostgreSQL. Password recovery requires email.

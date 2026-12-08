@@ -409,6 +409,8 @@
               <modelPackage>com.syht.vaultapp.api.model</modelPackage>
               <skipIfSpecIsUnchanged>true</skipIfSpecIsUnchanged>
               <schemaMappings>
+                <schemaMapping>MediaCreateRequest=com.syht.vaultapp.api.request.CatalogWorkRequest</schemaMapping>
+                <schemaMapping>MediaReplaceRequest=com.syht.vaultapp.api.request.CatalogWorkRequest</schemaMapping>
                 <schemaMapping>LibraryProgressStateRequest=com.syht.vaultapp.api.request.LibraryProgressStateRequest</schemaMapping>
                 <schemaMapping>LibraryRatingRequest=com.syht.vaultapp.api.request.LibraryRatingRequest</schemaMapping>
                 <schemaMapping>LibrarySummaryResponse=com.syht.vaultapp.api.response.LibrarySummaryResponse</schemaMapping>

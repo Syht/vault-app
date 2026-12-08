@@ -20,6 +20,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -65,6 +66,20 @@ public interface MediaRepository extends JpaRepository<Media, Long> {
         """
     )
     List<Media> findCatalogMediaWithGenres(@Param("mediaIds") Collection<Long> mediaIds);
+
+    @Query(value = "SELECT cover_image FROM media WHERE id = :id AND octet_length(cover_image) > 0", nativeQuery = true)
+    Optional<byte[]> findCoverImage(@Param("id") Long id);
+
+    @Query(value = "SELECT coalesce(cover_image = :cover, false) FROM media WHERE id = :id", nativeQuery = true)
+    boolean hasIdenticalCoverImage(@Param("id") Long id, @Param("cover") byte[] cover);
+
+    @Modifying
+    @Query(value = "UPDATE media SET cover_image = :cover WHERE id = :id", nativeQuery = true)
+    void replaceCoverImage(@Param("id") Long id, @Param("cover") byte[] cover);
+
+    @Modifying
+    @Query(value = "UPDATE media SET cover_image = NULL WHERE id = :id", nativeQuery = true)
+    void removeCoverImage(@Param("id") Long id);
 
     @Query(value = "SELECT id FROM media WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<Long> lockCatalogId(@Param("id") Long id);

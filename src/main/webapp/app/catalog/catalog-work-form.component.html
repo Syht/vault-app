@@ -47,7 +47,7 @@
           <h2 id="work-general-heading">General information</h2>
           <div class="work-form-general">
             <figure class="work-cover-preview text-body-secondary text-center small mb-0">
-              <jhi-media-cover [media]="preview()" [fullSize]="true" />
+              <jhi-media-cover [media]="preview()" [previewSource]="coverPreview()" [fullSize]="true" />
               <figcaption>Cover preview</figcaption>
             </figure>
             <div class="work-form-fields">
@@ -125,7 +125,7 @@
             <label class="form-label" for="work-cover">Cover image</label>
             <div class="work-cover-controls">
               <input id="work-cover" class="form-control" type="file" accept="image/png,image/jpeg" (change)="selectCover($event)" />
-              @if (preview().coverImage) {
+              @if (preview().hasCover || coverPreview()) {
                 <button class="btn vault-button" type="button" (click)="removeCover()">Remove cover</button>
               }
             </div>

@@ -44,7 +44,7 @@ interface MediaBase {
   releaseDate?: string | null;
   endDate?: string | null;
   genres?: readonly MediaGenre[] | null;
-  coverImage?: string | null;
+  hasCover: boolean;
   releaseState: ReleaseState;
   overallRating?: number | null;
   inLibrary?: boolean | null;
@@ -102,9 +102,11 @@ export interface AnimeMedia extends MediaBase {
 
 export type CatalogMedia = AnimeMedia | BookMedia | ComicsMedia | FilmMedia | MangaMedia | SeriesMedia;
 
-type WritableMedia<T extends CatalogMedia> = T extends CatalogMedia ? Omit<T, 'id' | 'overallRating' | 'inLibrary'> : never;
+type WritableMedia<T extends CatalogMedia> = T extends CatalogMedia ? Omit<T, 'id' | 'overallRating' | 'inLibrary' | 'hasCover'> : never;
 
-export type CatalogMediaWrite = WritableMedia<CatalogMedia>;
+export type CatalogMediaWrite = WritableMedia<CatalogMedia> & { coverImage?: string };
+export type CoverChange = { coverAction: 'KEEP' | 'REMOVE'; coverImage?: never } | { coverAction: 'REPLACE'; coverImage: string };
+export type CatalogMediaReplacement = WritableMedia<CatalogMedia> & CoverChange;
 
 export interface CatalogQuery {
   readonly page: number;

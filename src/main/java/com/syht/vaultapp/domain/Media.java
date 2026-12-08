@@ -33,6 +33,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Formula;
 import org.hibernate.proxy.HibernateProxy;
 
 @Getter
@@ -77,7 +78,8 @@ public abstract class Media implements Serializable {
     @JoinTable(name = "media_genre", joinColumns = @JoinColumn(name = "media_id"), inverseJoinColumns = @JoinColumn(name = "genre_id"))
     private Set<Genre> genres = new HashSet<>();
 
-    private byte[] coverImage;
+    @Formula("coalesce(octet_length(cover_image), 0) > 0")
+    private boolean hasCover;
 
     @CreationTimestamp
     private Instant creationDate;

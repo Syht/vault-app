@@ -74,7 +74,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/MediaDTO'
+              $ref: '#/components/schemas/MediaCreateRequest'
       responses:
         '200':
           description: The account already had a library entry for the matched work
@@ -307,7 +307,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/MediaDTO'
+              $ref: '#/components/schemas/MediaCreateRequest'
       responses:
         '201':
           description: The catalog work was created
@@ -355,7 +355,8 @@ paths:
       description: >-
         Specify the lowercase discriminator of the existing media type. Omit the body identifier or match the path.
         Omitted or null optional details are cleared, and omitted, null or empty genres clear the collection.
-        Computed library and rating values in the request are ignored.
+        Set coverAction to KEEP, REPLACE or REMOVE. REPLACE requires coverImage. KEEP and REMOVE require it to be omitted or null.
+        Computed cover, library and rating values in the request are ignored.
       operationId: replaceCatalogWork
       security:
         - bearerAuth: []
@@ -364,7 +365,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/MediaDTO'
+              $ref: '#/components/schemas/MediaReplaceRequest'
       responses:
         '200':
           description: The updated catalog work
@@ -400,6 +401,56 @@ paths:
           $ref: '#/components/responses/CatalogWorkReferenced'
         '500':
           description: Internal server error
+
+  /catalog/{mediaId}/cover:
+    parameters:
+      - $ref: '#/components/parameters/MediaId'
+    get:
+      tags: [Catalog]
+      summary: Get the binary cover of a catalog work
+      description: Requires authentication for both complete and conditional responses.
+      operationId: getCatalogCover
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: header
+          name: If-None-Match
+          schema:
+            type: string
+          description: A cached cover entity tag or list of entity tags.
+      responses:
+        '200':
+          description: The cover in its stored image format
+          headers: &coverCacheHeaders
+            Cache-Control:
+              schema:
+                type: string
+              description: Private caching with revalidation.
+            ETag:
+              schema:
+                type: string
+              description: Entity tag for the returned cover.
+            Vary:
+              schema:
+                type: string
+              description: Varies by Authorization.
+          content:
+            image/jpeg: &coverBinary
+              schema:
+                type: string
+                format: binary
+            image/png: *coverBinary
+            image/gif: *coverBinary
+            image/webp: *coverBinary
+            image/avif: *coverBinary
+            image/bmp: *coverBinary
+        '304':
+          description: The cached cover is current
+          headers: *coverCacheHeaders
+        '401':
+          description: Authentication required
+        '404':
+          description: The catalog work does not exist or has no supported cover
 
 components:
   securitySchemes:
@@ -616,6 +667,26 @@ components:
           nullable: true
     MediaDTO:
       $ref: './media-api-schematic.yaml#/components/schemas/MediaDTO'
+    MediaCreateRequest:
+      allOf:
+        - $ref: '#/components/schemas/MediaDTO'
+        - type: object
+          properties:
+            coverImage:
+              type: string
+              format: byte
+              nullable: true
+              description: A Base64 JPEG or PNG cover up to 10 MiB and 20 megapixels. The stored output is an optimized JPEG.
+    MediaReplaceRequest:
+      allOf:
+        - $ref: '#/components/schemas/MediaCreateRequest'
+        - type: object
+          required: [coverAction]
+          properties:
+            coverAction:
+              type: string
+              enum: [KEEP, REPLACE, REMOVE]
+              description: Keep the current cover, replace it with coverImage, or remove it.
     MediaType:
       $ref: './media-api-schematic.yaml#/components/schemas/MediaType'
     ProgressState:

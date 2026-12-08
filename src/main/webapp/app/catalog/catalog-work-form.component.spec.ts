@@ -18,11 +18,13 @@ class DestinationComponent {}
 describe('CatalogWorkFormComponent', () => {
   const createEndpoint = 'api/library/entries';
   const editEndpoint = 'api/catalog/21';
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==';
   const manga = {
     id: 21,
     mediaType: 'manga',
     title: 'The Signal',
     releaseState: 'ONGOING',
+    hasCover: false,
     releaseDate: '2002-03-04',
     genres: ['SCI-FI', 'MYSTERY'],
     mangaka: 'Nori Aster',
@@ -190,7 +192,8 @@ describe('CatalogWorkFormComponent', () => {
     submit(harness);
     const request = http.expectOne({ method: 'PUT', url: editEndpoint });
     const body = request.request.body;
-    expect(body).toMatchObject({ title: 'Edited title', mediaType: 'manga', chaptersCount: 31, genres: manga.genres });
+    expect(body).toMatchObject({ title: 'Edited title', mediaType: 'manga', chaptersCount: 31, genres: manga.genres, coverAction: 'KEEP' });
+    expect(body).not.toHaveProperty('coverImage');
     expect(body.mangaka ?? null).toBeNull();
     expect(body.overallRating).toBeUndefined();
     expect(body.inLibrary).toBeUndefined();
@@ -200,6 +203,49 @@ describe('CatalogWorkFormComponent', () => {
     expect(harness.routeNativeElement?.querySelector('[role="alert"]')?.textContent).toMatch(/already exists/i);
     expect(field(harness, 'Title').value).toBe('Edited title');
     expect(field(harness, 'Mangaka').value).toBe('');
+  });
+
+  it('sends an explicit removal without an image payload', async () => {
+    const harness = await RouterTestingHarness.create('/catalog/21/edit');
+    http.expectOne({ method: 'GET', url: editEndpoint }).flush({ ...manga, hasCover: true });
+    harness.detectChanges();
+
+    const remove = Array.from(harness.routeNativeElement?.querySelectorAll('button') ?? []).find(
+      button => button.textContent?.trim() === 'Remove cover',
+    );
+    expect(remove).toBeDefined();
+    remove!.click();
+    submit(harness);
+    const request = http.expectOne({ method: 'PUT', url: editEndpoint });
+    expect(request.request.body).toMatchObject({ coverAction: 'REMOVE' });
+    expect(request.request.body).not.toHaveProperty('coverImage');
+    request.flush(manga);
+  });
+
+  it('sends the selected JPEG or PNG only as the replacement payload', async () => {
+    const harness = await RouterTestingHarness.create('/catalog/21/edit');
+    http.expectOne({ method: 'GET', url: editEndpoint }).flush({ ...manga, hasCover: true });
+    harness.detectChanges();
+
+    const input = field(harness, 'Cover image');
+    const file = new File([Uint8Array.from(atob(png), value => value.charCodeAt(0))], 'cover.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: { item: () => file } });
+    const readAsDataURL = FileReader.prototype.readAsDataURL;
+    await new Promise<void>(resolve => {
+      const read = jest.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader, blob: Blob) {
+        this.addEventListener('loadend', () => resolve(), { once: true });
+        readAsDataURL.call(this, blob);
+      });
+      input.dispatchEvent(new Event('change'));
+      read.mockRestore();
+    });
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.querySelector('.work-cover-preview img')?.getAttribute('src')).toBe(`data:image/png;base64,${png}`);
+
+    submit(harness);
+    const request = http.expectOne({ method: 'PUT', url: editEndpoint });
+    expect(request.request.body).toMatchObject({ coverAction: 'REPLACE', coverImage: png });
+    request.flush({ ...manga, hasCover: true });
   });
 
   it('preserves existing optional whitespace and an empty value when editing a different field', async () => {

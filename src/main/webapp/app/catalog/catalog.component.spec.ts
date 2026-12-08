@@ -10,7 +10,14 @@ import CatalogComponent from './catalog.component';
 import { CatalogMedia } from './catalog.model';
 
 describe('CatalogComponent', () => {
-  const work: CatalogMedia = { id: 21, mediaType: 'anime', title: 'The Signal', releaseState: 'ONGOING', genres: ['SCI-FI'] };
+  const work: CatalogMedia = {
+    id: 21,
+    mediaType: 'anime',
+    title: 'The Signal',
+    hasCover: false,
+    releaseState: 'ONGOING',
+    genres: ['SCI-FI'],
+  };
   let harness: RouterTestingHarness;
   let http: HttpTestingController;
   let router: Router;

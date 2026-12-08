@@ -22,14 +22,15 @@ interface MediaMappingConfig {
     @Mapping(target = "mediaType", qualifiedByName = "mediaTypeDiscriminator")
     MediaDTO toDto(Media media);
 
-    @BeanMapping(ignoreUnmappedSourceProperties = { "overallRating", "inLibrary", "mediaType" })
+    @BeanMapping(ignoreUnmappedSourceProperties = { "overallRating", "inLibrary", "mediaType", "hasCover" })
     @Mapping(target = "creationDate", ignore = true)
+    @Mapping(target = "hasCover", ignore = true)
     Media toEntity(MediaDTO dto);
 
-    @BeanMapping(ignoreUnmappedSourceProperties = { "id", "genres", "overallRating", "inLibrary", "mediaType", "coverImage" })
+    @BeanMapping(ignoreUnmappedSourceProperties = { "id", "genres", "overallRating", "inLibrary", "mediaType", "hasCover" })
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "creationDate", ignore = true)
     @Mapping(target = "genres", ignore = true)
-    @Mapping(target = "coverImage", ignore = true)
+    @Mapping(target = "hasCover", ignore = true)
     void replaceDetails(MediaDTO dto, @MappingTarget Media media);
 }

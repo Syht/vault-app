@@ -3,14 +3,17 @@ package com.syht.vaultapp.web.rest;
 import com.syht.vaultapp.api.controller.LibraryApi;
 import com.syht.vaultapp.api.model.LibraryEntryDTO;
 import com.syht.vaultapp.api.model.LibraryProgressRequest;
-import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.ProgressState;
+import com.syht.vaultapp.api.request.CatalogWorkRequest;
 import com.syht.vaultapp.api.request.LibraryProgressStateRequest;
 import com.syht.vaultapp.api.request.LibraryRatingRequest;
 import com.syht.vaultapp.api.response.LibrarySummaryResponse;
 import com.syht.vaultapp.service.LibraryService;
 import com.syht.vaultapp.service.LibraryService.Addition;
 import com.syht.vaultapp.service.LibraryService.CatalogAddition;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import java.net.URI;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -58,7 +61,11 @@ public class LibraryResource implements LibraryApi {
     }
 
     @Override
-    public ResponseEntity<LibraryEntryDTO> createOrAddLibraryEntry(MediaDTO request) {
+    public ResponseEntity<LibraryEntryDTO> createOrAddLibraryEntry(
+        @RequestBody(
+            content = @Content(schema = @Schema(implementation = CatalogWorkRequest.CreationSchema.class))
+        ) CatalogWorkRequest request
+    ) {
         CatalogAddition result = libraryService.createOrAdd(request);
         return additionResponse(result.addition())
             .header(CATALOG_WORK_CREATED_HEADER, Boolean.toString(result.catalogWorkCreated()))

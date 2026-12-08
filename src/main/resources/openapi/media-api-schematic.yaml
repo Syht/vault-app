@@ -41,10 +41,12 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/MediaGenre'
-        coverImage:
-          type: string
-          format: byte
-          description: A JPEG or PNG cover up to 10 MiB and 20 megapixels. New or replaced covers are stored as optimized JPEG images.
+        hasCover:
+          type: boolean
+          readOnly: true
+          description: Whether binary cover data is available through GET /api/catalog/{mediaId}/cover.
+          x-field-extra-annotation: >-
+            @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
         releaseState:
           allOf:
             - $ref: '#/components/schemas/ReleaseState'

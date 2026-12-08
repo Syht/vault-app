@@ -15,7 +15,14 @@ describe('Personal tracking on catalog details', () => {
   const mediaId = 21;
   const endpoint = `api/library/entries/${mediaId}`;
   const catalogEndpoint = `api/catalog/${mediaId}`;
-  const common = { id: mediaId, title: 'The Signal', releaseState: 'ONGOING', inLibrary: true, overallRating: 8.25 } as const;
+  const common = {
+    id: mediaId,
+    hasCover: false,
+    title: 'The Signal',
+    releaseState: 'ONGOING',
+    inLibrary: true,
+    overallRating: 8.25,
+  } as const;
   const book: CatalogMedia = { ...common, mediaType: 'book', pageCount: 30 };
   const anime: CatalogMedia = { ...common, mediaType: 'anime', episodesCount: 12 };
   const progressFields: ProgressField[] = ['page', 'volume', 'chapter', 'season', 'episode'];
