@@ -3,6 +3,8 @@
   <p class="vault-page-description">{{ account() ? 'Welcome back to Vault' : 'Welcome to Vault' }}</p>
 
   @if (account()) {
+    <a class="btn btn-primary mt-2" routerLink="/catalog/new"><fa-icon [icon]="addIcon" aria-hidden="true" /> Add a work</a>
+
     @let result = dashboard();
     @if (result.status === 'ready') {
       <nav class="dashboard-counts mt-3" aria-label="Library overview">
@@ -71,7 +73,6 @@
     }
 
     <nav class="d-flex flex-wrap gap-2 mt-3" aria-label="Quick actions">
-      <a class="btn btn-primary" routerLink="/catalog/new"><fa-icon [icon]="addIcon" aria-hidden="true" /> Add a work</a>
       <a class="btn vault-button" routerLink="/catalog"><fa-icon [icon]="catalogIcon" aria-hidden="true" /> Explore the catalog</a>
     </nav>
   } @else {

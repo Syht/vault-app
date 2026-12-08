@@ -45,7 +45,10 @@
     (pageChange)="goToPage($event)"
     (retry)="retry()"
   >
-    <a empty-library-action class="btn btn-primary" routerLink="/catalog">Browse catalog</a>
+    <div empty-library-action class="d-flex flex-wrap gap-2">
+      <a class="btn btn-primary" routerLink="/catalog/new" [queryParams]="{ from: 'library' }">Add a work</a>
+      <a class="btn vault-button" routerLink="/catalog">Browse catalog</a>
+    </div>
     <ul class="catalog-results" role="list" [class.catalog-list]="view() === 'list'">
       @for (entry of entries; track entry.media.id) {
         <li><jhi-media-card [media]="entry.media" [tracking]="entry" [view]="view()" [queryParams]="detailQueryParams()" /></li>

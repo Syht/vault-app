@@ -156,11 +156,15 @@ describe('LibraryComponent', () => {
     harness.detectChanges();
     expect(page().querySelector('[role="alert"]')).toBeNull();
     expect(page().textContent).toMatch(/library is empty|no works in your library/i);
+    const emptyActions = page().querySelector('[empty-library-action]');
+    expect(emptyActions?.querySelector('a[href="/catalog/new?from=library"]')?.textContent).toContain('Add a work');
+    expect(emptyActions?.querySelector('a[href="/catalog"]')?.textContent).toContain('Browse catalog');
 
     changeField('#library-type', 'MANGA', 'change');
     tick();
     request({ ...defaults, mediaType: 'MANGA' }).flush([], { headers: { 'X-Total-Count': '0' } });
     harness.detectChanges();
     expect(page().textContent).toMatch(/no works match/i);
+    expect(page().querySelector('[empty-library-action]')).toBeNull();
   }));
 });

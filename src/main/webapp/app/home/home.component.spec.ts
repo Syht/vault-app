@@ -142,7 +142,7 @@ describe('Home Component', () => {
       expect.arrayContaining([expect.stringMatching(/In progress\s*4/), expect.stringMatching(/View all/)]),
     );
     expect(home.querySelector('a[href="/library?progressState=FINISHED"]')?.textContent).toMatch(/Finished\s*5/);
-    expect(home.querySelector('a[href="/catalog/new"]')?.textContent).toContain('Add a work');
+    expect(home.querySelector('.vault-page-description + a[href="/catalog/new"]')?.textContent).toContain('Add a work');
     expect(home.querySelectorAll('a[href^="/catalog/"][href*="from=library"]')).toHaveLength(3);
     expect(home.textContent).toContain('Chapter 187');
     expect(home.textContent).toContain('9.5');

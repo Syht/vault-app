@@ -21,6 +21,7 @@
     align-content: start;
     gap: var(--vault-space-1);
     padding: var(--vault-space-2);
+    border: 1px solid var(--vault-stat-border, transparent);
     border-radius: var(--vault-radius);
     background: var(--vault-surface);
     color: var(--vault-muted);
