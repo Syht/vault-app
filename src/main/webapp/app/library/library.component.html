@@ -1,0 +1,54 @@
+<div class="vault-page catalog-page library-page">
+  <h1>My library</h1>
+
+  <form class="library-filters" [formGroup]="filters" aria-label="Library filters">
+    <div class="catalog-search-input">
+      <label for="library-title" class="visually-hidden">Search by title</label>
+      <fa-icon [icon]="searchIcon" aria-hidden="true" />
+      <input id="library-title" class="form-control" type="search" formControlName="title" placeholder="Search your library…" />
+    </div>
+    <div class="library-filter-options">
+      <div class="library-status-filter" role="group" aria-label="Consumption status">
+        <button class="vault-button" type="button" [attr.aria-pressed]="query().progressState === null" (click)="selectStatus(null)">
+          All
+        </button>
+        @for (state of progressStates; track state) {
+          <button class="vault-button" type="button" [attr.aria-pressed]="query().progressState === state" (click)="selectStatus(state)">
+            {{ stateLabels[state] }}
+          </button>
+        }
+      </div>
+      <label for="library-type" class="visually-hidden">Media type</label>
+      <select id="library-type" class="form-select" formControlName="mediaType">
+        <option value="">All types</option>
+        @for (media of mediaTypes; track media.value) {
+          <option [value]="media.value">{{ media.label }}</option>
+        }
+      </select>
+    </div>
+  </form>
+
+  @let state = resultState();
+  @let currentQuery = query();
+  @let entries = state.status === 'ready' ? state.page.entries : [];
+  <jhi-browse-results
+    name="library"
+    [status]="state.status"
+    [visibleCount]="entries.length"
+    [totalCount]="state.status === 'ready' ? state.page.totalCount : 0"
+    [page]="currentQuery.page"
+    [size]="currentQuery.size"
+    [filtered]="!!(currentQuery.title || currentQuery.mediaType || currentQuery.progressState)"
+    [view]="view()"
+    (viewChange)="changeView($event)"
+    (pageChange)="goToPage($event)"
+    (retry)="retry()"
+  >
+    <a empty-library-action class="btn btn-primary" routerLink="/catalog">Browse catalog</a>
+    <ul class="catalog-results" role="list" [class.catalog-list]="view() === 'list'">
+      @for (entry of entries; track entry.media.id) {
+        <li><jhi-media-card [media]="entry.media" [tracking]="entry" [view]="view()" [queryParams]="detailQueryParams()" /></li>
+      }
+    </ul>
+  </jhi-browse-results>
+</div>

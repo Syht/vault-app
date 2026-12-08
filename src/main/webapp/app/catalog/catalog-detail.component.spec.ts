@@ -106,7 +106,7 @@ describe('CatalogDetailComponent', () => {
     const harness = await RouterTestingHarness.create(`/catalog/21?${new URLSearchParams(context)}`);
     expect(harness.routeNativeElement?.querySelector('[role="status"]')?.textContent).toContain('Loading work');
 
-    http.expectOne({ method: 'GET', url: 'api/catalog/21' }).flush({
+    const work = {
       ...common,
       mediaType: 'anime',
       description: 'A mysterious radio broadcast.',
@@ -115,7 +115,10 @@ describe('CatalogDetailComponent', () => {
       genres: ['SCI-FI', 'MYSTERY'],
       overallRating: 8.5,
       inLibrary: true,
-    } satisfies CatalogMedia);
+    } satisfies CatalogMedia;
+    http.expectOne({ method: 'GET', url: 'api/catalog/21' }).flush(work);
+    harness.detectChanges();
+    http.expectOne({ method: 'GET', url: 'api/library/entries/21' }).flush({ media: work, progressState: 'TO_CONSUME' });
     harness.detectChanges();
 
     const page = harness.routeNativeElement!;
@@ -152,7 +155,8 @@ describe('CatalogDetailComponent', () => {
     } satisfies CatalogMedia);
     harness.detectChanges();
 
-    expect(harness.routeNativeElement?.querySelector('section')).toBeNull();
+    expect(harness.routeNativeElement?.querySelector('section[aria-labelledby="detail-description"]')).toBeNull();
+    expect(harness.routeNativeElement?.querySelector('section[aria-labelledby="detail-metadata"]')).toBeNull();
     expect(definitionList(harness.routeNativeElement?.querySelector('.detail-summary'))).toEqual({
       'Release status': 'Complete',
       'Shared average': 'No ratings yet',

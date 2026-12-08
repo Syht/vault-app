@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
@@ -10,13 +12,20 @@ describe('MediaCardComponent', () => {
   const work: CatalogMedia = { id: 17, mediaType: 'book', title: 'The Archive', releaseState: 'COMPLETE' };
   let fixture: ComponentFixture<MediaCardComponent>;
   let card: HTMLElement;
+  let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [MediaCardComponent], providers: [provideRouter([])] });
+    TestBed.configureTestingModule({
+      imports: [MediaCardComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     fixture = TestBed.createComponent(MediaCardComponent);
     card = fixture.nativeElement;
+    http = TestBed.inject(HttpTestingController);
   });
+
+  afterEach(() => http.verify());
 
   it('renders the shared metadata and links to the work with its browse context', () => {
     fixture.componentRef.setInput('media', { ...work, releaseDate: '2021-08-06', overallRating: 8.5, inLibrary: true });
@@ -43,5 +52,25 @@ describe('MediaCardComponent', () => {
     expect(card.textContent).not.toContain('Shared average');
     expect(card.textContent).not.toContain('In your library');
     expect(card.querySelector('jhi-media-cover [aria-hidden="true"] svg')).not.toBeNull();
+  });
+
+  it('lets the user retry a failed direct addition and removes the error after success', () => {
+    fixture.componentRef.setInput('media', { ...work, inLibrary: false });
+    fixture.detectChanges();
+    const add = card.querySelector('button')!;
+    add.click();
+    http.expectOne({ method: 'PUT', url: 'api/library/entries/17' }).flush(null, { status: 503, statusText: 'Service Unavailable' });
+    fixture.detectChanges();
+    expect(card.querySelector('[role="alert"]')).not.toBeNull();
+    expect(add.disabled).toBe(false);
+
+    add.click();
+    http.expectOne({ method: 'PUT', url: 'api/library/entries/17' }).flush({
+      media: { ...work, inLibrary: true },
+      progressState: 'TO_CONSUME',
+    });
+    fixture.detectChanges();
+    expect(card.querySelector('[role="alert"]')).toBeNull();
+    expect(card.textContent).toContain('In your library');
   });
 });

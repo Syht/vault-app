@@ -45,6 +45,7 @@
 jhi-media-cover {
   width: min(100%, 17.5rem);
   aspect-ratio: 4 / 5;
+  justify-self: center;
   overflow: hidden;
   border: 1px solid var(--vault-border);
   border-radius: var(--vault-radius-lg);
@@ -70,10 +71,10 @@ jhi-media-cover {
   border: 1px solid var(--vault-border);
   border-radius: var(--vault-radius);
   background: var(--vault-surface);
+}
 
-  fa-icon {
-    color: var(--vault-accent);
-  }
+.detail-library-icon {
+  color: var(--vault-accent);
 }
 
 dl,
@@ -123,14 +124,6 @@ dt {
 
 .detail-message {
   margin-block-start: 1.25rem;
-  padding: 1.25rem;
-  border: 1px solid var(--vault-border);
-  border-radius: var(--vault-radius);
-  background: var(--vault-surface);
-
-  p:last-child {
-    margin-block-end: 0;
-  }
 }
 
 @media (min-width: 42rem) {

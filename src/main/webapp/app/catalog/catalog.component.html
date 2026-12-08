@@ -3,105 +3,73 @@
 
   <form class="catalog-filters" [formGroup]="filters" aria-label="Catalog filters">
     <div class="catalog-search">
-      <label for="catalog-title" class="form-label">Search by title</label>
+      <label for="catalog-title" class="visually-hidden">Search by title</label>
       <div class="catalog-search-input">
         <fa-icon [icon]="searchIcon" aria-hidden="true" />
-        <input id="catalog-title" class="form-control" type="search" formControlName="title" placeholder="Enter a title" />
+        <input id="catalog-title" class="form-control" type="search" formControlName="title" placeholder="Search the catalog…" />
       </div>
     </div>
-    <div>
-      <label for="catalog-type" class="form-label">Media type</label>
-      <select id="catalog-type" class="form-select" formControlName="mediaType">
-        <option value="">All types</option>
-        @for (media of mediaTypes; track media.value) {
-          <option [value]="media.value">{{ media.label }}</option>
-        }
-      </select>
+    <button
+      class="btn vault-button catalog-filter-toggle"
+      type="button"
+      aria-controls="catalog-secondary-filters"
+      [attr.aria-expanded]="filtersOpen()"
+      (click)="filtersOpen.set(!filtersOpen())"
+    >
+      <fa-icon [icon]="filterIcon" aria-hidden="true" /> Filters
+    </button>
+    <div id="catalog-secondary-filters" class="catalog-secondary-filters" [class.catalog-filters-open]="filtersOpen()">
+      <div>
+        <label for="catalog-type" class="form-label">Media type</label>
+        <select id="catalog-type" class="form-select" formControlName="mediaType">
+          <option value="">All types</option>
+          @for (media of mediaTypes; track media.value) {
+            <option [value]="media.value">{{ media.label }}</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label for="catalog-release" class="form-label">Release status</label>
+        <select id="catalog-release" class="form-select" formControlName="releaseState">
+          <option value="">All statuses</option>
+          @for (state of releaseStates; track state) {
+            <option [value]="state">{{ label(state) }}</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label for="catalog-genre" class="form-label">Genre</label>
+        <select id="catalog-genre" class="form-select" formControlName="genre">
+          <option value="">All genres</option>
+          @for (genre of genres; track genre) {
+            <option [value]="genre">{{ label(genre) }}</option>
+          }
+        </select>
+      </div>
+      <button class="btn vault-button catalog-clear" type="button" (click)="clearFilters()">Clear filters</button>
     </div>
-    <div>
-      <label for="catalog-release" class="form-label">Release status</label>
-      <select id="catalog-release" class="form-select" formControlName="releaseState">
-        <option value="">All statuses</option>
-        @for (state of releaseStates; track state) {
-          <option [value]="state">{{ label(state) }}</option>
-        }
-      </select>
-    </div>
-    <div>
-      <label for="catalog-genre" class="form-label">Genre</label>
-      <select id="catalog-genre" class="form-select" formControlName="genre">
-        <option value="">All genres</option>
-        @for (genre of genres; track genre) {
-          <option [value]="genre">{{ label(genre) }}</option>
-        }
-      </select>
-    </div>
-    <button class="btn catalog-button catalog-clear" type="button" (click)="clearFilters()">Clear filters</button>
   </form>
 
   @let state = resultState();
-  <div class="catalog-results-toolbar">
-    <p #resultsStatus id="catalog-results-status" role="status" tabindex="-1" class="catalog-result-count">
-      @if (state.status === 'ready') {
-        {{ state.page.totalCount }} {{ state.page.totalCount === 1 ? 'work' : 'works' }}
-      } @else if (state.status === 'loading') {
-        Loading catalog…
+  @let currentQuery = query();
+  @let works = state.status === 'ready' ? state.page.works : [];
+  <jhi-browse-results
+    name="catalog"
+    [status]="state.status"
+    [visibleCount]="works.length"
+    [totalCount]="state.status === 'ready' ? state.page.totalCount : 0"
+    [page]="currentQuery.page"
+    [size]="currentQuery.size"
+    [filtered]="!!(currentQuery.title || currentQuery.mediaType || currentQuery.releaseState || currentQuery.genre)"
+    [view]="view()"
+    (viewChange)="changeView($event)"
+    (pageChange)="goToPage($event)"
+    (retry)="retry()"
+  >
+    <ul class="catalog-results" role="list" [class.catalog-list]="view() === 'list'">
+      @for (media of works; track media.id) {
+        <li><jhi-media-card [media]="media" [view]="view()" [queryParams]="detailQueryParams()" /></li>
       }
-    </p>
-    <div class="catalog-view" role="group" aria-label="Catalog view">
-      <button class="catalog-button" type="button" [attr.aria-pressed]="view() === 'grid'" (click)="changeView('grid')">
-        <fa-icon [icon]="gridIcon" aria-hidden="true" /> Grid
-      </button>
-      <button class="catalog-button" type="button" [attr.aria-pressed]="view() === 'list'" (click)="changeView('list')">
-        <fa-icon [icon]="listIcon" aria-hidden="true" /> List
-      </button>
-    </div>
-  </div>
-
-  <div [attr.aria-busy]="state.status === 'loading'">
-    @if (state.status === 'error') {
-      <div class="catalog-message">
-        <p role="alert">The catalog could not be loaded.</p>
-        <button class="btn catalog-button" type="button" (click)="retry()">Try again</button>
-      </div>
-    } @else if (state.status === 'ready') {
-      @if (state.page.works.length) {
-        <ul class="catalog-results" role="list" [class.catalog-list]="view() === 'list'">
-          @for (media of state.page.works; track media.id) {
-            <li><jhi-media-card [media]="media" [view]="view()" [queryParams]="detailQueryParams()" /></li>
-          }
-        </ul>
-      } @else if (state.page.totalCount > 0) {
-        <div class="catalog-message">
-          <p>No works on this page.</p>
-          <button class="btn catalog-button" type="button" (click)="goToPage(0, resultsStatus)">Go to the first page</button>
-        </div>
-      } @else {
-        <div class="catalog-message">
-          @if (query().title || query().mediaType || query().releaseState || query().genre) {
-            <p>No works match your filters.</p>
-          } @else {
-            <p>The catalog is empty.</p>
-          }
-        </div>
-      }
-
-      @if (state.page.works.length && pageCount() > 1) {
-        <nav class="catalog-pagination" aria-label="Catalog pages">
-          <button
-            class="btn catalog-button"
-            type="button"
-            [disabled]="query().page === 0"
-            (click)="goToPage(query().page - 1, resultsStatus)"
-          >
-            <fa-icon [icon]="previousIcon" aria-hidden="true" /> Previous
-          </button>
-          <span>Page {{ query().page + 1 }} of {{ pageCount() }}</span>
-          <button class="btn catalog-button" type="button" [disabled]="!hasNextPage()" (click)="goToPage(query().page + 1, resultsStatus)">
-            Next <fa-icon [icon]="nextIcon" aria-hidden="true" />
-          </button>
-        </nav>
-      }
-    }
-  </div>
+    </ul>
+  </jhi-browse-results>
 </div>

@@ -1,0 +1,58 @@
+<div class="catalog-results-toolbar">
+  <p #resultsStatus role="status" tabindex="-1" class="catalog-result-count">
+    @if (status() === 'ready') {
+      {{ totalCount() }} {{ totalCount() === 1 ? 'work' : 'works' }}
+    } @else if (status() === 'loading') {
+      Loading {{ name() }}…
+    }
+  </p>
+  <div class="catalog-view" role="group" [attr.aria-label]="name() + ' view'">
+    <button class="vault-button" type="button" [attr.aria-pressed]="view() === 'grid'" (click)="viewChange.emit('grid')">
+      <fa-icon [icon]="gridIcon" aria-hidden="true" /> Grid
+    </button>
+    <button class="vault-button" type="button" [attr.aria-pressed]="view() === 'list'" (click)="viewChange.emit('list')">
+      <fa-icon [icon]="listIcon" aria-hidden="true" /> List
+    </button>
+  </div>
+</div>
+
+<div [attr.aria-busy]="status() === 'loading'">
+  @if (status() === 'error') {
+    <div class="catalog-message">
+      <p role="alert">The {{ name() }} could not be loaded.</p>
+      <button class="btn vault-button" type="button" (click)="retry.emit()">Try again</button>
+    </div>
+  } @else if (status() === 'ready') {
+    @if (visibleCount()) {
+      <ng-content />
+    } @else if (totalCount() > 0) {
+      <div class="catalog-message">
+        <p>No works on this page.</p>
+        <button class="btn vault-button" type="button" (click)="goToPage(0, resultsStatus)">Go to the first page</button>
+      </div>
+    } @else {
+      <div class="catalog-message">
+        @if (filtered()) {
+          <p>No works match your filters.</p>
+        } @else if (name() === 'library') {
+          <p>Your library is empty.</p>
+          <ng-content select="[empty-library-action]" />
+        } @else {
+          <p>The catalog is empty.</p>
+        }
+      </div>
+    }
+
+    @if (visibleCount() && pageCount() > 1) {
+      <nav class="catalog-pagination" [attr.aria-label]="name() + ' pages'">
+        <button class="btn vault-button" type="button" [disabled]="page() === 0" (click)="goToPage(page() - 1, resultsStatus)">
+          <fa-icon [icon]="previousIcon" aria-hidden="true" /> Previous
+        </button>
+        <span>Page {{ page() + 1 }} of {{ pageCount() }}</span>
+        <button class="btn vault-button" type="button" [disabled]="!hasNextPage()" (click)="goToPage(page() + 1, resultsStatus)">
+          Next <fa-icon [icon]="nextIcon" aria-hidden="true" />
+        </button>
+      </nav>
+    }
+  }
+</div>

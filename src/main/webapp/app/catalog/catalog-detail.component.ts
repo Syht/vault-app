@@ -1,12 +1,15 @@
 import { DatePipe, DecimalPipe, formatNumber } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faArrowLeft, faCheck, faStar } from '@fortawesome/free-solid-svg-icons';
-import { Subject, catchError, combineLatest, distinctUntilChanged, map, of, startWith, switchMap } from 'rxjs';
+import { Subject, catchError, combineLatest, distinctUntilChanged, map, of, startWith, switchMap, tap } from 'rxjs';
 
+import { libraryQueryParams, readLibraryQuery } from 'app/library/library-query';
+import { LibraryTrackingComponent, TrackingSummary } from 'app/library/library-tracking.component';
+import { LibraryService } from 'app/library/library.service';
 import { CatalogMedia, SeriesMedia } from './catalog.model';
 import { catalogQueryParams, readCatalogQuery } from './catalog-query';
 import { CatalogService } from './catalog.service';
@@ -34,7 +37,7 @@ const EPISODE_FORMATS: Record<NonNullable<SeriesMedia['episodeFormat']>, string>
 @Component({
   standalone: true,
   selector: 'jhi-catalog-detail',
-  imports: [DatePipe, DecimalPipe, RouterLink, FontAwesomeModule, MediaCoverComponent],
+  imports: [DatePipe, DecimalPipe, RouterLink, FontAwesomeModule, MediaCoverComponent, LibraryTrackingComponent],
   templateUrl: './catalog-detail.component.html',
   styleUrl: './catalog-detail.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -46,7 +49,8 @@ export default class CatalogDetailComponent {
   protected readonly typeLabels = MEDIA_TYPE_LABELS;
   protected readonly label = mediaLabel;
   protected readonly state;
-  protected readonly backQueryParams;
+  protected readonly back;
+  protected readonly trackingSummary = signal<TrackingSummary | null>(null);
   protected readonly mediaFacts = computed(() => {
     const state = this.state();
     if (state.status !== 'ready') {
@@ -63,6 +67,7 @@ export default class CatalogDetailComponent {
 
   private readonly route = inject(ActivatedRoute);
   private readonly catalog = inject(CatalogService);
+  private readonly library = inject(LibraryService);
   private readonly locale = inject(LOCALE_ID);
   private readonly reload = new Subject<void>();
 
@@ -77,7 +82,9 @@ export default class CatalogDetailComponent {
           if (id == null || !/^\d+$/.test(id)) {
             return of<DetailState>({ status: 'not-found' });
           }
-          return this.catalog.get(id).pipe(
+          return this.library.afterPendingMutations(Number(id)).pipe(
+            switchMap(() => this.catalog.get(id)),
+            tap(() => this.trackingSummary.set(null)),
             map((media): DetailState => ({ status: 'ready', media })),
             startWith<DetailState>({ status: 'loading' }),
             catchError((error: unknown) =>
@@ -88,9 +95,16 @@ export default class CatalogDetailComponent {
       ),
       { initialValue: { status: 'loading' } as DetailState },
     );
-    this.backQueryParams = toSignal(this.route.queryParamMap.pipe(map(params => catalogQueryParams(readCatalogQuery(params)))), {
-      initialValue: catalogQueryParams(readCatalogQuery(this.route.snapshot.queryParamMap)),
-    });
+    this.back = toSignal(
+      this.route.queryParamMap.pipe(
+        map(params =>
+          params.get('from') === 'library'
+            ? { path: '/library', label: 'Back to my library', queryParams: libraryQueryParams(readLibraryQuery(params)) }
+            : { path: '/catalog', label: 'Back to catalog', queryParams: catalogQueryParams(readCatalogQuery(params)) },
+        ),
+      ),
+      { initialValue: { path: '/catalog', label: 'Back to catalog', queryParams: {} } },
+    );
   }
 
   protected retry(): void {

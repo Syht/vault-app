@@ -4,12 +4,14 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { faArrowLeft, faArrowRight, faList, faSearch, faTableCellsLarge } from '@fortawesome/free-solid-svg-icons';
+import { faSearch, faSliders } from '@fortawesome/free-solid-svg-icons';
 import { Subject, catchError, combineLatest, debounceTime, distinctUntilChanged, filter, map, merge, of, startWith, switchMap } from 'rxjs';
 
 import { MEDIA_TYPES, MediaType } from 'app/config/media-types';
+import { LibraryService } from 'app/library/library.service';
+import { BrowseResultsComponent } from './browse-results.component';
 import { CatalogPage, CatalogQuery, MEDIA_GENRES, MediaGenre, RELEASE_STATES, ReleaseState } from './catalog.model';
-import { canRequestCatalogPage, catalogQueryParams, readCatalogQuery, sameCatalogQuery } from './catalog-query';
+import { catalogQueryParams, readCatalogQuery, sameCatalogQuery } from './catalog-query';
 import { CatalogService } from './catalog.service';
 import { CatalogView, MediaCardComponent } from './media-card.component';
 import { mediaLabel } from './media-labels';
@@ -21,9 +23,8 @@ type CatalogState = { status: 'loading' | 'error' } | { status: 'ready'; page: C
 @Component({
   standalone: true,
   selector: 'jhi-catalog',
-  imports: [ReactiveFormsModule, FontAwesomeModule, MediaCardComponent],
+  imports: [ReactiveFormsModule, FontAwesomeModule, MediaCardComponent, BrowseResultsComponent],
   templateUrl: './catalog.component.html',
-  styleUrl: './catalog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export default class CatalogComponent {
@@ -32,10 +33,8 @@ export default class CatalogComponent {
   protected readonly genres = MEDIA_GENRES;
   protected readonly label = mediaLabel;
   protected readonly searchIcon = faSearch;
-  protected readonly gridIcon = faTableCellsLarge;
-  protected readonly listIcon = faList;
-  protected readonly previousIcon = faArrowLeft;
-  protected readonly nextIcon = faArrowRight;
+  protected readonly filterIcon = faSliders;
+  protected readonly filtersOpen = signal(false);
   protected readonly filters = new FormGroup({
     title: new FormControl('', { nonNullable: true }),
     mediaType: new FormControl<MediaType | ''>('', { nonNullable: true }),
@@ -46,18 +45,11 @@ export default class CatalogComponent {
   protected readonly resultState;
   protected readonly query;
   protected readonly detailQueryParams = computed(() => catalogQueryParams(this.query()));
-  protected readonly pageCount = computed(() => {
-    const state = this.resultState();
-    return state.status === 'ready' ? Math.ceil(state.page.totalCount / this.query().size) : 0;
-  });
-  protected readonly hasNextPage = computed(() => {
-    const { page, size } = this.query();
-    return page + 1 < this.pageCount() && canRequestCatalogPage(page + 1, size);
-  });
 
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly catalog = inject(CatalogService);
+  private readonly library = inject(LibraryService);
   private readonly browser = inject(DOCUMENT).defaultView;
   private readonly reload = new Subject<void>();
   private readonly navigationOrigin = {};
@@ -70,7 +62,8 @@ export default class CatalogComponent {
     this.resultState = toSignal(
       combineLatest([queries, this.reload.pipe(startWith(undefined))]).pipe(
         switchMap(([query]) =>
-          this.catalog.list(query).pipe(
+          this.library.afterPendingMutations().pipe(
+            switchMap(() => this.catalog.list(query)),
             map((page): CatalogState => ({ status: 'ready', page })),
             startWith<CatalogState>({ status: 'loading' }),
             catchError(() => of<CatalogState>({ status: 'error' })),
@@ -120,8 +113,7 @@ export default class CatalogComponent {
     this.applyFilters('');
   }
 
-  protected goToPage(page: number, resultsStatus: HTMLElement): void {
-    resultsStatus.focus();
+  protected goToPage(page: number): void {
     this.navigate({ ...this.query(), page });
   }
 

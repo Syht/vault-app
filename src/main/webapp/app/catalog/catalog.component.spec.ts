@@ -144,4 +144,33 @@ describe('CatalogComponent', () => {
 
     expect(harness.routeNativeElement?.textContent).toContain('The catalog is empty.');
   }));
+
+  it('adds a catalog work from its card without following the detail link and updates membership', fakeAsync(() => {
+    open('/catalog');
+    const sharedWork = { ...work, inLibrary: false };
+    catalogRequest({ page: '0', size: '10' }).flush([sharedWork]);
+    harness.detectChanges();
+
+    const card = harness.routeNativeElement!.querySelector('jhi-media-card')!;
+    const add = card.querySelector('button')!;
+    expect(add.textContent?.trim()).toBe('Add to my library');
+    expect(add.closest('a')).toBeNull();
+    expect(card.querySelector('a')?.getAttribute('href')).toBe('/catalog/21');
+    harness.fixture.ngZone!.run(() => add.click());
+    tick();
+    harness.detectChanges();
+
+    const request = http.expectOne({ method: 'PUT', url: 'api/library/entries/21' });
+    expect(add.disabled).toBe(true);
+    request.flush(
+      { media: { ...sharedWork, inLibrary: true, overallRating: 8.25 }, progressState: 'TO_CONSUME' },
+      { status: 201, statusText: 'Created' },
+    );
+    harness.detectChanges();
+
+    expect(router.url).toBe('/catalog');
+    expect(card.querySelector('button')).toBeNull();
+    expect(card.textContent).toContain('In your library');
+    expect(card.textContent).toContain('8.25');
+  }));
 });
