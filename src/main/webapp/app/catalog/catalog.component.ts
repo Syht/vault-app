@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faSearch, faSliders } from '@fortawesome/free-solid-svg-icons';
 import { Subject, catchError, combineLatest, debounceTime, distinctUntilChanged, filter, map, merge, of, startWith, switchMap } from 'rxjs';
@@ -23,7 +23,7 @@ type CatalogState = { status: 'loading' | 'error' } | { status: 'ready'; page: C
 @Component({
   standalone: true,
   selector: 'jhi-catalog',
-  imports: [ReactiveFormsModule, FontAwesomeModule, MediaCardComponent, BrowseResultsComponent],
+  imports: [ReactiveFormsModule, FontAwesomeModule, MediaCardComponent, BrowseResultsComponent, RouterLink],
   templateUrl: './catalog.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

@@ -4,7 +4,7 @@ import { Observable, map } from 'rxjs';
 
 import { TOTAL_COUNT_RESPONSE_HEADER } from 'app/config/pagination.constants';
 import { ApplicationConfigService } from 'app/core/config/application-config.service';
-import { CatalogMedia, CatalogPage, CatalogQuery } from './catalog.model';
+import { CatalogMedia, CatalogMediaWrite, CatalogPage, CatalogQuery } from './catalog.model';
 
 @Injectable({ providedIn: 'root' })
 export class CatalogService {
@@ -31,5 +31,13 @@ export class CatalogService {
 
   get(mediaId: string): Observable<CatalogMedia> {
     return this.http.get<CatalogMedia>(`${this.endpoint}/${encodeURIComponent(mediaId)}`);
+  }
+
+  replace(mediaId: string, media: CatalogMediaWrite): Observable<CatalogMedia> {
+    return this.http.put<CatalogMedia>(`${this.endpoint}/${encodeURIComponent(mediaId)}`, media);
+  }
+
+  delete(mediaId: string): Observable<null> {
+    return this.http.delete<null>(`${this.endpoint}/${encodeURIComponent(mediaId)}`);
   }
 }

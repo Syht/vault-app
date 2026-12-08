@@ -1,7 +1,8 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { EMPTY, Observable, ReplaySubject, Subject, catchError, concatAll, defer, finalize, forkJoin, map, of, tap } from 'rxjs';
 
+import { CatalogMediaWrite } from 'app/catalog/catalog.model';
 import { TOTAL_COUNT_RESPONSE_HEADER } from 'app/config/pagination.constants';
 import { StateStorageService } from 'app/core/auth/state-storage.service';
 import { ApplicationConfigService } from 'app/core/config/application-config.service';
@@ -82,6 +83,10 @@ export class LibraryService {
 
   add(mediaId: number): Observable<LibraryEntry> {
     return this.http.put<LibraryEntry>(this.entryUrl(mediaId), null);
+  }
+
+  createOrReuse(media: CatalogMediaWrite): Observable<HttpResponse<LibraryEntry>> {
+    return this.http.post<LibraryEntry>(this.endpoint, media, { observe: 'response' });
   }
 
   remove(mediaId: number): Observable<null> {

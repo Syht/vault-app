@@ -103,6 +103,10 @@ export interface AnimeMedia extends MediaBase {
 
 export type CatalogMedia = AnimeMedia | BookMedia | ComicsMedia | FilmMedia | MangaMedia | SeriesMedia;
 
+type WritableMedia<T extends CatalogMedia> = T extends CatalogMedia ? Omit<T, 'id' | 'overallRating' | 'inLibrary'> : never;
+
+export type CatalogMediaWrite = WritableMedia<CatalogMedia>;
+
 export interface CatalogQuery {
   readonly page: number;
   readonly size: number;

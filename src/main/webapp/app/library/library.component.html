@@ -1,5 +1,6 @@
 <div class="vault-page catalog-page library-page">
   <h1>My library</h1>
+  <a class="btn btn-primary mt-2" routerLink="/catalog/new" [queryParams]="{ from: 'library' }">Add a work</a>
 
   <form class="library-filters" [formGroup]="filters" aria-label="Library filters">
     <div class="catalog-search-input">
@@ -8,7 +9,7 @@
       <input id="library-title" class="form-control" type="search" formControlName="title" placeholder="Search your library…" />
     </div>
     <div class="library-filter-options">
-      <div class="library-status-filter" role="group" aria-label="Consumption status">
+      <div class="library-status-filter" role="group" aria-label="Progress status">
         <button class="vault-button" type="button" [attr.aria-pressed]="query().progressState === null" (click)="selectStatus(null)">
           All
         </button>

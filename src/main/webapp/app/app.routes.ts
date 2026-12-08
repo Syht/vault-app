@@ -29,6 +29,18 @@ const routes: Routes = [
     title: 'Catalog · Vault',
   },
   {
+    path: 'catalog/new',
+    canActivate: [UserRouteAccessService],
+    loadComponent: () => import('./catalog/catalog-work-form.component'),
+    title: 'Add a work · Vault',
+  },
+  {
+    path: 'catalog/:mediaId/edit',
+    canActivate: [UserRouteAccessService],
+    loadComponent: () => import('./catalog/catalog-work-form.component'),
+    title: 'Edit shared details · Vault',
+  },
+  {
     path: 'catalog/:mediaId',
     canActivate: [UserRouteAccessService],
     loadComponent: () => import('./catalog/catalog-detail.component'),

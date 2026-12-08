@@ -101,6 +101,9 @@
               </dl>
             </section>
           }
+          @for (work of [media]; track work.id) {
+            <jhi-catalog-management [mediaId]="work.id" [back]="back()" />
+          }
         </div>
       </div>
     </article>

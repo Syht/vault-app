@@ -13,6 +13,7 @@ import { LibraryService } from 'app/library/library.service';
 import { CatalogMedia, SeriesMedia } from './catalog.model';
 import { catalogQueryParams, readCatalogQuery } from './catalog-query';
 import { CatalogService } from './catalog.service';
+import { CatalogManagementComponent } from './catalog-management.component';
 import { MediaCoverComponent } from './media-cover.component';
 import { MEDIA_TYPE_LABELS, mediaLabel } from './media-labels';
 
@@ -37,7 +38,15 @@ const EPISODE_FORMATS: Record<NonNullable<SeriesMedia['episodeFormat']>, string>
 @Component({
   standalone: true,
   selector: 'jhi-catalog-detail',
-  imports: [DatePipe, DecimalPipe, RouterLink, FontAwesomeModule, MediaCoverComponent, LibraryTrackingComponent],
+  imports: [
+    DatePipe,
+    DecimalPipe,
+    RouterLink,
+    FontAwesomeModule,
+    MediaCoverComponent,
+    LibraryTrackingComponent,
+    CatalogManagementComponent,
+  ],
   templateUrl: './catalog-detail.component.html',
   styleUrl: './catalog-detail.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

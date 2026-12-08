@@ -23,7 +23,7 @@ import { CatalogMedia } from './catalog.model';
   styleUrl: './media-cover.component.scss',
 })
 export class MediaCoverComponent {
-  readonly media = input.required<CatalogMedia>();
+  readonly media = input.required<Pick<CatalogMedia, 'mediaType' | 'coverImage' | 'thumbnail'>>();
   readonly fullSize = input(false);
 
   protected readonly icon = computed(() => MEDIA_TYPES.find(media => media.value.toLowerCase() === this.media().mediaType)?.icon);
@@ -41,7 +41,7 @@ export class MediaCoverComponent {
   }
 }
 
-function imageSource(base64: string | null | undefined): string | null {
+export function imageSource(base64: string | null | undefined): string | null {
   if (!base64) {
     return null;
   }

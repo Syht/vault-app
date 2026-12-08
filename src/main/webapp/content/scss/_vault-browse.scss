@@ -154,10 +154,6 @@
   .catalog-results {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
   }
-
-  .library-page .catalog-results:not(.catalog-list) {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
-  }
 }
 
 @media (min-width: 75rem) {

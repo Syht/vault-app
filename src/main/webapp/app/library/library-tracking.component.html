@@ -8,8 +8,8 @@
     <p role="alert">Your tracking could not be loaded.</p>
     <button class="btn vault-button" type="button" (click)="loadEntry()">Try again</button>
   } @else if (tracking) {
-    <p class="tracking-private">Only visible to you</p>
-    <label class="form-label" for="tracking-status">Consumption status</label>
+    <p class="tracking-private">Your status, progress and rating are private.</p>
+    <label class="form-label" for="tracking-status">Progress status</label>
     <select id="tracking-status" class="form-select tracking-control" [formControl]="status">
       @for (value of statuses; track value) {
         <option [ngValue]="value">{{ stateLabels[value] }}</option>
@@ -127,6 +127,7 @@
         </div>
       </div>
     } @else {
+      <p class="tracking-private">Removing from your library clears your tracking. The shared catalog work remains.</p>
       <button #removeButton class="btn vault-button" type="button" [disabled]="pending() > 0" (click)="askToRemove()">
         Remove from my library
       </button>

@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -8,6 +9,9 @@ import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import CatalogDetailComponent from './catalog-detail.component';
 import { CatalogMedia } from './catalog.model';
+
+@Component({ standalone: true, template: '<h1>Catalog</h1>' })
+class CatalogDestinationComponent {}
 
 describe('CatalogDetailComponent', () => {
   const common = { id: 21, title: 'The Signal', releaseState: 'COMPLETE' } as const;
@@ -74,7 +78,10 @@ describe('CatalogDetailComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'catalog/:mediaId', component: CatalogDetailComponent }]),
+        provideRouter([
+          { path: 'catalog/:mediaId', component: CatalogDetailComponent },
+          { path: 'catalog', component: CatalogDestinationComponent },
+        ]),
       ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
@@ -187,5 +194,41 @@ describe('CatalogDetailComponent', () => {
 
     expect(page.querySelector('[role="alert"]')).toBeNull();
     expect(page.querySelector('h1')?.textContent?.trim()).toBe(common.title);
+  });
+
+  it('cancels a catalog deletion, handles a referenced conflict, and returns with the original filters after success', async () => {
+    const harness = await RouterTestingHarness.create('/catalog/21?mediaType=ANIME');
+    http.expectOne({ method: 'GET', url: 'api/catalog/21' }).flush(mediaVariants[0].work);
+    harness.detectChanges();
+
+    function clickManagementButton(label: string): void {
+      const button = Array.from(harness.routeNativeElement?.querySelectorAll('jhi-catalog-management button') ?? []).find(
+        element => element.textContent?.trim() === label,
+      ) as HTMLButtonElement | undefined;
+      if (!button) {
+        throw new Error(`Missing management action "${label}"`);
+      }
+      button.click();
+      harness.detectChanges();
+    }
+
+    clickManagementButton('Delete from catalog');
+    clickManagementButton('Cancel');
+    http.expectNone(request => request.method === 'DELETE');
+
+    clickManagementButton('Delete from catalog');
+    clickManagementButton('Confirm catalog deletion');
+    http
+      .expectOne({ method: 'DELETE', url: 'api/catalog/21' })
+      .flush({ message: 'error.catalog.referenced' }, { status: 409, statusText: 'Conflict' });
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.querySelector('[role="alert"]')?.textContent).toMatch(/while a personal library contains it/i);
+    expect(TestBed.inject(Router).url).toBe('/catalog/21?mediaType=ANIME');
+
+    clickManagementButton('Confirm catalog deletion');
+    http.expectOne({ method: 'DELETE', url: 'api/catalog/21' }).flush(null, { status: 204, statusText: 'No Content' });
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/catalog?mediaType=ANIME');
   });
 });
