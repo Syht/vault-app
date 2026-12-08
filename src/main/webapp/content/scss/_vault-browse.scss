@@ -165,3 +165,19 @@
     grid-column: auto;
   }
 }
+.vault-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vault-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: 0.25rem 0.625rem;
+    border-radius: var(--vault-radius);
+    background: var(--vault-selection);
+    color: var(--vault-accent);
+    font-size: 0.875rem;
+  }
+}

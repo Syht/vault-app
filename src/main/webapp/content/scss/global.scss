@@ -26,8 +26,7 @@ Generic styles
 ========================================================================== */
 
 /* Error highlight on input fields */
-.ng-valid[required],
-.ng-valid.required {
+.ng-valid:is([required], .required):not(:where(.catalog-work-form, .tracking-panel) *) {
   border-left: 5px solid green;
 }
 

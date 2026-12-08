@@ -46,6 +46,7 @@ import { CatalogService } from './catalog.service';
 export class CatalogManagementComponent {
   readonly mediaId = input.required<number>();
   readonly back = input.required<{ path: string; queryParams: Params }>();
+  readonly inLibrary = input(false);
 
   protected readonly confirming = signal(false);
   protected readonly deleting = signal(false);
@@ -60,6 +61,9 @@ export class CatalogManagementComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   protected confirm(): void {
+    if (this.inLibrary()) {
+      return;
+    }
     this.error.set('');
     this.confirming.set(true);
     afterNextRender(() => this.cancelButton()?.nativeElement.focus(), { injector: this.injector });
@@ -72,7 +76,7 @@ export class CatalogManagementComponent {
   }
 
   protected delete(): void {
-    if (!this.confirming() || this.deleting()) {
+    if (!this.confirming() || this.deleting() || this.inLibrary()) {
       return;
     }
     const mediaId = this.mediaId();

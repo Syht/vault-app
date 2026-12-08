@@ -411,6 +411,7 @@
               <schemaMappings>
                 <schemaMapping>LibraryProgressStateRequest=com.syht.vaultapp.api.request.LibraryProgressStateRequest</schemaMapping>
                 <schemaMapping>LibraryRatingRequest=com.syht.vaultapp.api.request.LibraryRatingRequest</schemaMapping>
+                <schemaMapping>LibrarySummaryResponse=com.syht.vaultapp.api.response.LibrarySummaryResponse</schemaMapping>
               </schemaMappings>
               <configOptions>
                 <openApiNullable>false</openApiNullable>

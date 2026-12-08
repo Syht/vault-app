@@ -77,6 +77,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class LibraryResourceIT {
 
     private static final String LIBRARY = "/api/library/entries";
+    private static final String SUMMARY = "/api/library/summary";
     private static final String ENTRY = LIBRARY + "/{mediaId}";
     private static final String PROGRESS_STATE = ENTRY + "/progress-state";
     private static final String PROGRESS = ENTRY + "/progress";
@@ -140,6 +141,7 @@ class LibraryResourceIT {
     @Test
     void requiresAuthenticationForEveryLibraryOperation() throws Exception {
         mockMvc.perform(get(LIBRARY)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(SUMMARY)).andExpect(status().isUnauthorized());
         mockMvc.perform(get(ENTRY, 1)).andExpect(status().isUnauthorized());
         mockMvc.perform(put(ENTRY, 1)).andExpect(status().isUnauthorized());
         mockMvc.perform(post(LIBRARY).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
@@ -149,6 +151,69 @@ class LibraryResourceIT {
         mockMvc.perform(trackingRequest(RATING, 1, "{\"personalRating\":7.5}")).andExpect(status().isUnauthorized());
         mockMvc.perform(delete(PROGRESS, 1)).andExpect(status().isUnauthorized());
         mockMvc.perform(delete(RATING, 1)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void summarizesOnlyTheAuthenticatedLibraryAndReflectsChanges() throws Exception {
+        var manga = new Manga();
+        long mangaId = saveMedia(manga, title("Shared summary manga"), null);
+        saveEntry(owner, manga, ProgressState.IN_PROGRESS, 3, "7.5");
+        saveFilterFixture(owner, new Manga(), title("Second summary manga"), null, ProgressState.IN_PROGRESS);
+        saveFilterFixture(owner, new Anime(), title("Summary anime"), null, ProgressState.TO_CONSUME);
+        saveFilterFixture(owner, new Book(), title("Summary book"), null, ProgressState.FINISHED);
+        saveFilterFixture(owner, new Comics(), title("Summary comics"), null, ProgressState.DROPPED);
+        saveFilterFixture(owner, new Film(), title("Summary film"), null, ProgressState.FINISHED);
+        saveFilterFixture(owner, new Series(), title("Summary series"), null, ProgressState.IN_PROGRESS);
+
+        as(otherUser, get(SUMMARY))
+            .andExpect(status().isOk())
+            .andExpect(
+                content()
+                    .json(
+                        """
+                        {
+                          "total": 0,
+                          "byStatus": {"TO_CONSUME": 0, "IN_PROGRESS": 0, "FINISHED": 0, "DROPPED": 0},
+                          "byMediaType": {"ANIME": 0, "MANGA": 0, "BOOK": 0, "COMICS": 0, "FILM": 0, "SERIES": 0}
+                        }
+                        """,
+                        true
+                    )
+            );
+        saveEntry(otherUser, manga, ProgressState.TO_CONSUME, null, null);
+        as(owner, get(SUMMARY))
+            .andExpect(status().isOk())
+            .andExpect(
+                content()
+                    .json(
+                        """
+                        {
+                          "total": 7,
+                          "byStatus": {"TO_CONSUME": 1, "IN_PROGRESS": 3, "FINISHED": 2, "DROPPED": 1},
+                          "byMediaType": {"ANIME": 1, "MANGA": 2, "BOOK": 1, "COMICS": 1, "FILM": 1, "SERIES": 1}
+                        }
+                        """,
+                        true
+                    )
+            );
+
+        as(owner, trackingRequest(PROGRESS_STATE, mangaId, "{\"progressState\":\"FINISHED\"}")).andExpect(status().isOk());
+        as(owner, get(SUMMARY))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(7))
+            .andExpect(jsonPath("$.byStatus.IN_PROGRESS").value(2))
+            .andExpect(jsonPath("$.byStatus.FINISHED").value(3));
+        as(owner, delete(ENTRY, mangaId)).andExpect(status().isNoContent());
+        as(owner, get(SUMMARY))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(6))
+            .andExpect(jsonPath("$.byStatus.FINISHED").value(2))
+            .andExpect(jsonPath("$.byMediaType.MANGA").value(1));
+        as(otherUser, get(SUMMARY))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.byStatus.TO_CONSUME").value(1))
+            .andExpect(jsonPath("$.byMediaType.MANGA").value(1));
     }
 
     @Test

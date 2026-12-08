@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, booleanAttribute, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Params, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -27,6 +27,7 @@ export class MediaCardComponent {
   readonly view = input<CatalogView>('grid');
   readonly queryParams = input<Params>();
   readonly tracking = input<LibraryEntry>();
+  readonly journey = input(false, { transform: booleanAttribute });
 
   protected readonly typeLabels = MEDIA_TYPE_LABELS;
   protected readonly label = mediaLabel;

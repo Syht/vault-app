@@ -60,9 +60,8 @@
 }
 
 .work-cover-preview {
+  justify-self: center;
   width: min(100%, 7rem);
-  font-size: 0.875rem;
-
   jhi-media-cover {
     display: block;
     overflow: hidden;
@@ -112,5 +111,9 @@
   .work-form-general {
     grid-template-columns: 7rem minmax(0, 1fr);
     gap: var(--vault-space-3);
+  }
+
+  .work-cover-preview {
+    justify-self: start;
   }
 }

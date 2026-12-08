@@ -1,4 +1,5 @@
 import { CatalogMedia, CatalogQuery } from 'app/catalog/catalog.model';
+import { MediaType } from 'app/config/media-types';
 
 export const PROGRESS_STATES = ['TO_CONSUME', 'IN_PROGRESS', 'FINISHED', 'DROPPED'] as const;
 export type ProgressState = (typeof PROGRESS_STATES)[number];
@@ -43,4 +44,10 @@ export interface LibraryQuery extends Pick<CatalogQuery, 'page' | 'size' | 'titl
 export interface LibraryPage {
   readonly entries: readonly LibraryEntry[];
   readonly totalCount: number;
+}
+
+export interface LibrarySummary {
+  readonly total: number;
+  readonly byStatus: Readonly<Record<ProgressState, number>>;
+  readonly byMediaType: Readonly<Record<MediaType, number>>;
 }

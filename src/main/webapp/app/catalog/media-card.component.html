@@ -3,6 +3,7 @@
   #workLink
   class="media-card"
   [class.media-card-list]="view() === 'list'"
+  [class.media-card-journey]="journey()"
   [routerLink]="['/catalog', work.id]"
   [queryParams]="queryParams()"
 >
@@ -15,42 +16,59 @@
         <time [attr.datetime]="work.releaseDate">{{ work.releaseDate | date: 'y' }}</time>
       }
     </div>
-    <h2>{{ work.title }}</h2>
+    @if (journey()) {
+      <h3>{{ work.title }}</h3>
+    } @else {
+      <h2>{{ work.title }}</h2>
+    }
     @if (tracking(); as entry) {
-      <div class="media-card-tracking">
-        <span class="media-card-library">{{ stateLabels[entry.progressState] }}</span>
+      @if (journey()) {
         @if (position()) {
-          <span>{{ position() }}</span>
+          <span class="media-card-library">{{ position() }}</span>
         }
-      </div>
-      <dl class="media-card-ratings">
-        <div>
-          <dt>My rating</dt>
-          <dd>
-            @if (entry.personalRating != null) {
-              <span class="vault-rating">
-                <fa-icon [icon]="star" aria-hidden="true" /> {{ entry.personalRating | number: '1.1-1' }}
-                <span class="visually-hidden">out of 10</span>
-              </span>
-            } @else {
-              —
-            }
-          </dd>
+        @if (entry.personalRating != null) {
+          <span class="vault-rating">
+            <fa-icon [icon]="star" aria-hidden="true" />
+            <span class="visually-hidden">My rating</span>
+            {{ entry.personalRating | number: '1.1-1' }}<span class="visually-hidden"> out of 10</span>
+          </span>
+        }
+      } @else {
+        <div class="media-card-tracking">
+          <span class="media-card-library">{{ stateLabels[entry.progressState] }}</span>
+          @if (position()) {
+            <span>{{ position() }}</span>
+          }
         </div>
-        <div>
-          <dt>Shared average</dt>
-          <dd>
-            @if (work.overallRating != null) {
-              <span class="vault-rating">
-                <fa-icon [icon]="star" aria-hidden="true" /> {{ work.overallRating | number: '1.2-2' }}
-                <span class="visually-hidden">out of 10</span>
-              </span>
-            } @else {
-              —
-            }
-          </dd>
-        </div>
-      </dl>
+        <dl class="media-card-ratings">
+          <div>
+            <dt>My rating</dt>
+            <dd>
+              @if (entry.personalRating != null) {
+                <span class="vault-rating">
+                  <fa-icon [icon]="star" aria-hidden="true" /> {{ entry.personalRating | number: '1.1-1' }}
+                  <span class="visually-hidden">out of 10</span>
+                </span>
+              } @else {
+                —
+              }
+            </dd>
+          </div>
+          <div>
+            <dt>Shared average</dt>
+            <dd>
+              @if (work.overallRating != null) {
+                <span class="vault-rating">
+                  <fa-icon [icon]="star" aria-hidden="true" /> {{ work.overallRating | number: '1.2-2' }}
+                  <span class="visually-hidden">out of 10</span>
+                </span>
+              } @else {
+                —
+              }
+            </dd>
+          </div>
+        </dl>
+      }
     } @else {
       <div class="media-card-meta">
         <span>{{ label(work.releaseState) }}</span>

@@ -6,7 +6,7 @@ import { CatalogMediaWrite } from 'app/catalog/catalog.model';
 import { TOTAL_COUNT_RESPONSE_HEADER } from 'app/config/pagination.constants';
 import { StateStorageService } from 'app/core/auth/state-storage.service';
 import { ApplicationConfigService } from 'app/core/config/application-config.service';
-import { LibraryEntry, LibraryPage, LibraryQuery, ProgressPosition, ProgressState } from './library.model';
+import { LibraryEntry, LibraryPage, LibraryQuery, LibrarySummary, ProgressPosition, ProgressState } from './library.model';
 
 interface MutationQueue {
   readonly tasks: Subject<Observable<unknown>>;
@@ -18,7 +18,8 @@ interface MutationQueue {
 export class LibraryService {
   private readonly http = inject(HttpClient);
   private readonly storage = inject(StateStorageService);
-  private readonly endpoint = inject(ApplicationConfigService).getEndpointFor('api/library/entries');
+  private readonly libraryEndpoint = inject(ApplicationConfigService).getEndpointFor('api/library');
+  private readonly endpoint = `${this.libraryEndpoint}/entries`;
   private readonly queues = new Map<number, MutationQueue>();
 
   enqueueMutation<T>(mediaId: number, request: () => Observable<T>): Observable<T> {
@@ -79,6 +80,10 @@ export class LibraryService {
 
   get(mediaId: number): Observable<LibraryEntry> {
     return this.http.get<LibraryEntry>(this.entryUrl(mediaId));
+  }
+
+  summary(): Observable<LibrarySummary> {
+    return this.http.get<LibrarySummary>(`${this.libraryEndpoint}/summary`);
   }
 
   add(mediaId: number): Observable<LibraryEntry> {

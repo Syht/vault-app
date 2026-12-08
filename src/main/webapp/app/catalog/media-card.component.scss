@@ -21,7 +21,7 @@
   &:focus-visible {
     border-color: var(--vault-accent);
 
-    h2 {
+    :is(h2, h3) {
       color: var(--vault-accent);
       text-decoration: underline;
     }
@@ -50,11 +50,16 @@ jhi-media-cover {
   padding: clamp(0.75rem, 1.25vw, 1.125rem);
 }
 
-h2 {
+:is(h2, h3) {
   margin: 0;
   overflow-wrap: anywhere;
   font-size: 1.0625rem;
   font-weight: 700;
+}
+
+.media-card-journey .media-card-content {
+  padding: var(--vault-space-2);
+  font-size: 0.875rem;
 }
 
 .media-card-type,

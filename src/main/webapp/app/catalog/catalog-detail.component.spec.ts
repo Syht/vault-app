@@ -139,10 +139,9 @@ describe('CatalogDetailComponent', () => {
       'A mysterious radio broadcast.',
     );
     expect(Array.from(page.querySelectorAll('time'), date => date.getAttribute('datetime'))).toEqual(['2021-10-17', '2022-01-08']);
-    expect(Array.from(page.querySelectorAll('.detail-genres li'), genre => genre.textContent?.trim().toLowerCase())).toEqual([
-      'sci-fi',
-      'mystery',
-    ]);
+    expect(
+      Array.from(page.querySelectorAll('[aria-labelledby="detail-genres"] li'), genre => genre.textContent?.trim().toLowerCase()),
+    ).toEqual(['sci-fi', 'mystery']);
     const router = TestBed.inject(Router);
     const back = router.parseUrl(page.querySelector('a')!.getAttribute('href')!);
     expect(back.root.children['primary'].segments.map(segment => segment.path)).toEqual(['catalog']);
@@ -230,5 +229,26 @@ describe('CatalogDetailComponent', () => {
     await harness.fixture.whenStable();
 
     expect(TestBed.inject(Router).url).toBe('/catalog?mediaType=ANIME');
+  });
+
+  it('disables catalog deletion when the work belongs to the current library', async () => {
+    const harness = await RouterTestingHarness.create('/catalog/21');
+    http.expectOne({ method: 'GET', url: 'api/catalog/21' }).flush({ ...mediaVariants[0].work, inLibrary: true });
+    harness.detectChanges();
+    http.expectOne({ method: 'GET', url: 'api/library/entries/21' }).flush({
+      media: { ...mediaVariants[0].work, inLibrary: true },
+      progressState: 'IN_PROGRESS',
+    });
+    harness.detectChanges();
+
+    const management = harness.routeNativeElement?.querySelector('jhi-catalog-management');
+    const button = Array.from(management?.querySelectorAll('button') ?? []).find(
+      element => element.textContent?.trim() === 'Delete from catalog',
+    );
+    expect(button?.disabled).toBe(true);
+    expect(management?.textContent).toMatch(/(?:in|from|to) your library/i);
+    button?.click();
+    expect(management?.textContent).not.toContain('Confirm catalog deletion');
+    http.expectNone(request => request.method === 'DELETE');
   });
 });

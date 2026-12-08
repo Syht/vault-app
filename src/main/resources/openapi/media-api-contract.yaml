@@ -7,6 +7,23 @@ servers:
   - url: http://localhost:8080/api
 
 paths:
+  /library/summary:
+    get:
+      tags: [Library]
+      summary: Get the authenticated account's library counts
+      operationId: getLibrarySummary
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The account's counts by progress status and media type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibrarySummaryResponse'
+        '401':
+          description: Authentication required
+
   /library/entries:
     get:
       tags: [Library]
@@ -549,6 +566,28 @@ components:
           minimum: 1
           maximum: 10
           multipleOf: 0.5
+    LibrarySummaryResponse:
+      type: object
+      required: [total, byStatus, byMediaType]
+      properties:
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        byStatus:
+          type: object
+          description: Counts keyed by ProgressState, including zero counts.
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
+        byMediaType:
+          type: object
+          description: Counts keyed by MediaType (uppercase enum values), including zero counts.
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
     LibraryEntryDTO:
       type: object
       required: [media, progressState]

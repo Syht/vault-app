@@ -7,6 +7,7 @@ import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.ProgressState;
 import com.syht.vaultapp.api.request.LibraryProgressStateRequest;
 import com.syht.vaultapp.api.request.LibraryRatingRequest;
+import com.syht.vaultapp.api.response.LibrarySummaryResponse;
 import com.syht.vaultapp.service.LibraryService;
 import com.syht.vaultapp.service.LibraryService.Addition;
 import com.syht.vaultapp.service.LibraryService.CatalogAddition;
@@ -25,6 +26,11 @@ public class LibraryResource implements LibraryApi {
     private static final String CATALOG_WORK_CREATED_HEADER = "X-Catalog-Work-Created";
 
     private final LibraryService libraryService;
+
+    @Override
+    public ResponseEntity<LibrarySummaryResponse> getLibrarySummary() {
+        return ResponseEntity.ok(libraryService.summarize());
+    }
 
     @Override
     public ResponseEntity<List<LibraryEntryDTO>> getLibraryEntries(

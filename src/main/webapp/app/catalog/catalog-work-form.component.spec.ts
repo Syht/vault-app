@@ -102,6 +102,20 @@ describe('CatalogWorkFormComponent', () => {
     expect(field(harness, 'Title')).toBeDefined();
   });
 
+  it('keeps selected genre names visible when the genre options are closed', async () => {
+    const harness = await RouterTestingHarness.create('/catalog/new');
+    const details = harness.routeNativeElement?.querySelector<HTMLDetailsElement>('.work-genre-picker');
+    expect(details).toBeDefined();
+    details!.open = true;
+    const genre = Array.from(details!.querySelectorAll('label')).find(element => element.textContent?.trim() === 'Fantasy');
+    expect(genre).toBeDefined();
+    genre!.querySelector('input')!.click();
+    details!.open = false;
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.querySelector('[aria-label="Selected genres"] li')?.textContent?.trim()).toBe('Fantasy');
+  });
+
   it('rejects a whitespace-only title and fields outside the int32 range', async () => {
     const harness = await RouterTestingHarness.create('/catalog/new');
     chooseType(harness, 'Manga');

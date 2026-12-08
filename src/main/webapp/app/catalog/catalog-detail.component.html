@@ -64,7 +64,7 @@
           @if (media.genres?.length) {
             <section aria-labelledby="detail-genres">
               <h2 id="detail-genres">Genres</h2>
-              <ul class="detail-genres" role="list">
+              <ul class="vault-tags" role="list">
                 @for (genre of media.genres; track genre) {
                   <li>{{ label(genre) }}</li>
                 }
@@ -102,7 +102,7 @@
             </section>
           }
           @for (work of [media]; track work.id) {
-            <jhi-catalog-management [mediaId]="work.id" [back]="back()" />
+            <jhi-catalog-management [mediaId]="work.id" [back]="back()" [inLibrary]="inLibrary ?? false" />
           }
         </div>
       </div>

@@ -130,6 +130,30 @@ body {
   color: var(--vault-rating);
 }
 
+[data-media-type='ANIME'] {
+  --vault-media-color: #7774dc;
+}
+
+[data-media-type='BOOK'] {
+  --vault-media-color: #78aa9e;
+}
+
+[data-media-type='COMICS'] {
+  --vault-media-color: #bf91ad;
+}
+
+[data-media-type='FILM'] {
+  --vault-media-color: #d3a571;
+}
+
+[data-media-type='MANGA'] {
+  --vault-media-color: #a297eb;
+}
+
+[data-media-type='SERIES'] {
+  --vault-media-color: #89a0c6;
+}
+
 .btn-primary {
   --bs-btn-color: #fff;
   --bs-btn-bg: var(--vault-action);
