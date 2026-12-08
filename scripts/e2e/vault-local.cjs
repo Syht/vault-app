@@ -166,6 +166,7 @@ async function connectBrowser(child, profile) {
   const responses = [];
   const pending = new Map();
   const externalRequests = [];
+  let ratingWrites = 0;
   const exceptions = [];
   let nextId = 0;
   ws.addEventListener('message', event => {
@@ -181,7 +182,9 @@ async function connectBrowser(child, profile) {
     } else if (method === 'Network.responseReceived') {
       responses.push(params.response);
     } else if (method === 'Network.requestWillBeSent' && /^https?:/.test(params.request.url)) {
-      if (!['127.0.0.1', 'localhost'].includes(new URL(params.request.url).hostname)) externalRequests.push(params.request.url);
+      const requestUrl = new URL(params.request.url);
+      if (!['127.0.0.1', 'localhost'].includes(requestUrl.hostname)) externalRequests.push(params.request.url);
+      if (params.request.method === 'PUT' && /^\/api\/library\/entries\/\d+\/rating$/.test(requestUrl.pathname)) ratingWrites++;
     } else if (method === 'Runtime.exceptionThrown') {
       exceptions.push(params.exceptionDetails.text);
     }
@@ -204,6 +207,7 @@ async function connectBrowser(child, profile) {
   return {
     send,
     responses,
+    ratingWrites: () => ratingWrites,
     externalRequests,
     exceptions,
     close: () => {
@@ -303,6 +307,49 @@ async function exercise(driver, directory, base, mail) {
   const tracking = value => `document.querySelector('.tracking-panel')?.innerText.includes(${literal(value)})`;
   const viewport = (width, height) =>
     driver.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+
+  async function rate(value, gesture = 'click') {
+    const { send, ratingWrites } = driver;
+    const point = score =>
+      evaluate(`(() => {
+        const slider = document.querySelector('#tracking-rating');
+        slider.scrollIntoView({block: 'center'});
+        const rect = slider.getBoundingClientRect();
+        return {x: rect.left + rect.width * (${score} - 0.25) / 10, y: rect.top + rect.height / 2};
+      })()`);
+    const expectPreview = score =>
+      until(`document.querySelector('.tracking-rating-value')?.textContent.trim() === ${literal(score.toFixed(1) + ' / 10')}`);
+    await until("document.querySelector('#tracking-rating[aria-disabled=false]')");
+    const previousWrites = ratingWrites();
+    const destination = await point(value);
+    if (gesture === 'touch') {
+      await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      try {
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await point(1.5)] });
+        await expectPreview(1.5);
+        await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [destination] });
+        await expectPreview(value);
+        assert.equal(ratingWrites(), previousWrites, 'Touch preview sends no rating request');
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } finally {
+        await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      }
+    } else {
+      const start = gesture === 'drag' ? await point(1.5) : destination;
+      await send('Input.dispatchMouseEvent', { ...start, type: 'mouseMoved' });
+      await expectPreview(gesture === 'drag' ? 1.5 : value);
+      await send('Input.dispatchMouseEvent', { ...start, type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1 });
+      if (gesture === 'drag') {
+        await send('Input.dispatchMouseEvent', { ...destination, type: 'mouseMoved', buttons: 1 });
+        await expectPreview(value);
+      }
+      assert.equal(ratingWrites(), previousWrites, 'Mouse hover and preview send no rating request');
+      await send('Input.dispatchMouseEvent', { ...destination, type: 'mouseReleased', button: 'left', clickCount: 1 });
+    }
+    await until(`document.querySelector('#tracking-rating')?.getAttribute('aria-valuenow') === ${literal(String(value))}`);
+    await eventually(() => ratingWrites() > previousWrites, 'Rating request');
+    assert.equal(ratingWrites(), previousWrites + 1, 'Only the final selection is sent');
+  }
 
   async function login(account, expected = 'Welcome back to Vault') {
     await go(base, '/login');
@@ -414,7 +461,7 @@ async function exercise(driver, directory, base, mail) {
   await option('#tracking-status', 'In progress');
   await fill('#tracking-chapter', '187');
   await click('Save progress');
-  await option('#tracking-rating', '8.5');
+  await rate(8.5, 'drag');
   await click('Home', 'nav a');
   await until(mainText('Chapter 187') + ' && ' + mainText('8.5'));
   await screenshot(directory, 'vault-integrated-dashboard-dark', 1280, 980, 'dark');
@@ -434,7 +481,7 @@ async function exercise(driver, directory, base, mail) {
   await option('#tracking-status', 'Finished');
   await fill('#tracking-chapter', '42');
   await click('Save progress');
-  await option('#tracking-rating', '9.5');
+  await rate(9.5, 'touch');
   await until(tracking('9.5 / 10') + ' && ' + tracking('9.00 / 10'));
   await screenshot(directory, 'vault-integrated-tracking-light', 1280, 980, 'light');
   await click('Edit shared details');
@@ -483,7 +530,7 @@ async function exercise(driver, directory, base, mail) {
   await option('#tracking-status', 'In progress');
   await fill('#tracking-page', '74');
   await click('Save progress');
-  await option('#tracking-rating', '9.0');
+  await rate(9);
   await until(tracking('9.00 / 10'));
   assert.deepEqual(driver.externalRequests, [], 'Browser completed the paths with external hostname resolution disabled');
   assert.deepEqual(driver.exceptions, [], 'Uncaught JavaScript exceptions');

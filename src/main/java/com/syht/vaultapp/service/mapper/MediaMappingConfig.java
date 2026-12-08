@@ -26,9 +26,10 @@ interface MediaMappingConfig {
     @Mapping(target = "creationDate", ignore = true)
     Media toEntity(MediaDTO dto);
 
-    @BeanMapping(ignoreUnmappedSourceProperties = { "id", "genres", "overallRating", "inLibrary", "mediaType" })
+    @BeanMapping(ignoreUnmappedSourceProperties = { "id", "genres", "overallRating", "inLibrary", "mediaType", "coverImage" })
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "creationDate", ignore = true)
     @Mapping(target = "genres", ignore = true)
+    @Mapping(target = "coverImage", ignore = true)
     void replaceDetails(MediaDTO dto, @MappingTarget Media media);
 }

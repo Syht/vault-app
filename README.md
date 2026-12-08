@@ -53,6 +53,8 @@ In the project root, JHipster generates configuration files for tools like git, 
 
 ## Development
 
+The `dev` profile uses a persistent PostgreSQL database on loopback. See the [development PostgreSQL guide](docs/development-postgresql.md) to start the database, connect from DBeaver, or configure the local port and password.
+
 For IDE development and deployment, set `VAULT_JWT_SECRET` to a private, persistent
 standard Base64 value encoding exactly 64 bytes before starting the backend. Use a
 different secret per installation and do not commit it. The launcher supplies its
@@ -239,16 +241,16 @@ For more information, refer to the [Code quality page][].
 
 You can use Docker to improve your JHipster development experience. A number of docker-compose configuration are available in the [src/main/docker](src/main/docker) folder to launch required third party services.
 
-For example, to start a postgresql database in a docker container, run:
+For the development PostgreSQL database, use:
 
 ```
-docker-compose -f src/main/docker/postgresql.yml up -d
+npm run docker:db:up
 ```
 
-To stop it and remove the container, run:
+To stop it while preserving its data, run:
 
 ```
-docker compose -f src/main/docker/postgresql.yml down
+npm run docker:db:down
 ```
 
 You can also fully dockerize your application and all the services that it depends on.

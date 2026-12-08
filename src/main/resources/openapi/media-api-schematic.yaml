@@ -44,9 +44,7 @@ components:
         coverImage:
           type: string
           format: byte
-        thumbnail:
-          type: string
-          format: byte
+          description: A JPEG or PNG cover up to 10 MiB and 20 megapixels. New or replaced covers are stored as optimized JPEG images.
         releaseState:
           allOf:
             - $ref: '#/components/schemas/ReleaseState'

@@ -28,14 +28,18 @@ import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.repository.UserRepository;
 import com.syht.vaultapp.security.AuthoritiesConstants;
 import jakarta.persistence.EntityManager;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -125,9 +129,12 @@ class CatalogWriteResourceIT {
     @CsvSource({ "anime,studio", "book,author", "comics,scenarist", "film,director", "manga,mangaka", "series,showrunner" })
     void createsReadsReplacesAndDeletesEverySubtype(String mediaType, String subtypeField) throws Exception {
         String title = title("Original");
-        ObjectNode original = request(mediaType, title).put(subtypeField, "Original credit");
+        ObjectNode original = request(mediaType, title).put(subtypeField, "Original credit").put("coverImage", pngCover());
         original.putArray("genres").add("FANTASY").add("SCI-FI").add("SLICE OF LIFE").add("MARTIAL ARTS").add("POST-APOCALYPTIC");
         long id = create(original);
+        byte[] optimized = mediaRepository.findById(id).orElseThrow().getCoverImage();
+        assertThat(optimized).startsWith((byte) 0xff, (byte) 0xd8);
+        assertThat(optimized).isNotEqualTo(Base64.getDecoder().decode(original.get("coverImage").textValue()));
 
         as(READER, get(WORK, id))
             .andExpect(status().isOk())
@@ -138,7 +145,10 @@ class CatalogWriteResourceIT {
             .andExpect(jsonPath("$." + subtypeField).value("Original credit"));
 
         String updatedTitle = title("Replacement");
-        ObjectNode replacement = request(mediaType, updatedTitle).put(subtypeField, "Updated credit").put("releaseState", "ONGOING");
+        ObjectNode replacement = request(mediaType, updatedTitle)
+            .put(subtypeField, "Updated credit")
+            .put("releaseState", "ONGOING")
+            .put("coverImage", optimized);
         replacement.putArray("genres").add("COMEDY");
         send(READER, put(WORK, id), replacement)
             .andExpect(status().isOk())
@@ -146,6 +156,7 @@ class CatalogWriteResourceIT {
             .andExpect(jsonPath("$.mediaType").value(mediaType))
             .andExpect(jsonPath("$." + subtypeField).value("Updated credit"))
             .andExpect(jsonPath("$.inLibrary").value(false));
+        assertThat(mediaRepository.findById(id).orElseThrow().getCoverImage()).containsExactly(optimized);
         as(READER, get(WORK, id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.title").value(updatedTitle))
@@ -169,8 +180,7 @@ class CatalogWriteResourceIT {
             .put("description", "Synopsis")
             .put("releaseDate", RELEASE_DATE)
             .put("endDate", "2024-12-01")
-            .put("coverImage", "AQID")
-            .put("thumbnail", "BAUG")
+            .put("coverImage", pngCover())
             .put("mangaka", "Creator")
             .put("illustrator", "Artist")
             .put("chaptersCount", 100)
@@ -201,7 +211,6 @@ class CatalogWriteResourceIT {
             .andExpect(jsonPath("$.releaseDate").doesNotExist())
             .andExpect(jsonPath("$.endDate").doesNotExist())
             .andExpect(jsonPath("$.coverImage").doesNotExist())
-            .andExpect(jsonPath("$.thumbnail").doesNotExist())
             .andExpect(jsonPath("$.mangaka").doesNotExist())
             .andExpect(jsonPath("$.illustrator").doesNotExist())
             .andExpect(jsonPath("$.chaptersCount").doesNotExist())
@@ -215,6 +224,47 @@ class CatalogWriteResourceIT {
         assertThat(mediaRepository.findById(id).orElseThrow().getCreationDate()).isEqualTo(creationDate);
         assertLibraryEntry(firstEntryId, id, READER, ProgressState.IN_PROGRESS, 14, "7.5");
         assertLibraryEntry(secondEntryId, id, OTHER_READER, ProgressState.FINISHED, 100, "9");
+    }
+
+    @Test
+    void preservesAnUnchangedLegacyCoverAndOptimizesAReplacement() throws Exception {
+        long id = create(request("film", title("Legacy cover")));
+        String legacyCover = pngCover();
+        byte[] legacyBytes = Base64.getDecoder().decode(legacyCover);
+        transactions.executeWithoutResult(status -> jdbcTemplate.update("UPDATE media SET cover_image = ? WHERE id = ?", legacyBytes, id));
+
+        ObjectNode unchanged = request("film", title("Edited work")).put("coverImage", legacyCover);
+        send(READER, put(WORK, id), unchanged).andExpect(status().isOk()).andExpect(jsonPath("$.coverImage").value(legacyCover));
+        assertThat(mediaRepository.findById(id).orElseThrow().getCoverImage()).containsExactly(legacyBytes);
+
+        ObjectNode replacement = request("film", title("New cover")).put("coverImage", pngCover(80, 120));
+        send(READER, put(WORK, id), replacement).andExpect(status().isOk());
+        assertThat(mediaRepository.findById(id).orElseThrow().getCoverImage()).startsWith((byte) 0xff, (byte) 0xd8);
+    }
+
+    @Test
+    void rejectsAnInvalidCoverWithoutReplacingTheStoredCover() throws Exception {
+        ObjectNode valid = request("film", title("Cover")).put("coverImage", pngCover());
+        long id = create(valid);
+        byte[] stored = mediaRepository.findById(id).orElseThrow().getCoverImage();
+        ObjectNode invalid = request("film", title("Invalid cover")).put("coverImage", "AQID");
+        send(READER, post(CATALOG), invalid)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("A JPEG or PNG cover is required"));
+        send(READER, put(WORK, id), invalid)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("A JPEG or PNG cover is required"));
+        assertThat(mediaRepository.findById(id).orElseThrow().getCoverImage()).containsExactly(stored);
+    }
+
+    static String pngCover() throws Exception {
+        return pngCover(64, 96);
+    }
+
+    private static String pngCover(int width, int height) throws Exception {
+        var output = new ByteArrayOutputStream();
+        assertThat(ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", output)).isTrue();
+        return Base64.getEncoder().encodeToString(output.toByteArray());
     }
 
     @ParameterizedTest

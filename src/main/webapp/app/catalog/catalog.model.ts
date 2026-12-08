@@ -45,7 +45,6 @@ interface MediaBase {
   endDate?: string | null;
   genres?: readonly MediaGenre[] | null;
   coverImage?: string | null;
-  thumbnail?: string | null;
   releaseState: ReleaseState;
   overallRating?: number | null;
   inLibrary?: boolean | null;

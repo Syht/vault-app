@@ -22,6 +22,7 @@ import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.security.AuthoritiesConstants;
 import com.syht.vaultapp.service.mapper.MediaMapper;
 import java.time.LocalDate;
+import java.util.Base64;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -71,8 +72,7 @@ class MangaResourceIT {
             .description("description")
             .mangaka("mangaka")
             .endDate(LocalDate.of(2024, 1, 1))
-            .coverImage(new byte[] { 1, 2, 3 })
-            .thumbnail(new byte[] { 1, 2, 3 })
+            .coverImage(Base64.getDecoder().decode(CatalogWriteResourceIT.pngCover()))
             .illustrator("illustrator")
             .genres(Set.of(MediaGenre.FANTASY))
             .title("Catalog manga creation")
@@ -91,8 +91,7 @@ class MangaResourceIT {
             assertThat(returnedMangaDTO.getMangaka()).isEqualTo(mangaDTO.getMangaka());
             assertThat(returnedMangaDTO.getReleaseState()).isEqualTo(mangaDTO.getReleaseState());
             assertThat(returnedMangaDTO.getId()).isNotNull();
-            assertThat(returnedMangaDTO.getCoverImage()).containsExactly(1, 2, 3);
-            assertThat(returnedMangaDTO.getThumbnail()).containsExactly(1, 2, 3);
+            assertThat(returnedMangaDTO.getCoverImage()).startsWith((byte) 0xff, (byte) 0xd8);
         });
     }
 
@@ -162,6 +161,7 @@ class MangaResourceIT {
             .andExpect(jsonPath("$.id").value(manga.getId()))
             .andExpect(jsonPath("$.mangaka").value(mangaDTO.getMangaka()));
         assertThat(mediaRepository.count()).isEqualTo(databaseSizeBeforeUpdate);
+        assertThat(mediaRepository.findMangaById(manga.getId()).orElseThrow().getCoverImage()).containsExactly(1, 2, 3);
     }
 
     @Test
@@ -185,7 +185,6 @@ class MangaResourceIT {
         manga.setDescription("Original description");
         manga.setReleaseState(ReleaseState.ONGOING);
         manga.getGenres().add(genreRepository.findByName(MediaGenre.FANTASY).orElseThrow());
-        manga.setThumbnail(new byte[] { 1, 2, 3 });
         manga.setCoverImage(new byte[] { 1, 2, 3 });
         return mediaRepository.saveAndFlush(manga);
     }

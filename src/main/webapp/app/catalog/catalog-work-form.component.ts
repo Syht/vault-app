@@ -25,6 +25,8 @@ import { WORK_FIELDS, isoDateValidator, titleValidator, workFields } from './cat
 import { MediaCoverComponent, imageSource } from './media-cover.component';
 import { MEDIA_TYPE_LABELS, mediaLabel } from './media-labels';
 
+const MAX_COVER_BYTES = 10 * 1024 * 1024;
+
 @Component({
   standalone: true,
   selector: 'jhi-catalog-work-form',
@@ -47,8 +49,8 @@ export default class CatalogWorkFormComponent {
   protected readonly coverError = signal('');
   protected readonly requestError = signal('');
   protected readonly result = signal<{ id: number; message: string } | null>(null);
-  protected readonly cover = signal<{ coverImage?: string | null; thumbnail?: string | null }>({});
-  protected readonly preview = computed(() => ({ mediaType: this.mediaType(), ...this.cover() }));
+  protected readonly cover = signal<string | null>(null);
+  protected readonly preview = computed(() => ({ mediaType: this.mediaType(), coverImage: this.cover() }));
   protected readonly fields = computed(() => WORK_FIELDS[this.mediaType()]);
   protected readonly cancelPath = computed(() => {
     const id = this.mediaId();
@@ -141,16 +143,21 @@ export default class CatalogWorkFormComponent {
     }
     this.coverReader?.abort();
     this.coverError.set('');
+    if (file.size > MAX_COVER_BYTES) {
+      this.coverError.set('Choose a cover at most 10 MiB.');
+      return;
+    }
     this.readingCover.set(true);
 
     const reader = new FileReader();
     this.coverReader = reader;
     reader.onload = () => {
       const data = typeof reader.result === 'string' ? reader.result.split(',')[1] : undefined;
-      if (data && imageSource(data)) {
-        this.cover.set({ coverImage: data });
+      const source = imageSource(data);
+      if (data && (source?.startsWith('data:image/jpeg;') || source?.startsWith('data:image/png;'))) {
+        this.cover.set(data);
       } else {
-        this.coverError.set('Choose a supported image file.');
+        this.coverError.set('Choose a JPEG or PNG cover.');
       }
     };
     reader.onerror = () => this.coverError.set('The cover file could not be read.');
@@ -166,7 +173,7 @@ export default class CatalogWorkFormComponent {
   protected removeCover(): void {
     this.coverReader?.abort();
     this.coverError.set('');
-    this.cover.set({});
+    this.cover.set(null);
   }
 
   protected submit(): void {
@@ -188,7 +195,7 @@ export default class CatalogWorkFormComponent {
       ...Object.fromEntries(
         Object.entries(this.specific.getRawValue()).map(([name, value]) => [name, optionalValue(value, original[name])]),
       ),
-      ...this.cover(),
+      coverImage: this.cover(),
       mediaType: this.mediaType(),
       title: common.title,
       releaseState: common.releaseState,
@@ -253,7 +260,7 @@ export default class CatalogWorkFormComponent {
     const type = work?.mediaType ?? 'anime';
     this.mediaType.set(type);
     this.specific = workFields(type, work);
-    this.cover.set({ coverImage: work?.coverImage, thumbnail: work?.thumbnail });
+    this.cover.set(work?.coverImage ?? null);
     this.form.reset({
       title: work?.title ?? '',
       releaseState: work?.releaseState ?? null,

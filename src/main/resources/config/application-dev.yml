@@ -32,12 +32,15 @@ spring:
       indent-output: true
   datasource:
     type: com.zaxxer.hikari.HikariDataSource
-    url: jdbc:postgresql://localhost:5432/vaultApp
-    username: vaultApp
-    password: password
+    url: jdbc:postgresql://127.0.0.1:${VAULT_DEV_DB_PORT:15432}/vault
+    username: vault
+    password: ${VAULT_DEV_DB_PASSWORD:vault-dev}
     hikari:
       poolName: Hikari
       auto-commit: false
+  docker:
+    compose:
+      file: src/main/docker/postgresql-dev.yml
   liquibase:
     # Remove 'faker' if you do not want the sample data to be loaded automatically
     contexts: dev, faker

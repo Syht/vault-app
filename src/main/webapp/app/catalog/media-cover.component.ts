@@ -23,21 +23,18 @@ import { CatalogMedia } from './catalog.model';
   styleUrl: './media-cover.component.scss',
 })
 export class MediaCoverComponent {
-  readonly media = input.required<Pick<CatalogMedia, 'mediaType' | 'coverImage' | 'thumbnail'>>();
+  readonly media = input.required<Pick<CatalogMedia, 'mediaType' | 'coverImage'>>();
   readonly fullSize = input(false);
 
   protected readonly icon = computed(() => MEDIA_TYPES.find(media => media.value.toLowerCase() === this.media().mediaType)?.icon);
-  protected readonly source = computed(() => this.sources().find(source => !this.failedSources().includes(source)));
-
-  private readonly sources = computed(() => {
-    const { coverImage, thumbnail } = this.media();
-    const images = this.fullSize() ? [coverImage, thumbnail] : [thumbnail, coverImage];
-    return images.map(imageSource).filter(source => source !== null);
+  protected readonly source = computed(() => {
+    const source = imageSource(this.media().coverImage);
+    return source === this.failedSource() ? null : source;
   });
-  private readonly failedSources = signal<readonly string[]>([]);
+  private readonly failedSource = signal<string | null>(null);
 
   protected useFallback(source: string): void {
-    this.failedSources.update(failed => [...failed.filter(image => this.sources().includes(image)), source]);
+    this.failedSource.set(source);
   }
 }
 

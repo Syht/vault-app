@@ -87,6 +87,30 @@ describe('Personal tracking on catalog details', () => {
     return control.selectedOptions.item(0)?.textContent?.trim();
   }
 
+  function ratingControl(): HTMLElement {
+    return tracking().querySelector('[role="slider"]')!;
+  }
+
+  function shownRating(): string | undefined {
+    return tracking().querySelector('.tracking-rating-value')?.textContent?.trim();
+  }
+
+  function dispatchRatingPointer(type: string, value: number, pointerType = 'mouse', buttons = 0): void {
+    const control = ratingControl();
+    control.getBoundingClientRect = () => ({ left: 0, width: 200 }) as DOMRect;
+    control.setPointerCapture = jest.fn();
+    control.hasPointerCapture = () => false;
+    const event = new MouseEvent(type, { clientX: value * 20 - 5, button: 0, buttons, bubbles: true });
+    Object.assign(event, { pointerType, pointerId: 1, isPrimary: true });
+    control.dispatchEvent(event);
+    harness.detectChanges();
+  }
+
+  function clickRating(value: number): void {
+    dispatchRatingPointer('pointerdown', value, 'mouse', 1);
+    dispatchRatingPointer('pointerup', value);
+  }
+
   function button(label: string): HTMLButtonElement {
     return Array.from(tracking().querySelectorAll('button')).find(
       element => (element.getAttribute('aria-label') ?? element.textContent?.trim()) === label,
@@ -182,17 +206,12 @@ describe('Personal tracking on catalog details', () => {
 
   it('serializes progress, status and half-step rating writes and updates the shared average from the server', async () => {
     await open(book, entry(book, { page: 7, personalRating: 8 }));
-    const rating = field('rating') as HTMLSelectElement;
-    expect(Array.from(rating.options, option => option.textContent?.trim())).toEqual([
-      'No rating',
-      ...Array.from({ length: 19 }, (_, index) => (1 + index / 2).toFixed(1)),
-    ]);
 
     update('page', '12');
     click('Save progress');
     const progressWrite = http.expectOne({ method: 'PUT', url: `${endpoint}/progress` });
     update('status', 'Finished');
-    update('rating', '9.5');
+    clickRating(9.5);
     http.expectNone(`${endpoint}/progress-state`);
     http.expectNone(`${endpoint}/rating`);
 
@@ -208,25 +227,99 @@ describe('Personal tracking on catalog details', () => {
     harness.detectChanges();
     expect(selected('status')).toBe('Finished');
     expect(field('page').value).toBe('12');
-    expect(selected('rating')).toBe('9.5');
+    expect(shownRating()).toBe('9.5 / 10');
     expectCatalogStatus('In your library', '8.75');
   });
 
   it('clears the rating and permits retrying a failed shared-average refresh without repeating the deletion', async () => {
     await open(book, entry(book, { personalRating: 9.5 }));
-    update('rating', 'No rating');
+    click('Clear rating');
     http.expectOne({ method: 'DELETE', url: `${endpoint}/rating` }).flush(null, { status: 204, statusText: 'No Content' });
     http.expectOne({ method: 'GET', url: catalogEndpoint }).flush(null, { status: 503, statusText: 'Service Unavailable' });
     harness.detectChanges();
-    expect(selected('rating')).toBe('No rating');
+    expect(shownRating()).toBe('No rating');
     expect(tracking().querySelector('[role="alert"]')?.textContent).toMatch(/shared average/i);
 
     click('Refresh shared average');
     http.expectNone(`${endpoint}/rating`);
     http.expectOne({ method: 'GET', url: catalogEndpoint }).flush({ ...book, overallRating: 7.5 });
     harness.detectChanges();
-    expect(selected('rating')).toBe('No rating');
+    expect(shownRating()).toBe('No rating');
     expectCatalogStatus('In your library', '7.50');
+  });
+
+  it('previews hovered half stars without saving and restores the current value on leave', async () => {
+    await open(book, entry(book, { personalRating: 8 }));
+
+    dispatchRatingPointer('pointermove', 3.5);
+    expect(shownRating()).toBe('3.5 / 10');
+    expect(ratingControl().querySelectorAll('.tracking-star-fill')).toHaveLength(4);
+    expect(ratingControl().querySelectorAll('.tracking-star-half')).toHaveLength(1);
+    expect(ratingControl().getAttribute('aria-valuenow')).toBe('8');
+    dispatchRatingPointer('pointerleave', 3.5);
+    expect(shownRating()).toBe('8.0 / 10');
+    http.expectNone(`${endpoint}/rating`);
+  });
+
+  it.each(['mouse', 'touch'])('saves only the final half-step after continuous %s movement', async pointerType => {
+    await open(book, entry(book, { personalRating: 8 }));
+    dispatchRatingPointer('pointerdown', 1.5, pointerType, 1);
+    expect(shownRating()).toBe('1.5 / 10');
+    dispatchRatingPointer('pointermove', 6, pointerType, 1);
+    expect(shownRating()).toBe('6.0 / 10');
+    dispatchRatingPointer('pointermove', 5.5, pointerType, 1);
+    expect(shownRating()).toBe('5.5 / 10');
+    http.expectNone(`${endpoint}/rating`);
+
+    dispatchRatingPointer('pointerup', 4.5, pointerType);
+    const request = http.expectOne({ method: 'PUT', url: `${endpoint}/rating` });
+    expect(request.request.body).toEqual({ personalRating: 4.5 });
+    request.flush(entry(book, { personalRating: 4.5 }));
+    dispatchRatingPointer('lostpointercapture', 4.5, pointerType);
+    expect(shownRating()).toBe('4.5 / 10');
+    http.expectNone(`${endpoint}/rating`);
+  });
+
+  it.each(['pointercancel', 'lostpointercapture'])('cancels the preview on %s and ignores a late release', async event => {
+    await open(book, entry(book, { personalRating: 8 }));
+    dispatchRatingPointer('pointerdown', 2.5, 'touch', 1);
+    expect(shownRating()).toBe('2.5 / 10');
+
+    dispatchRatingPointer(event, 2.5, 'touch');
+    dispatchRatingPointer('pointerup', 2.5, 'touch');
+    expect(shownRating()).toBe('8.0 / 10');
+    http.expectNone(`${endpoint}/rating`);
+  });
+
+  it('cancels a keyboard-focused drag with Escape and releases the active pointer', async () => {
+    await open(book, entry(book, { personalRating: 8 }));
+    dispatchRatingPointer('pointerdown', 2.5, 'mouse', 1);
+    expect(shownRating()).toBe('2.5 / 10');
+
+    const control = ratingControl();
+    control.hasPointerCapture = () => true;
+    control.releasePointerCapture = jest.fn();
+    control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(control.releasePointerCapture).toHaveBeenCalledWith(1);
+    dispatchRatingPointer('pointerup', 2.5);
+    expect(shownRating()).toBe('8.0 / 10');
+    http.expectNone(`${endpoint}/rating`);
+  });
+
+  it('supports keyboard half steps, clamps at the minimum, and restores the saved value on error', async () => {
+    await open(book, entry(book, { personalRating: 1 }));
+    ratingControl().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    http.expectNone(`${endpoint}/rating`);
+
+    ratingControl().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    harness.detectChanges();
+    expect(shownRating()).toBe('1.5 / 10');
+    const request = http.expectOne({ method: 'PUT', url: `${endpoint}/rating` });
+    expect(request.request.body).toEqual({ personalRating: 1.5 });
+    request.flush(null, { status: 503, statusText: 'Service Unavailable' });
+    harness.detectChanges();
+    expect(shownRating()).toBe('1.0 / 10');
+    expect(tracking().querySelector('[role="alert"]')?.textContent).toMatch(/rating could not be saved/i);
   });
 
   it('adds an existing catalog work, then requires confirmation to remove only its personal entry', async () => {
@@ -298,7 +391,7 @@ describe('Personal tracking on catalog details', () => {
     update('page', '12');
     click('Save progress');
     const progressWrite = http.expectOne({ method: 'PUT', url: `${endpoint}/progress` });
-    update('rating', '9.5');
+    clickRating(9.5);
     http.expectNone(`${endpoint}/rating`);
 
     await harness.navigateByUrl('/catalog/22');
@@ -326,14 +419,14 @@ describe('Personal tracking on catalog details', () => {
       update('page', '12');
       click('Save progress');
       const progressWrite = http.expectOne({ method: 'PUT', url: `${endpoint}/progress` });
-      update('rating', '9.5');
+      clickRating(9.5);
       http.expectNone(`${endpoint}/rating`);
 
       storage.clearAuthenticationToken();
       progressWrite.flush(entry(book, { page: 12, personalRating: 8 }));
       harness.detectChanges();
       http.expectNone(`${endpoint}/rating`);
-      expect(selected('rating')).toBe('8.0');
+      expect(shownRating()).toBe('8.0 / 10');
     } finally {
       storage.clearAuthenticationToken();
     }

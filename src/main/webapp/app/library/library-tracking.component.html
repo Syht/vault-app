@@ -70,26 +70,43 @@
     }
 
     <div class="tracking-rating">
-      <label id="tracking-rating-label" class="form-label" for="tracking-rating">My rating</label>
+      <p id="tracking-rating-label" class="form-label">My rating</p>
+      @let shownRating = displayedRating();
       <div class="tracking-rating-row">
-        <p class="tracking-rating-value" [class.vault-rating]="tracking.personalRating != null">
-          @if (tracking.personalRating != null) {
-            {{ tracking.personalRating | number: '1.1-1' }} / 10
+        <p class="tracking-rating-value" [class.vault-rating]="shownRating != null">
+          @if (shownRating != null) {
+            {{ shownRating | number: '1.1-1' }} / 10
           } @else {
             No rating
           }
         </p>
-        <select id="tracking-rating" class="form-select tracking-control" [formControl]="rating">
-          <option [ngValue]="null">No rating</option>
-          @for (value of ratingOptions; track value) {
-            <option [ngValue]="value">{{ value | number: '1.1-1' }}</option>
-          }
-        </select>
+        <button class="btn vault-button" type="button" [disabled]="membershipBusy() || rating() == null" (click)="clearRating()">
+          <fa-icon [icon]="clear" aria-hidden="true" /> Clear rating
+        </button>
       </div>
-      <div class="tracking-stars" aria-hidden="true">
+      <div
+        #ratingControl
+        id="tracking-rating"
+        class="tracking-stars"
+        role="slider"
+        tabindex="0"
+        aria-labelledby="tracking-rating-label"
+        aria-valuemin="1"
+        aria-valuemax="10"
+        [attr.aria-valuenow]="rating() ?? 1"
+        [attr.aria-valuetext]="rating() == null ? 'No rating' : (rating() | number: '1.1-1') + ' out of 10'"
+        [attr.aria-disabled]="membershipBusy()"
+        (pointerdown)="startRatingPointer($event, ratingControl)"
+        (pointermove)="moveRatingPointer($event, ratingControl)"
+        (pointerleave)="leaveRatingPointer()"
+        (pointerup)="finishRatingPointer($event, ratingControl)"
+        (pointercancel)="cancelRatingPointer($event)"
+        (lostpointercapture)="cancelRatingPointer($event)"
+        (keydown)="rateWithKeyboard($event)"
+      >
         @for (index of stars; track index) {
-          @let value = (tracking.personalRating ?? 0) - index;
-          <span class="tracking-star">
+          @let value = (shownRating ?? 0) - index;
+          <span class="tracking-star" aria-hidden="true">
             <fa-icon [icon]="star" />
             @if (value > 0) {
               <fa-icon class="vault-rating tracking-star-fill" [class.tracking-star-half]="value === 0.5" [icon]="star" />

@@ -70,8 +70,9 @@ export class LibraryTrackingComponent implements OnInit {
   protected readonly stateLabels = PROGRESS_STATE_LABELS;
   protected readonly statuses = PROGRESS_STATES;
   protected readonly maxPosition = MAX_POSITION;
-  protected readonly ratingOptions = Array.from({ length: 19 }, (_, index) => 1 + index / 2);
   protected readonly stars = Array.from({ length: 10 }, (_, index) => index);
+  protected readonly rating = signal<number | null>(null);
+  protected readonly displayedRating = computed(() => this.ratingPreview() ?? this.rating());
   protected readonly fields = computed<readonly ProgressField[]>(() => PROGRESS_FIELDS[this.media().mediaType]);
   protected readonly entry = signal<LibraryEntry | null>(null);
   protected readonly loading = signal(false);
@@ -84,7 +85,6 @@ export class LibraryTrackingComponent implements OnInit {
   protected readonly averageRefreshing = signal(false);
   protected readonly positionInvalid = signal(false);
   protected readonly status = new FormControl<ProgressState>('TO_CONSUME', { nonNullable: true });
-  protected readonly rating = new FormControl<number | null>(null);
   protected readonly progress = new FormGroup({
     page: new FormControl<number | null>(null),
     volume: new FormControl<number | null>(null),
@@ -101,6 +101,8 @@ export class LibraryTrackingComponent implements OnInit {
   private readonly confirmCancel = viewChild<ElementRef<HTMLButtonElement>>('confirmCancel');
   private readonly removeButton = viewChild<ElementRef<HTMLButtonElement>>('removeButton');
   private readonly loads = new Subject<number>();
+  private readonly ratingPreview = signal<number | null>(null);
+  private ratingPointer: { id: number; control: HTMLElement } | null = null;
   private statusRevision = 0;
   private ratingRevision = 0;
   private progressRevision = 0;
@@ -132,7 +134,6 @@ export class LibraryTrackingComponent implements OnInit {
       .subscribe();
 
     this.status.valueChanges.pipe(takeUntilDestroyed()).subscribe(value => this.saveStatus(value));
-    this.rating.valueChanges.pipe(takeUntilDestroyed()).subscribe(value => this.saveRating(value));
     this.progress.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.progressRevision++;
       this.positionInvalid.set(false);
@@ -179,7 +180,7 @@ export class LibraryTrackingComponent implements OnInit {
   protected remove(): void {
     this.membershipBusy.set(true);
     this.status.disable({ emitEvent: false });
-    this.rating.disable({ emitEvent: false });
+    this.cancelRatingPointer();
     this.progress.disable({ emitEvent: false });
     this.enqueue({
       request: () =>
@@ -193,7 +194,6 @@ export class LibraryTrackingComponent implements OnInit {
           finalize(() => {
             this.membershipBusy.set(false);
             this.status.enable({ emitEvent: false });
-            this.rating.enable({ emitEvent: false });
             this.progress.enable({ emitEvent: false });
           }),
         ),
@@ -250,6 +250,100 @@ export class LibraryTrackingComponent implements OnInit {
     this.enqueue({ request: () => this.refreshAverage(), failureMessage: '' });
   }
 
+  protected startRatingPointer(event: PointerEvent, control: HTMLElement): void {
+    if (this.membershipBusy() || this.ratingPointer != null || !event.isPrimary || event.button !== 0) {
+      return;
+    }
+
+    event.preventDefault();
+    control.focus({ preventScroll: true });
+    control.setPointerCapture(event.pointerId);
+    this.ratingPointer = { id: event.pointerId, control };
+    this.ratingPreview.set(this.ratingAt(event, control));
+  }
+
+  protected moveRatingPointer(event: PointerEvent, control: HTMLElement): void {
+    if (
+      !this.membershipBusy() &&
+      (this.ratingPointer?.id === event.pointerId ||
+        (this.ratingPointer == null && event.isPrimary && event.pointerType !== 'touch' && event.buttons === 0))
+    ) {
+      this.ratingPreview.set(this.ratingAt(event, control));
+    }
+  }
+
+  protected leaveRatingPointer(): void {
+    if (this.ratingPointer == null) {
+      this.ratingPreview.set(null);
+    }
+  }
+
+  protected finishRatingPointer(event: PointerEvent, control: HTMLElement): void {
+    if (this.ratingPointer?.id === event.pointerId) {
+      this.cancelRatingPointer();
+      this.saveRating(this.ratingAt(event, control));
+    }
+  }
+
+  protected cancelRatingPointer(event?: PointerEvent): void {
+    const pointer = this.ratingPointer;
+    if (!event || pointer?.id === event.pointerId) {
+      this.ratingPointer = null;
+      this.ratingPreview.set(null);
+      if (pointer?.control.hasPointerCapture(pointer.id)) {
+        pointer.control.releasePointerCapture(pointer.id);
+      }
+    }
+  }
+
+  protected rateWithKeyboard(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      if (this.ratingPointer != null || this.ratingPreview() != null) {
+        event.preventDefault();
+      }
+      this.cancelRatingPointer();
+      return;
+    }
+
+    const current = this.rating();
+    let next: number;
+    switch (event.key) {
+      case 'Home':
+        next = 1;
+        break;
+      case 'End':
+        next = 10;
+        break;
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        next = Math.max(1, (current ?? 1) - 0.5);
+        break;
+      case 'ArrowRight':
+      case 'ArrowUp':
+        next = Math.min(10, (current ?? 0.5) + 0.5);
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    if (this.ratingPointer == null) {
+      this.ratingPreview.set(null);
+      this.saveRating(next);
+    }
+  }
+
+  protected clearRating(): void {
+    this.cancelRatingPointer();
+    this.saveRating(null);
+  }
+
+  private ratingAt(event: PointerEvent, control: HTMLElement): number {
+    const { left, width } = control.getBoundingClientRect();
+    const halves = Math.ceil(((event.clientX - left) / width) * 20);
+    return Math.max(1, Math.min(10, halves / 2));
+  }
+
   private saveStatus(value: ProgressState): void {
     const revision = ++this.statusRevision;
     this.enqueue({
@@ -265,6 +359,11 @@ export class LibraryTrackingComponent implements OnInit {
   }
 
   private saveRating(value: number | null): void {
+    if (this.membershipBusy() || value === this.rating()) {
+      return;
+    }
+
+    this.rating.set(value);
     const revision = ++this.ratingRevision;
     const id = this.media().id;
     this.enqueue({
@@ -278,7 +377,7 @@ export class LibraryTrackingComponent implements OnInit {
       failureMessage: 'Your rating could not be saved. Try again.',
       restore: () => {
         if (revision === this.ratingRevision) {
-          this.rating.setValue(this.entry()?.personalRating ?? null, { emitEvent: false });
+          this.rating.set(this.entry()?.personalRating ?? null);
         }
       },
     });
@@ -321,7 +420,7 @@ export class LibraryTrackingComponent implements OnInit {
   private initializeEntry(entry: LibraryEntry): void {
     this.acceptEntry(entry);
     this.status.setValue(entry.progressState, { emitEvent: false });
-    this.rating.setValue(entry.personalRating ?? null, { emitEvent: false });
+    this.rating.set(entry.personalRating ?? null);
     this.syncProgress(entry);
   }
 

@@ -96,7 +96,6 @@ class MediaMapperTest {
         source.setReleaseState(ReleaseState.COMPLETE);
         source.setCreationDate(Instant.parse("2020-01-01T00:00:00Z"));
         source.setCoverImage(new byte[] { 1, 2 });
-        source.setThumbnail(new byte[] { 3, 4 });
         source.setGenres(new LinkedHashSet<>(List.of(existing, new Genre(null, MediaGenre.HORROR))));
         mapping.setSubtype().accept(source);
 
@@ -107,7 +106,6 @@ class MediaMapperTest {
         assertThat(dto).extracting(mapping.subtype()).isEqualTo("value");
         assertThat(dto.getGenres()).containsExactlyInAnyOrder(MediaGenre.FANTASY, MediaGenre.HORROR);
         assertThat(dto.getCoverImage()).containsExactly(1, 2).isNotSameAs(source.getCoverImage());
-        assertThat(dto.getThumbnail()).containsExactly(3, 4).isNotSameAs(source.getThumbnail());
 
         Media result = mapping.reverse().apply(dto, repository);
         assertThat(result.getId()).isEqualTo(id);
@@ -120,7 +118,6 @@ class MediaMapperTest {
         assertThat(result.getGenres()).extracting(Genre::getName).containsExactlyInAnyOrder(MediaGenre.FANTASY, MediaGenre.HORROR);
         assertThat(result.getGenres().stream().filter(g -> g.getName() == MediaGenre.HORROR).findFirst().orElseThrow().getId()).isNull();
         assertThat(result.getCoverImage()).containsExactly(1, 2).isNotSameAs(dto.getCoverImage());
-        assertThat(result.getThumbnail()).containsExactly(3, 4).isNotSameAs(dto.getThumbnail());
         result.getGenres().clear();
         assertThat(dto.getGenres()).hasSize(2);
         dto.getGenres().clear();

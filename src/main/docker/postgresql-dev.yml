@@ -1,0 +1,21 @@
+# Local development only; never use these defaults for production.
+name: vault-dev
+services:
+  postgresql:
+    image: postgres:16.4
+    environment:
+      POSTGRES_DB: vault
+      POSTGRES_USER: vault
+      POSTGRES_PASSWORD: ${VAULT_DEV_DB_PASSWORD:-vault-dev}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - '127.0.0.1:${VAULT_DEV_DB_PORT:-15432}:5432'
+    volumes:
+      - postgresql-data:/var/lib/postgresql/data
+
+volumes:
+  postgresql-data:

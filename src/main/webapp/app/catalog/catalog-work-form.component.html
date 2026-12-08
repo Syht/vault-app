@@ -124,14 +124,8 @@
           <div>
             <label class="form-label" for="work-cover">Cover image</label>
             <div class="work-cover-controls">
-              <input
-                id="work-cover"
-                class="form-control"
-                type="file"
-                accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp"
-                (change)="selectCover($event)"
-              />
-              @if (preview().coverImage || preview().thumbnail) {
+              <input id="work-cover" class="form-control" type="file" accept="image/png,image/jpeg" (change)="selectCover($event)" />
+              @if (preview().coverImage) {
                 <button class="btn vault-button" type="button" (click)="removeCover()">Remove cover</button>
               }
             </div>

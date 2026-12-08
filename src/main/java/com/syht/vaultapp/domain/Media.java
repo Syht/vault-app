@@ -79,8 +79,6 @@ public abstract class Media implements Serializable {
 
     private byte[] coverImage;
 
-    private byte[] thumbnail;
-
     @CreationTimestamp
     private Instant creationDate;
 

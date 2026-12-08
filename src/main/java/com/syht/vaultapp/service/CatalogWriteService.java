@@ -22,6 +22,7 @@ import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.service.CatalogWriteException.Reason;
 import com.syht.vaultapp.service.mapper.MediaMapper;
 import com.syht.vaultapp.shared.TitleNormalizer;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
@@ -49,6 +50,7 @@ public class CatalogWriteService {
     private final LibraryEntryRepository libraryEntryRepository;
     private final CatalogReadService catalogReadService;
     private final MediaMapper mediaMapper;
+    private final CoverImageProcessor coverImages;
 
     public MediaDTO create(MediaDTO dto) {
         validateNewWork(dto);
@@ -132,6 +134,14 @@ public class CatalogWriteService {
     }
 
     private <M extends Media, D extends MediaDTO> void applyDetails(M media, D dto, BiConsumer<D, M> replaceDetails) {
+        byte[] cover = dto.getCoverImage();
+        if (!Arrays.equals(cover, media.getCoverImage())) {
+            try {
+                media.setCoverImage(cover == null ? null : coverImages.optimize(cover));
+            } catch (IllegalArgumentException exception) {
+                throw new CatalogWriteException(Reason.INVALID_INPUT, exception.getMessage());
+            }
+        }
         Collection<Genre> genres = resolveGenres(dto.getGenres());
         replaceDetails.accept(dto, media);
         media.getGenres().retainAll(genres);

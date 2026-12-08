@@ -25,7 +25,6 @@ class MediaDiagnosticsTest {
         fixture.setCreationDate(Instant.EPOCH);
         fixture.setReleaseDate(LocalDate.of(2020, 1, 1));
         fixture.setCoverImage(new byte[] { 1, 2, 3 });
-        fixture.setThumbnail(new byte[] { 4, 5, 6 });
         fixture.setGenres(new UnreadableGenreSet());
         Media media = spy(fixture);
         doThrow(new AssertionError("Diagnostics must not read the genres getter")).when(media).getGenres();

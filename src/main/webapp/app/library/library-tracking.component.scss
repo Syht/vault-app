@@ -81,11 +81,6 @@
   justify-content: space-between;
 }
 
-.tracking-rating-row .form-select {
-  width: auto;
-  min-width: min(100%, 7.5rem);
-}
-
 .tracking-rating-value {
   font-size: 1.25rem;
   font-weight: 600;
@@ -94,8 +89,17 @@
 .tracking-stars {
   display: grid;
   grid-template-columns: repeat(10, minmax(0, 1fr));
+  align-items: center;
+  min-height: 2.75rem;
   margin-block: var(--vault-space-1);
   container-type: inline-size;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+
+  &[aria-disabled='true'] {
+    cursor: default;
+  }
 }
 
 .tracking-star {
