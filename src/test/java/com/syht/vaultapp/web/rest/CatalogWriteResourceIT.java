@@ -61,6 +61,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @TestPropertySource(properties = "spring.datasource.hikari.maximum-pool-size=2")
 class CatalogWriteResourceIT {
 
+    private static final String CATALOG = "/api/catalog";
+    private static final String WORK = CATALOG + "/{id}";
     private static final String READER = "user";
     private static final String OTHER_READER = "admin";
     private static final String RELEASE_DATE = "2020-05-01";
@@ -121,41 +123,43 @@ class CatalogWriteResourceIT {
 
     @ParameterizedTest
     @CsvSource({ "anime,studio", "book,author", "comics,scenarist", "film,director", "manga,mangaka", "series,showrunner" })
-    void createsReadsReplacesAndDeletesEverySubtype(String route, String subtypeField) throws Exception {
+    void createsReadsReplacesAndDeletesEverySubtype(String mediaType, String subtypeField) throws Exception {
         String title = title("Original");
-        ObjectNode original = request(route, title).put(subtypeField, "Original credit");
+        ObjectNode original = request(mediaType, title).put(subtypeField, "Original credit");
         original.putArray("genres").add("FANTASY").add("SCI-FI").add("SLICE OF LIFE").add("MARTIAL ARTS").add("POST-APOCALYPTIC");
-        long id = create(route, original);
+        long id = create(original);
 
-        as(READER, get("/api/{route}/{id}", route, id))
+        as(READER, get(WORK, id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(id))
             .andExpect(jsonPath("$.title").value(title))
-            .andExpect(jsonPath("$.mediaType").value(route))
+            .andExpect(jsonPath("$.mediaType").value(mediaType))
             .andExpect(jsonPath("$.genres", containsInAnyOrder("FANTASY", "SCI-FI", "SLICE OF LIFE", "MARTIAL ARTS", "POST-APOCALYPTIC")))
             .andExpect(jsonPath("$." + subtypeField).value("Original credit"));
 
         String updatedTitle = title("Replacement");
-        ObjectNode replacement = request(route, updatedTitle).put(subtypeField, "Updated credit").put("releaseState", "ONGOING");
+        ObjectNode replacement = request(mediaType, updatedTitle).put(subtypeField, "Updated credit").put("releaseState", "ONGOING");
         replacement.putArray("genres").add("COMEDY");
-        send(READER, put("/api/{route}/{id}", route, id), replacement)
+        send(READER, put(WORK, id), replacement)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(id))
+            .andExpect(jsonPath("$.mediaType").value(mediaType))
+            .andExpect(jsonPath("$." + subtypeField).value("Updated credit"))
             .andExpect(jsonPath("$.inLibrary").value(false));
-        as(READER, get("/api/{route}/{id}", route, id))
+        as(READER, get(WORK, id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.title").value(updatedTitle))
             .andExpect(jsonPath("$.releaseState").value("ONGOING"))
             .andExpect(jsonPath("$.genres", containsInAnyOrder("COMEDY")))
             .andExpect(jsonPath("$." + subtypeField).value("Updated credit"));
-        as(READER, get("/api/{route}", route).param("title", updatedTitle).param("genre", "COMEDY"))
+        as(READER, get(CATALOG).param("title", updatedTitle).param("genre", "COMEDY"))
             .andExpect(status().isOk())
             .andExpect(header().string("X-Total-Count", "1"))
             .andExpect(jsonPath("$[0].id").value(id));
-        as(READER, get("/api/{route}", route).param("title", title)).andExpect(jsonPath("$.length()").value(0));
+        as(READER, get(CATALOG).param("title", title)).andExpect(jsonPath("$.length()").value(0));
 
-        as(READER, delete("/api/{route}/{id}", route, id)).andExpect(status().isNoContent());
-        as(READER, get("/api/{route}/{id}", route, id)).andExpect(status().isNotFound());
+        as(READER, delete(WORK, id)).andExpect(status().isNoContent());
+        as(READER, get(WORK, id)).andExpect(status().isNotFound());
         assertThat(mediaRepository.findById(id)).isEmpty();
     }
 
@@ -173,7 +177,7 @@ class CatalogWriteResourceIT {
             .put("volumeCount", 10)
             .put("demographic", "SHONEN");
         original.putArray("genres").add("FANTASY");
-        long id = create("manga", original);
+        long id = create(original);
         var creationDate = mediaRepository.findById(id).orElseThrow().getCreationDate();
         assertThat(creationDate).isNotNull();
         long firstEntryId = addLibraryEntry(READER, id, ProgressState.IN_PROGRESS, 14, "7.5");
@@ -182,14 +186,14 @@ class CatalogWriteResourceIT {
         ObjectNode replacement = request("manga", title("Retitled")).put("id", id).put("inLibrary", false).put("overallRating", 1);
         replacement.putNull("description");
         replacement.putNull("illustrator");
-        send(READER, put("/api/manga/{id}", id), replacement)
+        send(READER, put(WORK, id), replacement)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(id))
             .andExpect(jsonPath("$.inLibrary").value(true))
             .andExpect(jsonPath("$.overallRating").value(8.25))
             .andExpect(jsonPath("$.personalRating").doesNotHaveJsonPath());
 
-        as(OTHER_READER, get("/api/manga/{id}", id))
+        as(OTHER_READER, get(WORK, id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.title").value(title("Retitled")))
             .andExpect(jsonPath("$.mediaType").value("manga"))
@@ -218,7 +222,7 @@ class CatalogWriteResourceIT {
     void clearsGenresForExplicitNullOrEmptyArray(boolean sendNull) throws Exception {
         ObjectNode original = request("book", title("Genres"));
         original.putArray("genres").add("FANTASY");
-        long id = create("book", original);
+        long id = create(original);
         ObjectNode replacement = request("book", title("Genres"));
         if (sendNull) {
             replacement.putNull("genres");
@@ -226,8 +230,8 @@ class CatalogWriteResourceIT {
             replacement.putArray("genres");
         }
 
-        send(READER, put("/api/book/{id}", id), replacement).andExpect(status().isOk());
-        as(READER, get("/api/book/{id}", id)).andExpect(status().isOk()).andExpect(jsonPath("$.genres").isEmpty());
+        send(READER, put(WORK, id), replacement).andExpect(status().isOk());
+        as(READER, get(WORK, id)).andExpect(status().isOk()).andExpect(jsonPath("$.genres").isEmpty());
     }
 
     @ParameterizedTest
@@ -237,24 +241,21 @@ class CatalogWriteResourceIT {
         String originalTitle = title("Édition originale");
         String normalizedMatch = "\t" + title("E\u0301DITION\u00A0  ORIGINALE") + " ";
         String distinctDate = date == null ? RELEASE_DATE : null;
-        long originalId = create("manga", request("manga", originalTitle).put("releaseDate", date));
-        long editableId = create("manga", request("manga", originalTitle).put("releaseDate", distinctDate));
-        create("book", request("book", originalTitle).put("releaseDate", date));
-        create("manga", request("manga", originalTitle).put("releaseDate", "2021-05-01"));
+        long originalId = create(request("manga", originalTitle).put("releaseDate", date));
+        long editableId = create(request("manga", originalTitle).put("releaseDate", distinctDate));
+        create(request("book", originalTitle).put("releaseDate", date));
+        create(request("manga", originalTitle).put("releaseDate", "2021-05-01"));
 
+        assertConflict(send(READER, post(CATALOG), request("manga", normalizedMatch).put("releaseDate", date)), "error.catalog.duplicate");
         assertConflict(
-            send(READER, post("/api/manga"), request("manga", normalizedMatch).put("releaseDate", date)),
+            send(READER, put(WORK, editableId), request("manga", normalizedMatch).put("releaseDate", date)),
             "error.catalog.duplicate"
         );
-        assertConflict(
-            send(READER, put("/api/manga/{id}", editableId), request("manga", normalizedMatch).put("releaseDate", date)),
-            "error.catalog.duplicate"
-        );
-        as(READER, get("/api/manga/{id}", editableId))
+        as(READER, get(WORK, editableId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.title").value(originalTitle))
             .andExpect(jsonPath("$.releaseDate").value(distinctDate));
-        as(READER, get("/api/manga/{id}", originalId)).andExpect(status().isOk());
+        as(READER, get(WORK, originalId)).andExpect(status().isOk());
         assertThat(mediaRepository.findByTitleContainingIgnoreCase(testKey)).hasSize(4);
     }
 
@@ -268,8 +269,8 @@ class CatalogWriteResourceIT {
         try (var executor = Executors.newFixedThreadPool(2)) {
             ObjectNode original = request("film", title).put("releaseDate", date);
             ObjectNode duplicate = request("film", " " + title.toUpperCase(Locale.ROOT)).put("releaseDate", date);
-            var first = executor.submit(() -> createConcurrently("film", original, writersReady));
-            var second = executor.submit(() -> createConcurrently("film", duplicate, writersReady));
+            var first = executor.submit(() -> createConcurrently(original, writersReady));
+            var second = executor.submit(() -> createConcurrently(duplicate, writersReady));
 
             assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))).containsExactlyInAnyOrder(201, 409);
         }
@@ -298,8 +299,8 @@ class CatalogWriteResourceIT {
             ObjectNode secondPayload = request("book", title("Second genre use"));
             secondPayload.putArray("genres").add("STEAMPUNK");
             try (var executor = Executors.newFixedThreadPool(2)) {
-                var first = executor.submit(() -> createConcurrently("film", firstPayload, writersReady));
-                var second = executor.submit(() -> createConcurrently("book", secondPayload, writersReady));
+                var first = executor.submit(() -> createConcurrently(firstPayload, writersReady));
+                var second = executor.submit(() -> createConcurrently(secondPayload, writersReady));
                 assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))).containsExactly(201, 201);
             }
             long genreId = genreRepository.findByName(MediaGenre.STEAMPUNK).orElseThrow().getId();
@@ -317,31 +318,45 @@ class CatalogWriteResourceIT {
     }
 
     @Test
-    void rejectsWritesToAnotherSubtypeAndProtectsReferencedMediaAndSharedGenres() throws Exception {
+    void preservesAnExistingWorkWhenItsTypeCannotBeReplaced() throws Exception {
+        ObjectNode original = request("manga", title("Original work")).put("mangaka", "Original creator");
+        long id = create(original);
+        ObjectNode replacement = request("book", title("Replacement work")).put("author", "Proposed creator");
+
+        send(READER, put(WORK, id), replacement).andExpect(status().isBadRequest());
+        send(READER, put(WORK, Long.MAX_VALUE), replacement).andExpect(status().isNotFound());
+        as(READER, get(WORK, id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.mediaType").value("manga"))
+            .andExpect(jsonPath("$.title").value(original.get("title").asText()))
+            .andExpect(jsonPath("$.mangaka").value("Original creator"))
+            .andExpect(jsonPath("$.author").doesNotHaveJsonPath());
+        assertThat(mediaRepository.findByTitleContainingIgnoreCase(testKey)).hasSize(1);
+    }
+
+    @Test
+    void protectsReferencedMediaAndSharedGenres() throws Exception {
         ObjectNode tracked = request("manga", title("Tracked manga"));
         tracked.putArray("genres").add("FANTASY");
         ObjectNode book = request("book", title("Shared genre"));
         book.putArray("genres").add("FANTASY");
-        long mangaId = create("manga", tracked);
-        long bookId = create("book", book);
+        long mangaId = create(tracked);
+        long bookId = create(book);
         long genreId = genreRepository.findByName(MediaGenre.FANTASY).orElseThrow().getId();
         long entryId = addLibraryEntry(OTHER_READER, mangaId, ProgressState.IN_PROGRESS, 2, "8");
 
-        send(READER, put("/api/book/{id}", mangaId), book).andExpect(status().isNotFound());
-        as(READER, delete("/api/book/{id}", mangaId)).andExpect(status().isNotFound());
-        send(READER, put("/api/book/{id}", Long.MAX_VALUE), book).andExpect(status().isNotFound());
-        as(READER, delete("/api/book/{id}", Long.MAX_VALUE)).andExpect(status().isNotFound());
-        assertConflict(as(READER, delete("/api/manga/{id}", mangaId)), "error.catalog.referenced");
-        as(READER, get("/api/manga/{id}", mangaId))
+        as(READER, delete(WORK, Long.MAX_VALUE)).andExpect(status().isNotFound());
+        assertConflict(as(READER, delete(WORK, mangaId)), "error.catalog.referenced");
+        as(READER, get(WORK, mangaId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.title").value(tracked.get("title").asText()))
             .andExpect(jsonPath("$.genres[0]").value("FANTASY"))
             .andExpect(jsonPath("$.inLibrary").value(false));
 
         libraryEntryRepository.deleteById(entryId);
-        as(READER, get("/api/manga/{id}", mangaId)).andExpect(status().isOk());
-        as(READER, delete("/api/manga/{id}", mangaId)).andExpect(status().isNoContent());
-        as(READER, get("/api/book/{id}", bookId)).andExpect(status().isOk()).andExpect(jsonPath("$.genres[0]").value("FANTASY"));
+        as(READER, get(WORK, mangaId)).andExpect(status().isOk());
+        as(READER, delete(WORK, mangaId)).andExpect(status().isNoContent());
+        as(READER, get(WORK, bookId)).andExpect(status().isOk()).andExpect(jsonPath("$.genres[0]").value("FANTASY"));
         assertThat(genreRepository.findByName(MediaGenre.FANTASY)).get().extracting(genre -> genre.getId()).isEqualTo(genreId);
         assertThat(jdbcTemplate.queryForObject("select count(*) from media_genre where media_id = ?", Integer.class, mangaId)).isZero();
     }
@@ -349,7 +364,7 @@ class CatalogWriteResourceIT {
     @Test
     @Timeout(30)
     void translatesTheDeleteForeignKeyConflictWhenAReferenceCommitsDuringDeletion() throws Exception {
-        long id = create("manga", request("manga", title("Concurrent reference")));
+        long id = create(request("manga", title("Concurrent reference")));
         try (var executor = Executors.newSingleThreadExecutor()) {
             var deletingRequest = transactions.execute(status -> {
                 addLibraryEntry(OTHER_READER, id, ProgressState.IN_PROGRESS, 3, "8");
@@ -357,7 +372,7 @@ class CatalogWriteResourceIT {
                 int referencingSession = jdbcTemplate.queryForObject("select pg_backend_pid()", Integer.class);
 
                 var deletion = executor.submit(() -> {
-                    assertConflict(as(READER, delete("/api/manga/{id}", id)), "error.catalog.referenced");
+                    assertConflict(as(READER, delete(WORK, id)), "error.catalog.referenced");
                     return null;
                 });
                 // The library row is invisible to the precheck until this transaction commits.
@@ -379,43 +394,55 @@ class CatalogWriteResourceIT {
             });
             deletingRequest.get(10, TimeUnit.SECONDS);
         }
-        as(OTHER_READER, get("/api/manga/{id}", id)).andExpect(status().isOk()).andExpect(jsonPath("$.inLibrary").value(true));
+        as(OTHER_READER, get(WORK, id)).andExpect(status().isOk()).andExpect(jsonPath("$.inLibrary").value(true));
     }
 
     @Test
     void rejectsAnonymousRequestsAndInvalidWriteData() throws Exception {
         ObjectNode payload = request("manga", title("Validation"));
-        long id = create("manga", payload);
-        mockMvc.perform(json(post("/api/manga"), payload)).andExpect(status().isUnauthorized());
-        mockMvc.perform(json(put("/api/manga/{id}", id), payload)).andExpect(status().isUnauthorized());
-        mockMvc.perform(delete("/api/manga/{id}", id)).andExpect(status().isUnauthorized());
+        long id = create(payload);
+        mockMvc.perform(json(post(CATALOG), payload)).andExpect(status().isUnauthorized());
+        mockMvc.perform(json(put(WORK, id), payload)).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(WORK, id)).andExpect(status().isUnauthorized());
 
-        send(READER, post("/api/manga"), payload.deepCopy().put("id", id)).andExpect(status().isBadRequest());
-        send(READER, put("/api/manga/{id}", id), payload.deepCopy().put("id", id + 1)).andExpect(status().isBadRequest());
-        send(READER, post("/api/manga"), payload.deepCopy().put("title", "\t\u00A0 ")).andExpect(status().isBadRequest());
-        send(READER, put("/api/manga/{id}", id), payload.deepCopy().put("title", "a".repeat(256))).andExpect(status().isBadRequest());
-        send(READER, put("/api/manga/{id}", id), payload.deepCopy().putNull("releaseState")).andExpect(status().isBadRequest());
-        send(READER, put("/api/manga/{id}", id), payload.deepCopy().put("mediaType", "book")).andExpect(status().isBadRequest());
+        send(READER, post(CATALOG), payload.deepCopy().put("id", id)).andExpect(status().isBadRequest());
+        send(READER, put(WORK, id), payload.deepCopy().put("id", id + 1)).andExpect(status().isBadRequest());
+        send(READER, post(CATALOG), payload.deepCopy().put("title", "\t\u00A0 ")).andExpect(status().isBadRequest());
+        send(READER, put(WORK, id), payload.deepCopy().put("title", "a".repeat(256))).andExpect(status().isBadRequest());
+        send(READER, put(WORK, id), payload.deepCopy().putNull("releaseState")).andExpect(status().isBadRequest());
         ObjectNode nullGenre = payload.deepCopy();
         nullGenre.putArray("genres").addNull();
-        send(READER, put("/api/manga/{id}", id), nullGenre).andExpect(status().isBadRequest());
+        send(READER, put(WORK, id), nullGenre).andExpect(status().isBadRequest());
+        assertThat(mediaRepository.findByTitleContainingIgnoreCase(testKey)).hasSize(1);
+    }
+
+    @Test
+    void rejectsMissingNullAndUnknownDiscriminators() throws Exception {
+        ObjectNode payload = request("manga", title("Discriminator validation"));
+        long id = create(payload);
+        ObjectNode missing = payload.deepCopy();
+        missing.remove("mediaType");
+        for (ObjectNode invalid : List.of(missing, payload.deepCopy().putNull("mediaType"), payload.deepCopy().put("mediaType", "game"))) {
+            send(READER, post(CATALOG), invalid).andExpect(status().isBadRequest());
+            send(READER, put(WORK, id), invalid).andExpect(status().isBadRequest());
+        }
         assertThat(mediaRepository.findByTitleContainingIgnoreCase(testKey)).hasSize(1);
     }
 
     @Test
     void rejectsUnsupportedStorageValuesWithoutPersistingPartialChanges() throws Exception {
         ObjectNode valid = request("film", title("Storage validation")).put("director", "Original director").put("budget", 42);
-        long id = create("film", valid);
+        long id = create(valid);
         ObjectNode oversized = valid.deepCopy().put("director", "Director ".repeat(40));
-        send(READER, put("/api/film/{id}", id), oversized)
+        send(READER, put(WORK, id), oversized)
             .andExpect(status().isBadRequest())
             .andExpect(content().string(not(containsString("character varying"))));
-        send(READER, put("/api/film/{id}", id), valid.deepCopy().put("budget", new BigDecimal("1e15"))).andExpect(status().isBadRequest());
-        send(READER, post("/api/film"), request("film", title("Invalid budget")).put("budget", new BigDecimal("1e400"))).andExpect(
+        send(READER, put(WORK, id), valid.deepCopy().put("budget", new BigDecimal("1e15"))).andExpect(status().isBadRequest());
+        send(READER, post(CATALOG), request("film", title("Invalid budget")).put("budget", new BigDecimal("1e400"))).andExpect(
             status().isBadRequest()
         );
 
-        as(READER, get("/api/film/{id}", id))
+        as(READER, get(WORK, id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.director").value("Original director"))
             .andExpect(jsonPath("$.budget").value(42.0));
@@ -432,10 +459,10 @@ class CatalogWriteResourceIT {
             .andExpect(content().string(not(containsString("library_entry"))));
     }
 
-    private int createConcurrently(String route, ObjectNode payload, CountDownLatch writersReady) throws Exception {
+    private int createConcurrently(ObjectNode payload, CountDownLatch writersReady) throws Exception {
         writersReady.countDown();
         assertThat(writersReady.await(5, TimeUnit.SECONDS)).isTrue();
-        var response = send(READER, post("/api/{route}", route), payload).andReturn().getResponse();
+        var response = send(READER, post(CATALOG), payload).andReturn().getResponse();
         if (response.getStatus() == 409) {
             var problem = objectMapper.readTree(response.getContentAsString());
             assertThat(problem.path("status").asInt()).isEqualTo(409);
@@ -445,17 +472,17 @@ class CatalogWriteResourceIT {
         return response.getStatus();
     }
 
-    private long create(String route, ObjectNode payload) throws Exception {
-        var response = send(READER, post("/api/{route}", route), payload)
+    private long create(ObjectNode payload) throws Exception {
+        var response = send(READER, post(CATALOG), payload)
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.mediaType").value(route))
+            .andExpect(jsonPath("$.mediaType").value(payload.get("mediaType").asText()))
             .andExpect(jsonPath("$.inLibrary").value(false))
             .andExpect(jsonPath("$.overallRating").doesNotHaveJsonPath())
             .andReturn()
             .getResponse();
         long id = objectMapper.readTree(response.getContentAsString()).path("id").asLong();
         assertThat(id).isPositive();
-        assertThat(response.getHeader(HttpHeaders.LOCATION)).isEqualTo("/api/" + route + "/" + id);
+        assertThat(response.getHeader(HttpHeaders.LOCATION)).isEqualTo(CATALOG + "/" + id);
         return id;
     }
 
@@ -487,8 +514,8 @@ class CatalogWriteResourceIT {
         return "Catalog write " + testKey + " " + suffix;
     }
 
-    private ObjectNode request(String route, String title) {
-        return objectMapper.createObjectNode().put("mediaType", route).put("title", title).put("releaseState", "COMPLETE");
+    private ObjectNode request(String mediaType, String title) {
+        return objectMapper.createObjectNode().put("mediaType", mediaType).put("title", title).put("releaseState", "COMPLETE");
     }
 
     private ResultActions send(String login, MockHttpServletRequestBuilder request, ObjectNode payload) throws Exception {

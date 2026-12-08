@@ -357,7 +357,7 @@ class LibraryResourceIT {
         assertThat(entryCount(mediaId)).isEqualTo(1);
 
         as(otherUser, delete(ENTRY, mediaId)).andExpect(status().isNoContent());
-        as(otherUser, get("/api/manga/{id}", mediaId))
+        as(otherUser, get("/api/catalog/{id}", mediaId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.title").value(title))
             .andExpect(jsonPath("$.inLibrary").value(false))
@@ -508,7 +508,7 @@ class LibraryResourceIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.personalRating").value(10.0))
             .andExpect(jsonPath("$.media.overallRating").value(9.25));
-        as(otherUser, get("/api/manga/{id}", mediaId))
+        as(otherUser, get("/api/catalog/{id}", mediaId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.overallRating").value(9.25))
             .andExpect(jsonPath("$.personalRating").doesNotHaveJsonPath())
@@ -529,7 +529,9 @@ class LibraryResourceIT {
             .andExpect(jsonPath("$.personalRating").value(8.5));
 
         as(otherUser, delete(RATING, mediaId)).andExpect(status().isNoContent());
-        as(owner, get("/api/manga/{id}", mediaId)).andExpect(status().isOk()).andExpect(jsonPath("$.overallRating").doesNotHaveJsonPath());
+        as(owner, get("/api/catalog/{id}", mediaId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.overallRating").doesNotHaveJsonPath());
     }
 
     @Test
@@ -665,7 +667,7 @@ class LibraryResourceIT {
         long mediaId = saveMedia(new Book(), title("Concurrent deletion"), null);
         var responses = race(
             () -> as(owner, put(ENTRY, mediaId)).andReturn().getResponse(),
-            () -> as(otherUser, delete("/api/book/{id}", mediaId)).andReturn().getResponse()
+            () -> as(otherUser, delete("/api/catalog/{id}", mediaId)).andReturn().getResponse()
         );
         int addStatus = responses.getFirst().getStatus();
         int deleteStatus = responses.getLast().getStatus();

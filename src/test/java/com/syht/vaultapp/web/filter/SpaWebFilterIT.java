@@ -1,7 +1,9 @@
 package com.syht.vaultapp.web.filter;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.syht.vaultapp.IntegrationTest;
@@ -34,6 +36,25 @@ class SpaWebFilterIT {
     @WithMockUser(authorities = AuthoritiesConstants.ADMIN)
     void testFilterDoesNotForwardToIndexForV3ApiDocs() throws Exception {
         mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andExpect(forwardedUrl(null));
+    }
+
+    @Test
+    @WithMockUser(authorities = AuthoritiesConstants.ADMIN)
+    void documentsTheUnifiedCatalogOperations() throws Exception {
+        mockMvc
+            .perform(get("/v3/api-docs"))
+            .andExpect(status().isOk())
+            .andExpect(
+                jsonPath(
+                    "$.paths['/api/catalog'].get.parameters[*].name",
+                    containsInAnyOrder("page", "size", "title", "mediaType", "releaseState", "genre")
+                )
+            )
+            .andExpect(jsonPath("$.paths['/api/catalog'].post").isMap())
+            .andExpect(jsonPath("$.paths['/api/catalog/{mediaId}'].get").isMap())
+            .andExpect(jsonPath("$.paths['/api/catalog/{mediaId}'].put").isMap())
+            .andExpect(jsonPath("$.paths['/api/catalog/{mediaId}'].delete").isMap())
+            .andExpect(jsonPath("$.paths['/api/library/entries'].get").isMap());
     }
 
     @Test

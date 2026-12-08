@@ -42,7 +42,7 @@ public interface MediaRepository extends JpaRepository<Media, Long> {
     @Query(
         """
         SELECT media.id FROM Media media
-        WHERE media.mediaType = :mediaType
+        WHERE (:mediaType IS NULL OR media.mediaType = :mediaType)
           AND (:normalizedTitle = '' OR LOCATE(:normalizedTitle, media.normalizedTitle) > 0)
           AND (:releaseState IS NULL OR media.releaseState = :releaseState)
           AND (:genre IS NULL OR EXISTS (SELECT 1 FROM media.genres genre WHERE genre.name = :genre))
@@ -61,13 +61,10 @@ public interface MediaRepository extends JpaRepository<Media, Long> {
         """
         SELECT DISTINCT media FROM Media media
         LEFT JOIN FETCH media.genres
-        WHERE (:mediaType IS NULL OR media.mediaType = :mediaType) AND media.id IN :mediaIds
+        WHERE media.id IN :mediaIds
         """
     )
-    List<Media> findCatalogMediaWithGenres(@Param("mediaType") MediaType mediaType, @Param("mediaIds") Collection<Long> mediaIds);
-
-    @Query(value = "SELECT id FROM media WHERE id = :id AND media_type = :mediaType FOR NO KEY UPDATE", nativeQuery = true)
-    Optional<Long> lockCatalogId(@Param("mediaType") String mediaType, @Param("id") Long id);
+    List<Media> findCatalogMediaWithGenres(@Param("mediaIds") Collection<Long> mediaIds);
 
     @Query(value = "SELECT id FROM media WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<Long> lockCatalogId(@Param("id") Long id);

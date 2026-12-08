@@ -15,7 +15,6 @@ import com.syht.vaultapp.security.SecurityUtils;
 import com.syht.vaultapp.service.CatalogWriteService.CatalogWork;
 import com.syht.vaultapp.service.LibraryWriteException.Reason;
 import com.syht.vaultapp.service.mapper.LibraryEntryMapper;
-import com.syht.vaultapp.service.mapper.MediaMapper;
 import com.syht.vaultapp.shared.TitleNormalizer;
 import java.math.BigDecimal;
 import java.util.List;
@@ -44,7 +43,6 @@ public class LibraryService {
     private final CatalogReadService catalogReadService;
     private final CatalogWriteService catalogWriteService;
     private final LibraryEntryMapper libraryEntryMapper;
-    private final MediaMapper mediaMapper;
     private final TransactionTemplate transactions;
 
     @Transactional(readOnly = true)
@@ -179,7 +177,7 @@ public class LibraryService {
     }
 
     private LibraryEntryDTO toDto(LibraryEntry entry) {
-        MediaDTO catalog = catalogReadService.toCatalogDto(Hibernate.unproxy(entry.getMedia(), Media.class), mediaMapper::toDto);
+        MediaDTO catalog = catalogReadService.toCatalogDto(Hibernate.unproxy(entry.getMedia(), Media.class));
         return libraryEntryMapper.toDto(entry, catalog);
     }
 

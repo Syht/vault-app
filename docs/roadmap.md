@@ -6,7 +6,7 @@
 >
 > **Roadmap status:** Proposed for review
 >
-> **Progress status:** Lots 1 and 2 are `COMPLETED`. Lot 3 is technically complete on its feature branch and awaits integration; Lots 4–6 are `NOT_STARTED`.
+> **Progress status:** Lots 1 and 2 are `COMPLETED`. Lot 3 is `COMPLETED` and integrated. Lot 4 is `IN_PROGRESS`; Lots 5–6 are `NOT_STARTED`.
 
 ## 1. Product and delivery direction
 
@@ -165,7 +165,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 - Permit explicit catalog deletion by any user only when no personal library references the work; never delete automatically on personal library removal.
 - Apply consistent input validation, authentication context, error behavior, and transactional integrity across operations.
 
-**Existing areas:** Six typed catalog REST resources and separate personal-library operations, with shared DTOs, OpenAPI descriptions, services, repositories and mappers.
+**Existing areas:** A unified catalog REST API and separate personal-library operations, with type-specific DTOs, OpenAPI descriptions, services, repositories and mappers.
 
 **Dependencies:** Lot 2's validated domain and persistence model. Lot 1 account identity is required for every personal operation.
 
@@ -181,7 +181,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Dependencies and risks:** The API contract is a gating input to full frontend integration in Lot 4. Avoid parallel changes to domain constraints and API semantics without coordination. The implemented normalized-title search and filters form the initial baseline; further search and filter options remain open.
 
-**Current status:** Technically complete on `feature/library-management`; integration into `main` remains pending. Catalog management ([#2](https://github.com/Syht/vault-app/issues/2)) is integrated, and personal-library operations and transactional create-and-add are implemented in [#13](https://github.com/Syht/vault-app/issues/13). Backend account isolation, two-account behavior, concurrency and integrity were validated; browser and offline end-to-end journeys remain for Lots 4 and 6.
+**Current status:** `COMPLETED` and integrated into `main` via PR #25. Catalog management ([#2](https://github.com/Syht/vault-app/issues/2)) is integrated, and personal-library operations and transactional create-and-add are implemented in [#13](https://github.com/Syht/vault-app/issues/13). Backend account isolation, two-account behavior, concurrency and integrity were validated; browser and offline end-to-end journeys remain for Lots 4 and 6.
 
 ### Phase C — User-facing local workflows
 
@@ -216,7 +216,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Dependencies and risks:** Generated entity routes and forms may encode the old global-media model. Avoid building the full experience against mock contracts that differ from Lot 3. Detailed sorting and filtering are not prerequisites for a first usable local workflow.
 
-**Initial status:** `NOT_STARTED`
+**Current status:** `IN_PROGRESS`. Catalog API unification precedes graphical implementation ([#26](https://github.com/Syht/vault-app/issues/26)); local Angular journeys remain tracked in [#14](https://github.com/Syht/vault-app/issues/14).
 
 ### Phase D — Optional discovery
 

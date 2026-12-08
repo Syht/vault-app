@@ -12,9 +12,13 @@ components:
           anime: '#/components/schemas/AnimeDTO'
       type: object
       required:
+        - mediaType
         - title
         - releaseState
       properties:
+        mediaType:
+          type: string
+          description: The lowercase discriminator of the catalog media subtype
         id:
           type: integer
           format: int64
