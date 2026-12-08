@@ -1,13 +1,8 @@
-<jhi-page-ribbon></jhi-page-ribbon>
+<a href="#vault-main" class="vault-skip-link visually-hidden-focusable" (click)="skipToMain($event, mainContent)">Skip to content</a>
 
-<div>
+<div class="vault-shell">
   <router-outlet name="navbar"></router-outlet>
-</div>
-
-<div class="container-fluid">
-  <div class="card jh-card">
+  <main #mainContent class="vault-main" id="vault-main" tabindex="-1">
     <router-outlet></router-outlet>
-  </div>
-
-  <jhi-footer></jhi-footer>
+  </main>
 </div>

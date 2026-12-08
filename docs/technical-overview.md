@@ -85,6 +85,8 @@ Application logs use selected diagnostic fields. Automatic method tracing record
 
 ## 6. Web client and future Android platform
 
+The approved [Vault UI reference](design/vault-ui-reference.png) is the primary visual reference for Lot 4: preserve its composition, sidebar, proportions, hierarchy, palette, surfaces and information density, with adaptations for responsive layouts, accessibility and the light theme. The L4.2 foundation does not introduce business data or work cards.
+
 **Current baseline:** the repository contains an Angular client with JHipster account, administration, and shared UI scaffolding. It does not yet contain the Vault catalog or personal-library experience.
 
 **Target direction:** the initial web client presents the catalog, account library, discovery results, and account-specific tracking. It must remain usable with the local application and database when the Internet is unavailable. The exact delivery and packaging details remain design decisions.

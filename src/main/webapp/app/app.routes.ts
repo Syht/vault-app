@@ -9,12 +9,24 @@ const routes: Routes = [
   {
     path: '',
     loadComponent: () => import('./home/home.component'),
-    title: 'home.title',
+    title: 'Home · Vault',
   },
   {
     path: '',
     loadComponent: () => import('./layouts/navbar/navbar.component'),
     outlet: 'navbar',
+  },
+  {
+    path: 'library',
+    canActivate: [UserRouteAccessService],
+    loadComponent: () => import('./library/library.component'),
+    title: 'My library · Vault',
+  },
+  {
+    path: 'catalog',
+    canActivate: [UserRouteAccessService],
+    loadComponent: () => import('./catalog/catalog.component'),
+    title: 'Catalog · Vault',
   },
   {
     path: 'admin',

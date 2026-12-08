@@ -1,23 +1,38 @@
-/* ==========================================================================
-Main page styles
-========================================================================== */
+.vault-home-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-block-start: var(--vault-space-5);
+  padding: clamp(1.25rem, 3vw, 2.5rem) var(--vault-space-3);
+  border: 1px solid var(--vault-border);
+  border-radius: var(--vault-radius-lg);
+  text-align: center;
 
-.hipster {
-  display: inline-block;
-  width: 347px;
-  height: 497px;
-  background: url('../../content/images/jhipster_family_member_1.svg') no-repeat center top;
-  background-size: contain;
+  h2 {
+    margin: var(--vault-space-3) 0 var(--vault-space-2);
+    font-size: clamp(1rem, 2.2vw, 1.25rem);
+    font-weight: 600;
+  }
+
+  p {
+    margin-bottom: var(--vault-space-3);
+    color: var(--vault-muted);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--vault-space-2);
+  }
 }
 
-/* wait autoprefixer update to allow simple generation of high pixel density media query */
-@media only screen and (-webkit-min-device-pixel-ratio: 2),
-  only screen and (-moz-min-device-pixel-ratio: 2),
-  only screen and (-o-min-device-pixel-ratio: 2/1),
-  only screen and (min-resolution: 192dpi),
-  only screen and (min-resolution: 2dppx) {
-  .hipster {
-    background: url('../../content/images/jhipster_family_member_1.svg') no-repeat center top;
-    background-size: contain;
-  }
+.vault-home-icon {
+  color: var(--vault-accent);
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.vault-register-link {
+  margin-block-start: var(--vault-space-3);
+  font-size: 0.875rem;
 }
