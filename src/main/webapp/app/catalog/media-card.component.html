@@ -1,0 +1,27 @@
+@let work = media();
+<a class="media-card" [class.media-card-list]="view() === 'list'" [routerLink]="['/catalog', work.id]" [queryParams]="queryParams()">
+  <jhi-media-cover [media]="work" />
+  <div class="media-card-content">
+    <div class="media-card-type">
+      {{ typeLabels[work.mediaType] }}
+      @if (work.releaseDate) {
+        <span aria-hidden="true">·</span>
+        <time [attr.datetime]="work.releaseDate">{{ work.releaseDate | date: 'y' }}</time>
+      }
+    </div>
+    <h2>{{ work.title }}</h2>
+    <div class="media-card-meta">
+      <span>{{ label(work.releaseState) }}</span>
+      @if (work.overallRating != null) {
+        <span class="media-card-rating">
+          <fa-icon [icon]="star" aria-hidden="true" />
+          <span class="visually-hidden">Shared average</span>
+          {{ work.overallRating | number: '1.2-2' }}<span class="visually-hidden"> out of 10</span>
+        </span>
+      }
+      @if (work.inLibrary) {
+        <span class="media-card-library"><fa-icon [icon]="check" aria-hidden="true" /> In your library</span>
+      }
+    </div>
+  </div>
+</a>

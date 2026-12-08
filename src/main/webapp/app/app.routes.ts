@@ -29,6 +29,12 @@ const routes: Routes = [
     title: 'Catalog · Vault',
   },
   {
+    path: 'catalog/:mediaId',
+    canActivate: [UserRouteAccessService],
+    loadComponent: () => import('./catalog/catalog-detail.component'),
+    title: 'Work details · Vault',
+  },
+  {
     path: 'admin',
     data: {
       authorities: [Authority.ADMIN],
