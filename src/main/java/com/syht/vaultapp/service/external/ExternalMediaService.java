@@ -1,0 +1,304 @@
+package com.syht.vaultapp.service.external;
+
+import static com.syht.vaultapp.service.external.ExternalMediaException.Reason.*;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.syht.vaultapp.api.model.AnimeDTO;
+import com.syht.vaultapp.api.model.BookDTO;
+import com.syht.vaultapp.api.model.ComicsDTO;
+import com.syht.vaultapp.api.model.ExternalMediaCandidate;
+import com.syht.vaultapp.api.model.ExternalMediaPreview;
+import com.syht.vaultapp.api.model.FilmDTO;
+import com.syht.vaultapp.api.model.MangaDTO;
+import com.syht.vaultapp.api.model.MediaDTO;
+import com.syht.vaultapp.api.model.MediaType;
+import com.syht.vaultapp.api.model.SeriesDTO;
+import com.syht.vaultapp.api.request.CatalogWorkRequest;
+import com.syht.vaultapp.api.request.ExternalMediaImportRequest;
+import com.syht.vaultapp.api.request.ExternalMediaKey;
+import com.syht.vaultapp.api.response.ExternalMediaRights;
+import com.syht.vaultapp.config.ApplicationProperties;
+import com.syht.vaultapp.domain.ExternalMediaReference.Attribution;
+import com.syht.vaultapp.service.LibraryService;
+import com.syht.vaultapp.service.LibraryService.Addition;
+import com.syht.vaultapp.service.external.ExternalMediaProvider.Key;
+import com.syht.vaultapp.service.external.ExternalMediaProvider.Rights;
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
+import java.net.URI;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Supplier;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+
+@Service
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+public class ExternalMediaService {
+
+    private static final Set<String> SUPPORTED_LICENSES = Set.of("CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0");
+    private static final Set<String> INTERNAL_FIELDS = Set.of("mediaType", "id", "hasCover", "overallRating", "inLibrary");
+    private static final String DESCRIPTION_FIELD = "description";
+
+    private final List<ExternalMediaProvider> providers;
+    private final Map<String, Boolean> enabledProviders;
+    private final RestClient client;
+    private final LibraryService library;
+    private final ObjectMapper objectMapper;
+
+    public ExternalMediaService(
+        List<ExternalMediaProvider> providers,
+        ApplicationProperties properties,
+        LibraryService library,
+        ObjectMapper objectMapper
+    ) {
+        this.providers = List.copyOf(providers);
+        var configuration = properties.getExternalMedia();
+        this.enabledProviders = Map.copyOf(configuration.getProviders());
+        var requestFactory = new SimpleClientHttpRequestFactory() {
+            @Override
+            protected void prepareConnection(HttpURLConnection connection, String method) throws IOException {
+                super.prepareConnection(connection, method);
+                connection.setInstanceFollowRedirects(false);
+            }
+        };
+        requestFactory.setConnectTimeout(configuration.getConnectTimeout());
+        requestFactory.setReadTimeout(configuration.getResponseTimeout());
+        this.client = RestClient.builder().requestFactory(requestFactory).build();
+        this.library = library;
+        this.objectMapper = objectMapper;
+    }
+
+    public List<ExternalMediaCandidate> search(MediaType type, String query) {
+        if (query.isBlank()) {
+            throw new ExternalMediaException(ExternalMediaException.Reason.INVALID_INPUT, "An external search query is required");
+        }
+        var provider = select(type, null);
+        return callProvider(() -> provider.search(client, type, query.strip()))
+            .stream()
+            .map(candidate -> {
+                if (candidate == null || !validText(candidate.title(), 255)) {
+                    throw new ExternalMediaException(INVALID_RESPONSE);
+                }
+                return new ExternalMediaCandidate(key(provider, candidate.key()), candidate.title()).releaseYear(candidate.releaseYear());
+            })
+            .toList();
+    }
+
+    public ExternalMediaPreview preview(MediaType type, String providerId, String namespace, String externalId) {
+        return loadPreview(type, providerId, namespace, externalId).preview();
+    }
+
+    public Addition confirm(ExternalMediaImportRequest request) {
+        var media = request.media();
+        var reference = request.reference();
+        if (media.getId() != null) {
+            throw new ExternalMediaException(
+                ExternalMediaException.Reason.INVALID_INPUT,
+                "An external import cannot specify a local media identifier"
+            );
+        }
+        var type = mediaType(media);
+        if (type == null) {
+            throw new ExternalMediaException(ExternalMediaException.Reason.INVALID_INPUT, "A supported external media type is required");
+        }
+        var snapshot = loadPreview(type, reference.provider(), reference.namespace(), reference.externalId());
+        var preview = snapshot.preview();
+        if (!reference.equals(preview.getReference()) || !preview.getRevision().equals(request.revision())) {
+            throw new ExternalMediaException(PREVIEW_CHANGED);
+        }
+        Map<String, Object> confirmedFields = normalizedFields(media);
+        Map<String, Attribution> provenance = new TreeMap<>();
+        preview
+            .getFields()
+            .forEach((field, value) -> {
+                boolean unchanged = value.equals(confirmedFields.get(field));
+                boolean description = DESCRIPTION_FIELD.equals(field);
+                boolean derivedDescription =
+                    description &&
+                    media.getDescription() != null &&
+                    !media.getDescription().isBlank() &&
+                    !Boolean.FALSE.equals(request.descriptionDerivedFromProvider());
+                if (unchanged || derivedDescription) {
+                    var rights = description ? snapshot.description() : snapshot.facts();
+                    provenance.put(
+                        field,
+                        new Attribution(rights.license(), rights.attribution(), rights.sourceUrl().toString(), !unchanged)
+                    );
+                }
+            });
+        return library.addExternal(
+            new CatalogWorkRequest(media, null, null),
+            type,
+            preview.getReference(),
+            preview.getSourceUrl().toString(),
+            Instant.now(),
+            provenance
+        );
+    }
+
+    private Snapshot loadPreview(MediaType type, String providerId, String namespace, String externalId) {
+        if (providerId.isBlank() || namespace.isBlank() || externalId.isBlank()) {
+            throw new ExternalMediaException(
+                ExternalMediaException.Reason.INVALID_INPUT,
+                "A provider and external identifier are required"
+            );
+        }
+        var provider = select(type, providerId);
+        var details = callProvider(() -> provider.preview(client, type, namespace, externalId));
+        var reference = key(provider, details.key());
+        if (
+            !namespace.equals(reference.namespace()) ||
+            !externalId.equals(reference.externalId()) ||
+            mediaType(details.media()) != type ||
+            !type.name().equalsIgnoreCase(details.media().getMediaType()) ||
+            !validText(details.media().getTitle(), 255) ||
+            !validUrl(details.sourceUrl())
+        ) {
+            throw new ExternalMediaException(INVALID_RESPONSE);
+        }
+        if (!importable(details.facts())) {
+            throw new ExternalMediaException(RIGHTS_UNVERIFIED);
+        }
+        Map<String, Object> fields = normalizedFields(details.media());
+        Rights description = importable(details.description()) ? details.description() : null;
+        if (description == null) {
+            fields.remove(DESCRIPTION_FIELD);
+        }
+        var preview = new ExternalMediaPreview(reference, type, fields, details.sourceUrl(), toApiRights(details.facts()), "")
+            .releaseYear(details.releaseYear())
+            .descriptionRights(fields.containsKey(DESCRIPTION_FIELD) ? toApiRights(description) : null);
+        preview.setRevision(revision(preview));
+        return new Snapshot(preview, details.facts(), description);
+    }
+
+    private ExternalMediaProvider select(MediaType type, String providerId) {
+        return providers
+            .stream()
+            .filter(provider -> provider.mediaTypes().contains(type))
+            .filter(provider -> providerId == null || providerId.equals(provider.id()))
+            .filter(provider -> Boolean.TRUE.equals(enabledProviders.get(provider.id())))
+            .findFirst()
+            .orElseThrow(() -> new ExternalMediaException(UNAVAILABLE));
+    }
+
+    private static <T> T callProvider(Supplier<T> request) {
+        try {
+            var result = request.get();
+            if (result == null) {
+                throw new ExternalMediaException(INVALID_RESPONSE);
+            }
+            return result;
+        } catch (RestClientResponseException exception) {
+            throw new ExternalMediaException(
+                switch (exception.getStatusCode().value()) {
+                    case 404 -> NOT_FOUND;
+                    case 429 -> RATE_LIMITED;
+                    case 408, 504 -> TIMEOUT;
+                    case 401, 403, 503 -> UNAVAILABLE;
+                    default -> INVALID_RESPONSE;
+                }
+            );
+        } catch (RestClientException exception) {
+            // Conversion can wrap a socket timeout when response headers arrived before the body stalled.
+            if (exception.contains(SocketTimeoutException.class)) {
+                throw new ExternalMediaException(TIMEOUT);
+            }
+            throw new ExternalMediaException(exception instanceof ResourceAccessException ? UNAVAILABLE : INVALID_RESPONSE);
+        }
+    }
+
+    private static ExternalMediaKey key(ExternalMediaProvider provider, Key key) {
+        if (
+            key == null ||
+            !validText(provider.id(), 50) ||
+            !validText(key.namespace(), 50) ||
+            !validText(key.externalId(), 255) ||
+            key.granularity() == null
+        ) {
+            throw new ExternalMediaException(INVALID_RESPONSE);
+        }
+        return new ExternalMediaKey(provider.id(), key.namespace(), key.externalId(), key.granularity());
+    }
+
+    private static MediaType mediaType(MediaDTO media) {
+        return switch (media) {
+            case AnimeDTO ignored -> MediaType.ANIME;
+            case BookDTO ignored -> MediaType.BOOK;
+            case ComicsDTO ignored -> MediaType.COMICS;
+            case FilmDTO ignored -> MediaType.FILM;
+            case MangaDTO ignored -> MediaType.MANGA;
+            case SeriesDTO ignored -> MediaType.SERIES;
+            case null, default -> null;
+        };
+    }
+
+    private static boolean importable(Rights rights) {
+        return (
+            rights != null &&
+            rights.license() != null &&
+            SUPPORTED_LICENSES.contains(rights.license()) &&
+            validText(rights.attribution(), 2048) &&
+            validUrl(rights.sourceUrl())
+        );
+    }
+
+    private static ExternalMediaRights toApiRights(Rights rights) {
+        return new ExternalMediaRights(rights.license(), rights.attribution(), rights.sourceUrl());
+    }
+
+    private static boolean validText(String value, int maxLength) {
+        return value != null && !value.isBlank() && value.codePointCount(0, value.length()) <= maxLength && value.indexOf(0) < 0;
+    }
+
+    private static boolean validUrl(URI url) {
+        return url != null && "https".equalsIgnoreCase(url.getScheme()) && url.getHost() != null && url.getUserInfo() == null;
+    }
+
+    // The preview and provenance comparison share a projection of the six existing DTO shapes.
+    private Map<String, Object> normalizedFields(MediaDTO media) {
+        Map<String, Object> fields = new TreeMap<>();
+        JsonNode node = objectMapper.valueToTree(media);
+        node
+            .fields()
+            .forEachRemaining(field -> {
+                if (!INTERNAL_FIELDS.contains(field.getKey()) && !field.getValue().isNull()) {
+                    fields.put(field.getKey(), field.getValue());
+                }
+            });
+        fields.remove("genres");
+        if (media.getGenres() != null && !media.getGenres().isEmpty()) {
+            var genres = media.getGenres().stream().filter(Objects::nonNull).map(Enum::name).sorted().toList();
+            fields.put("genres", objectMapper.valueToTree(genres));
+        }
+        return fields;
+    }
+
+    private String revision(ExternalMediaPreview preview) {
+        try {
+            byte[] content = objectMapper.writeValueAsBytes(preview);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            throw new ExternalMediaException(INVALID_RESPONSE);
+        }
+    }
+
+    private record Snapshot(ExternalMediaPreview preview, Rights facts, Rights description) {}
+}

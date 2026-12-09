@@ -130,11 +130,25 @@ Catalog and library read models expose `hasCover` rather than image bytes. Authe
 
 Create requests retain the existing optional Base64 `coverImage`. Catalog PUT requests explicitly choose `KEEP`, `REPLACE`, or `REMOVE` in `coverAction`; only `REPLACE` supplies `coverImage`. New images pass through the shared JPEG optimization processor. Existing images are not recompressed during metadata changes. Historical images may not meet the current output limits; assess their format, dimensions, and size before deciding on individual replacements. No bulk conversion is performed.
 
+### External provider foundation (L5.1)
+
+Authenticated `GET /api/external-media/search` and `GET /api/external-media/preview` return transient candidates and an editable proposal; `POST /api/external-media/import` confirms a reference, preview revision and user-edited media. The provider is re-read outside the database transaction. If its proposal or rights change, the API returns 409 and the client must preserve the user's edits for review against a new preview. The confirmed user values are not replaced with the reloaded proposal.
+
+The selected provider is registered by media type and enabled explicitly through `application.external-media.providers.<id>`. There are no production provider adapters yet. Connection timeout defaults to 2 seconds and socket read inactivity timeout to 5 seconds; these do not impose a total response duration. Provider failures have distinct safe error categories. The initial importable license list is CC0-1.0, CC-BY-4.0 and CC-BY-SA-4.0; ODbL remains conditional on provider-specific clarification. Unsupported or uncertain provider descriptions are not offered for import.
+
+`ExternalMediaReference` records provider, namespace, external identifier and granularity with a PostgreSQL uniqueness constraint, source URL and verification time. An empty imported-field map denotes a match only; populated entries record the source and rights of fields actually retained. A changed description is treated as derived unless the user declares it independent. External identity and existing catalog identity are checked before the shared media, reference and library addition are committed together; reuse does not overwrite existing metadata or personal tracking. No image is imported by L5.1.
+
 ### Planned external references and personal covers (Lot 5)
 
-A conceptual `ExternalMediaReference` may associate multiple provider identities with one media work. L5.1 will decide the model, distinguish matching-only references from imported field provenance, and retain image license/attribution evidence. Search is explicit; imported data is editable, never automatically refreshed, available offline, and cannot silently overwrite existing shared metadata. External ratings are excluded. [Provider evaluation](external-metadata-providers.md) records conditional choices and unresolved rights.
+L5.1 associates multiple provider references with one work and distinguishes matching-only references from imported field provenance. Image license and attribution storage remain to be designed for L5.2. Search is explicit; imported data is editable, never automatically refreshed, available offline, and cannot silently overwrite existing shared metadata. External ratings are excluded. [Provider evaluation](external-metadata-providers.md) records conditional choices and unresolved rights.
 
 L5.2 will add an optional owner-only personal cover associated with a library entry, alongside the existing shared cover, with priority personal, shared, placeholder. Deleting the entry removes only its personal image. Image rights must be verified before any automatic download; manual shared images require suitable rights. Use the existing image processor and authenticated binary transport, with account-isolated cache and authorization including conditional responses. Read DTOs must not include bytes or require unnecessary binary column loads. These are approved future requirements, not current behavior.
+
+### Standalone and future connected operation
+
+Windows and Linux currently use local PostgreSQL; standalone Android is a future target with its runtime and local storage to be designed separately. A possible connected offline-first architecture must persist the personal library and its required metadata and images on each device, permit local tracking changes when disconnected or the remote server is unavailable, and require connectivity only for the remote catalog, providers and synchronization. Synchronization, conflict resolution, offline identity and remote storage are deferred to [#32](https://github.com/Syht/vault-app/issues/32), distinct from remote PostgreSQL hosting in #22. No distributed storage or synchronization is introduced in Lot 5.
+
+Personal covers in the standalone installation have no count quota. A configurable quota for a future hosted service may be considered separately; existing image size and optimization limits remain applicable.
 
 ## 8. Offline use, accounts, and external services
 
@@ -148,7 +162,7 @@ Integrated validation exercised the Angular journeys with Mailpit, resend, expir
 - **Password recovery limitation.** Resetting a password does not revoke JWTs already issued to that account; they remain valid until expiration. Per-account revocation is deferred for reassessment in Lot 6.
 - **SMTP behavior.** With SMTP absent or unreachable, Spring can start and reach readiness. With no SMTP transport configured, registration returns HTTP 503 with `error.registration.mailUnavailable` before writing an account. Password reset requests keep a uniform response and leave stored reset state unchanged. Activation uses a six-digit email code and supports a limited resend when asynchronous delivery fails. An unconfirmed registration reserves its login until activation or administrative deletion; there is no automatic purge.
 
-Local account, catalog, and library operations do not depend on external providers. External discovery is attempted only when connectivity is available. Results from providers remain temporary until the user confirms adding a work. Provider selection, supported media, and handling of provider-specific metadata remain open decisions.
+Local account, catalog, and library operations do not depend on external providers. External discovery is attempted only when connectivity is available. Results from providers remain temporary until the user confirms adding a work. Open Library and TVmaze are selected for books and series; Wikidata for manga and movies requires further sampling. Anime and comics remain conditional. Provider-specific metadata handling remains subject to rights and design decisions.
 
 Errors should preserve this separation: provider unavailability must not be reported as failure of local catalog access, and a local validation or persistence error should be distinguishable from an external search failure. Exact error messages and validation rules belong to later design.
 

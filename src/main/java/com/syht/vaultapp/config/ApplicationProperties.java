@@ -1,5 +1,8 @@
 package com.syht.vaultapp.config;
 
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -15,6 +18,18 @@ public class ApplicationProperties {
 
     @Getter
     private final Liquibase liquibase = new Liquibase();
+
+    @Getter
+    private final ExternalMedia externalMedia = new ExternalMedia();
+
+    @Getter
+    @Setter
+    public static class ExternalMedia {
+
+        private Map<String, Boolean> providers = new LinkedHashMap<>();
+        private Duration connectTimeout = Duration.ofSeconds(2);
+        private Duration responseTimeout = Duration.ofSeconds(5);
+    }
 
     // jhipster-needle-application-properties-property
 

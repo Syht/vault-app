@@ -15,5 +15,6 @@
     <include file="config/liquibase/changelog/01_load_media_data.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/02_registration_activation.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/03_password_recovery.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/04_external_media_reference.xml" relativeToChangelogFile="false"/>
 
 </databaseChangeLog>

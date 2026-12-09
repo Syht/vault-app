@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="04-external-media-reference" author="vault">
+        <createTable tableName="external_media_reference">
+            <column name="id" type="bigint"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="media_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="provider" type="varchar(50)"><constraints nullable="false"/></column>
+            <column name="namespace" type="varchar(50)"><constraints nullable="false"/></column>
+            <column name="external_id" type="varchar(255)"><constraints nullable="false"/></column>
+            <column name="granularity" type="varchar(20)"><constraints nullable="false"/></column>
+            <column name="source_url" type="text"><constraints nullable="false"/></column>
+            <column name="verified_at" type="${datetimeType}"><constraints nullable="false"/></column>
+            <column name="imported_fields" type="jsonb"><constraints nullable="false"/></column>
+        </createTable>
+        <addUniqueConstraint tableName="external_media_reference" columnNames="provider, namespace, external_id"
+                             constraintName="ux_external_media_identity"/>
+        <addForeignKeyConstraint baseTableName="external_media_reference" baseColumnNames="media_id"
+                                 referencedTableName="media" referencedColumnNames="id"
+                                 onDelete="CASCADE" constraintName="fk_external_media_reference_media"/>
+        <createIndex tableName="external_media_reference" indexName="ix_external_media_reference_media">
+            <column name="media_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

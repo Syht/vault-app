@@ -1,0 +1,377 @@
+package com.syht.vaultapp.web.rest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.syht.vaultapp.IntegrationTest;
+import com.syht.vaultapp.api.model.AnimeDTO;
+import com.syht.vaultapp.api.model.BookDTO;
+import com.syht.vaultapp.api.model.ComicsDTO;
+import com.syht.vaultapp.api.model.ExternalMediaGranularity;
+import com.syht.vaultapp.api.model.FilmDTO;
+import com.syht.vaultapp.api.model.MangaDTO;
+import com.syht.vaultapp.api.model.MediaDTO;
+import com.syht.vaultapp.api.model.MediaType;
+import com.syht.vaultapp.api.model.ReleaseState;
+import com.syht.vaultapp.api.model.SeriesDTO;
+import com.syht.vaultapp.service.external.ExternalMediaProvider;
+import java.net.URI;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+
+@IntegrationTest
+@AutoConfigureMockMvc
+@Import(ExternalMediaResourceIT.Providers.class)
+@TestPropertySource(properties = "application.external-media.providers.fixture=true")
+class ExternalMediaResourceIT {
+
+    private static final String EXTERNAL = "/api/external-media";
+    private static final String LIBRARY = "/api/library/entries";
+    private static final String JSON = "application/json";
+    private static final URI SOURCE = URI.create("https://provider.example/catalog");
+
+    private final MockMvc mvc;
+    private final ObjectMapper objectMapper;
+    private final JdbcTemplate jdbc;
+
+    @Autowired
+    ExternalMediaResourceIT(MockMvc mvc, ObjectMapper objectMapper, JdbcTemplate jdbc) {
+        this.mvc = mvc;
+        this.objectMapper = objectMapper;
+        this.jdbc = jdbc;
+    }
+
+    @Test
+    void selectsEnabledProviderAndLeavesSearchAndPreviewTransient() throws Exception {
+        var before = counts();
+        mvc
+            .perform(get(EXTERNAL + "/search").param("mediaType", "BOOK").param("query", "  novel  ").with(account("user")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].reference.provider").value("fixture"))
+            .andExpect(jsonPath("$[0].reference.externalId").value("/works/novel"));
+        mvc
+            .perform(previewRequest("/works/unsafe").with(account("user")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.releaseYear").value(1980))
+            .andExpect(jsonPath("$.fields.releaseDate").doesNotExist())
+            .andExpect(jsonPath("$.fields.description").doesNotExist())
+            .andExpect(jsonPath("$.fields.author").value("Provider value"));
+        assertThat(counts()).isEqualTo(before);
+        mvc
+            .perform(
+                get(EXTERNAL + "/preview")
+                    .param("mediaType", "BOOK")
+                    .param("provider", "disabled")
+                    .param("namespace", "work")
+                    .param("externalId", "/works/novel")
+                    .with(account("user"))
+            )
+            .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void requiresAuthenticationAndReportsProviderErrorsWithoutDiagnosticContent() throws Exception {
+        mvc.perform(get(EXTERNAL + "/search").param("mediaType", "BOOK").param("query", "novel")).andExpect(status().isUnauthorized());
+        mvc
+            .perform(previewRequest("rate-limited").with(account("user")))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.message").value("error.externalMedia.rate_limited"))
+            .andExpect(jsonPath("$.detail").value("The external metadata provider rate limit was reached"));
+        mvc.perform(previewRequest("unknown-rights").with(account("user"))).andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void preservesEditsSourceAndTrackingWhenTwoAccountsImportTheSameWork() throws Exception {
+        String externalId = UUID.randomUUID().toString();
+        var preview = preview(externalId);
+        var ownerBody = confirmation(preview, "User edited " + externalId);
+        ((ObjectNode) ownerBody.get("media")).put("description", "User description");
+        ownerBody.put("descriptionDerivedFromProvider", false);
+        var first = confirm(ownerBody, "user")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.media.title").value("User edited " + externalId))
+            .andExpect(jsonPath("$.media.description").value("User description"))
+            .andExpect(jsonPath("$.media.releaseDate").doesNotExist())
+            .andReturn();
+        long mediaId = body(first.getResponse().getContentAsString()).at("/media/id").longValue();
+        String fields = jdbc.queryForObject(
+            "select imported_fields::text from external_media_reference where external_id = ?",
+            String.class,
+            externalId
+        );
+        assertThat(body(fields).has("title")).isFalse();
+        assertThat(body(fields).has("description")).isFalse();
+        assertThat(body(fields).at("/author/license").asText()).isEqualTo("CC0-1.0");
+        mvc
+            .perform(put(LIBRARY + "/" + mediaId + "/rating").with(account("user")).contentType(JSON).content("{\"personalRating\":8.5}"))
+            .andExpect(status().isOk());
+
+        confirm(confirmation(preview, "Different proposed title"), "admin")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.media.id").value(mediaId))
+            .andExpect(jsonPath("$.media.title").value("User edited " + externalId))
+            .andExpect(jsonPath("$.personalRating").doesNotExist());
+        confirm(ownerBody, "user").andExpect(status().isOk()).andExpect(jsonPath("$.personalRating").value(8.5));
+
+        var anotherReference = preview("alias-" + externalId);
+        confirm(confirmation(anotherReference, "User edited " + externalId), "user")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.media.id").value(mediaId));
+        assertThat(jdbc.queryForObject("select count(*) from external_media_reference where media_id = ?", Long.class, mediaId)).isEqualTo(
+            2
+        );
+        assertThat(
+            jdbc.queryForObject(
+                "select imported_fields::text from external_media_reference where external_id = ?",
+                String.class,
+                "alias-" + externalId
+            )
+        ).isEqualTo("{}");
+    }
+
+    @ParameterizedTest
+    @EnumSource(MediaType.class)
+    void importsEditedDetailsThroughTheExistingMediaSubtypes(MediaType type) throws Exception {
+        String externalId = UUID.randomUUID().toString();
+        String discriminator = type.name().toLowerCase(Locale.ROOT);
+        String field =
+            switch (type) {
+                case ANIME -> "studio";
+                case BOOK -> "author";
+                case COMICS -> "publisher";
+                case FILM -> "director";
+                case MANGA -> "mangaka";
+                case SERIES -> "network";
+            };
+        var result = mvc
+            .perform(
+                get(EXTERNAL + "/preview")
+                    .param("mediaType", type.name())
+                    .param("provider", "fixture")
+                    .param("namespace", "work")
+                    .param("externalId", externalId)
+                    .with(account("user"))
+            )
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.fields." + field).value("Provider value"))
+            .andReturn();
+        var preview = body(result.getResponse().getContentAsString());
+        var request = objectMapper.createObjectNode().put("revision", preview.get("revision").asText());
+        request.set("reference", preview.get("reference"));
+        request.set(
+            "media",
+            objectMapper
+                .createObjectNode()
+                .put("mediaType", discriminator)
+                .put("title", "Subtype " + externalId)
+                .put("releaseState", "COMPLETE")
+                .put(field, "Edited value")
+        );
+        confirm(request, "user")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.media.mediaType").value(discriminator))
+            .andExpect(jsonPath("$.media." + field).value("Edited value"));
+    }
+
+    @Test
+    void attributesEditedProviderDescriptionByDefault() throws Exception {
+        String externalId = UUID.randomUUID().toString();
+        var request = confirmation(preview(externalId), "Description edit " + externalId);
+        ((ObjectNode) request.get("media")).put("description", "Adapted provider description");
+        confirm(request, "user")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.media.description").value("Adapted provider description"));
+        String fields = jdbc.queryForObject(
+            "select imported_fields::text from external_media_reference where external_id = ?",
+            String.class,
+            externalId
+        );
+        assertThat(body(fields).at("/description/license").asText()).isEqualTo("CC-BY-SA-4.0");
+        assertThat(body(fields).at("/description/modified").asBoolean()).isTrue();
+    }
+
+    @Test
+    void rejectsAChangedPreviewWithoutSavingOrDiscardingTheSubmittedDraft() throws Exception {
+        var before = counts();
+        var preview = preview("drifting");
+        confirm(confirmation(preview, "Edited draft"), "user").andExpect(status().isConflict());
+        assertThat(counts()).isEqualTo(before);
+    }
+
+    @Test
+    void concurrentImportsWithDifferentEditedIdentitiesReuseTheWinningReference() throws Exception {
+        String externalId = UUID.randomUUID().toString();
+        var preview = preview(externalId);
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                start.await();
+                return importedMediaId(confirmation(preview, "First " + externalId), "user");
+            });
+            var second = executor.submit(() -> {
+                start.await();
+                return importedMediaId(confirmation(preview, "Second " + externalId), "admin");
+            });
+            start.countDown();
+            assertThat(first.get(15, TimeUnit.SECONDS)).isEqualTo(second.get(15, TimeUnit.SECONDS));
+        }
+        assertThat(
+            jdbc.queryForObject(
+                "select count(*) from media where title in (?, ?)",
+                Long.class,
+                "First " + externalId,
+                "Second " + externalId
+            )
+        ).isEqualTo(1);
+        assertThat(
+            jdbc.queryForObject("select count(*) from external_media_reference where external_id = ?", Long.class, externalId)
+        ).isEqualTo(1);
+    }
+
+    private long importedMediaId(ObjectNode request, String login) throws Exception {
+        var result = confirm(request, login).andExpect(status().isCreated()).andReturn();
+        return body(result.getResponse().getContentAsString()).at("/media/id").longValue();
+    }
+
+    private List<Long> counts() {
+        return List.of(
+            jdbc.queryForObject("select count(*) from media", Long.class),
+            jdbc.queryForObject("select count(*) from library_entry", Long.class),
+            jdbc.queryForObject("select count(*) from external_media_reference", Long.class)
+        );
+    }
+
+    private static RequestPostProcessor account(String login) {
+        return jwt().jwt(token -> token.subject(login)).authorities(new SimpleGrantedAuthority("ROLE_USER"));
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder previewRequest(String id) {
+        return get(EXTERNAL + "/preview")
+            .param("mediaType", "BOOK")
+            .param("provider", "fixture")
+            .param("namespace", "work")
+            .param("externalId", id);
+    }
+
+    private JsonNode preview(String id) throws Exception {
+        return body(
+            mvc.perform(previewRequest(id).with(account("user"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()
+        );
+    }
+
+    private JsonNode body(String json) throws Exception {
+        return objectMapper.readTree(json);
+    }
+
+    private ObjectNode confirmation(JsonNode preview, String title) {
+        var media = objectMapper
+            .createObjectNode()
+            .put("mediaType", "book")
+            .put("title", title)
+            .put("releaseState", "COMPLETE")
+            .put("author", "Provider value")
+            .put("pageCount", 100);
+        var request = objectMapper.createObjectNode().put("revision", preview.get("revision").asText());
+        request.set("reference", preview.get("reference"));
+        request.set("media", media);
+        return request;
+    }
+
+    private ResultActions confirm(ObjectNode request, String login) throws Exception {
+        return mvc.perform(
+            post(EXTERNAL + "/import").contentType(JSON).content(objectMapper.writeValueAsBytes(request)).with(account(login))
+        );
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Providers {
+
+        @Bean
+        ExternalMediaProvider fixture() {
+            return new Fixture("fixture", Set.of(MediaType.values()));
+        }
+
+        @Bean
+        ExternalMediaProvider disabledFixture() {
+            return new Fixture("disabled", Set.of(MediaType.ANIME, MediaType.BOOK));
+        }
+    }
+
+    private record Fixture(String id, Set<MediaType> mediaTypes, AtomicInteger versions) implements ExternalMediaProvider {
+        Fixture(String id, Set<MediaType> mediaTypes) {
+            this(id, mediaTypes, new AtomicInteger());
+        }
+
+        @Override
+        public List<Candidate> search(RestClient client, MediaType type, String query) {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return List.of(new Candidate(key("work", "/works/" + query), "Provider title", 1980));
+        }
+
+        @Override
+        public Details preview(RestClient client, MediaType type, String namespace, String externalId) {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            if ("rate-limited".equals(externalId)) {
+                throw new HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS, "Private upstream diagnostic");
+            }
+            String title = "drifting".equals(externalId) ? "Version " + versions.incrementAndGet() : "Provider title";
+            MediaDTO media =
+                switch (type) {
+                    case ANIME -> AnimeDTO.builder().studio("Provider value").build();
+                    case BOOK -> BookDTO.builder().author("Provider value").pageCount(100).build();
+                    case COMICS -> ComicsDTO.builder().publisher("Provider value").build();
+                    case FILM -> FilmDTO.builder().director("Provider value").build();
+                    case MANGA -> MangaDTO.builder().mangaka("Provider value").build();
+                    case SERIES -> SeriesDTO.builder().network("Provider value").build();
+                };
+            media.setMediaType(type.name().toLowerCase(Locale.ROOT));
+            media.setTitle(title);
+            media.setReleaseState(ReleaseState.COMPLETE);
+            media.setDescription("Provider description");
+            return new Details(
+                key(namespace, externalId),
+                media,
+                1980,
+                SOURCE,
+                new Rights("unknown-rights".equals(externalId) ? "CC-BY-NC-4.0" : "CC0-1.0", "Fixture facts", SOURCE),
+                new Rights(externalId.endsWith("unsafe") ? "unknown" : "CC-BY-SA-4.0", "Fixture description", SOURCE)
+            );
+        }
+
+        private static Key key(String namespace, String id) {
+            return new Key(namespace, id, ExternalMediaGranularity.WORK);
+        }
+    }
+}

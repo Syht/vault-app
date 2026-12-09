@@ -6,13 +6,13 @@
 >
 > **Roadmap status:** Proposed for review
 >
-> **Progress status:** Lots 1–4 are `COMPLETED` and integrated. Lot 5 is `IN_PROGRESS` at provider study L5.0; Lot 6 is `NOT_STARTED`.
+> **Progress status:** Lots 1–4 are `COMPLETED` and integrated. Lot 5 is `IN_PROGRESS` at common architecture L5.1; Lot 6 is `NOT_STARTED`.
 
 ## 1. Product and delivery direction
 
 Vault is a standalone application for tracking cultural works, including anime, TV series, movies, books, comics, and manga. Users can discover or manually create works, reuse entries in a shared catalog, keep separate personal libraries, record their current consumption status and progress, and rate works. The personal rating remains private to its user; an arithmetic mean is visible to users of the same installation.
 
-The current delivery target is a Windows and Linux web application backed by a local PostgreSQL service whose lifecycle is managed with Vault. The catalog and accounts are local to an installation. Core local workflows should not depend on external discovery providers. A standalone Android application is a major long-term objective; its architecture is not selected. Server deployment and shared remote access are secondary possibilities, not prerequisites for functional development.
+The current delivery target is a Windows and Linux web application backed by a local PostgreSQL service whose lifecycle is managed with Vault. The catalog and accounts are local to an installation. Core local workflows should not depend on external discovery providers. Standalone Windows and Linux remain the current target; a standalone Android application is a future objective. A connected offline-first mode is a separate future architecture tracked in #32 and is not required for Lot 5.
 
 This is a progressive refactor, not a presumption that every current component must be replaced. The existing project is a JHipster-generated Spring Boot and Angular application. The shared catalog and account-specific library model are implemented; Lot 4 provides the integrated Angular local workflows. The target work therefore reuses useful foundations where they fit, while replacing global media tracking behavior with shared catalog and account-specific library behavior.
 
@@ -222,9 +222,9 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 #### Lot 5 — Optional discovery providers
 
-**Delivery steps:** L5.0 provider study and conditional selection ([provider study](external-metadata-providers.md)); L5.1 common architecture and provenance; L5.2 personal covers and image import policy; L5.3 Anime/Manga providers; L5.4 Book/Comics; L5.5 Movie/Series; L5.6 Angular search and import; L5.7 resilience, quotas and duplicates; L5.8 integrated and manual acceptance; L5.9 documentation and integration. Provider implementation remains gated by legal and practical validation; no provider approval is implied by the study.
+**Delivery steps:** L5.0 provider study and conditional selection ([provider study](external-metadata-providers.md)); L5.1 common architecture and provenance; L5.2 personal covers and image import policy; L5.3 Book/Series providers; L5.4 Manga/Movie; L5.5 Anime/Comics; L5.6 Angular search and import; L5.7 resilience, quotas and duplicates; L5.8 integrated and manual acceptance; L5.9 documentation and integration. Provider implementation remains gated by legal and practical validation; no provider approval is implied by the study.
 
-**Current status:** `IN_PROGRESS` at L5.0. L5.1 and subsequent implementation have not started.
+**Current status:** `IN_PROGRESS` at L5.1. Personal covers and real provider integrations remain future steps.
 
 **Objective:** Add external discovery as an optional convenience without coupling it to local catalog use.
 

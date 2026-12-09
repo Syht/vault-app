@@ -7,6 +7,134 @@ servers:
   - url: http://localhost:8080/api
 
 paths:
+  /external-media/search:
+    get:
+      tags: [ExternalMedia]
+      summary: Search the enabled provider for a media type without saving results
+      operationId: searchExternalMedia
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExternalMediaType'
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        '200':
+          description: Transient search results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExternalMediaCandidate'
+        '400':
+          description: Invalid search query
+        '401':
+          description: Authentication required
+        '429':
+          $ref: '#/components/responses/ExternalRateLimited'
+        '502':
+          $ref: '#/components/responses/ExternalInvalidResponse'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+        '504':
+          $ref: '#/components/responses/ExternalTimeout'
+
+  /external-media/preview:
+    get:
+      tags: [ExternalMedia]
+      summary: Read details and attribution without writing to the catalog
+      operationId: previewExternalMedia
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExternalMediaType'
+        - name: provider
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
+        - name: namespace
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
+        - name: externalId
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        '200':
+          description: A transient draft with source rights and a confirmation revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalMediaPreview'
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/ExternalNotFound'
+        '422':
+          $ref: '#/components/responses/ExternalRightsUnverified'
+        '429':
+          $ref: '#/components/responses/ExternalRateLimited'
+        '502':
+          $ref: '#/components/responses/ExternalInvalidResponse'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+        '504':
+          $ref: '#/components/responses/ExternalTimeout'
+
+  /external-media/import:
+    post:
+      tags: [ExternalMedia]
+      summary: Confirm edited media details and add the resulting work to the personal library
+      description: An external reference or catalog identity already in use is reused without replacing catalog metadata or tracking.
+      operationId: importExternalMedia
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExternalMediaImportRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ExistingLibraryEntry'
+        '201':
+          $ref: '#/components/responses/CreatedLibraryEntry'
+        '400':
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/ExternalNotFound'
+        '409':
+          description: The preview changed, or the reference conflicts with the confirmed media type
+        '422':
+          $ref: '#/components/responses/ExternalRightsUnverified'
+        '429':
+          $ref: '#/components/responses/ExternalRateLimited'
+        '502':
+          $ref: '#/components/responses/ExternalInvalidResponse'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+        '504':
+          $ref: '#/components/responses/ExternalTimeout'
+
   /library/summary:
     get:
       tags: [Library]
@@ -459,6 +587,13 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    ExternalMediaType:
+      name: mediaType
+      in: query
+      required: true
+      schema:
+        type: string
+        enum: [ANIME, BOOK, COMICS, FILM, MANGA, SERIES]
     MediaId:
       name: mediaId
       in: path
@@ -534,6 +669,18 @@ components:
       schema:
         type: string
   responses:
+    ExternalNotFound:
+      description: The provider could not find this external reference
+    ExternalRightsUnverified:
+      description: The provider metadata is not approved for import
+    ExternalRateLimited:
+      description: The provider rate limit was reached
+    ExternalInvalidResponse:
+      description: The provider returned an invalid response
+    ExternalUnavailable:
+      description: No enabled provider is available for this request, or the selected provider is unreachable
+    ExternalTimeout:
+      description: The provider did not respond within the configured timeout
     ExistingLibraryEntry:
       description: The account's existing library entry
       content:
@@ -568,6 +715,94 @@ components:
     CatalogWorkReferenced:
       description: At least one personal library references this work. The problem message is `error.catalog.referenced`.
   schemas:
+    ExternalMediaGranularity:
+      type: string
+      enum: [WORK, EDITION, ISSUE, VOLUME, SEASON]
+    ExternalMediaKey:
+      type: object
+      required: [provider, namespace, externalId, granularity]
+      properties:
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 50
+        namespace:
+          type: string
+          minLength: 1
+          maxLength: 50
+        externalId:
+          type: string
+          minLength: 1
+          maxLength: 255
+        granularity:
+          $ref: '#/components/schemas/ExternalMediaGranularity'
+    ExternalMediaCandidate:
+      type: object
+      required: [reference, title]
+      properties:
+        reference:
+          $ref: '#/components/schemas/ExternalMediaKey'
+        title:
+          type: string
+        releaseYear:
+          type: integer
+          format: int32
+    ExternalMediaRights:
+      type: object
+      required: [license, attribution, sourceUrl]
+      properties:
+        license:
+          type: string
+        attribution:
+          type: string
+        sourceUrl:
+          type: string
+          format: uri
+    ExternalMediaPreview:
+      type: object
+      required: [reference, mediaType, fields, sourceUrl, factsRights, revision]
+      properties:
+        reference:
+          $ref: '#/components/schemas/ExternalMediaKey'
+        mediaType:
+          $ref: '#/components/schemas/MediaType'
+        fields:
+          type: object
+          description: >-
+            Suggested fields of the indicated MediaDTO subtype, excluding identifiers, covers and ratings.
+            A field is omitted if unknown or not authorized for import. An omitted releaseState must be supplied by the user.
+          additionalProperties: true
+        releaseYear:
+          type: integer
+          format: int32
+          description: A partial release date for display only. Do not construct a full releaseDate from this value.
+        sourceUrl:
+          type: string
+          format: uri
+        factsRights:
+          $ref: '#/components/schemas/ExternalMediaRights'
+        descriptionRights:
+          $ref: '#/components/schemas/ExternalMediaRights'
+        revision:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+    ExternalMediaImportRequest:
+      type: object
+      required: [reference, media, revision]
+      properties:
+        reference:
+          $ref: '#/components/schemas/ExternalMediaKey'
+        media:
+          $ref: '#/components/schemas/MediaDTO'
+        revision:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: Revision returned by preview. On 409, keep the user's draft and request a fresh preview.
+        descriptionDerivedFromProvider:
+          type: boolean
+          description: >-
+            For an edited description, set false only if it was replaced with independent text. Otherwise retain the preview
+            description's attribution when both the preview and confirmation contain text. An unchanged description always retains attribution.
     LibraryProgressStateRequest:
       type: object
       required: [progressState]

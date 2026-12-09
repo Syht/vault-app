@@ -2,6 +2,10 @@
 
 Status: research and conditional recommendations, 9 December 2026. No provider integration or license approval is implied. Provider conditions can change; verify them again before L5.1/L5.3 implementation and distribution. Commercial use, local retention, modification and sharing require assessment of each actual field and image, not just the provider name.
 
+## Approved provider decisions after L5.0
+
+Open Library is selected for books and TVmaze for series. Wikidata is selected for manga and movies, subject to completing the rate-limited sample when integrating it. Junban for anime remains conditional on its license and continuity; Metron for comics remains conditional, and alternatives must be evaluated because an external account per user is not desirable in the standard flow. CC0, CC BY and CC BY-SA are accepted subject to their terms; ODbL is acceptable where applicable obligations are sufficiently established. Noncommercial restrictions and uncertain rights preclude automatic import. These decisions do not authorize any image whose own rights have not been verified.
+
 ## Recommendations by media
 
 | Vault type | Proposed primary          | Evidence and qualification                                                                                                                                                                                                                                             |
@@ -58,6 +62,6 @@ An adaptation/remake/reboot is a separate work; a book edition, comic issue, sea
 
 ## Decisions and gates for L5.1
 
-External search is user initiated and independent of local search. Results stay transient until explicit confirmation; metadata remains editable before and after import, locally available offline, and is never automatically refreshed. Import must not overwrite existing metadata unintentionally. Record external references and required provenance; distinguish references used only for matching from data actually imported and from image rights. The proposed `ExternalMediaReference` relationship supports multiple references per work conceptually; its storage, precise license granularity, client cache isolation, conflict behavior and Android portability remain L5.1 design decisions.
+External search is user initiated and independent of local search. Results stay transient until explicit confirmation; metadata remains editable before and after import, locally available offline, and is never automatically refreshed. Import must not overwrite existing metadata unintentionally. Record external references and required provenance; distinguish references used only for matching from data actually imported and from image rights. L5.1 implements multiple references per work with a matching-only marker and per-imported-field attribution. Image provenance and account-scoped cover caches remain L5.2 work; connected client synchronization remains future design.
 
-Personal cover storage and its owner-only binary route, shared/personal priority, deletion behavior and no-binary read DTOs are approved requirements for L5.2, not current functionality. L5.1 must design owner authorization before conditional responses and account-scoped caches. L5.3–L5.5 provider selections remain gated by the unresolved licensing and sample coverage above; do not assume unverified candidates are approved for deployment.
+Personal cover storage and its owner-only binary route, shared/personal priority, deletion behavior and no-binary read DTOs are approved requirements for L5.2, not current functionality. L5.1 must design owner authorization before conditional responses and account-scoped caches. L5.3 implements Book/Series, L5.4 Manga/Movie, and L5.5 Anime/Comics, subject to the applicable unresolved licensing and sample gates above.

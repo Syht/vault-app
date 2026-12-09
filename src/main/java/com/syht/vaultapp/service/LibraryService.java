@@ -6,19 +6,25 @@ import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ProgressState;
 import com.syht.vaultapp.api.request.CatalogWorkRequest;
+import com.syht.vaultapp.api.request.ExternalMediaKey;
 import com.syht.vaultapp.api.response.LibrarySummaryResponse;
+import com.syht.vaultapp.domain.ExternalMediaReference;
+import com.syht.vaultapp.domain.ExternalMediaReference.Attribution;
 import com.syht.vaultapp.domain.LibraryEntry;
 import com.syht.vaultapp.domain.Media;
 import com.syht.vaultapp.domain.User;
+import com.syht.vaultapp.repository.ExternalMediaReferenceRepository;
 import com.syht.vaultapp.repository.LibraryEntryRepository;
 import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.repository.UserRepository;
 import com.syht.vaultapp.security.SecurityUtils;
 import com.syht.vaultapp.service.CatalogWriteService.CatalogWork;
 import com.syht.vaultapp.service.LibraryWriteException.Reason;
+import com.syht.vaultapp.service.external.ExternalMediaException;
 import com.syht.vaultapp.service.mapper.LibraryEntryMapper;
 import com.syht.vaultapp.shared.TitleNormalizer;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +32,9 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -41,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class LibraryService {
 
     private final LibraryEntryRepository libraryEntryRepository;
+    private final ExternalMediaReferenceRepository externalReferences;
     private final MediaRepository mediaRepository;
     private final UserRepository userRepository;
     private final CatalogReadService catalogReadService;
@@ -119,6 +128,87 @@ public class LibraryService {
             CatalogWork work = catalogWriteService.findOrCreateForLibrary(request);
             return new CatalogAddition(add(user, work.media()), work.created());
         });
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Addition addExternal(
+        CatalogWorkRequest request,
+        MediaType type,
+        ExternalMediaKey key,
+        String sourceUrl,
+        Instant verifiedAt,
+        Map<String, Attribution> provenance
+    ) {
+        // Retry only after rollback, because PostgreSQL aborts a transaction after a uniqueness violation.
+        return addExternalWithRetry(request, type, key, sourceUrl, verifiedAt, provenance, true, true);
+    }
+
+    private Addition addExternalWithRetry(
+        CatalogWorkRequest request,
+        MediaType type,
+        ExternalMediaKey key,
+        String sourceUrl,
+        Instant verifiedAt,
+        Map<String, Attribution> provenance,
+        boolean retryCatalogIdentity,
+        boolean retryExternalIdentity
+    ) {
+        try {
+            return transactions.execute(status -> {
+                User user = lockCurrentUser();
+                Optional<Media> referenced = externalReferences
+                    .findMediaId(key.provider(), key.namespace(), key.externalId())
+                    .flatMap(mediaRepository::lockCatalogId)
+                    .flatMap(mediaRepository::findById);
+                if (referenced.isPresent()) {
+                    Media media = referenced.orElseThrow();
+                    if (media.getMediaType() != type) {
+                        throw new ExternalMediaException(ExternalMediaException.Reason.REFERENCE_CONFLICT);
+                    }
+                    return add(user, media);
+                }
+                CatalogWork work = catalogWriteService.findOrCreateForLibrary(request);
+                externalReferences.saveAndFlush(
+                    new ExternalMediaReference(
+                        work.media(),
+                        key.provider(),
+                        key.namespace(),
+                        key.externalId(),
+                        key.granularity(),
+                        sourceUrl,
+                        verifiedAt,
+                        work.created() ? provenance : Map.of()
+                    )
+                );
+                return add(user, work.media());
+            });
+        } catch (CatalogWriteException exception) {
+            if (!retryCatalogIdentity || exception.getReason() != CatalogWriteException.Reason.DUPLICATE) {
+                throw exception;
+            }
+            return addExternalWithRetry(request, type, key, sourceUrl, verifiedAt, provenance, false, retryExternalIdentity);
+        } catch (DataIntegrityViolationException exception) {
+            if (isExternalIdentityCollision(exception)) {
+                if (retryExternalIdentity) {
+                    return addExternalWithRetry(request, type, key, sourceUrl, verifiedAt, provenance, retryCatalogIdentity, false);
+                }
+                throw new ExternalMediaException(ExternalMediaException.Reason.REFERENCE_CONFLICT);
+            }
+            throw new LibraryWriteException("Unable to save the external reference", exception);
+        }
+    }
+
+    private static boolean isExternalIdentityCollision(DataIntegrityViolationException exception) {
+        for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
+            if (
+                cause instanceof ConstraintViolationException violation &&
+                "23505".equals(violation.getSQLState()) &&
+                "ux_external_media_identity".equals(violation.getConstraintName())
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Transactional

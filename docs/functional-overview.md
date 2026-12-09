@@ -121,7 +121,7 @@ The existing catalog has a shared cover. A future personal cover belongs only to
 
 ## 3. Work Discovery and Addition
 
-**Approved future import behavior:** External search is voluntary; local search remains independent. Results are transient until confirmation. Users can edit metadata before and after import, use imported works offline, and missing covers never block import. Do not silently overwrite an existing work, refresh metadata automatically, or include external ratings in Vault averages. Preserve external identifiers and required provenance; a matching reference differs from an actual source of imported data. Provider selection remains conditional; see the [L5.0 study](external-metadata-providers.md).
+**Approved future import behavior:** External search is voluntary; local search remains independent. Results are transient until confirmation. Users can edit metadata before and after import, use imported works offline, and missing covers never block import. Do not silently overwrite an existing work, refresh metadata automatically, or include external ratings in Vault averages. Preserve external identifiers and required provenance; a matching reference differs from an actual source of imported data. Open Library (books) and TVmaze (series) are selected; Wikidata (manga and movies) requires further integration-time sampling. Anime and comics choices remain conditional; see the [L5.0 study](external-metadata-providers.md).
 
 Vault should make adding works to a personal library as simple as possible.
 
@@ -292,6 +292,8 @@ Publication status must not be confused with personal consumption status. For ex
 ---
 
 ## 6. Standalone and Offline Operation
+
+**Future connected offline-first mode:** A personal library, including metadata and covers needed to consult it, must be stored on the device and remain readable and editable without Internet or a remote server. Shared remote catalog, provider access and synchronization require connectivity. Synchronization, conflict resolution, offline authentication and remote storage will be designed separately in [#32](https://github.com/Syht/vault-app/issues/32). This is not implemented in Lot 5.
 
 ### 6.1. Standalone Application
 
