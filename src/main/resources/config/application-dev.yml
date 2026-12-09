@@ -40,13 +40,13 @@ spring:
       auto-commit: false
   docker:
     compose:
-      file: src/main/docker/postgresql-dev.yml
+      file: src/main/docker/development.yml
   liquibase:
     # Remove 'faker' if you do not want the sample data to be loaded automatically
     contexts: dev, faker
   mail:
-    host: localhost
-    port: 25
+    host: ${SPRING_MAIL_HOST:127.0.0.1}
+    port: ${SPRING_MAIL_PORT:1025}
     username:
     password:
   messages:

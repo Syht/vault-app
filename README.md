@@ -241,16 +241,16 @@ For more information, refer to the [Code quality page][].
 
 You can use Docker to improve your JHipster development experience. A number of docker-compose configuration are available in the [src/main/docker](src/main/docker) folder to launch required third party services.
 
-For the development PostgreSQL database, use:
+For development PostgreSQL and Mailpit, use:
 
 ```
-npm run docker:db:up
+npm run docker:dev:up
 ```
 
-To stop it while preserving its data, run:
+Open the Mailpit inbox at http://127.0.0.1:8025. To stop both services while preserving PostgreSQL data, run:
 
 ```
-npm run docker:db:down
+npm run docker:dev:down
 ```
 
 You can also fully dockerize your application and all the services that it depends on.

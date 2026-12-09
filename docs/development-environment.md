@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- JDK 21; Git; Docker Engine with Docker Compose and access to PostgreSQL image `postgres:16.4`.
+- JDK 21; Git; Docker Engine with Docker Compose and access to PostgreSQL image `postgres:16.4` and Mailpit image `axllent/mailpit:latest`.
 - Node.js 20.17.0 and npm 10.8.3, the versions configured in `pom.xml`. The repository npm wrapper can install them through Maven; system npm can also be used.
 - Maven 3.9.9 is supplied by the Maven wrapper. Internet access is needed for the initial download of dependencies and Docker images. DBeaver is optional.
 
@@ -18,10 +18,10 @@ The Maven wrapper downloads its Maven distribution and backend dependencies when
 
 ## Start and stop
 
-Start the dedicated persistent development database from the repository root:
+Start PostgreSQL and Mailpit from the repository root:
 
 ```bash
-npm run docker:db:up
+npm run docker:dev:up
 ```
 
 Start the backend in another terminal, with the Maven `dev` profile explicitly selected:
@@ -36,10 +36,10 @@ Start Angular in a third terminal:
 ./npmw start
 ```
 
-Open `http://localhost:4200`; the Angular development proxy forwards API requests to `http://localhost:8080`. The backend binds to `127.0.0.1:8080`. Stop Angular and the backend with Ctrl+C, then stop PostgreSQL while preserving its volume:
+Open `http://localhost:4200`; the Angular development proxy forwards API requests to `http://localhost:8080`. The backend binds to `127.0.0.1:8080`. Stop Angular and the backend with Ctrl+C, then stop PostgreSQL and Mailpit while preserving the database volume:
 
 ```bash
-npm run docker:db:down
+npm run docker:dev:down
 ```
 
 The Compose project `vault-dev` uses the persistent volume `vault-dev_postgresql-data`, separate from launcher installations. Starting again reuses it. Do not use `down --volumes` if the data should be kept.
@@ -60,7 +60,9 @@ The Compose project `vault-dev` uses the persistent volume `vault-dev_postgresql
 
 The `dev` profile has a fixed, public JWT key for local development and does not require `VAULT_JWT_SECRET`. It must never be used for a deployment. To override it for one terminal or IDE process, set `VAULT_JWT_SECRET` to standard padded Base64 encoding of exactly 64 bytes. Changing the key invalidates existing tokens and pending account codes. The launcher-managed `local` profile and `prod` still require their own private key; the launcher creates a separate key per installation.
 
-The development SMTP default is `localhost:25`. Registration activation and password recovery require a working SMTP server and a mailbox accessible to the tester; activated accounts can sign in without SMTP. To use a local mail testing service, start it separately and override `SPRING_MAIL_HOST` and `SPRING_MAIL_PORT` for the backend process, for example `127.0.0.1` and `1025` if the chosen service listens there. View the activation or recovery code in that service. Configure authentication and TLS as appropriate for the selected SMTP server; never commit its credentials. The backend does not start a mail testing service automatically.
+Mailpit receives development emails at `127.0.0.1:1025`. Open its inbox at [http://127.0.0.1:8025](http://127.0.0.1:8025) to retrieve registration activation and password recovery codes. Mailpit captures messages locally; it does not deliver them to external recipients. Both published ports bind exclusively to loopback.
+
+To use another SMTP service, override `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, and any authentication or TLS settings for the backend process. Never commit SMTP credentials. Activated accounts can sign in without an SMTP service.
 
 ## Tests
 
