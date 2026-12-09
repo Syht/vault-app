@@ -9,5 +9,6 @@ public record ExternalMediaImportRequest(
     @NotNull @Valid ExternalMediaKey reference,
     @NotNull @Valid MediaDTO media,
     @NotNull @Pattern(regexp = "^[a-f0-9]{64}$") String revision,
-    Boolean descriptionDerivedFromProvider
+    Boolean descriptionDerivedFromProvider,
+    @Pattern(regexp = "^OL[0-9]{1,20}M$") String editionId
 ) {}

@@ -75,6 +75,12 @@ paths:
             type: string
             minLength: 1
             maxLength: 255
+        - name: editionId
+          in: query
+          description: Optional Open Library edition belonging to the selected work.
+          schema:
+            type: string
+            pattern: '^OL[0-9]{1,20}M$'
       responses:
         '200':
           description: A transient draft with source rights and a confirmation revision
@@ -82,6 +88,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExternalMediaPreview'
+        '400':
+          description: Invalid reference or an edition that cannot be matched to the selected work
         '401':
           description: Authentication required
         '404':
@@ -821,6 +829,23 @@ components:
         releaseYear:
           type: integer
           format: int32
+        authors:
+          type: array
+          items:
+            type: string
+        suggestedEdition:
+          $ref: '#/components/schemas/ExternalMediaEditionHint'
+    ExternalMediaEditionHint:
+      type: object
+      description: An optional search hint. It does not select an edition for import.
+      required: [id, title]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        language:
+          type: string
     ExternalMediaRights:
       type: object
       required: [license, attribution, sourceUrl]
@@ -857,6 +882,10 @@ components:
           $ref: '#/components/schemas/ExternalMediaRights'
         descriptionRights:
           $ref: '#/components/schemas/ExternalMediaRights'
+        edition:
+          $ref: '#/components/schemas/ExternalMediaKey'
+        editionRights:
+          $ref: '#/components/schemas/ExternalMediaRights'
         revision:
           type: string
           pattern: '^[a-f0-9]{64}$'
@@ -877,6 +906,10 @@ components:
           description: >-
             For an edited description, set false only if it was replaced with independent text. Otherwise retain the preview
             description's attribution when both the preview and confirmation contain text. An unchanged description always retains attribution.
+        editionId:
+          type: string
+          pattern: '^OL[0-9]{1,20}M$'
+          description: Include only when an Open Library edition was selected in the confirmed preview.
     LibraryProgressStateRequest:
       type: object
       required: [progressState]

@@ -22,6 +22,7 @@ import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.api.model.SeriesDTO;
+import com.syht.vaultapp.service.external.ExternalMediaException;
 import com.syht.vaultapp.service.external.ExternalMediaProvider;
 import java.net.URI;
 import java.util.List;
@@ -31,11 +32,13 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -65,12 +68,14 @@ class ExternalMediaResourceIT {
     private final MockMvc mvc;
     private final ObjectMapper objectMapper;
     private final JdbcTemplate jdbc;
+    private final Fixture provider;
 
     @Autowired
-    ExternalMediaResourceIT(MockMvc mvc, ObjectMapper objectMapper, JdbcTemplate jdbc) {
+    ExternalMediaResourceIT(MockMvc mvc, ObjectMapper objectMapper, JdbcTemplate jdbc, @Qualifier("fixture") Fixture provider) {
         this.mvc = mvc;
         this.objectMapper = objectMapper;
         this.jdbc = jdbc;
+        this.provider = provider;
     }
 
     @Test
@@ -231,6 +236,82 @@ class ExternalMediaResourceIT {
     }
 
     @Test
+    void importedWorkRemainsReadableWhenProviderIsUnavailable() throws Exception {
+        String externalId = UUID.randomUUID().toString();
+        String title = "Offline work " + externalId;
+        long mediaId = importedMediaId(confirmation(preview(externalId), title), "user");
+        provider.available().set(false);
+        try {
+            mvc.perform(previewRequest(externalId).with(account("user"))).andExpect(status().isServiceUnavailable());
+            mvc
+                .perform(get(LIBRARY + "/" + mediaId).with(account("user")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.media.title").value(title));
+            mvc
+                .perform(get("/api/catalog/" + mediaId).with(account("admin")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value(title));
+        } finally {
+            provider.available().set(true);
+        }
+    }
+
+    @Test
+    void recordsEditionProvenanceSeparatelyAndReusesWorkWithoutOverwriting() throws Exception {
+        String externalId = UUID.randomUUID().toString();
+        String editionId = "OL" + Long.toUnsignedString(UUID.randomUUID().getLeastSignificantBits()) + "M";
+        String otherEditionId = "OL" + Long.toUnsignedString(UUID.randomUUID().getLeastSignificantBits()) + "M";
+        var firstPreview = editionPreview(externalId, editionId);
+        var firstRequest = confirmation(firstPreview, "Edition work " + externalId).put("editionId", editionId);
+        firstRequest.withObject("/media").put("pageCount", 321);
+        var result = confirm(firstRequest, "user")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.media.pageCount").value(321))
+            .andReturn();
+        long mediaId = body(result.getResponse().getContentAsString()).at("/media/id").longValue();
+        String editionFields = jdbc.queryForObject(
+            "select imported_fields::text from external_media_reference where namespace = 'edition' and external_id = ?",
+            String.class,
+            editionId
+        );
+        assertThat(body(editionFields).at("/pageCount/sourceUrl").asText()).isEqualTo(SOURCE + "/edition/" + editionId);
+        String workFields = jdbc.queryForObject(
+            "select imported_fields::text from external_media_reference where namespace = 'work' and external_id = ?",
+            String.class,
+            externalId
+        );
+        assertThat(body(workFields).has("pageCount")).isFalse();
+        assertThat(body(workFields).has("author")).isTrue();
+
+        var second = confirmation(editionPreview(externalId, otherEditionId), "Different " + externalId).put("editionId", otherEditionId);
+        second.withObject("/media").put("pageCount", 1000);
+        confirm(second, "admin")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.media.id").value(mediaId))
+            .andExpect(jsonPath("$.media.pageCount").value(321));
+        assertThat(
+            jdbc.queryForObject(
+                "select imported_fields::text from external_media_reference where media_id = ? and external_id = ?",
+                String.class,
+                mediaId,
+                otherEditionId
+            )
+        ).isEqualTo("{}");
+    }
+
+    private JsonNode editionPreview(String externalId, String editionId) throws Exception {
+        return body(
+            mvc
+                .perform(previewRequest(externalId).param("editionId", editionId).with(account("user")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.edition.externalId").value(editionId))
+                .andReturn()
+                .getResponse()
+                .getContentAsString()
+        );
+    }
+
+    @Test
     void concurrentImportsWithDifferentEditedIdentitiesReuseTheWinningReference() throws Exception {
         String externalId = UUID.randomUUID().toString();
         var preview = preview(externalId);
@@ -319,7 +400,7 @@ class ExternalMediaResourceIT {
     static class Providers {
 
         @Bean
-        ExternalMediaProvider fixture() {
+        Fixture fixture() {
             return new Fixture("fixture", Set.of(MediaType.values()));
         }
 
@@ -329,9 +410,10 @@ class ExternalMediaResourceIT {
         }
     }
 
-    private record Fixture(String id, Set<MediaType> mediaTypes, AtomicInteger versions) implements ExternalMediaProvider {
+    private record Fixture(String id, Set<MediaType> mediaTypes, AtomicInteger versions, AtomicBoolean available)
+        implements ExternalMediaProvider {
         Fixture(String id, Set<MediaType> mediaTypes) {
-            this(id, mediaTypes, new AtomicInteger());
+            this(id, mediaTypes, new AtomicInteger(), new AtomicBoolean(true));
         }
 
         @Override
@@ -341,8 +423,32 @@ class ExternalMediaResourceIT {
         }
 
         @Override
+        public Details preview(RestClient client, MediaType type, String namespace, String externalId, String editionId) {
+            var work = preview(client, type, namespace, externalId);
+            if (editionId == null) {
+                return work;
+            }
+            ((BookDTO) work.media()).setPageCount(321);
+            return new Details(
+                work.key(),
+                work.media(),
+                work.releaseYear(),
+                work.sourceUrl(),
+                work.facts(),
+                work.description(),
+                new Edition(
+                    new Key("edition", editionId, ExternalMediaGranularity.EDITION),
+                    new Rights("CC0-1.0", "Fixture edition", URI.create(SOURCE + "/edition/" + editionId))
+                )
+            );
+        }
+
+        @Override
         public Details preview(RestClient client, MediaType type, String namespace, String externalId) {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            if (!available.get()) {
+                throw new ExternalMediaException(ExternalMediaException.Reason.UNAVAILABLE);
+            }
             if ("rate-limited".equals(externalId)) {
                 throw new HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS, "Private upstream diagnostic");
             }

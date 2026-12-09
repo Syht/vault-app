@@ -8,6 +8,8 @@ import com.syht.vaultapp.api.model.AnimeDTO;
 import com.syht.vaultapp.api.model.BookDTO;
 import com.syht.vaultapp.api.model.ComicsDTO;
 import com.syht.vaultapp.api.model.ExternalMediaCandidate;
+import com.syht.vaultapp.api.model.ExternalMediaEditionHint;
+import com.syht.vaultapp.api.model.ExternalMediaGranularity;
 import com.syht.vaultapp.api.model.ExternalMediaPreview;
 import com.syht.vaultapp.api.model.FilmDTO;
 import com.syht.vaultapp.api.model.MangaDTO;
@@ -61,6 +63,7 @@ public class ExternalMediaService {
         "inLibrary"
     );
     private static final String DESCRIPTION_FIELD = "description";
+    private static final Set<String> EDITION_FIELDS = Set.of("edition", "pageCount");
 
     private final List<ExternalMediaProvider> providers;
     private final Map<String, Boolean> enabledProviders;
@@ -102,13 +105,21 @@ public class ExternalMediaService {
                 if (candidate == null || !validText(candidate.title(), 255)) {
                     throw new ExternalMediaException(INVALID_RESPONSE);
                 }
-                return new ExternalMediaCandidate(key(provider, candidate.key()), candidate.title()).releaseYear(candidate.releaseYear());
+                var suggestion = candidate.suggestedEdition();
+                return new ExternalMediaCandidate(key(provider, candidate.key()), candidate.title())
+                    .releaseYear(candidate.releaseYear())
+                    .authors(candidate.authors())
+                    .suggestedEdition(
+                        suggestion == null
+                            ? null
+                            : new ExternalMediaEditionHint(suggestion.id(), suggestion.title()).language(suggestion.language())
+                    );
             })
             .toList();
     }
 
-    public ExternalMediaPreview preview(MediaType type, String providerId, String namespace, String externalId) {
-        return loadPreview(type, providerId, namespace, externalId).preview();
+    public ExternalMediaPreview preview(MediaType type, String providerId, String namespace, String externalId, String editionId) {
+        return loadPreview(type, providerId, namespace, externalId, editionId).preview();
     }
 
     public Addition confirm(ExternalMediaImportRequest request) {
@@ -124,13 +135,14 @@ public class ExternalMediaService {
         if (type == null) {
             throw new ExternalMediaException(ExternalMediaException.Reason.INVALID_INPUT, "A supported external media type is required");
         }
-        var snapshot = loadPreview(type, reference.provider(), reference.namespace(), reference.externalId());
+        var snapshot = loadPreview(type, reference.provider(), reference.namespace(), reference.externalId(), request.editionId());
         var preview = snapshot.preview();
         if (!reference.equals(preview.getReference()) || !preview.getRevision().equals(request.revision())) {
             throw new ExternalMediaException(PREVIEW_CHANGED);
         }
         Map<String, Object> confirmedFields = normalizedFields(media);
         Map<String, Attribution> provenance = new TreeMap<>();
+        Map<String, Attribution> editionProvenance = new TreeMap<>();
         preview
             .getFields()
             .forEach((field, value) -> {
@@ -142,11 +154,12 @@ public class ExternalMediaService {
                     !media.getDescription().isBlank() &&
                     !Boolean.FALSE.equals(request.descriptionDerivedFromProvider());
                 if (unchanged || derivedDescription) {
-                    var rights = description ? snapshot.description() : snapshot.facts();
-                    provenance.put(
-                        field,
-                        new Attribution(rights.license(), rights.attribution(), rights.sourceUrl().toString(), !unchanged)
-                    );
+                    boolean fromEdition = snapshot.edition() != null && EDITION_FIELDS.contains(field);
+                    var rights = description ? snapshot.description() : fromEdition ? snapshot.edition() : snapshot.facts();
+                    (fromEdition ? editionProvenance : provenance).put(
+                            field,
+                            new Attribution(rights.license(), rights.attribution(), rights.sourceUrl().toString(), !unchanged)
+                        );
                 }
             });
         return library.addExternal(
@@ -155,11 +168,14 @@ public class ExternalMediaService {
             preview.getReference(),
             preview.getSourceUrl().toString(),
             Instant.now(),
-            provenance
+            provenance,
+            snapshot.edition() == null
+                ? null
+                : new LibraryService.ExternalEdition(preview.getEdition(), snapshot.edition().sourceUrl().toString(), editionProvenance)
         );
     }
 
-    private Snapshot loadPreview(MediaType type, String providerId, String namespace, String externalId) {
+    private Snapshot loadPreview(MediaType type, String providerId, String namespace, String externalId, String editionId) {
         if (providerId.isBlank() || namespace.isBlank() || externalId.isBlank()) {
             throw new ExternalMediaException(
                 ExternalMediaException.Reason.INVALID_INPUT,
@@ -167,7 +183,7 @@ public class ExternalMediaService {
             );
         }
         var provider = select(type, providerId);
-        var details = callProvider(() -> provider.preview(client, type, namespace, externalId));
+        var details = callProvider(() -> provider.preview(client, type, namespace, externalId, editionId));
         var reference = key(provider, details.key());
         if (
             !namespace.equals(reference.namespace()) ||
@@ -179,10 +195,13 @@ public class ExternalMediaService {
         ) {
             throw new ExternalMediaException(INVALID_RESPONSE);
         }
-        if (!importable(details.facts())) {
+        if (!importableFacts(provider, details.facts())) {
             throw new ExternalMediaException(RIGHTS_UNVERIFIED);
         }
         Map<String, Object> fields = normalizedFields(details.media());
+        if (OpenLibraryProvider.ID.equals(provider.id())) {
+            fields.keySet().retainAll(OpenLibraryProvider.IMPORTABLE_FIELDS);
+        }
         Rights description = importable(details.description()) ? details.description() : null;
         if (description == null) {
             fields.remove(DESCRIPTION_FIELD);
@@ -190,8 +209,22 @@ public class ExternalMediaService {
         var preview = new ExternalMediaPreview(reference, type, fields, details.sourceUrl(), toApiRights(details.facts()), "")
             .releaseYear(details.releaseYear())
             .descriptionRights(fields.containsKey(DESCRIPTION_FIELD) ? toApiRights(description) : null);
+        Rights editionRights = null;
+        if (details.edition() != null) {
+            var edition = key(provider, details.edition().key());
+            if (!Objects.equals(editionId, edition.externalId()) || edition.granularity() != ExternalMediaGranularity.EDITION) {
+                throw new ExternalMediaException(INVALID_RESPONSE);
+            }
+            editionRights = details.edition().rights();
+            if (!importableFacts(provider, editionRights)) {
+                throw new ExternalMediaException(RIGHTS_UNVERIFIED);
+            }
+            preview.edition(edition).editionRights(toApiRights(editionRights));
+        } else if (editionId != null) {
+            throw new ExternalMediaException(INVALID_RESPONSE);
+        }
         preview.setRevision(revision(preview));
-        return new Snapshot(preview, details.facts(), description);
+        return new Snapshot(preview, details.facts(), description, editionRights);
     }
 
     private ExternalMediaProvider select(MediaType type, String providerId) {
@@ -265,6 +298,17 @@ public class ExternalMediaService {
         );
     }
 
+    private static boolean importableFacts(ExternalMediaProvider provider, Rights rights) {
+        return (
+            importable(rights) ||
+            (OpenLibraryProvider.ID.equals(provider.id()) &&
+                rights != null &&
+                OpenLibraryProvider.FACTUAL_POLICY.equals(rights.license()) &&
+                validText(rights.attribution(), 2048) &&
+                validUrl(rights.sourceUrl()))
+        );
+    }
+
     private static ExternalMediaRights toApiRights(Rights rights) {
         return new ExternalMediaRights(rights.license(), rights.attribution(), rights.sourceUrl());
     }
@@ -290,7 +334,7 @@ public class ExternalMediaService {
             });
         fields.remove("genres");
         if (media.getGenres() != null && !media.getGenres().isEmpty()) {
-            var genres = media.getGenres().stream().filter(Objects::nonNull).map(Enum::name).sorted().toList();
+            var genres = media.getGenres().stream().filter(Objects::nonNull).map(genre -> genre.getValue()).sorted().toList();
             fields.put("genres", objectMapper.valueToTree(genres));
         }
         return fields;
@@ -307,5 +351,5 @@ public class ExternalMediaService {
         }
     }
 
-    private record Snapshot(ExternalMediaPreview preview, Rights facts, Rights description) {}
+    private record Snapshot(ExternalMediaPreview preview, Rights facts, Rights description, Rights edition) {}
 }

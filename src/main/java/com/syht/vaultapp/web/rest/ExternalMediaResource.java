@@ -30,9 +30,12 @@ public class ExternalMediaResource implements ExternalMediaApi {
         String mediaType,
         String provider,
         String namespace,
-        String externalId
+        String externalId,
+        String editionId
     ) {
-        return ResponseEntity.ok(externalMedia.preview(CatalogResponses.parseMediaType(mediaType), provider, namespace, externalId));
+        return ResponseEntity.ok(
+            externalMedia.preview(CatalogResponses.parseMediaType(mediaType), provider, namespace, externalId, editionId)
+        );
     }
 
     @Override

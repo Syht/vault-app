@@ -18,11 +18,33 @@ public interface ExternalMediaProvider {
 
     Details preview(RestClient client, MediaType mediaType, String namespace, String externalId);
 
+    default Details preview(RestClient client, MediaType mediaType, String namespace, String externalId, String editionId) {
+        if (editionId != null) {
+            throw new ExternalMediaException(
+                ExternalMediaException.Reason.INVALID_INPUT,
+                "This provider does not support edition selection"
+            );
+        }
+        return preview(client, mediaType, namespace, externalId);
+    }
+
     record Key(String namespace, String externalId, ExternalMediaGranularity granularity) {}
 
-    record Candidate(Key key, String title, Integer releaseYear) {}
+    record Candidate(Key key, String title, Integer releaseYear, List<String> authors, EditionHint suggestedEdition) {
+        public Candidate(Key key, String title, Integer releaseYear) {
+            this(key, title, releaseYear, null, null);
+        }
+    }
 
-    record Details(Key key, MediaDTO media, Integer releaseYear, URI sourceUrl, Rights facts, Rights description) {}
+    record EditionHint(String id, String title, String language) {}
+
+    record Edition(Key key, Rights rights) {}
+
+    record Details(Key key, MediaDTO media, Integer releaseYear, URI sourceUrl, Rights facts, Rights description, Edition edition) {
+        public Details(Key key, MediaDTO media, Integer releaseYear, URI sourceUrl, Rights facts, Rights description) {
+            this(key, media, releaseYear, sourceUrl, facts, description, null);
+        }
+    }
 
     record Rights(String license, String attribution, URI sourceUrl) {}
 }

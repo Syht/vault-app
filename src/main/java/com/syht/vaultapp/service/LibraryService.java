@@ -151,10 +151,11 @@ public class LibraryService {
         ExternalMediaKey key,
         String sourceUrl,
         Instant verifiedAt,
-        Map<String, Attribution> provenance
+        Map<String, Attribution> provenance,
+        ExternalEdition edition
     ) {
         // Retry only after rollback, because PostgreSQL aborts a transaction after a uniqueness violation.
-        return addExternalWithRetry(request, type, key, sourceUrl, verifiedAt, provenance, true, true);
+        return addExternalWithRetry(request, type, key, sourceUrl, verifiedAt, provenance, edition, true, true);
     }
 
     private Addition addExternalWithRetry(
@@ -164,6 +165,7 @@ public class LibraryService {
         String sourceUrl,
         Instant verifiedAt,
         Map<String, Attribution> provenance,
+        ExternalEdition edition,
         boolean retryCatalogIdentity,
         boolean retryExternalIdentity
     ) {
@@ -179,6 +181,7 @@ public class LibraryService {
                     if (media.getMediaType() != type) {
                         throw new ExternalMediaException(ExternalMediaException.Reason.REFERENCE_CONFLICT);
                     }
+                    saveExternalEdition(media, edition, verifiedAt, false);
                     return add(user, media);
                 }
                 CatalogWork work = catalogWriteService.findOrCreateForLibrary(request);
@@ -194,23 +197,62 @@ public class LibraryService {
                         work.created() ? provenance : Map.of()
                     )
                 );
+                saveExternalEdition(work.media(), edition, verifiedAt, work.created());
                 return add(user, work.media());
             });
         } catch (CatalogWriteException exception) {
             if (!retryCatalogIdentity || exception.getReason() != CatalogWriteException.Reason.DUPLICATE) {
                 throw exception;
             }
-            return addExternalWithRetry(request, type, key, sourceUrl, verifiedAt, provenance, false, retryExternalIdentity);
+            return addExternalWithRetry(request, type, key, sourceUrl, verifiedAt, provenance, edition, false, retryExternalIdentity);
         } catch (DataIntegrityViolationException exception) {
             if (isExternalIdentityCollision(exception)) {
                 if (retryExternalIdentity) {
-                    return addExternalWithRetry(request, type, key, sourceUrl, verifiedAt, provenance, retryCatalogIdentity, false);
+                    return addExternalWithRetry(
+                        request,
+                        type,
+                        key,
+                        sourceUrl,
+                        verifiedAt,
+                        provenance,
+                        edition,
+                        retryCatalogIdentity,
+                        false
+                    );
                 }
                 throw new ExternalMediaException(ExternalMediaException.Reason.REFERENCE_CONFLICT);
             }
             throw new LibraryWriteException("Unable to save the external reference", exception);
         }
     }
+
+    private void saveExternalEdition(Media media, ExternalEdition edition, Instant verifiedAt, boolean imported) {
+        if (edition == null) {
+            return;
+        }
+        ExternalMediaKey key = edition.key();
+        Optional<Long> referenced = externalReferences.findMediaId(key.provider(), key.namespace(), key.externalId());
+        if (referenced.isPresent()) {
+            if (!referenced.orElseThrow().equals(media.getId())) {
+                throw new ExternalMediaException(ExternalMediaException.Reason.REFERENCE_CONFLICT);
+            }
+            return;
+        }
+        externalReferences.saveAndFlush(
+            new ExternalMediaReference(
+                media,
+                key.provider(),
+                key.namespace(),
+                key.externalId(),
+                key.granularity(),
+                edition.sourceUrl(),
+                verifiedAt,
+                imported ? edition.provenance() : Map.of()
+            )
+        );
+    }
+
+    public record ExternalEdition(ExternalMediaKey key, String sourceUrl, Map<String, Attribution> provenance) {}
 
     private static boolean isExternalIdentityCollision(DataIntegrityViolationException exception) {
         for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {

@@ -19,6 +19,14 @@ Open Library is selected for books and TVmaze for series. Wikidata is selected f
 
 Do not import provider artwork automatically merely because an image URL exists. L5.2 should initially default to no remote artwork unless rights, sharing, local retention, provenance and attribution are verified for that individual image. Local user-supplied personal images remain a separate feature and must not trigger unlicensed downloads. No external ratings enter Vault averages.
 
+## L5.3 implementation
+
+The feature branch includes Open Library and TVmaze adapters, disabled until explicitly enabled with `application.external-media.providers.open-library=true` or `application.external-media.providers.tvmaze=true`. Open Library also requires `application.external-media.open-library-contact-email`, a real contact email for the identified User-Agent. Its factual policy identifies a narrow set of structured bibliographic fields and their source; the policy identifier is not a blanket CC0 declaration for all Open Library content. Description and cover downloads are excluded.
+
+Open Library uses the work ID as the canonical matching identity. An optional selected edition must belong unambiguously to that work; its ID and imported-field provenance are stored separately. A year is returned separately without inventing a day. Search results are cached briefly; preview and confirmation revalidate the provider. Requests have a local shared budget and honor upstream 429 responses. TVmaze uses the show ID, records CC BY-SA 4.0 attribution, maps clearly recognized status and genres, and counts only aired regular episodes when numbering is complete. Announced episodes, specials, ambiguous counts and contradictory end dates do not become fabricated values. Explicitly Anime-tagged shows are excluded from the Series adapter. No automatic cover or description is imported.
+
+Real searches on 9 December 2026 returned HTTP 200 for Dune, Fondation, Le Petit Prince and Gagner la guerre, and for Severance, Dark, Breaking Bad and Kaamelott. The latter four ranked first; Fondation's intended work was not among the first three results. An explicit Dune edition was checked against its work. These network observations are distinct from deterministic simulated automated tests.
+
 ## Public API experiments
 
 Live read-only requests on 9 December 2026, without a provider account. A title in the top three is not proof of correct work identity or full field coverage. No accounts were created.

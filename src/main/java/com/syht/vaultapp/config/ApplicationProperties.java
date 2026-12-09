@@ -29,6 +29,7 @@ public class ApplicationProperties {
         private Map<String, Boolean> providers = new LinkedHashMap<>();
         private Duration connectTimeout = Duration.ofSeconds(2);
         private Duration responseTimeout = Duration.ofSeconds(5);
+        private String openLibraryContactEmail;
     }
 
     // jhipster-needle-application-properties-property
