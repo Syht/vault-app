@@ -1,7 +1,13 @@
 package com.syht.vaultapp.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -24,6 +30,7 @@ import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.api.model.SeriesDTO;
 import com.syht.vaultapp.service.external.ExternalMediaException;
 import com.syht.vaultapp.service.external.ExternalMediaProvider;
+import com.syht.vaultapp.service.external.WikidataProvider;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -41,12 +48,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.client.ExpectedCount;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -57,7 +67,9 @@ import org.springframework.web.client.RestClient;
 @IntegrationTest
 @AutoConfigureMockMvc
 @Import(ExternalMediaResourceIT.Providers.class)
-@TestPropertySource(properties = "application.external-media.providers.fixture=true")
+@TestPropertySource(
+    properties = { "application.external-media.providers.fixture=true", "application.external-media.providers.wikidata=true" }
+)
 class ExternalMediaResourceIT {
 
     private static final String EXTERNAL = "/api/external-media";
@@ -69,6 +81,9 @@ class ExternalMediaResourceIT {
     private final ObjectMapper objectMapper;
     private final JdbcTemplate jdbc;
     private final Fixture provider;
+
+    @SpyBean
+    private WikidataProvider wikidata;
 
     @Autowired
     ExternalMediaResourceIT(MockMvc mvc, ObjectMapper objectMapper, JdbcTemplate jdbc, @Qualifier("fixture") Fixture provider) {
@@ -115,6 +130,80 @@ class ExternalMediaResourceIT {
             .andExpect(jsonPath("$.message").value("error.externalMedia.rate_limited"))
             .andExpect(jsonPath("$.detail").value("The external metadata provider rate limit was reached"));
         mvc.perform(previewRequest("unknown-rights").with(account("user"))).andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void importsWikidataFactsAndReusesTheCanonicalQidWithoutOverwriting() throws Exception {
+        String qid = "Q1000754321";
+        var client = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(client).build();
+        server
+            .expect(ExpectedCount.times(3), queryParam("action", "wbgetentities"))
+            .andExpect(queryParam("ids", qid))
+            .andRespond(
+                withSuccess(
+                    """
+                    {"entities":{"%1$s":{"id":"%1$s","labels":{"fr":{"value":"Wikidata film"}},
+                     "claims":{"P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q11424"}}}}],
+                     "P2047":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{
+                     "amount":"+120","unit":"http://www.wikidata.org/entity/Q7727"}}}}]}}}}
+                    """.formatted(qid),
+                    org.springframework.http.MediaType.APPLICATION_JSON
+                )
+            );
+        var deterministicClient = client.build();
+        var adapter = new WikidataProvider();
+        doAnswer(invocation -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return adapter.preview(deterministicClient, MediaType.FILM, "item", qid);
+        })
+            .when(wikidata)
+            .preview(any(RestClient.class), eq(MediaType.FILM), eq("item"), eq(qid), isNull());
+
+        var preview = body(
+            mvc
+                .perform(
+                    get(EXTERNAL + "/preview")
+                        .param("mediaType", "FILM")
+                        .param("provider", "wikidata")
+                        .param("namespace", "item")
+                        .param("externalId", qid)
+                        .with(account("user"))
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fields.duration").value(120))
+                .andReturn()
+                .getResponse()
+                .getContentAsString()
+        );
+        var request = objectMapper.createObjectNode().put("revision", preview.path("revision").asText());
+        request.set("reference", preview.path("reference"));
+        String editedTitle = "Wikidata user title " + UUID.randomUUID();
+        var media = request
+            .putObject("media")
+            .put("mediaType", "film")
+            .put("title", editedTitle)
+            .put("releaseState", "COMPLETE")
+            .put("duration", 120);
+        var first = confirm(request, "user").andExpect(status().isCreated()).andReturn();
+        long id = body(first.getResponse().getContentAsString()).at("/media/id").longValue();
+        media.put("title", "Unrelated second proposal").put("duration", 90);
+        confirm(request, "admin")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.media.id").value(id))
+            .andExpect(jsonPath("$.media.title").value(editedTitle))
+            .andExpect(jsonPath("$.media.duration").value(120));
+        var attribution = body(
+            jdbc.queryForObject(
+                "select imported_fields::text from external_media_reference where provider = 'wikidata' and namespace = 'item' and external_id = ?",
+                String.class,
+                qid
+            )
+        );
+        assertThat(attribution.at("/duration/license").asText()).isEqualTo("CC0-1.0");
+        assertThat(attribution.at("/duration/sourceUrl").asText()).isEqualTo("https://www.wikidata.org/wiki/" + qid);
+        assertThat(attribution.has("title")).isFalse();
+        server.verify();
     }
 
     @Test

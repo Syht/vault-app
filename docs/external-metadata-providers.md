@@ -27,6 +27,18 @@ Open Library uses the work ID as the canonical matching identity. An optional se
 
 Real searches on 9 December 2026 returned HTTP 200 for Dune, Fondation, Le Petit Prince and Gagner la guerre, and for Severance, Dark, Breaking Bad and Kaamelott. The latter four ranked first; Fondation's intended work was not among the first three results. An explicit Dune edition was checked against its work. These network observations are distinct from deterministic simulated automated tests.
 
+## L5.4 Wikidata adapter
+
+The feature branch includes one opt-in `wikidata` adapter for Manga and Movie. It uses bounded Action API search and batched entity retrieval, qualifies candidates and previews by direct and bounded subclass assertions, and records the canonical QID and CC0 structured-data provenance. Search, preview and confirmation retain the L5.1 transaction and edit rules. It does not use SPARQL. A local shared request budget, identifying User-Agent and `Retry-After` handling distinguish rate limiting from an empty result.
+
+Only unambiguous supported values are mapped; date precision, ranks, qualifiers and quantity units are preserved or lead to omission. Monetary values are not mapped. Existing title fields use a French label when available, then a unique original title or a safe fallback. Wikidata external descriptions and Commons images are not imported. File-specific verified-rights cover import is deferred to [#33](https://github.com/Syht/vault-app/issues/33).
+
+### L5.4 actual adapter network validation
+
+On 9 December 2026, the compiled adapter and service performed bounded searches and previews. Manga: Berserk Q18558978 (1989 hint, 41 volumes, seinen); One Piece Q28667972 (1997 hint, Oda); Vagabond Q1244799 (Inoue, 37 volumes); Akira Q91486 (Ōtomo, 6 volumes). Films: Interstellar Q13417189 (169 minutes); Alien Q103569; Oldboy Q1529637 (2013, Spike Lee, 104 minutes), with the 2003 film Q475693 also returned separately; Amélie Q484048 (Jeunet, 122 minutes). Dates or years were omitted when the provider data was ambiguous.
+
+All eight searches and previews ultimately succeeded. Two transient `INVALID_RESPONSE` results for Berserk and Alien did not recur on targeted diagnostics; the first complete run found seven of eight. No 429 occurred. This is a small observed sample, not a coverage or availability guarantee. Automated mapping and error tests use simulated responses independently of these calls.
+
 ## Public API experiments
 
 Live read-only requests on 9 December 2026, without a provider account. A title in the top three is not proof of correct work identity or full field coverage. No accounts were created.
