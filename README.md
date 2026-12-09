@@ -8,7 +8,7 @@ Vault is a standalone, local-first application designed to help users manage and
 
 Its primary purpose is to provide a centralized personal library where users can track their progress across different types of media, remember what they have already completed, and easily find works they intend to discover.
 
-Vault supports various types of media, including anime, books, comics, manga, movies, and TV series. Users can discover works through external sources or add them manually, then organize them into their personal libraries.
+Vault supports various types of media, including anime, books, comics, manga, movies, and TV series. Users can browse the local catalog or add works manually, then organize them into personal libraries. External discovery is planned.
 
 ## Key principles
 
@@ -20,17 +20,12 @@ Vault supports various types of media, including anime, books, comics, manga, mo
 
 ## Project status
 
-Vault is currently under development and is not yet a functional, finished application.
-
-The local lifecycle and account foundation (Lot 1) and the catalog and personal library model (Lot 2) are complete. Lot 2 remains on its feature branch pending integration; the next development step is the catalog and library backend (Lot 3). See the [roadmap](docs/roadmap.md) for scope and deferred release work.
-
-The existing backend is incomplete and will require substantial refactoring. The frontend currently consists mainly of the initial JHipster-generated scaffold; the actual application interface and user experience have not yet been implemented.
-
-This repository therefore contains an evolving foundation rather than a complete representation of the intended product.
+Vault is under development. The local lifecycle, account flows, shared catalog and personal-library backend are implemented. The Lot 4 feature branch adds the Angular catalog, library, tracking and dashboard workflows, and is awaiting final integration into `main`. External discovery and standalone Android remain future work. See the [roadmap](docs/roadmap.md) for scope and deferred release work.
 
 ## Documentation
 
-- [Functional Overview](docs/functional-overview.md): Describes the product vision, its main concepts, expected behavior, and functional scope.
+- [Functional overview](docs/functional-overview.md), [technical overview](docs/technical-overview.md), and [roadmap](docs/roadmap.md) describe the product, architecture, and delivery status.
+- [Development environment](docs/development-environment.md) and [integrated browser validation](docs/e2e-validation.md) describe local setup and end-to-end testing.
 - The remaining sections of this README document the technical setup, prerequisites, development environment, and instructions inherited from the JHipster project.
 
 ## Project Structure

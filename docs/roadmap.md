@@ -14,7 +14,7 @@ Vault is a standalone application for tracking cultural works, including anime, 
 
 The current delivery target is a Windows and Linux web application backed by a local PostgreSQL service whose lifecycle is managed with Vault. The catalog and accounts are local to an installation. Core local workflows should not depend on external discovery providers. A standalone Android application is a major long-term objective; its architecture is not selected. Server deployment and shared remote access are secondary possibilities, not prerequisites for functional development.
 
-This is a progressive refactor, not a presumption that every current component must be replaced. The existing project is a JHipster-generated Spring Boot and Angular application. The backend has media-oriented CRUD and a prototype media model; the Angular client is largely generated scaffolding. The target work therefore reuses useful foundations where they fit, while replacing global media tracking behavior with shared catalog and account-specific library behavior.
+This is a progressive refactor, not a presumption that every current component must be replaced. The existing project is a JHipster-generated Spring Boot and Angular application. The shared catalog and account-specific library model are implemented; the Lot 4 feature branch provides the Angular local workflows. The target work therefore reuses useful foundations where they fit, while replacing global media tracking behavior with shared catalog and account-specific library behavior.
 
 ## 2. Validated decisions and delivery constraints
 
@@ -38,7 +38,7 @@ These decisions constrain all lots. They are not open roadmap questions.
 ### Accounts, local operation, and data
 
 - Multiple accounts can use one installation, sharing its catalog but not their personal tracking.
-- Creating an account requires Internet access for email confirmation. Signing in to an existing account must work offline.
+- Creating an account requires an email transport for confirmation; Internet access depends on the selected mail service. Signing in to an existing account must work offline.
 - PostgreSQL is the local database for the initial web mode. Vault manages its local service lifecycle and stored data persists across application and database restarts.
 - Separate installations do not automatically share or synchronize their data. Remote-hosted PostgreSQL is a secondary future option; standalone Android is a major long-term objective. Neither is part of the current web delivery scope.
 - There is no existing business data to preserve or migrate. Liquibase schema migrations are still required to create the full schema from a blank PostgreSQL database and evolve it over time. Example CSV data is disposable.
@@ -48,16 +48,16 @@ These decisions constrain all lots. They are not open roadmap questions.
 
 This summary reflects the repository and the prior read-only audit; it is not a requirement to preserve the existing design.
 
-| Area                                        | Roadmap posture                                                | Current evidence and implication                                                                                                                                                       |
-| ------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spring Boot, Angular, Maven, JHipster       | Keep as the current web baseline, subject to normal validation | These frameworks and the project tooling are already present. The long-term reuse of every generated component is not implied.                                                         |
-| PostgreSQL and Liquibase                    | Keep the database choice; refactor schema and migrations       | PostgreSQL configuration and Liquibase changelogs exist. The target schema must represent shared catalog data separately from user tracking and must initialize from a blank database. |
-| Account and email flows                     | Implemented                                                    | Registration, activation and recovery use email codes; activated accounts can sign in offline.                                                                                         |
-| Media domain and CRUD                       | Refactor or replace affected behavior                          | `Media` holds shared catalog information and `LibraryEntry` holds personal tracking. Typed catalog APIs and separate personal-library operations are implemented.                      |
-| Angular account/admin scaffold              | Reuse where useful                                             | Login, account, shared UI, and generated administrative screens exist. They do not provide the Vault catalog and personal-library journeys.                                            |
-| Generated media screens and CRUD experience | Replace for Vault user journeys                                | Generated entity workflows do not implement shared catalog discovery, per-account tracking, or the specified removal rules.                                                            |
-| Sample CSV data                             | Disposable                                                     | Files under `src/main/resources/config/liquibase/data/` are test/example data and are not business data to preserve.                                                                   |
-| External discovery                          | Build as an optional capability                                | No selected provider is a baseline dependency. Local catalog and manual workflows must stand independently.                                                                            |
+| Area                                        | Roadmap posture                                                | Current evidence and implication                                                                                                                                                           |
+| ------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Spring Boot, Angular, Maven, JHipster       | Keep as the current web baseline, subject to normal validation | These frameworks and the project tooling are already present. The long-term reuse of every generated component is not implied.                                                             |
+| PostgreSQL and Liquibase                    | Keep the database choice; refactor schema and migrations       | PostgreSQL configuration and Liquibase changelogs exist. The target schema must represent shared catalog data separately from user tracking and must initialize from a blank database.     |
+| Account and email flows                     | Implemented                                                    | Registration, activation and recovery use email codes; activated accounts can sign in offline.                                                                                             |
+| Media domain and CRUD                       | Refactor or replace affected behavior                          | `Media` holds shared catalog information and `LibraryEntry` holds personal tracking. The unified catalog API and separate personal-library operations are implemented on the Lot 4 branch. |
+| Angular account/admin scaffold              | Reuse where useful                                             | Login, account, shared UI, and administrative screens are reused alongside the Vault catalog and personal-library journeys.                                                                |
+| Generated media screens and CRUD experience | Replace for Vault user journeys                                | Vault catalog and personal-library workflows replace the generated media experiences on the feature branch.                                                                                |
+| Sample CSV data                             | Disposable                                                     | Files under `src/main/resources/config/liquibase/data/` are test/example data and are not business data to preserve.                                                                       |
+| External discovery                          | Build as an optional capability                                | No selected provider is a baseline dependency. Local catalog and manual workflows must stand independently.                                                                                |
 
 ## 4. Delivery phases and roadmap lots
 
@@ -82,7 +82,7 @@ R1–R8 is complete. It aligned application logging, constructor injection, DTO 
 
 - Define and deliver the local PostgreSQL start, readiness, stop, and restart lifecycle managed with Vault.
 - Persist database contents across application and PostgreSQL restarts.
-- Support account creation with email confirmation when online, and offline sign-in for an already existing account.
+- Support account creation with email confirmation when email transport is available, and offline sign-in for an already existing account.
 - Ensure local account and application workflows do not require a remote application server. Do not equate loss of Internet access with loss of the local PostgreSQL service.
 - Keep initial account rights uniform; do not introduce differentiated roles as part of this lot.
 
@@ -212,11 +212,11 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 - The UI remains usable for local workflows with Internet access disabled while local services remain available.
 - The UI enforces media-specific progress input and rating increments and renders the shared mean to two decimals.
 
-**Tests and review:** Angular unit/component tests; API-backed workflow tests including a two-account check that shared metadata edits are visible to the other account; end-to-end scenarios for the journeys above; manual offline check with the Internet disconnected but local PostgreSQL and Vault available. Tester validates the user-visible flows; Reviewer reviews UI/backend integration.
+**Tests and review:** Angular unit/component tests; API-backed workflow tests including a two-account check that shared metadata edits are visible to the other account; end-to-end scenarios for the journeys above; full host-and-server offline check with local PostgreSQL and Vault available, deferred to #19. Tester validates the user-visible flows; Reviewer reviews UI/backend integration.
 
 **Dependencies and risks:** Generated entity routes and forms may encode the old global-media model. Avoid building the full experience against mock contracts that differ from Lot 3. Detailed sorting and filtering are not prerequisites for a first usable local workflow.
 
-**Current status:** `IN_PROGRESS`. Catalog API unification precedes graphical implementation ([#26](https://github.com/Syht/vault-app/issues/26)); local Angular journeys remain tracked in [#14](https://github.com/Syht/vault-app/issues/14).
+**Current status:** `IN_PROGRESS`, pending final validation, review and integration into `main`. Unified catalog endpoints ([#26](https://github.com/Syht/vault-app/issues/26)) and local Angular journeys ([#14](https://github.com/Syht/vault-app/issues/14)) are implemented and manual acceptance has been granted. Full host-and-server offline validation remains a release follow-up in [#19](https://github.com/Syht/vault-app/issues/19).
 
 ### Phase D — Optional discovery
 

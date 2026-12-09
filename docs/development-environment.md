@@ -56,7 +56,7 @@ The Compose project `vault-dev` uses the persistent volume `vault-dev_postgresql
 | User     | `vault`     |
 | Password | `vault-dev` |
 
-`VAULT_DEV_DB_PORT` and `VAULT_DEV_DB_PASSWORD` override the port and password for both Compose and the backend. Set the same values in each terminal or IDE process, before starting either service; no permanent Windows environment variable is required. PostgreSQL applies its initialization password only to a new volume: changing the variable does not change an existing database password.
+`VAULT_DEV_DB_PORT` and `VAULT_DEV_DB_PASSWORD` override the port and password for both Compose and the backend. Set the same values in each terminal or IDE process, before starting either service; no permanent Windows environment variable is required. PostgreSQL applies its initialization password only to a new volume: changing the variable does not change an existing database password. `dev:start` does not recreate existing containers. If the published port configuration changes, run `npm run docker:dev:up` with the new setting first to apply the Compose configuration, then run `npm run dev:start`; the named database volume is retained.
 
 ## JWT and account email
 
