@@ -53,7 +53,7 @@ In the project root, JHipster generates configuration files for tools like git, 
 
 ## Development
 
-See the [development environment guide](docs/development-environment.md) for prerequisites, local services, account email, and test commands.
+Run `npm run dev:start` to start the local development environment. See the [development environment guide](docs/development-environment.md) for prerequisites, individual service commands, account email, and tests.
 
 For deployments outside the `dev` profile, set `VAULT_JWT_SECRET` to a private, persistent
 standard Base64 value encoding exactly 64 bytes before starting the backend. Use a

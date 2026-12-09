@@ -18,29 +18,31 @@ The Maven wrapper downloads its Maven distribution and backend dependencies when
 
 ## Start and stop
 
-Start PostgreSQL and Mailpit from the repository root:
+For daily development, start all services from the repository root:
+
+```bash
+npm run dev:start
+```
+
+This waits for PostgreSQL and Mailpit, then starts the native backend and Angular with their wrappers. The backend and frontend logs have separate prefixes, and Angular hot reload remains enabled. Open `http://localhost:4200` and the Mailpit inbox at `http://127.0.0.1:8025`. Ctrl+C stops the backend and Angular processes started by this command. PostgreSQL and Mailpit remain running to avoid stopping services already in use; stop them explicitly with `npm run docker:dev:down` when appropriate. No database volume is removed.
+
+The command requires the backend port (8080 by default), Angular port 4200, and BrowserSync ports 9000 and 3001 to be free. It exits if either native process fails. On Windows, it uses Git Bash at `C:/Program Files/Git/bin/bash.exe`. `SERVER_PORT` can select another backend port for this command and its Angular proxy.
+
+For debugging, the services can still be started individually:
 
 ```bash
 npm run docker:dev:up
-```
-
-Start the backend in another terminal, with the Maven `dev` profile explicitly selected:
-
-```bash
 ./mvnw -Pdev -Dskip.installnodenpm -Dskip.npm spring-boot:run
-```
-
-Start Angular in a third terminal:
-
-```bash
 ./npmw start
 ```
 
-Open `http://localhost:4200`; the Angular development proxy forwards API requests to `http://localhost:8080`. The backend binds to `127.0.0.1:8080`. Stop Angular and the backend with Ctrl+C, then stop PostgreSQL and Mailpit while preserving the database volume:
+Run the backend and Angular in separate terminals. The individual Angular proxy also follows `SERVER_PORT` when set in its terminal. Stop native processes with Ctrl+C; stop Docker services with:
 
 ```bash
 npm run docker:dev:down
 ```
+
+The backend binds to `127.0.0.1:8080` by default.
 
 The Compose project `vault-dev` uses the persistent volume `vault-dev_postgresql-data`, separate from launcher installations. Starting again reuses it. Do not use `down --volumes` if the data should be kept.
 
