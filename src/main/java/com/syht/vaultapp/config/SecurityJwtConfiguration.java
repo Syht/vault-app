@@ -5,6 +5,7 @@ import static com.syht.vaultapp.security.SecurityUtils.JWT_ALGORITHM;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.syht.vaultapp.management.SecurityMetersService;
 import com.syht.vaultapp.security.EmailCodeMac;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Objects;
 import javax.crypto.SecretKey;
@@ -27,6 +28,9 @@ public class SecurityJwtConfiguration {
     private static final String FORMER_PUBLIC_SECRET =
         "ODJlMThkNWMwMjNmMjVmNDNlNjNhZWQ0Y2E5ODU4NjJkNWNlMzYwMWI1NjIyZWY3YjA3MGU5ZjNlOGE0ODY0N2JiNzk4ZDk3YWYzM2U0ZWFkZjlmNmNiMDU0MzRkOTI2MDliYTNlNmVjNDgwOTgzNjFjYzU5ZTZiMjc2M2JmY2I=";
 
+    private static final String DEVELOPMENT_SECRET =
+        "dmF1bHQtZGV2ZWxvcG1lbnQtb25seS1wdWJsaWMta2V5LW5vdC1mb3ItZGVwbG95bWVudHMtMDEyMzQ1Njc4OQ==";
+
     private final SecretKey secretKey;
 
     public SecurityJwtConfiguration(
@@ -36,6 +40,13 @@ public class SecurityJwtConfiguration {
         byte[] keyBytes = decodeLocalSecret(jwtKey);
         if (FORMER_PUBLIC_SECRET.equals(jwtKey)) {
             throw new IllegalArgumentException("VAULT_JWT_SECRET must not use a former public default");
+        }
+        if (
+            DEVELOPMENT_SECRET.equals(jwtKey) &&
+            (!environment.matchesProfiles("dev") ||
+                Arrays.stream(environment.getActiveProfiles()).anyMatch(p -> !p.equals("dev") && !p.equals("api-docs")))
+        ) {
+            throw new IllegalArgumentException("The public development JWT key requires the dev profile only");
         }
         this.secretKey = new SecretKeySpec(keyBytes, JWT_ALGORITHM.getName());
     }

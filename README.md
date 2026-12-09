@@ -53,9 +53,9 @@ In the project root, JHipster generates configuration files for tools like git, 
 
 ## Development
 
-The `dev` profile uses a persistent PostgreSQL database on loopback. See the [development PostgreSQL guide](docs/development-postgresql.md) to start the database, connect from DBeaver, or configure the local port and password.
+See the [development environment guide](docs/development-environment.md) for prerequisites, local services, account email, and test commands.
 
-For IDE development and deployment, set `VAULT_JWT_SECRET` to a private, persistent
+For deployments outside the `dev` profile, set `VAULT_JWT_SECRET` to a private, persistent
 standard Base64 value encoding exactly 64 bytes before starting the backend. Use a
 different secret per installation and do not commit it. The launcher supplies its
 existing per-installation value for the local profile. Changing the secret invalidates
