@@ -19,15 +19,18 @@ interface MediaMappingConfig {
     @BeanMapping(ignoreUnmappedSourceProperties = { "creationDate", "normalizedTitle" })
     @Mapping(target = "overallRating", ignore = true)
     @Mapping(target = "inLibrary", ignore = true)
+    @Mapping(target = "hasPersonalCover", ignore = true)
     @Mapping(target = "mediaType", qualifiedByName = "mediaTypeDiscriminator")
     MediaDTO toDto(Media media);
 
-    @BeanMapping(ignoreUnmappedSourceProperties = { "overallRating", "inLibrary", "mediaType", "hasCover" })
+    @BeanMapping(ignoreUnmappedSourceProperties = { "overallRating", "inLibrary", "mediaType", "hasCover", "hasPersonalCover" })
     @Mapping(target = "creationDate", ignore = true)
     @Mapping(target = "hasCover", ignore = true)
     Media toEntity(MediaDTO dto);
 
-    @BeanMapping(ignoreUnmappedSourceProperties = { "id", "genres", "overallRating", "inLibrary", "mediaType", "hasCover" })
+    @BeanMapping(
+        ignoreUnmappedSourceProperties = { "id", "genres", "overallRating", "inLibrary", "mediaType", "hasCover", "hasPersonalCover" }
+    )
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "creationDate", ignore = true)
     @Mapping(target = "genres", ignore = true)

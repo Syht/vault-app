@@ -51,6 +51,12 @@
   color: var(--vault-muted);
 }
 
+.tracking-personal-cover {
+  display: grid;
+  gap: var(--vault-space-1);
+  width: 100%;
+}
+
 .tracking-progress {
   display: grid;
   gap: var(--vault-space-2);

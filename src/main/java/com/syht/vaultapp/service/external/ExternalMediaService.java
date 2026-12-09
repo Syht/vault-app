@@ -52,7 +52,14 @@ import org.springframework.web.client.RestClientResponseException;
 public class ExternalMediaService {
 
     private static final Set<String> SUPPORTED_LICENSES = Set.of("CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0");
-    private static final Set<String> INTERNAL_FIELDS = Set.of("mediaType", "id", "hasCover", "overallRating", "inLibrary");
+    private static final Set<String> INTERNAL_FIELDS = Set.of(
+        "mediaType",
+        "id",
+        "hasCover",
+        "hasPersonalCover",
+        "overallRating",
+        "inLibrary"
+    );
     private static final String DESCRIPTION_FIELD = "description";
 
     private final List<ExternalMediaProvider> providers;

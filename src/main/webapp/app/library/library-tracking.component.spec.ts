@@ -18,6 +18,7 @@ describe('Personal tracking on catalog details', () => {
   const common = {
     id: mediaId,
     hasCover: false,
+    hasPersonalCover: false,
     title: 'The Signal',
     releaseState: 'ONGOING',
     inLibrary: true,
@@ -156,6 +157,28 @@ describe('Personal tracking on catalog details', () => {
     for (const key of fields) {
       expect(field(key).value).toBe(String(position[key]));
     }
+  });
+
+  it('adds and replaces a private cover, then restores the shared cover', async () => {
+    await open(book, entry(book));
+    expect(tracking().textContent).toContain('Only you can see this cover.');
+    expect(button('Choose personal cover')).toBeDefined();
+    const coverInput = field('personal-cover');
+    for (const name of ['first.png', 'replacement.png']) {
+      const file = new File(['cover'], name, { type: 'image/png' });
+      Object.defineProperty(coverInput, 'files', { configurable: true, value: { item: () => file } });
+      coverInput.dispatchEvent(new Event('change'));
+      const upload = http.expectOne({ method: 'PUT', url: `${endpoint}/cover` });
+      expect(upload.request.body).toBe(file);
+      upload.flush(null, { status: 204, statusText: 'No Content' });
+      harness.detectChanges();
+      expect(button('Replace personal cover')).toBeDefined();
+    }
+
+    click('Restore shared cover');
+    http.expectOne({ method: 'DELETE', url: `${endpoint}/cover` }).flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(button('Choose personal cover')).toBeDefined();
   });
 
   it('accepts a complete season and episode pair only when both values are positive int32 positions', async () => {

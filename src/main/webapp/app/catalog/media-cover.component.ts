@@ -36,9 +36,10 @@ import { CatalogMedia } from './catalog.model';
   styleUrl: './media-cover.component.scss',
 })
 export class MediaCoverComponent {
-  readonly media = input.required<Pick<CatalogMedia, 'mediaType' | 'hasCover'> & { id?: number }>();
+  readonly media = input.required<Pick<CatalogMedia, 'mediaType' | 'hasCover' | 'hasPersonalCover'> & { id?: number }>();
   readonly previewSource = input<string | null>(null);
   readonly fullSize = input(false);
+  readonly sharedOnly = input(false);
 
   protected readonly icon = computed(() => MEDIA_TYPES.find(media => media.value.toLowerCase() === this.media().mediaType)?.icon);
   protected readonly source = computed(() => {
@@ -53,7 +54,7 @@ export class MediaCoverComponent {
   private readonly failedSource = signal<string | null>(null);
   private readonly remoteId = computed(() => {
     const media = this.media();
-    return this.nearViewport() && this.previewSource() == null && media.hasCover ? (media.id ?? null) : null;
+    return this.nearViewport() && this.previewSource() == null ? (media.id ?? null) : null;
   });
 
   constructor() {
@@ -84,10 +85,14 @@ export class MediaCoverComponent {
           this.remote.set(null);
           return;
         }
-        const subscription = this.injector
-          .get(CatalogCoverService)
-          .watch(id)
-          .subscribe(url => this.remote.set(url ? { id, url } : null));
+        const { hasCover, hasPersonalCover } = this.media();
+        if (this.sharedOnly() && !hasCover) {
+          this.remote.set(null);
+          return;
+        }
+        const covers = this.injector.get(CatalogCoverService);
+        const source = this.sharedOnly() ? covers.watch(id) : covers.watchPreferred(id, hasPersonalCover, hasCover);
+        const subscription = source.subscribe(url => this.remote.set(url ? { id, url } : null));
         onCleanup(() => subscription.unsubscribe());
       },
       { allowSignalWrites: true },

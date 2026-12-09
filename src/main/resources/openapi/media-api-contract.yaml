@@ -194,6 +194,7 @@ paths:
         Omit the identifier and specify the lowercase mediaType discriminator. An existing work is matched by normalized title,
         media type and release date, including an unknown release date. Matched catalog details and personal tracking are preserved.
         Catalog creation and library insertion are committed together, and new library entries start at TO_CONSUME.
+        A personal cover is recorded only for a newly created entry. A shared cover is recorded only for a newly created work.
       operationId: createOrAddLibraryEntry
       security:
         - bearerAuth: []
@@ -202,7 +203,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/MediaCreateRequest'
+              $ref: '#/components/schemas/LibraryWorkCreateRequest'
       responses:
         '200':
           description: The account already had a library entry for the matched work
@@ -383,6 +384,79 @@ paths:
           description: The personal rating is unset
         '400':
           description: Invalid media identifier
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/LibraryEntryNotFound'
+
+  /library/entries/{mediaId}/cover:
+    parameters:
+      - $ref: '#/components/parameters/MediaId'
+    get:
+      tags: [Library]
+      summary: Get the authenticated account's personal cover
+      operationId: getPersonalCover
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The optimized personal cover, private to the entry owner
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: The authorized personal cover matches the supplied ETag
+        '401':
+          description: Authentication required
+        '404':
+          description: The account has no personal cover for this work
+    put:
+      tags: [Library]
+      summary: Set or replace the authenticated account's personal cover
+      operationId: replacePersonalCover
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        description: A binary JPEG or PNG of at most 10 MiB and 20 megapixels.
+        content:
+          image/jpeg:
+            schema:
+              $ref: '#/components/schemas/PersonalCoverUpload'
+          image/png:
+            schema:
+              $ref: '#/components/schemas/PersonalCoverUpload'
+      responses:
+        '204':
+          description: Personal cover optimized and stored
+        '400':
+          description: Invalid or oversized image
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/LibraryEntryNotFound'
+        '415':
+          description: Unsupported image content type
+    delete:
+      tags: [Library]
+      summary: Clear the authenticated account's personal cover
+      operationId: clearPersonalCover
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: The existing library entry has no personal cover
         '401':
           description: Authentication required
         '404':
@@ -912,6 +986,21 @@ components:
               format: byte
               nullable: true
               description: A Base64 JPEG or PNG cover up to 10 MiB and 20 megapixels. The stored output is an optimized JPEG.
+    LibraryWorkCreateRequest:
+      description: Choose at most one image. Providing both cover fields is invalid.
+      allOf:
+        - $ref: '#/components/schemas/MediaCreateRequest'
+        - type: object
+          properties:
+            personalCoverImage:
+              type: string
+              format: byte
+              nullable: true
+              writeOnly: true
+              description: A Base64 JPEG or PNG up to 10 MiB and 20 megapixels for the account's new entry.
+    PersonalCoverUpload:
+      type: string
+      format: binary
     MediaReplaceRequest:
       allOf:
         - $ref: '#/components/schemas/MediaCreateRequest'

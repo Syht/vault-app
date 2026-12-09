@@ -8,7 +8,14 @@ import { CatalogMedia } from './catalog.model';
 import { MediaCoverComponent } from './media-cover.component';
 
 describe('MediaCoverComponent', () => {
-  const work: CatalogMedia = { id: 3, mediaType: 'comics', title: 'Cloud Cities', releaseState: 'COMPLETE', hasCover: true };
+  const work: CatalogMedia = {
+    id: 3,
+    mediaType: 'comics',
+    title: 'Cloud Cities',
+    releaseState: 'COMPLETE',
+    hasCover: true,
+    hasPersonalCover: false,
+  };
   const initialObserver = globalThis.IntersectionObserver;
   let fixture: ComponentFixture<MediaCoverComponent>;
   let cover: HTMLElement;
@@ -26,7 +33,7 @@ describe('MediaCoverComponent', () => {
     watch = jest.fn(() => urls.asObservable());
     TestBed.configureTestingModule({
       imports: [MediaCoverComponent],
-      providers: [{ provide: CatalogCoverService, useValue: { watch } }],
+      providers: [{ provide: CatalogCoverService, useValue: { watch, watchPreferred: watch } }],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     fixture = TestBed.createComponent(MediaCoverComponent);
@@ -47,7 +54,7 @@ describe('MediaCoverComponent', () => {
 
     setIntersection(true);
     fixture.detectChanges();
-    expect(watch).toHaveBeenCalledWith(work.id);
+    expect(watch).toHaveBeenCalledWith(work.id, false, true);
     urls.next('blob:cover');
     fixture.detectChanges();
     expect(cover.querySelector('img')?.getAttribute('src')).toBe('blob:cover');
@@ -78,13 +85,13 @@ describe('MediaCoverComponent', () => {
     expect(cover.querySelector('img')?.getAttribute('src')).toBe('blob:replacement-cover');
   });
 
-  it('uses the type icon without requesting an absent cover and accepts a local preview', () => {
-    fixture.componentRef.setInput('media', { ...work, hasCover: false });
+  it('observes changes for absent covers near the viewport and accepts a local preview', () => {
+    fixture.componentRef.setInput('media', { ...work, hasCover: false, hasPersonalCover: false });
     fixture.detectChanges();
     setIntersection(true);
     fixture.detectChanges();
 
-    expect(watch).not.toHaveBeenCalled();
+    expect(watch).toHaveBeenCalledWith(work.id, false, false);
     expect(cover.querySelector('img')).toBeNull();
     expect(cover.querySelector('[data-media-type="comics"] svg')).not.toBeNull();
 
@@ -92,6 +99,19 @@ describe('MediaCoverComponent', () => {
     fixture.componentRef.setInput('previewSource', preview);
     fixture.detectChanges();
     expect(cover.querySelector('img')?.getAttribute('src')).toBe(preview);
-    expect(watch).not.toHaveBeenCalled();
+    expect(watch).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the personal cover flag on the detail view and only requests shared covers in shared forms', () => {
+    fixture.componentRef.setInput('media', { ...work, hasPersonalCover: true });
+    fixture.componentRef.setInput('fullSize', true);
+    fixture.detectChanges();
+    setIntersection(true);
+    fixture.detectChanges();
+    expect(watch).toHaveBeenLastCalledWith(work.id, true, true);
+
+    fixture.componentRef.setInput('sharedOnly', true);
+    fixture.detectChanges();
+    expect(watch).toHaveBeenLastCalledWith(work.id);
   });
 });

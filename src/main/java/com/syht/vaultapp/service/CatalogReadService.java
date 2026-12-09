@@ -101,6 +101,7 @@ public class CatalogReadService {
     private MediaDTO toCatalogDto(Media media, CatalogMetadata metadata) {
         MediaDTO dto = mediaMapper.toDto(media);
         dto.setInLibrary(metadata != null && metadata.getInLibrary());
+        dto.setHasPersonalCover(metadata != null && metadata.getHasPersonalCover());
         if (metadata != null) {
             dto.setOverallRating(CatalogRatingService.roundAverage(metadata.getAverageRating()));
         }

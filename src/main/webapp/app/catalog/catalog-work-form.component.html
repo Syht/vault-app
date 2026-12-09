@@ -47,7 +47,7 @@
           <h2 id="work-general-heading">General information</h2>
           <div class="work-form-general">
             <figure class="work-cover-preview text-body-secondary text-center small mb-0">
-              <jhi-media-cover [media]="preview()" [previewSource]="coverPreview()" [fullSize]="true" />
+              <jhi-media-cover [media]="preview()" [previewSource]="coverPreview()" [fullSize]="true" [sharedOnly]="true" />
               <figcaption>Cover preview</figcaption>
             </figure>
             <div class="work-form-fields">
@@ -122,9 +122,48 @@
             </div>
           </div>
           <div>
-            <label class="form-label" for="work-cover">Cover image</label>
+            @if (mediaId()) {
+              <label class="form-label" for="work-cover">Shared cover image</label>
+              <p id="work-shared-cover-rights" class="text-body-secondary small">
+                Visible to everyone. Use an image you have the right to share.
+              </p>
+            } @else {
+              <fieldset class="mb-2">
+                <legend class="form-label float-none w-auto">Cover visibility</legend>
+                <div class="form-check">
+                  <input
+                    class="form-check-input"
+                    id="work-personal-cover"
+                    type="radio"
+                    name="work-cover-visibility"
+                    [checked]="!sharedCover()"
+                    (change)="chooseCoverTarget(false)"
+                  />
+                  <label class="form-check-label" for="work-personal-cover">Personal — only you can see it</label>
+                </div>
+                <div class="form-check">
+                  <input
+                    class="form-check-input"
+                    id="work-shared-cover"
+                    type="radio"
+                    name="work-cover-visibility"
+                    [checked]="sharedCover()"
+                    (change)="chooseCoverTarget(true)"
+                  />
+                  <label class="form-check-label" for="work-shared-cover">Shared — I have the right to share this image</label>
+                </div>
+              </fieldset>
+              <label class="form-label" for="work-cover">Cover image</label>
+            }
             <div class="work-cover-controls">
-              <input id="work-cover" class="form-control" type="file" accept="image/png,image/jpeg" (change)="selectCover($event)" />
+              <input
+                id="work-cover"
+                class="form-control"
+                type="file"
+                accept="image/png,image/jpeg"
+                [attr.aria-describedby]="mediaId() ? 'work-shared-cover-rights' : null"
+                (change)="selectCover($event)"
+              />
               @if (preview().hasCover || coverPreview()) {
                 <button class="btn vault-button" type="button" (click)="removeCover()">Remove cover</button>
               }

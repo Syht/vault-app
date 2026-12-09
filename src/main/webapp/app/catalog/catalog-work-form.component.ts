@@ -21,11 +21,10 @@ import { LibraryService } from 'app/library/library.service';
 import { MEDIA_GENRES, RELEASE_STATES, CatalogMedia, CatalogMediaWrite, CoverChange, MediaGenre, ReleaseState } from './catalog.model';
 import { CatalogService } from './catalog.service';
 import { catalogMutationError } from './catalog-mutation-error';
+import { MAX_COVER_BYTES } from './cover-file';
 import { WORK_FIELDS, isoDateValidator, titleValidator, workFields } from './catalog-work-fields';
 import { MediaCoverComponent } from './media-cover.component';
 import { MEDIA_TYPE_LABELS, mediaLabel } from './media-labels';
-
-const MAX_COVER_BYTES = 10 * 1024 * 1024;
 
 @Component({
   standalone: true,
@@ -50,12 +49,14 @@ export default class CatalogWorkFormComponent {
   protected readonly requestError = signal('');
   protected readonly result = signal<{ id: number; message: string } | null>(null);
   protected readonly coverPreview = signal<string | null>(null);
+  protected readonly sharedCover = signal(false);
   protected readonly preview = computed(() => {
     const stored = this.storedCover();
     return {
       mediaType: this.mediaType(),
       id: stored?.id,
       hasCover: stored?.hasCover === true && this.coverChange().coverAction === 'KEEP',
+      hasPersonalCover: false,
     };
   });
   protected readonly fields = computed(() => WORK_FIELDS[this.mediaType()]);
@@ -187,6 +188,10 @@ export default class CatalogWorkFormComponent {
     this.coverPreview.set(null);
   }
 
+  protected chooseCoverTarget(shared: boolean): void {
+    this.sharedCover.set(shared);
+  }
+
   protected submit(): void {
     if (this.saving() || this.readingCover() || this.result()) {
       return;
@@ -219,11 +224,17 @@ export default class CatalogWorkFormComponent {
     this.saving.set(true);
 
     const coverChange = this.coverChange();
+    const creationCover =
+      coverChange.coverAction === 'REPLACE'
+        ? this.sharedCover()
+          ? { coverImage: coverChange.coverImage }
+          : { personalCoverImage: coverChange.coverImage }
+        : {};
     const operation = id
       ? this.library
           .enqueueMutation(Number(id), () => this.catalog.replace(id, { ...media, ...coverChange }))
           .pipe(map(work => ({ id: work.id, message: 'Shared catalog details updated.' })))
-      : this.library.createOrReuse(coverChange.coverAction === 'REPLACE' ? { ...media, coverImage: coverChange.coverImage } : media).pipe(
+      : this.library.createOrReuse({ ...media, ...creationCover }).pipe(
           map(response => {
             if (!response.body) {
               throw new Error('Empty library response');
@@ -273,6 +284,7 @@ export default class CatalogWorkFormComponent {
     this.specific = workFields(type, work);
     this.storedCover.set(work ? { id: work.id, hasCover: work.hasCover } : null);
     this.coverChange.set({ coverAction: 'KEEP' });
+    this.sharedCover.set(false);
     this.coverPreview.set(null);
     this.form.reset({
       title: work?.title ?? '',

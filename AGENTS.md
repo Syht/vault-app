@@ -109,6 +109,19 @@ when the task requires architectural decisions.
 - Avoid unnecessary database queries.
 - Add meaningful unit and integration tests.
 
+### Pre-production database schema evolution
+
+Until the first production release, the application database schema is considered mutable.
+
+- Prefer updating existing domain schema creation changesets rather than introducing incremental changesets for routine schema adjustments.
+- Apply column additions, removals, renames, type changes, constraints and index adjustments directly to the relevant original changesets whenever appropriate.
+- Keep the initial schema clean and representative of the current data model.
+- Do not introduce backward compatibility, data migrations or compensating changesets solely to preserve obsolete pre-production domain schemas.
+- Existing development databases may require explicit reinitialization following changeset modifications.
+- Never automatically delete, reset or modify existing database volumes to resolve Liquibase checksum mismatches.
+- Preserve framework and system changesets unless their modification is specifically required and justified.
+- Once the application enters production, deployed changesets must remain immutable and subsequent schema evolution must use explicit incremental migrations.
+
 ### Java code generation and dependency injection
 
 - Prefer targeted Lombok annotations when they replace equivalent boilerplate. Consider `@Getter`, `@Setter`, constructor annotations, `@Builder`, `@SuperBuilder`, `@Value`, `@Slf4j`, `@EqualsAndHashCode`, and `@ToString` where their generated behavior is needed. Avoid redundant annotations and justify significant exceptions.

@@ -38,7 +38,7 @@ describe('Catalog management API clients', () => {
     const result = firstValueFrom(library.createOrReuse(payload));
     const request = http.expectOne({ method: 'POST', url: libraryEndpoint });
     expect(request.request.body).toEqual(payload);
-    const entry = { media: { id: 21, ...payload, inLibrary: true, hasCover: false }, progressState: 'TO_CONSUME' };
+    const entry = { media: { id: 21, ...payload, inLibrary: true, hasCover: false, hasPersonalCover: false }, progressState: 'TO_CONSUME' };
     request.flush(entry, { status: 201, statusText: 'Created', headers: { 'X-Catalog-Work-Created': 'true' } });
 
     await expect(result).resolves.toMatchObject({ status: 201, body: entry });
@@ -49,7 +49,7 @@ describe('Catalog management API clients', () => {
     const payload = variants[1];
     const result = firstValueFrom(library.createOrReuse(payload));
     const entry = {
-      media: { id: 21, ...payload, author: 'Canonical author', inLibrary: true, hasCover: false },
+      media: { id: 21, ...payload, author: 'Canonical author', inLibrary: true, hasCover: false, hasPersonalCover: false },
       progressState: 'IN_PROGRESS',
       page: 124,
     };
@@ -68,7 +68,7 @@ describe('Catalog management API clients', () => {
     const result = firstValueFrom(catalog.replace('21', { ...payload, coverAction: 'KEEP' }));
     const request = http.expectOne({ method: 'PUT', url: catalogEndpoint });
     expect(request.request.body).toEqual({ ...payload, coverAction: 'KEEP' });
-    const replaced: CatalogMedia = { ...payload, id: 21, overallRating: 9.5, hasCover: true };
+    const replaced: CatalogMedia = { ...payload, id: 21, overallRating: 9.5, hasCover: true, hasPersonalCover: false };
     request.flush(replaced);
 
     await expect(result).resolves.toEqual(replaced);

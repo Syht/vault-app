@@ -34,9 +34,13 @@ import com.syht.vaultapp.repository.LibraryEntryRepository;
 import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.security.AuthoritiesConstants;
 import jakarta.persistence.EntityManager;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -45,6 +49,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import javax.imageio.ImageIO;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,6 +87,7 @@ class LibraryResourceIT {
     private static final String PROGRESS_STATE = ENTRY + "/progress-state";
     private static final String PROGRESS = ENTRY + "/progress";
     private static final String RATING = ENTRY + "/rating";
+    private static final String COVER = ENTRY + "/cover";
     private static final String CATALOG_WORK_CREATED = "X-Catalog-Work-Created";
     private static final LocalDate RELEASE_DATE = LocalDate.of(2024, 5, 1);
 
@@ -835,6 +841,119 @@ class LibraryResourceIT {
 
     private String title(String suffix) {
         return "Library " + testKey + " " + suffix;
+    }
+
+    @Test
+    void personalCoverLifecycleKeepsSharedCoverAndOtherAccountsIndependent() throws Exception {
+        byte[] shared = png(Color.BLUE);
+        byte[] personal = png(Color.RED);
+        byte[] replacement = png(Color.GREEN);
+        String workTitle = title("Personal cover");
+        ObjectNode work = request("book", workTitle);
+        long id = create(owner, work.deepCopy().put("coverImage", Base64.getEncoder().encodeToString(shared)));
+        byte[] sharedCover = mediaRepository.findCoverImage(id).orElseThrow();
+
+        mockMvc.perform(get(COVER, id)).andExpect(status().isUnauthorized());
+        mockMvc.perform(put(COVER, id).contentType(MediaType.IMAGE_PNG).content(personal)).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(COVER, id)).andExpect(status().isUnauthorized());
+        as(otherUser, put(COVER, id).contentType(MediaType.IMAGE_PNG).content(personal)).andExpect(status().isNotFound());
+        as(otherUser, delete(COVER, id)).andExpect(status().isNotFound());
+        as(owner, get(COVER, id)).andExpect(status().isNotFound());
+        as(owner, put(COVER, id).contentType(MediaType.IMAGE_PNG).content(personal)).andExpect(status().isNoContent());
+
+        var personalResponse = as(owner, get(COVER, id))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType(MediaType.IMAGE_JPEG))
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+            .andExpect(header().stringValues(HttpHeaders.VARY, org.hamcrest.Matchers.hasItem(HttpHeaders.AUTHORIZATION)))
+            .andReturn()
+            .getResponse();
+        String etag = personalResponse.getHeader(HttpHeaders.ETAG);
+        assertThat(etag).isNotBlank();
+        assertThat(personalResponse.getContentAsByteArray()).isNotEqualTo(sharedCover);
+        as(owner, get(COVER, id).header(HttpHeaders.IF_NONE_MATCH, etag)).andExpect(status().isNotModified());
+        as(otherUser, get(COVER, id).header(HttpHeaders.IF_NONE_MATCH, etag)).andExpect(status().isNotFound());
+        mockMvc.perform(get(COVER, id).header(HttpHeaders.IF_NONE_MATCH, etag)).andExpect(status().isUnauthorized());
+
+        as(otherUser, put(ENTRY, id)).andExpect(status().isCreated());
+        as(otherUser, put(COVER, id).contentType(MediaType.IMAGE_PNG).content(personal)).andExpect(status().isNoContent());
+        as(otherUser, get(COVER, id).header(HttpHeaders.IF_NONE_MATCH, etag))
+            .andExpect(status().isOk())
+            .andExpect(header().string(HttpHeaders.ETAG, not(etag)));
+
+        as(owner, put(COVER, id).contentType(MediaType.IMAGE_PNG).content(new byte[] { 1, 2, 3 })).andExpect(status().isBadRequest());
+        as(owner, put(COVER, id).contentType(MediaType.IMAGE_PNG).content(new byte[10 * 1024 * 1024 + 1])).andExpect(
+            status().isBadRequest()
+        );
+        as(owner, get(COVER, id).header(HttpHeaders.IF_NONE_MATCH, etag)).andExpect(status().isNotModified());
+        as(owner, put(COVER, id).contentType(MediaType.IMAGE_PNG).content(replacement)).andExpect(status().isNoContent());
+        as(owner, get(COVER, id).header(HttpHeaders.IF_NONE_MATCH, etag))
+            .andExpect(status().isOk())
+            .andExpect(header().string(HttpHeaders.ETAG, not(etag)));
+
+        as(owner, get(ENTRY, id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.media.hasCover").value(true))
+            .andExpect(jsonPath("$.media.hasPersonalCover").value(true))
+            .andExpect(jsonPath("$.media.personalCoverImage").doesNotHaveJsonPath());
+        as(owner, delete(COVER, id)).andExpect(status().isNoContent());
+        as(owner, delete(COVER, id)).andExpect(status().isNoContent());
+        as(owner, get(ENTRY, id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.media.hasCover").value(true))
+            .andExpect(jsonPath("$.media.hasPersonalCover").value(false));
+        as(owner, get(COVER, id).header(HttpHeaders.IF_NONE_MATCH, etag)).andExpect(status().isNotFound());
+        as(owner, put(COVER, id).contentType(MediaType.IMAGE_PNG).content(replacement)).andExpect(status().isNoContent());
+        as(owner, delete(ENTRY, id)).andExpect(status().isNoContent());
+        as(owner, get(COVER, id)).andExpect(status().isNotFound());
+        as(owner, put(ENTRY, id)).andExpect(status().isCreated()).andExpect(jsonPath("$.media.hasPersonalCover").value(false));
+        as(otherUser, get(COVER, id)).andExpect(content().bytes(personalResponse.getContentAsByteArray()));
+        assertThat(mediaRepository.findCoverImage(id).orElseThrow()).containsExactly(sharedCover);
+    }
+
+    @Test
+    void creationStoresPersonalCoverOnlyForNewEntryWithoutOverwritingSharedData() throws Exception {
+        String red = Base64.getEncoder().encodeToString(png(Color.RED));
+        String blue = Base64.getEncoder().encodeToString(png(Color.BLUE));
+        ObjectNode work = request("book", title("New personal creation")).put("author", "Original author");
+        long id = create(owner, work.deepCopy().put("personalCoverImage", red));
+        as(owner, get(ENTRY, id))
+            .andExpect(jsonPath("$.media.hasCover").value(false))
+            .andExpect(jsonPath("$.media.hasPersonalCover").value(true));
+        byte[] original = as(owner, get(COVER, id)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        as(otherUser, get("/api/catalog/{mediaId}", id)).andExpect(jsonPath("$.hasPersonalCover").value(false));
+        as(otherUser, createRequest(work.deepCopy().put("author", "Another author").put("personalCoverImage", blue)))
+            .andExpect(status().isCreated())
+            .andExpect(header().string(CATALOG_WORK_CREATED, "false"))
+            .andExpect(jsonPath("$.media.id").value(id))
+            .andExpect(jsonPath("$.media.author").value("Original author"))
+            .andExpect(jsonPath("$.media.hasPersonalCover").value(true));
+        as(owner, createRequest(work.deepCopy().put("personalCoverImage", blue)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.media.hasPersonalCover").value(true));
+        as(owner, get(COVER, id)).andExpect(content().bytes(original));
+        as(owner, createRequest(work.deepCopy().put("coverImage", blue))).andExpect(status().isOk());
+        assertThat(mediaRepository.findCoverImage(id)).isEmpty();
+
+        as(owner, createRequest(work.deepCopy().put("coverImage", blue).put("personalCoverImage", red))).andExpect(status().isBadRequest());
+        String invalidTitle = title("Invalid personal image");
+        as(owner, createRequest(request("book", invalidTitle).put("personalCoverImage", "AQID"))).andExpect(status().isBadRequest());
+        assertThat(mediaRepository.findByTitleContainingIgnoreCase(invalidTitle)).isEmpty();
+    }
+
+    private static byte[] png(Color color) throws Exception {
+        var image = new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics();
+        try {
+            graphics.setColor(color);
+            graphics.fillRect(0, 0, image.getWidth(), image.getHeight());
+        } finally {
+            graphics.dispose();
+        }
+        try (var bytes = new ByteArrayOutputStream()) {
+            ImageIO.write(image, "png", bytes);
+            return bytes.toByteArray();
+        }
     }
 
     private ObjectNode request(String mediaType, String title) {

@@ -21,6 +21,8 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faMinus, faPlus, faStar, faUser, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { EMPTY, Observable, Subject, catchError, concatMap, finalize, switchMap, tap } from 'rxjs';
 
+import { CatalogCoverService } from 'app/catalog/catalog-cover.service';
+import { MAX_COVER_BYTES } from 'app/catalog/cover-file';
 import { CatalogMedia } from 'app/catalog/catalog.model';
 import { CatalogService } from 'app/catalog/catalog.service';
 import {
@@ -48,6 +50,7 @@ interface TrackingMutation {
   readonly request: () => Observable<unknown>;
   readonly failureMessage: string;
   readonly restore?: () => void;
+  readonly settled?: () => void;
 }
 
 @Component({
@@ -81,6 +84,8 @@ export class LibraryTrackingComponent implements OnInit {
   protected readonly membershipBusy = signal(false);
   protected readonly confirming = signal(false);
   protected readonly mutationError = signal('');
+  protected readonly coverError = signal('');
+  protected readonly coverBusy = signal(false);
   protected readonly averageError = signal(false);
   protected readonly averageRefreshing = signal(false);
   protected readonly positionInvalid = signal(false);
@@ -95,6 +100,7 @@ export class LibraryTrackingComponent implements OnInit {
 
   private readonly library = inject(LibraryService);
   private readonly catalog = inject(CatalogService);
+  private readonly covers = inject(CatalogCoverService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('trackingTitle');
@@ -175,6 +181,34 @@ export class LibraryTrackingComponent implements OnInit {
   protected cancelRemoval(): void {
     this.confirming.set(false);
     this.focusAfterRender(() => this.removeButton()?.nativeElement);
+  }
+
+  protected selectPersonalCover(event: Event): void {
+    const control = event.target as HTMLInputElement;
+    const file = control.files?.item(0);
+    control.value = '';
+    if (!file || this.coverBusy() || this.membershipBusy()) {
+      return;
+    }
+
+    this.coverError.set('');
+    if (file.size > MAX_COVER_BYTES) {
+      this.coverError.set('Choose a cover at most 10 MiB.');
+      return;
+    }
+    const type = file.type || (/\.png$/i.test(file.name) ? 'image/png' : /\.jpe?g$/i.test(file.name) ? 'image/jpeg' : '');
+    if (type !== 'image/png' && type !== 'image/jpeg') {
+      this.coverError.set('Choose a JPEG or PNG cover.');
+      return;
+    }
+
+    this.savePersonalCover(file.type ? file : file.slice(0, file.size, type));
+  }
+
+  protected restoreSharedCover(): void {
+    if (!this.coverBusy() && !this.membershipBusy()) {
+      this.savePersonalCover(null);
+    }
   }
 
   protected remove(): void {
@@ -338,6 +372,22 @@ export class LibraryTrackingComponent implements OnInit {
     this.saveRating(null);
   }
 
+  private savePersonalCover(file: Blob | null): void {
+    const id = this.media().id;
+    this.coverError.set('');
+    this.coverBusy.set(true);
+    this.enqueue({
+      request: () =>
+        (file ? this.covers.replacePersonal(id, file) : this.covers.removePersonal(id)).pipe(
+          tap(() => this.entry.update(entry => entry && { ...entry, media: { ...entry.media, hasPersonalCover: file != null } })),
+        ),
+      failureMessage: file
+        ? 'Your personal cover could not be saved. Check that the image is a valid JPEG or PNG.'
+        : 'Your personal cover could not be removed. Try again.',
+      settled: () => this.coverBusy.set(false),
+    });
+  }
+
   private ratingAt(event: PointerEvent, control: HTMLElement): number {
     const { left, width } = control.getBoundingClientRect();
     const halves = Math.ceil(((event.clientX - left) / width) * 20);
@@ -407,7 +457,10 @@ export class LibraryTrackingComponent implements OnInit {
       .enqueueMutation(this.media().id, mutation.request)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.pending.update(count => count - 1)),
+        finalize(() => {
+          this.pending.update(count => count - 1);
+          mutation.settled?.();
+        }),
       )
       .subscribe({
         error: () => {

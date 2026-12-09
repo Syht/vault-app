@@ -7,6 +7,7 @@ import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ProgressState;
 import com.syht.vaultapp.api.request.CatalogWorkRequest;
 import com.syht.vaultapp.api.request.ExternalMediaKey;
+import com.syht.vaultapp.api.request.LibraryWorkRequest;
 import com.syht.vaultapp.api.response.LibrarySummaryResponse;
 import com.syht.vaultapp.domain.ExternalMediaReference;
 import com.syht.vaultapp.domain.ExternalMediaReference.Attribution;
@@ -18,6 +19,7 @@ import com.syht.vaultapp.repository.LibraryEntryRepository;
 import com.syht.vaultapp.repository.MediaRepository;
 import com.syht.vaultapp.repository.UserRepository;
 import com.syht.vaultapp.security.SecurityUtils;
+import com.syht.vaultapp.service.CatalogCoverService.Cover;
 import com.syht.vaultapp.service.CatalogWriteService.CatalogWork;
 import com.syht.vaultapp.service.LibraryWriteException.Reason;
 import com.syht.vaultapp.service.external.ExternalMediaException;
@@ -56,6 +58,7 @@ public class LibraryService {
     private final CatalogWriteService catalogWriteService;
     private final LibraryEntryMapper libraryEntryMapper;
     private final TransactionTemplate transactions;
+    private final CoverImageProcessor coverImages;
 
     @Transactional(readOnly = true)
     public LibrarySummaryResponse summarize() {
@@ -110,23 +113,34 @@ public class LibraryService {
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public CatalogAddition createOrAdd(CatalogWorkRequest request) {
+    public CatalogAddition createOrAdd(LibraryWorkRequest request) {
+        if (request.work().coverImage() != null && request.personalCoverImage() != null) {
+            throw new LibraryWriteException(Reason.INVALID_INPUT, "Choose either a personal or a shared cover", null);
+        }
+        byte[] personalCover = null;
+        if (request.personalCoverImage() != null) {
+            try {
+                personalCover = coverImages.optimize(request.personalCoverImage());
+            } catch (IllegalArgumentException exception) {
+                throw new LibraryWriteException(Reason.INVALID_INPUT, exception.getMessage(), exception);
+            }
+        }
         try {
-            return createOrAddInTransaction(request);
+            return createOrAddInTransaction(request.work(), personalCover);
         } catch (CatalogWriteException exception) {
             if (exception.getReason() != CatalogWriteException.Reason.DUPLICATE) {
                 throw exception;
             }
             // A concurrent catalog write won the unique index check. PostgreSQL requires a fresh transaction after the failure.
-            return createOrAddInTransaction(request);
+            return createOrAddInTransaction(request.work(), personalCover);
         }
     }
 
-    private CatalogAddition createOrAddInTransaction(CatalogWorkRequest request) {
+    private CatalogAddition createOrAddInTransaction(CatalogWorkRequest request, byte[] personalCover) {
         return transactions.execute(status -> {
             User user = lockCurrentUser();
             CatalogWork work = catalogWriteService.findOrCreateForLibrary(request);
-            return new CatalogAddition(add(user, work.media()), work.created());
+            return new CatalogAddition(add(user, work.media(), personalCover), work.created());
         });
     }
 
@@ -211,6 +225,35 @@ public class LibraryService {
         return false;
     }
 
+    @Transactional(readOnly = true)
+    public Optional<Cover> findPersonalCover(Long mediaId) {
+        return libraryEntryRepository
+            .findPersonalCover(currentUser().getId(), mediaId)
+            .map(cover ->
+                new Cover(
+                    cover.getBytes(),
+                    "image/jpeg",
+                    CatalogCoverService.entityTag(cover.getBytes(), "personal:" + cover.getEntryId() + ":")
+                )
+            );
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public boolean replacePersonalCover(Long mediaId, byte[] input) {
+        byte[] cover;
+        try {
+            cover = coverImages.optimize(input);
+        } catch (IllegalArgumentException exception) {
+            throw new LibraryWriteException(Reason.INVALID_INPUT, exception.getMessage(), exception);
+        }
+        return transactions.execute(status -> libraryEntryRepository.replacePersonalCover(currentUser().getId(), mediaId, cover) > 0);
+    }
+
+    @Transactional
+    public boolean clearPersonalCover(Long mediaId) {
+        return libraryEntryRepository.clearPersonalCover(currentUser().getId(), mediaId) > 0;
+    }
+
     @Transactional
     public void remove(Long mediaId) {
         try {
@@ -275,6 +318,10 @@ public class LibraryService {
     }
 
     private Addition add(User user, Media media) {
+        return add(user, media, null);
+    }
+
+    private Addition add(User user, Media media, byte[] personalCover) {
         Optional<LibraryEntry> existing = libraryEntryRepository.findByUserIdAndMediaId(user.getId(), media.getId());
         if (existing.isPresent()) {
             return new Addition(toDto(existing.orElseThrow()), false);
@@ -283,6 +330,9 @@ public class LibraryService {
         LibraryEntry entry = new LibraryEntry(user, media, ProgressState.TO_CONSUME);
         try {
             libraryEntryRepository.saveAndFlush(entry);
+            if (personalCover != null) {
+                libraryEntryRepository.replacePersonalCover(user.getId(), media.getId(), personalCover);
+            }
         } catch (DataAccessException exception) {
             throw new LibraryWriteException("Unable to add the work to the library", exception);
         }

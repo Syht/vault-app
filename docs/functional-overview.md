@@ -115,9 +115,9 @@ Neither user's personal information should overwrite or affect the other's.
 
 ---
 
-### Planned personal and shared covers (Lot 5)
+### Personal and shared covers
 
-The existing catalog has a shared cover. A future personal cover belongs only to its library entry and is deleted with that entry; adding, replacing or deleting it never changes the shared cover. For the signed-in account, display personal cover first, then shared cover, then a placeholder. For manual creation, prefer a personal cover by default with an explicit shared-cover choice. A user may supply an image for lawful private use; shared manual images require appropriate rights. No provider image may be downloaded automatically when its rights are unknown, even for personal storage. Provider images in the shared catalog require verified sharing rights and preserved provenance, license and attribution. These decisions are approved, but not implemented.
+The existing catalog has a shared cover. A personal cover belongs only to its library entry and is deleted with that entry; adding, replacing or deleting it never changes the shared cover. For the signed-in account, display personal cover first, then shared cover, then a placeholder. For manual creation, prefer a personal cover by default with an explicit shared-cover choice. A user may supply an image for lawful private use; shared manual images require appropriate rights. No provider image may be downloaded automatically when its rights are unknown, even for personal storage. Provider images in the shared catalog require verified sharing rights and preserved provenance, license and attribution. Personal covers are implemented on the L5.2 feature branch; provider artwork import remains future work.
 
 ## 3. Work Discovery and Addition
 

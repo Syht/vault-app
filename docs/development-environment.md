@@ -58,6 +58,10 @@ The Compose project `vault-dev` uses the persistent volume `vault-dev_postgresql
 
 `VAULT_DEV_DB_PORT` and `VAULT_DEV_DB_PASSWORD` override the port and password for both Compose and the backend. Set the same values in each terminal or IDE process, before starting either service; no permanent Windows environment variable is required. PostgreSQL applies its initialization password only to a new volume: changing the variable does not change an existing database password. `dev:start` does not recreate existing containers. If the published port configuration changes, run `npm run docker:dev:up` with the new setting first to apply the Compose configuration, then run `npm run dev:start`; the named database volume is retained.
 
+### Pre-production schema changes
+
+L5.2 adds personal cover storage directly to the original domain schema changeset. A development database initialized from an older revision may therefore fail Liquibase checksum validation. Reinitialize a disposable database only after an explicit decision; never automatically remove or reset an existing volume. See `AGENTS.md` for the pre-production schema policy.
+
 ## JWT and account email
 
 The `dev` profile has a fixed, public JWT key for local development and does not require `VAULT_JWT_SECRET`. It must never be used for a deployment. To override it for one terminal or IDE process, set `VAULT_JWT_SECRET` to standard padded Base64 encoding of exactly 64 bytes. Changing the key invalidates existing tokens and pending account codes. The launcher-managed `local` profile and `prod` still require their own private key; the launcher creates a separate key per installation.

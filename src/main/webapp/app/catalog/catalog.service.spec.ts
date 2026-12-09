@@ -15,6 +15,7 @@ describe('CatalogService', () => {
     mediaType: 'anime',
     title: 'The Signal',
     hasCover: false,
+    hasPersonalCover: false,
     releaseState: 'ONGOING',
     overallRating: 8.5,
   };
