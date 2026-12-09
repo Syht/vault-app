@@ -6,7 +6,7 @@
 >
 > **Roadmap status:** Proposed for review
 >
-> **Progress status:** Lots 1 and 2 are `COMPLETED`. Lot 3 is `COMPLETED` and integrated. Lot 4 is `IN_PROGRESS`; Lots 5–6 are `NOT_STARTED`.
+> **Progress status:** Lots 1–4 are `COMPLETED` and integrated. Lot 5 is `IN_PROGRESS` at provider study L5.0; Lot 6 is `NOT_STARTED`.
 
 ## 1. Product and delivery direction
 
@@ -14,7 +14,7 @@ Vault is a standalone application for tracking cultural works, including anime, 
 
 The current delivery target is a Windows and Linux web application backed by a local PostgreSQL service whose lifecycle is managed with Vault. The catalog and accounts are local to an installation. Core local workflows should not depend on external discovery providers. A standalone Android application is a major long-term objective; its architecture is not selected. Server deployment and shared remote access are secondary possibilities, not prerequisites for functional development.
 
-This is a progressive refactor, not a presumption that every current component must be replaced. The existing project is a JHipster-generated Spring Boot and Angular application. The shared catalog and account-specific library model are implemented; the Lot 4 feature branch provides the Angular local workflows. The target work therefore reuses useful foundations where they fit, while replacing global media tracking behavior with shared catalog and account-specific library behavior.
+This is a progressive refactor, not a presumption that every current component must be replaced. The existing project is a JHipster-generated Spring Boot and Angular application. The shared catalog and account-specific library model are implemented; Lot 4 provides the integrated Angular local workflows. The target work therefore reuses useful foundations where they fit, while replacing global media tracking behavior with shared catalog and account-specific library behavior.
 
 ## 2. Validated decisions and delivery constraints
 
@@ -55,7 +55,7 @@ This summary reflects the repository and the prior read-only audit; it is not a 
 | Account and email flows                     | Implemented                                                    | Registration, activation and recovery use email codes; activated accounts can sign in offline.                                                                                             |
 | Media domain and CRUD                       | Refactor or replace affected behavior                          | `Media` holds shared catalog information and `LibraryEntry` holds personal tracking. The unified catalog API and separate personal-library operations are implemented on the Lot 4 branch. |
 | Angular account/admin scaffold              | Reuse where useful                                             | Login, account, shared UI, and administrative screens are reused alongside the Vault catalog and personal-library journeys.                                                                |
-| Generated media screens and CRUD experience | Replace for Vault user journeys                                | Vault catalog and personal-library workflows replace the generated media experiences on the feature branch.                                                                                |
+| Generated media screens and CRUD experience | Replace for Vault user journeys                                | Vault catalog and personal-library workflows replace the generated media experiences in the integrated client.                                                                             |
 | Sample CSV data                             | Disposable                                                     | Files under `src/main/resources/config/liquibase/data/` are test/example data and are not business data to preserve.                                                                       |
 | External discovery                          | Build as an optional capability                                | No selected provider is a baseline dependency. Local catalog and manual workflows must stand independently.                                                                                |
 
@@ -216,11 +216,15 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Dependencies and risks:** Generated entity routes and forms may encode the old global-media model. Avoid building the full experience against mock contracts that differ from Lot 3. Detailed sorting and filtering are not prerequisites for a first usable local workflow.
 
-**Current status:** `IN_PROGRESS`, pending final validation, review and integration into `main`. Unified catalog endpoints ([#26](https://github.com/Syht/vault-app/issues/26)) and local Angular journeys ([#14](https://github.com/Syht/vault-app/issues/14)) are implemented and manual acceptance has been granted. Full host-and-server offline validation remains a release follow-up in [#19](https://github.com/Syht/vault-app/issues/19).
+**Current status:** `COMPLETED` and integrated through PR #30. Full host-and-server offline validation remains a release follow-up in [#19](https://github.com/Syht/vault-app/issues/19); minor visual polish is tracked in [#29](https://github.com/Syht/vault-app/issues/29).
 
 ### Phase D — Optional discovery
 
 #### Lot 5 — Optional discovery providers
+
+**Delivery steps:** L5.0 provider study and conditional selection ([provider study](external-metadata-providers.md)); L5.1 common architecture and provenance; L5.2 personal covers and image import policy; L5.3 Anime/Manga providers; L5.4 Book/Comics; L5.5 Movie/Series; L5.6 Angular search and import; L5.7 resilience, quotas and duplicates; L5.8 integrated and manual acceptance; L5.9 documentation and integration. Provider implementation remains gated by legal and practical validation; no provider approval is implied by the study.
+
+**Current status:** `IN_PROGRESS` at L5.0. L5.1 and subsequent implementation have not started.
 
 **Objective:** Add external discovery as an optional convenience without coupling it to local catalog use.
 
@@ -246,8 +250,6 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 **Tests and review:** Provider adapter unit tests using controlled responses; integration tests for success, empty results, rate limiting, and outage; end-to-end confirmation and local fallback scenarios. Tester verifies provider failure isolation; Reviewer assesses integration boundaries and data handling.
 
 **Dependencies and risks:** Provider terms, coverage, quotas, and metadata quality vary and remain undecided. Do not make a provider a required startup or core data dependency.
-
-**Initial status:** `NOT_STARTED`
 
 ### Phase E — Integrated delivery and schema assurance
 

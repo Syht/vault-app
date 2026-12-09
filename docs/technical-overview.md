@@ -49,7 +49,7 @@ Adding a local work reuses its catalog entry. An external result is not persiste
 
 ## 5. Backend responsibilities
 
-**Current baseline:** The catalog and personal-library backend is implemented. Authenticated users can browse, search, create, replace and explicitly delete shared works. Personal-library operations and transactional create-and-add were integrated into `main` in [#13](https://github.com/Syht/vault-app/issues/13); unified catalog endpoints are implemented on `feature/angular-local-workflows` in [#26](https://github.com/Syht/vault-app/issues/26), pending integration. The media APIs and DTOs are generated from OpenAPI specifications.
+**Current baseline:** The catalog and personal-library backend is implemented. Authenticated users can browse, search, create, replace and explicitly delete shared works. Personal-library operations and transactional create-and-add were integrated into `main` in [#13](https://github.com/Syht/vault-app/issues/13); unified catalog endpoints were integrated in [#26](https://github.com/Syht/vault-app/issues/26) through PR #30. The media APIs and DTOs are generated from OpenAPI specifications.
 
 ### Local catalog REST contract
 
@@ -69,7 +69,7 @@ The authenticated identity determines ownership; no other account's tracking is 
 
 **Target direction:** the local application services should enforce the distinction between catalog operations and personal library operations. Each request involving personal tracking must be associated with the authenticated account. Shared metadata, publication status, and the overall rating are common to all accounts; consumption status, progress, and each user's personal rating are private to that account. The overall rating is the arithmetic mean of the personal ratings for the work. The backend remains responsible for consistent validation and error reporting across clients.
 
-The catalog and library API contracts support the Lot 4 local user-facing workflows on the feature branch.
+The catalog and library API contracts support the integrated Lot 4 local user-facing workflows.
 
 ### Java implementation baseline
 
@@ -87,7 +87,7 @@ Application logs use selected diagnostic fields. Automatic method tracing record
 
 The approved [Vault UI reference](design/vault-ui-reference.png) is the primary visual reference for Lot 4: preserve its composition, sidebar, proportions, hierarchy, palette, surfaces and information density, with adaptations for responsive layouts, accessibility and the light theme. For the personal library and tracking, the approved [library reference](design/vault-library-reference.png) and [tracking reference](design/vault-tracking-reference.png) define the visual hierarchy, layout and controls, with responsive and accessible adaptations. Their works and personal values are illustrative only.
 
-**Current baseline:** the feature branch contains the Vault catalog, work management, personal library, tracking and dashboard, alongside the account and administration screens. Manual Lot 4 acceptance has been granted; integration remains pending.
+**Current baseline:** the integrated client contains the Vault catalog, work management, personal library, tracking and dashboard alongside account and administration screens.
 
 **Target direction:** the initial web client presents the catalog, account library, discovery results, and account-specific tracking. It must remain usable with the local application and database when the Internet is unavailable. The exact delivery and packaging details remain design decisions.
 
@@ -129,6 +129,12 @@ The user wants to preserve the possibility of a future PostgreSQL instance hoste
 Catalog and library read models expose `hasCover` rather than image bytes. Authenticated `GET /api/catalog/{mediaId}/cover` serves the stored image with a private revalidation cache and ETag. Angular loads visible covers through its authenticated HTTP client and releases cached Blob URLs when no longer used. A conditional response still reads the stored bytes to calculate the ETag.
 
 Create requests retain the existing optional Base64 `coverImage`. Catalog PUT requests explicitly choose `KEEP`, `REPLACE`, or `REMOVE` in `coverAction`; only `REPLACE` supplies `coverImage`. New images pass through the shared JPEG optimization processor. Existing images are not recompressed during metadata changes. Historical images may not meet the current output limits; assess their format, dimensions, and size before deciding on individual replacements. No bulk conversion is performed.
+
+### Planned external references and personal covers (Lot 5)
+
+A conceptual `ExternalMediaReference` may associate multiple provider identities with one media work. L5.1 will decide the model, distinguish matching-only references from imported field provenance, and retain image license/attribution evidence. Search is explicit; imported data is editable, never automatically refreshed, available offline, and cannot silently overwrite existing shared metadata. External ratings are excluded. [Provider evaluation](external-metadata-providers.md) records conditional choices and unresolved rights.
+
+L5.2 will add an optional owner-only personal cover associated with a library entry, alongside the existing shared cover, with priority personal, shared, placeholder. Deleting the entry removes only its personal image. Image rights must be verified before any automatic download; manual shared images require suitable rights. Use the existing image processor and authenticated binary transport, with account-isolated cache and authorization including conditional responses. Read DTOs must not include bytes or require unnecessary binary column loads. These are approved future requirements, not current behavior.
 
 ## 8. Offline use, accounts, and external services
 
@@ -187,7 +193,7 @@ The following assessment records the baseline and direction for the local web ap
 | Local account authentication                            | **Keep local sign-in and completed account flows** | Activated accounts can sign in without SMTP; registration and recovery use email codes.                                                     |
 | Descriptive media fields and supported media categories | **Refactor**                                       | Shared catalog metadata remains separate from personal tracking.                                                                            |
 | Media tracking model and CRUD behavior                  | **Implemented**                                    | `LibraryEntry` holds independent tracking, exposed through the personal-library API.                                                        |
-| Current Angular home and generated entity screens       | **Implemented on the feature branch**              | Vault catalog, library, tracking and dashboard replace the generated media journeys.                                                        |
+| Current Angular home and generated entity screens       | **Implemented and integrated**                     | Vault catalog, library, tracking and dashboard replace the generated media journeys.                                                        |
 | Liquibase media schema and sample data                  | **Refactored in Lot 2**                            | The schema represents personal libraries; disposable media samples are loaded in the test context.                                          |
 
 ## 11. Migration and test strategy

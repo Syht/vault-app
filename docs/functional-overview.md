@@ -115,7 +115,13 @@ Neither user's personal information should overwrite or affect the other's.
 
 ---
 
+### Planned personal and shared covers (Lot 5)
+
+The existing catalog has a shared cover. A future personal cover belongs only to its library entry and is deleted with that entry; adding, replacing or deleting it never changes the shared cover. For the signed-in account, display personal cover first, then shared cover, then a placeholder. For manual creation, prefer a personal cover by default with an explicit shared-cover choice. A user may supply an image for lawful private use; shared manual images require appropriate rights. No provider image may be downloaded automatically when its rights are unknown, even for personal storage. Provider images in the shared catalog require verified sharing rights and preserved provenance, license and attribution. These decisions are approved, but not implemented.
+
 ## 3. Work Discovery and Addition
+
+**Approved future import behavior:** External search is voluntary; local search remains independent. Results are transient until confirmation. Users can edit metadata before and after import, use imported works offline, and missing covers never block import. Do not silently overwrite an existing work, refresh metadata automatically, or include external ratings in Vault averages. Preserve external identifiers and required provenance; a matching reference differs from an actual source of imported data. Provider selection remains conditional; see the [L5.0 study](external-metadata-providers.md).
 
 Vault should make adding works to a personal library as simple as possible.
 
@@ -437,6 +443,6 @@ A user can remove a work from their library, which ends their personal tracking 
 
 ## 10. Current Project State
 
-This document defines the intended functional behavior. The Lot 4 feature branch implements the local catalog, personal library and dashboard journeys, including per-account progress and ratings, shared metadata and manual work management. Manual acceptance has been granted; final integration into `main` remains pending.
+This document defines the intended functional behavior. Lot 4 is integrated in `main`, including local catalog, personal library, dashboard, per-account progress and ratings, shared metadata and manual work management.
 
 External discovery providers and standalone Android are future work. Full host-and-server offline validation remains a release follow-up. See the [roadmap](roadmap.md) and [technical overview](technical-overview.md) for delivery status and technical constraints.
