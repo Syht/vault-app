@@ -418,6 +418,9 @@
                 <schemaMapping>ExternalMediaKey=com.syht.vaultapp.api.request.ExternalMediaKey</schemaMapping>
                 <schemaMapping>ExternalMediaImportRequest=com.syht.vaultapp.api.request.ExternalMediaImportRequest</schemaMapping>
                 <schemaMapping>ExternalMediaRights=com.syht.vaultapp.api.response.ExternalMediaRights</schemaMapping>
+                <schemaMapping>ExternalProviderAvailability=com.syht.vaultapp.api.response.ExternalProviderAvailability</schemaMapping>
+                <schemaMapping>CatalogDataSource=com.syht.vaultapp.api.response.CatalogDataSource</schemaMapping>
+                <schemaMapping>CatalogFieldAttribution=com.syht.vaultapp.api.response.CatalogFieldAttribution</schemaMapping>
               </schemaMappings>
               <configOptions>
                 <openApiNullable>false</openApiNullable>

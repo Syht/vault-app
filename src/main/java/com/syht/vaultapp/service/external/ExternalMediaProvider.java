@@ -14,6 +14,19 @@ public interface ExternalMediaProvider {
 
     Set<MediaType> mediaTypes();
 
+    default boolean isConfigured() {
+        return true;
+    }
+
+    static String label(String provider) {
+        return switch (provider) {
+            case "open-library" -> "Open Library";
+            case "tvmaze" -> "TVmaze";
+            case "wikidata" -> "Wikidata";
+            default -> provider;
+        };
+    }
+
     List<Candidate> search(RestClient client, MediaType mediaType, String query);
 
     Details preview(RestClient client, MediaType mediaType, String namespace, String externalId);

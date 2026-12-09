@@ -4,9 +4,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { of } from 'rxjs';
 
 import CatalogDetailComponent from 'app/catalog/catalog-detail.component';
 import { CatalogMedia } from 'app/catalog/catalog.model';
+import { ExternalMediaService } from 'app/catalog/external-media.service';
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { StateStorageService } from 'app/core/auth/state-storage.service';
 import { LibraryEntry, ProgressField } from './library.model';
@@ -44,6 +46,7 @@ describe('Personal tracking on catalog details', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: ExternalMediaService, useValue: { provenance: () => of([]) } },
         provideRouter([{ path: 'catalog/:mediaId', component: CatalogDetailComponent }]),
       ],
     });

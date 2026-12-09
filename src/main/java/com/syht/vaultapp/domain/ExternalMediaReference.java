@@ -15,8 +15,10 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -62,7 +64,7 @@ public class ExternalMediaReference {
 
     // An empty map records a match only. Each populated field keeps the rights from its actual source.
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "imported_fields", nullable = false, updatable = false, columnDefinition = "jsonb")
+    @Column(name = "imported_fields", nullable = false, columnDefinition = "jsonb")
     private Map<String, Attribution> importedFields;
 
     public ExternalMediaReference(
@@ -83,6 +85,21 @@ public class ExternalMediaReference {
         this.sourceUrl = Objects.requireNonNull(sourceUrl);
         this.verifiedAt = Objects.requireNonNull(verifiedAt);
         this.importedFields = Map.copyOf(importedFields);
+    }
+
+    public void markImportedFieldsModified(Set<String> changedFields) {
+        Map<String, Attribution> updated = new LinkedHashMap<>(importedFields);
+        boolean modifiedAny = false;
+        for (String field : changedFields) {
+            Attribution source = importedFields.get(field);
+            if (source != null && !source.modified()) {
+                updated.put(field, new Attribution(source.license(), source.credit(), source.sourceUrl(), true));
+                modifiedAny = true;
+            }
+        }
+        if (modifiedAny) {
+            importedFields = Map.copyOf(updated);
+        }
     }
 
     public record Attribution(String license, String credit, String sourceUrl, boolean modified) {}

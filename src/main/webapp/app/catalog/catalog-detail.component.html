@@ -101,6 +101,7 @@
               </dl>
             </section>
           }
+          <jhi-data-sources [sources]="sources()" />
           @for (work of [media]; track work.id) {
             <jhi-catalog-management [mediaId]="work.id" [back]="back()" [inLibrary]="inLibrary ?? false" />
           }

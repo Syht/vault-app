@@ -2,7 +2,6 @@ package com.syht.vaultapp.service.external;
 
 import static com.syht.vaultapp.service.external.ExternalMediaException.Reason.*;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.syht.vaultapp.api.model.AnimeDTO;
 import com.syht.vaultapp.api.model.BookDTO;
@@ -11,6 +10,7 @@ import com.syht.vaultapp.api.model.ExternalMediaCandidate;
 import com.syht.vaultapp.api.model.ExternalMediaEditionHint;
 import com.syht.vaultapp.api.model.ExternalMediaGranularity;
 import com.syht.vaultapp.api.model.ExternalMediaPreview;
+import com.syht.vaultapp.api.model.ExternalProviderStatus;
 import com.syht.vaultapp.api.model.FilmDTO;
 import com.syht.vaultapp.api.model.MangaDTO;
 import com.syht.vaultapp.api.model.MediaDTO;
@@ -20,8 +20,10 @@ import com.syht.vaultapp.api.request.CatalogWorkRequest;
 import com.syht.vaultapp.api.request.ExternalMediaImportRequest;
 import com.syht.vaultapp.api.request.ExternalMediaKey;
 import com.syht.vaultapp.api.response.ExternalMediaRights;
+import com.syht.vaultapp.api.response.ExternalProviderAvailability;
 import com.syht.vaultapp.config.ApplicationProperties;
 import com.syht.vaultapp.domain.ExternalMediaReference.Attribution;
+import com.syht.vaultapp.service.CatalogMetadataFields;
 import com.syht.vaultapp.service.LibraryService;
 import com.syht.vaultapp.service.LibraryService.Addition;
 import com.syht.vaultapp.service.external.ExternalMediaProvider.Key;
@@ -33,8 +35,10 @@ import java.net.URI;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -54,14 +58,6 @@ import org.springframework.web.client.RestClientResponseException;
 public class ExternalMediaService {
 
     private static final Set<String> SUPPORTED_LICENSES = Set.of("CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0");
-    private static final Set<String> INTERNAL_FIELDS = Set.of(
-        "mediaType",
-        "id",
-        "hasCover",
-        "hasPersonalCover",
-        "overallRating",
-        "inLibrary"
-    );
     private static final String DESCRIPTION_FIELD = "description";
     private static final Set<String> EDITION_FIELDS = Set.of("edition", "pageCount");
 
@@ -92,6 +88,27 @@ public class ExternalMediaService {
         this.client = RestClient.builder().requestFactory(requestFactory).build();
         this.library = library;
         this.objectMapper = objectMapper;
+    }
+
+    public List<ExternalProviderAvailability> providers() {
+        return providers
+            .stream()
+            .sorted(Comparator.comparing(ExternalMediaProvider::id))
+            .flatMap(provider ->
+                provider
+                    .mediaTypes()
+                    .stream()
+                    .sorted()
+                    .map(type ->
+                        new ExternalProviderAvailability(
+                            type.name().toLowerCase(Locale.ROOT),
+                            provider.id(),
+                            ExternalMediaProvider.label(provider.id()),
+                            status(provider)
+                        )
+                    )
+            )
+            .toList();
     }
 
     public List<ExternalMediaCandidate> search(MediaType type, String query) {
@@ -140,7 +157,7 @@ public class ExternalMediaService {
         if (!reference.equals(preview.getReference()) || !preview.getRevision().equals(request.revision())) {
             throw new ExternalMediaException(PREVIEW_CHANGED);
         }
-        Map<String, Object> confirmedFields = normalizedFields(media);
+        Map<String, Object> confirmedFields = CatalogMetadataFields.from(objectMapper, media);
         Map<String, Attribution> provenance = new TreeMap<>();
         Map<String, Attribution> editionProvenance = new TreeMap<>();
         preview
@@ -171,7 +188,8 @@ public class ExternalMediaService {
             provenance,
             snapshot.edition() == null
                 ? null
-                : new LibraryService.ExternalEdition(preview.getEdition(), snapshot.edition().sourceUrl().toString(), editionProvenance)
+                : new LibraryService.ExternalEdition(preview.getEdition(), snapshot.edition().sourceUrl().toString(), editionProvenance),
+            request.personalCoverImage()
         );
     }
 
@@ -198,7 +216,7 @@ public class ExternalMediaService {
         if (!importableFacts(provider, details.facts())) {
             throw new ExternalMediaException(RIGHTS_UNVERIFIED);
         }
-        Map<String, Object> fields = normalizedFields(details.media());
+        Map<String, Object> fields = CatalogMetadataFields.from(objectMapper, details.media());
         if (OpenLibraryProvider.ID.equals(provider.id())) {
             fields.keySet().retainAll(OpenLibraryProvider.IMPORTABLE_FIELDS);
         }
@@ -228,13 +246,29 @@ public class ExternalMediaService {
     }
 
     private ExternalMediaProvider select(MediaType type, String providerId) {
-        return providers
+        var candidates = providers
             .stream()
             .filter(provider -> provider.mediaTypes().contains(type))
             .filter(provider -> providerId == null || providerId.equals(provider.id()))
-            .filter(provider -> Boolean.TRUE.equals(enabledProviders.get(provider.id())))
+            .toList();
+        return candidates
+            .stream()
+            .filter(provider -> status(provider) == ExternalProviderStatus.READY)
             .findFirst()
-            .orElseThrow(() -> new ExternalMediaException(UNAVAILABLE));
+            .orElseThrow(() ->
+                new ExternalMediaException(
+                    candidates.stream().anyMatch(provider -> status(provider) == ExternalProviderStatus.MISCONFIGURED)
+                        ? MISCONFIGURED
+                        : DISABLED
+                )
+            );
+    }
+
+    private ExternalProviderStatus status(ExternalMediaProvider provider) {
+        if (!Boolean.TRUE.equals(enabledProviders.get(provider.id()))) {
+            return ExternalProviderStatus.DISABLED;
+        }
+        return provider.isConfigured() ? ExternalProviderStatus.READY : ExternalProviderStatus.MISCONFIGURED;
     }
 
     private static <T> T callProvider(Supplier<T> request) {
@@ -251,7 +285,7 @@ public class ExternalMediaService {
                     case 429 -> RATE_LIMITED;
                     case 408, 504 -> TIMEOUT;
                     case 401, 403, 503 -> UNAVAILABLE;
-                    default -> INVALID_RESPONSE;
+                    default -> exception.getStatusCode().is5xxServerError() ? UNAVAILABLE : INVALID_RESPONSE;
                 }
             );
         } catch (RestClientException exception) {
@@ -259,7 +293,7 @@ public class ExternalMediaService {
             if (exception.contains(SocketTimeoutException.class)) {
                 throw new ExternalMediaException(TIMEOUT);
             }
-            throw new ExternalMediaException(exception instanceof ResourceAccessException ? UNAVAILABLE : INVALID_RESPONSE);
+            throw new ExternalMediaException(exception instanceof ResourceAccessException ? COMMUNICATION : INVALID_RESPONSE);
         }
     }
 
@@ -319,25 +353,6 @@ public class ExternalMediaService {
 
     private static boolean validUrl(URI url) {
         return url != null && "https".equalsIgnoreCase(url.getScheme()) && url.getHost() != null && url.getUserInfo() == null;
-    }
-
-    // The preview and provenance comparison share a projection of the six existing DTO shapes.
-    private Map<String, Object> normalizedFields(MediaDTO media) {
-        Map<String, Object> fields = new TreeMap<>();
-        JsonNode node = objectMapper.valueToTree(media);
-        node
-            .fields()
-            .forEachRemaining(field -> {
-                if (!INTERNAL_FIELDS.contains(field.getKey()) && !field.getValue().isNull()) {
-                    fields.put(field.getKey(), field.getValue());
-                }
-            });
-        fields.remove("genres");
-        if (media.getGenres() != null && !media.getGenres().isEmpty()) {
-            var genres = media.getGenres().stream().filter(Objects::nonNull).map(genre -> genre.getValue()).sorted().toList();
-            fields.put("genres", objectMapper.valueToTree(genres));
-        }
-        return fields;
     }
 
     private String revision(ExternalMediaPreview preview) {

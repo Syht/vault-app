@@ -31,7 +31,7 @@ const routes: Routes = [
   {
     path: 'catalog/new',
     canActivate: [UserRouteAccessService],
-    loadComponent: () => import('./catalog/catalog-work-form.component'),
+    loadComponent: () => import('./catalog/add-work.component'),
     title: 'Add a work · Vault',
   },
   {

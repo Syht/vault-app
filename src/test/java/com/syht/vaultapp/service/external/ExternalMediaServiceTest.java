@@ -57,6 +57,29 @@ class ExternalMediaServiceTest {
         }
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = { 500, 502 })
+    void mapsUpstreamServerErrorsToUnavailable(int status) throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                exchange.sendResponseHeaders(status, -1);
+            }
+        });
+        server.start();
+        try {
+            var properties = new ApplicationProperties();
+            properties.getExternalMedia().getProviders().put("fixture", true);
+            var provider = new StallingProvider("http://127.0.0.1:" + server.getAddress().getPort());
+            var service = new ExternalMediaService(List.of(provider), properties, mock(LibraryService.class), new ObjectMapper());
+            assertThatThrownBy(() -> service.search(MediaType.BOOK, "test")).isInstanceOfSatisfying(ExternalMediaException.class, error ->
+                assertThat(error.getReason()).isEqualTo(ExternalMediaException.Reason.UNAVAILABLE)
+            );
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private record StallingProvider(String endpoint) implements ExternalMediaProvider {
         @Override
         public String id() {

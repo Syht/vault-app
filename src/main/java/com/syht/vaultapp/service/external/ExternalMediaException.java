@@ -18,6 +18,9 @@ public class ExternalMediaException extends RuntimeException {
 
     public enum Reason {
         INVALID_INPUT("Invalid external media request"),
+        DISABLED("The external metadata provider is disabled"),
+        MISCONFIGURED("The external metadata provider configuration is incomplete"),
+        COMMUNICATION("Unable to communicate with the external metadata provider"),
         UNAVAILABLE("The external metadata provider is unavailable"),
         NOT_FOUND("The external work was not found"),
         RATE_LIMITED("The external metadata provider rate limit was reached"),

@@ -50,6 +50,7 @@ public class CatalogWriteService {
     private final GenreRepository genreRepository;
     private final LibraryEntryRepository libraryEntryRepository;
     private final CatalogReadService catalogReadService;
+    private final CatalogProvenanceService catalogProvenance;
     private final MediaMapper mediaMapper;
     private final CoverImageProcessor coverImages;
 
@@ -92,7 +93,9 @@ public class CatalogWriteService {
         return findForWrite(id).map(media -> {
             validateDetails(dto);
             validateCoverChange(request);
+            MediaDTO before = mediaMapper.toDto(media);
             applyDetails(media, dto);
+            catalogProvenance.markChangedFields(id, before, mediaMapper.toDto(media));
             // Translate metadata constraint violations before a native cover query can trigger a flush.
             flush();
             applyCoverChange(media, request);

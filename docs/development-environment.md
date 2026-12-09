@@ -70,6 +70,22 @@ Mailpit receives development emails at `127.0.0.1:1025`. Open its inbox at [http
 
 To use another SMTP service, override `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, and any authentication or TLS settings for the backend process. Never commit SMTP credentials. Activated accounts can sign in without an SMTP service.
 
+## Optional external discovery
+
+The Open Library, TVmaze and Wikidata providers are disabled by default. For local development, enable only the desired providers using Spring configuration; Open Library additionally requires a real contact email for its User-Agent. For example, in a local configuration supplied to the backend process (do not commit personal contact details):
+
+```yaml
+application:
+  external-media:
+    providers:
+      open-library: true
+      tvmaze: true
+      wikidata: true
+    open-library-contact-email: your-contact@example.org
+```
+
+The Add a work screen reports whether a provider is disabled, locally misconfigured or ready to try. Ready does not guarantee that the remote service is reachable. Local search and manual creation remain available without providers. Installer-facing configuration is a Lot 6 concern.
+
 ## Tests
 
 ```bash

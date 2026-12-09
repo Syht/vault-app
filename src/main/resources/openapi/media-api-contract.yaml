@@ -7,6 +7,25 @@ servers:
   - url: http://localhost:8080/api
 
 paths:
+  /external-media/providers:
+    get:
+      tags: [ExternalMedia]
+      summary: Read the configured external providers without contacting them
+      operationId: getExternalMediaProviders
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The local configuration status of registered providers by media type
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExternalProviderAvailability'
+        '401':
+          description: Authentication required
+
   /external-media/search:
     get:
       tags: [ExternalMedia]
@@ -109,7 +128,7 @@ paths:
     post:
       tags: [ExternalMedia]
       summary: Confirm edited media details and add the resulting work to the personal library
-      description: An external reference or catalog identity already in use is reused without replacing catalog metadata or tracking.
+      description: An external reference or catalog identity already in use is reused without replacing catalog metadata, tracking or an existing personal cover.
       operationId: importExternalMedia
       security:
         - bearerAuth: []
@@ -131,7 +150,9 @@ paths:
         '404':
           $ref: '#/components/responses/ExternalNotFound'
         '409':
-          description: The preview changed, or the reference conflicts with the confirmed media type
+          description: >-
+            The problem message is error.externalMedia.preview_changed for changed provider data or rights,
+            or error.externalMedia.reference_conflict for an incompatible reference. Catalog conflicts may also occur.
         '422':
           $ref: '#/components/responses/ExternalRightsUnverified'
         '429':
@@ -612,6 +633,29 @@ paths:
         '500':
           description: Internal server error
 
+  /catalog/{mediaId}/provenance:
+    parameters:
+      - $ref: '#/components/parameters/MediaId'
+    get:
+      tags: [Catalog]
+      summary: Read stored attributions for a catalog work
+      operationId: getCatalogProvenance
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Sources of previously imported fields, with edits identified separately
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogDataSource'
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/CatalogWorkNotFound'
+
   /catalog/{mediaId}/cover:
     parameters:
       - $ref: '#/components/parameters/MediaId'
@@ -758,9 +802,13 @@ components:
     ExternalRateLimited:
       description: The provider rate limit was reached
     ExternalInvalidResponse:
-      description: The provider returned an invalid response
+      description: >-
+        The provider returned invalid data (error.externalMedia.invalid_response)
+        or a transport error occurred (error.externalMedia.communication).
     ExternalUnavailable:
-      description: No enabled provider is available for this request, or the selected provider is unreachable
+      description: >-
+        The provider is disabled (error.externalMedia.disabled), misconfigured (error.externalMedia.misconfigured),
+        or temporarily unavailable (error.externalMedia.unavailable).
     ExternalTimeout:
       description: The provider did not respond within the configured timeout
     ExistingLibraryEntry:
@@ -797,6 +845,52 @@ components:
     CatalogWorkReferenced:
       description: At least one personal library references this work. The problem message is `error.catalog.referenced`.
   schemas:
+    ExternalProviderStatus:
+      type: string
+      enum: [READY, DISABLED, MISCONFIGURED]
+    ExternalProviderAvailability:
+      type: object
+      required: [mediaType, provider, label, status]
+      properties:
+        mediaType:
+          type: string
+          description: Lowercase media type discriminator.
+          pattern: '^(anime|book|comics|film|manga|series)$'
+        provider:
+          type: string
+        label:
+          type: string
+        status:
+          $ref: '#/components/schemas/ExternalProviderStatus'
+    CatalogDataSource:
+      type: object
+      required: [provider, label, granularity, fields]
+      properties:
+        provider:
+          type: string
+        label:
+          type: string
+        granularity:
+          $ref: '#/components/schemas/ExternalMediaGranularity'
+        fields:
+          type: object
+          description: Fields with stored attribution, including previously attributed fields that were subsequently edited.
+          additionalProperties:
+            $ref: '#/components/schemas/CatalogFieldAttribution'
+    CatalogFieldAttribution:
+      type: object
+      required: [license, attribution, sourceUrl, modified]
+      properties:
+        license:
+          type: string
+        attribution:
+          type: string
+        sourceUrl:
+          type: string
+          format: uri
+        modified:
+          type: boolean
+          description: The attribution is historical and does not establish that the current value is supplied by the source.
     ExternalMediaGranularity:
       type: string
       enum: [WORK, EDITION, ISSUE, VOLUME, SEASON]
@@ -900,7 +994,12 @@ components:
         revision:
           type: string
           pattern: '^[a-f0-9]{64}$'
-          description: Revision returned by preview. On 409, keep the user's draft and request a fresh preview.
+          description: Revision returned by preview. On error.externalMedia.preview_changed, keep the user's draft and request a fresh preview.
+        personalCoverImage:
+          type: string
+          format: byte
+          writeOnly: true
+          description: Optional Base64 JPEG or PNG of at most 10 MiB for a newly added personal library entry.
         descriptionDerivedFromProvider:
           type: boolean
           description: >-

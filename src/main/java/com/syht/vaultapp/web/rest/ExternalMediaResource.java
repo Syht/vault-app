@@ -5,6 +5,7 @@ import com.syht.vaultapp.api.model.ExternalMediaCandidate;
 import com.syht.vaultapp.api.model.ExternalMediaPreview;
 import com.syht.vaultapp.api.model.LibraryEntryDTO;
 import com.syht.vaultapp.api.request.ExternalMediaImportRequest;
+import com.syht.vaultapp.api.response.ExternalProviderAvailability;
 import com.syht.vaultapp.service.external.ExternalMediaService;
 import java.net.URI;
 import java.util.List;
@@ -19,6 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ExternalMediaResource implements ExternalMediaApi {
 
     private final ExternalMediaService externalMedia;
+
+    @Override
+    public ResponseEntity<List<ExternalProviderAvailability>> getExternalMediaProviders() {
+        return ResponseEntity.ok(externalMedia.providers());
+    }
 
     @Override
     public ResponseEntity<List<ExternalMediaCandidate>> searchExternalMedia(String mediaType, String query) {

@@ -1,6 +1,7 @@
 package com.syht.vaultapp.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -31,7 +33,11 @@ import com.syht.vaultapp.api.model.SeriesDTO;
 import com.syht.vaultapp.service.external.ExternalMediaException;
 import com.syht.vaultapp.service.external.ExternalMediaProvider;
 import com.syht.vaultapp.service.external.WikidataProvider;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -41,6 +47,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -69,7 +76,12 @@ import org.springframework.web.client.RestClient;
 @AutoConfigureMockMvc
 @Import(ExternalMediaResourceIT.Providers.class)
 @TestPropertySource(
-    properties = { "application.external-media.providers.fixture=true", "application.external-media.providers.wikidata=true" }
+    properties = {
+        "application.external-media.providers.fixture=true",
+        "application.external-media.providers.wikidata=true",
+        "application.external-media.providers.open-library=true",
+        "application.external-media.open-library-contact-email=",
+    }
 )
 class ExternalMediaResourceIT {
 
@@ -131,6 +143,28 @@ class ExternalMediaResourceIT {
             .andExpect(jsonPath("$.message").value("error.externalMedia.rate_limited"))
             .andExpect(jsonPath("$.detail").value("The external metadata provider rate limit was reached"));
         mvc.perform(previewRequest("unknown-rights").with(account("user"))).andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void distinguishesProviderAvailabilityWithoutContactingUpstream() throws Exception {
+        mvc.perform(get(EXTERNAL + "/providers")).andExpect(status().isUnauthorized());
+        mvc
+            .perform(get(EXTERNAL + "/providers").with(account("user")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.provider == 'open-library' && @.mediaType == 'book')].status", containsInAnyOrder("MISCONFIGURED")))
+            .andExpect(jsonPath("$[?(@.provider == 'wikidata')].status", containsInAnyOrder("READY", "READY", "READY", "READY")))
+            .andExpect(jsonPath("$[?(@.provider == 'tvmaze' && @.mediaType == 'series')].status", containsInAnyOrder("DISABLED")));
+        mvc
+            .perform(
+                get(EXTERNAL + "/preview")
+                    .param("mediaType", "BOOK")
+                    .param("provider", "open-library")
+                    .param("namespace", "work")
+                    .param("externalId", "OL1W")
+                    .with(account("user"))
+            )
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.message").value("error.externalMedia.misconfigured"));
     }
 
     @ParameterizedTest
@@ -334,8 +368,72 @@ class ExternalMediaResourceIT {
     void rejectsAChangedPreviewWithoutSavingOrDiscardingTheSubmittedDraft() throws Exception {
         var before = counts();
         var preview = preview("drifting");
-        confirm(confirmation(preview, "Edited draft"), "user").andExpect(status().isConflict());
+        confirm(confirmation(preview, "Edited draft").put("personalCoverImage", png(Color.RED)), "user")
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value("error.externalMedia.preview_changed"));
         assertThat(counts()).isEqualTo(before);
+    }
+
+    @Test
+    void importsPrivateCoverWithoutReplacingExistingPersonalOrSharedCovers() throws Exception {
+        String externalId = UUID.randomUUID().toString();
+        var request = confirmation(preview(externalId), "Private cover " + externalId);
+        var before = counts();
+        confirm(request.deepCopy().put("personalCoverImage", "AQID"), "user").andExpect(status().isBadRequest());
+        assertThat(counts()).isEqualTo(before);
+
+        var withRed = request.deepCopy().put("personalCoverImage", png(Color.RED));
+        long mediaId = importedMediaId(withRed, "user");
+        String coverUrl = LIBRARY + "/" + mediaId + "/cover";
+        byte[] originalCover = mvc
+            .perform(get(coverUrl).with(account("user")))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType("image/jpeg"))
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+        mvc.perform(get(coverUrl).with(account("admin"))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/catalog/" + mediaId + "/cover").with(account("user"))).andExpect(status().isNotFound());
+
+        var withBlue = request.deepCopy().put("personalCoverImage", png(Color.BLUE));
+        confirm(withBlue, "user").andExpect(status().isOk()).andExpect(jsonPath("$.media.hasPersonalCover").value(true));
+        mvc.perform(get(coverUrl).with(account("user"))).andExpect(status().isOk()).andExpect(content().bytes(originalCover));
+        confirm(withBlue, "admin").andExpect(status().isCreated()).andExpect(jsonPath("$.media.hasPersonalCover").value(true));
+        byte[] secondCover = mvc
+            .perform(get(coverUrl).with(account("admin")))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+        assertThat(secondCover).isNotEqualTo(originalCover);
+    }
+
+    @Test
+    void exposesHistoricalAttributionAndRecognizesManualUpdates() throws Exception {
+        String externalId = UUID.randomUUID().toString();
+        String title = "Attributed work " + externalId;
+        var request = confirmation(preview(externalId), title);
+        request.withObject("/media").put("description", "Provider description");
+        long mediaId = importedMediaId(request, "user");
+        String url = "/api/catalog/" + mediaId;
+        mvc.perform(get(url + "/provenance")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/catalog/0/provenance").with(account("user"))).andExpect(status().isNotFound());
+        mvc
+            .perform(get(url + "/provenance").with(account("admin")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].fields.author.license").value("CC0-1.0"))
+            .andExpect(jsonPath("$[0].fields.author.sourceUrl").value(SOURCE.toString()))
+            .andExpect(jsonPath("$[0].fields.author.modified").value(false))
+            .andExpect(jsonPath("$[0].fields.description.license").value("CC-BY-SA-4.0"))
+            .andExpect(jsonPath("$[0].fields.title").doesNotExist());
+
+        var edit = request.withObject("/media").deepCopy().put("author", "Manual author").put("coverAction", "KEEP");
+        mvc.perform(put(url).contentType(JSON).content(edit.toString()).with(account("user"))).andExpect(status().isOk());
+        mvc
+            .perform(get(url + "/provenance").with(account("admin")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].fields.author.modified").value(true))
+            .andExpect(jsonPath("$[0].fields.description.modified").value(false));
     }
 
     @Test
@@ -477,6 +575,15 @@ class ExternalMediaResourceIT {
 
     private JsonNode body(String json) throws Exception {
         return objectMapper.readTree(json);
+    }
+
+    private static String png(Color color) throws Exception {
+        var image = new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(0, 0, color.getRGB());
+        try (var bytes = new ByteArrayOutputStream()) {
+            ImageIO.write(image, "png", bytes);
+            return Base64.getEncoder().encodeToString(bytes.toByteArray());
+        }
     }
 
     private ObjectNode confirmation(JsonNode preview, String title) {

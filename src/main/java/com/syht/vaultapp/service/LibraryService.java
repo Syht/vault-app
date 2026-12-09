@@ -117,14 +117,7 @@ public class LibraryService {
         if (request.work().coverImage() != null && request.personalCoverImage() != null) {
             throw new LibraryWriteException(Reason.INVALID_INPUT, "Choose either a personal or a shared cover", null);
         }
-        byte[] personalCover = null;
-        if (request.personalCoverImage() != null) {
-            try {
-                personalCover = coverImages.optimize(request.personalCoverImage());
-            } catch (IllegalArgumentException exception) {
-                throw new LibraryWriteException(Reason.INVALID_INPUT, exception.getMessage(), exception);
-            }
-        }
+        byte[] personalCover = request.personalCoverImage() == null ? null : optimizePersonalCover(request.personalCoverImage());
         try {
             return createOrAddInTransaction(request.work(), personalCover);
         } catch (CatalogWriteException exception) {
@@ -152,10 +145,12 @@ public class LibraryService {
         String sourceUrl,
         Instant verifiedAt,
         Map<String, Attribution> provenance,
-        ExternalEdition edition
+        ExternalEdition edition,
+        byte[] personalCoverImage
     ) {
+        byte[] personalCover = personalCoverImage == null ? null : optimizePersonalCover(personalCoverImage);
         // Retry only after rollback, because PostgreSQL aborts a transaction after a uniqueness violation.
-        return addExternalWithRetry(request, type, key, sourceUrl, verifiedAt, provenance, edition, true, true);
+        return addExternalWithRetry(request, type, key, sourceUrl, verifiedAt, provenance, edition, personalCover, true, true);
     }
 
     private Addition addExternalWithRetry(
@@ -166,6 +161,7 @@ public class LibraryService {
         Instant verifiedAt,
         Map<String, Attribution> provenance,
         ExternalEdition edition,
+        byte[] personalCover,
         boolean retryCatalogIdentity,
         boolean retryExternalIdentity
     ) {
@@ -182,7 +178,7 @@ public class LibraryService {
                         throw new ExternalMediaException(ExternalMediaException.Reason.REFERENCE_CONFLICT);
                     }
                     saveExternalEdition(media, edition, verifiedAt, false);
-                    return add(user, media);
+                    return add(user, media, personalCover);
                 }
                 CatalogWork work = catalogWriteService.findOrCreateForLibrary(request);
                 externalReferences.saveAndFlush(
@@ -198,13 +194,24 @@ public class LibraryService {
                     )
                 );
                 saveExternalEdition(work.media(), edition, verifiedAt, work.created());
-                return add(user, work.media());
+                return add(user, work.media(), personalCover);
             });
         } catch (CatalogWriteException exception) {
             if (!retryCatalogIdentity || exception.getReason() != CatalogWriteException.Reason.DUPLICATE) {
                 throw exception;
             }
-            return addExternalWithRetry(request, type, key, sourceUrl, verifiedAt, provenance, edition, false, retryExternalIdentity);
+            return addExternalWithRetry(
+                request,
+                type,
+                key,
+                sourceUrl,
+                verifiedAt,
+                provenance,
+                edition,
+                personalCover,
+                false,
+                retryExternalIdentity
+            );
         } catch (DataIntegrityViolationException exception) {
             if (isExternalIdentityCollision(exception)) {
                 if (retryExternalIdentity) {
@@ -216,6 +223,7 @@ public class LibraryService {
                         verifiedAt,
                         provenance,
                         edition,
+                        personalCover,
                         retryCatalogIdentity,
                         false
                     );
@@ -282,13 +290,16 @@ public class LibraryService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public boolean replacePersonalCover(Long mediaId, byte[] input) {
-        byte[] cover;
+        byte[] cover = optimizePersonalCover(input);
+        return transactions.execute(status -> libraryEntryRepository.replacePersonalCover(currentUser().getId(), mediaId, cover) > 0);
+    }
+
+    private byte[] optimizePersonalCover(byte[] input) {
         try {
-            cover = coverImages.optimize(input);
+            return coverImages.optimize(input);
         } catch (IllegalArgumentException exception) {
             throw new LibraryWriteException(Reason.INVALID_INPUT, exception.getMessage(), exception);
         }
-        return transactions.execute(status -> libraryEntryRepository.replacePersonalCover(currentUser().getId(), mediaId, cover) > 0);
     }
 
     @Transactional

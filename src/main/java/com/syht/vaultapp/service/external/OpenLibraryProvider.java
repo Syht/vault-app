@@ -68,6 +68,11 @@ public class OpenLibraryProvider implements ExternalMediaProvider {
     }
 
     @Override
+    public boolean isConfigured() {
+        return userAgent != null;
+    }
+
+    @Override
     public Set<MediaType> mediaTypes() {
         return Set.of(MediaType.BOOK);
     }
@@ -230,8 +235,8 @@ public class OpenLibraryProvider implements ExternalMediaProvider {
     }
 
     private <T> T withAccess(Supplier<T> request) {
-        if (userAgent == null) {
-            throw new ExternalMediaException(UNAVAILABLE, "An Open Library contact email must be configured");
+        if (!isConfigured()) {
+            throw new ExternalMediaException(MISCONFIGURED);
         }
         if (!access.tryLock()) {
             throw new ExternalMediaException(RATE_LIMITED);
