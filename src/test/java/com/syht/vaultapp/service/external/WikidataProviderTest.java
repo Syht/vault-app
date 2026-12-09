@@ -10,6 +10,9 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.syht.vaultapp.api.model.AdaptedFrom;
+import com.syht.vaultapp.api.model.AnimeDTO;
+import com.syht.vaultapp.api.model.ComicsDTO;
 import com.syht.vaultapp.api.model.Demographic;
 import com.syht.vaultapp.api.model.FilmDTO;
 import com.syht.vaultapp.api.model.MangaDTO;
@@ -96,6 +99,214 @@ class WikidataProviderTest {
         assertThat(provider.search(client, MediaType.MANGA, "Manga"))
             .extracting(candidate -> candidate.key().externalId())
             .containsExactly("Q104", "Q105");
+        server.verify();
+    }
+
+    @Test
+    void animeSearchKeepsWholeSeriesAndRejectsPartsFranchisesAndFilm() {
+        search("fr", "0").andRespond(
+            json(
+                """
+                {"search":[{"id":"Q101"},{"id":"Q102"},{"id":"Q103"},{"id":"Q104"},{"id":"Q105"},{"id":"Q106"}]}
+                """
+            )
+        );
+        entities("Q101%7CQ102%7CQ103%7CQ104%7CQ105%7CQ106").andRespond(
+            json(
+                """
+                {"entities":{
+                  "Q101":%s,"Q102":%s,"Q103":%s,"Q104":%s,"Q105":%s,"Q106":%s}}
+                """.formatted(
+                        typedEntity("Q101", "Anime", "Q80", "Q5398426"),
+                        typedEntity("Q102", "Season", "Q63952888", "Q100269041"),
+                        typedEntity("Q103", "Episode", "Q102364578"),
+                        typedEntity("Q104", "Franchise", "Q196600", "Q63952888"),
+                        typedEntity("Q105", "Anime movie", "Q20650540"),
+                        typedEntity("Q106", "Manga source", "Q21198342")
+                    )
+            )
+        );
+        entities("Q80").andRespond(
+            json(
+                """
+                {"entities":{"Q80":%s}}
+                """.formatted(entity("Q80", "Anime subclass", property("P279", claim("normal", item("Q63952888")))))
+            )
+        );
+        search("en", "0").andRespond(json("{\"search\":[]}"));
+        entities("Q102").andRespond(json("{\"entities\":{\"Q102\":" + typedEntity("Q102", "Season", "Q63952888", "Q100269041") + "}}"));
+
+        assertThat(provider.search(client, MediaType.ANIME, "Anime"))
+            .extracting(candidate -> candidate.key().externalId())
+            .containsExactly("Q101");
+        assertThatThrownBy(() -> provider.preview(client, MediaType.ANIME, "item", "Q102")).isInstanceOfSatisfying(
+            ExternalMediaException.class,
+            error -> assertThat(error.getReason()).isEqualTo(NOT_FOUND)
+        );
+        server.verify();
+    }
+
+    @Test
+    void animePreviewMapsStudioAndSourceButOmitsPointInTimeEpisodesAndPartialDates() {
+        var claims = String.join(
+            ",",
+            property("P31", claim("normal", item("Q63952888"))),
+            property("P144", claim("normal", item("Q320"))),
+            property("P272", claim("normal", item("Q321")) + "," + claim("normal", item("Q322"))),
+            property("P580", claim("normal", date("+2002-10-00", 10))),
+            property(
+                "P1113",
+                """
+                {"rank":"normal","qualifiers":{"P585":[{}]},"mainsnak":{"snaktype":"value","datavalue":{"value":{"amount":"+38","unit":"1"}}}}
+                """
+            )
+        );
+        entities("Q101").andRespond(json("{\"entities\":{\"Q101\":" + entity("Q101", "Anime", claims) + "}}"));
+        entities("Q320%7CQ321%7CQ322").andRespond(
+            json(
+                """
+                {"entities":{"Q320":%s,"Q321":%s,"Q322":%s}}
+                """.formatted(
+                        typedEntity("Q320", "Source work", "Q21198342"),
+                        typedEntity("Q321", "Producer", "Q1616075"),
+                        typedEntity("Q322", "Animation studio", "Q1107679")
+                    )
+            )
+        );
+
+        var details = provider.preview(client, MediaType.ANIME, "item", "Q101");
+        var media = (AnimeDTO) details.media();
+        assertThat(media.getStudio()).isEqualTo("Animation studio");
+        assertThat(media.getAdaptedFrom()).isEqualTo(AdaptedFrom.MANGA);
+        assertThat(media.getEpisodesCount()).isNull();
+        assertThat(media.getReleaseDate()).isNull();
+        assertThat(details.releaseYear()).isEqualTo(2002);
+        assertThat(details.key().externalId()).isEqualTo("Q101");
+        assertThat(details.facts().license()).isEqualTo("CC0-1.0");
+        server.verify();
+    }
+
+    @Test
+    void animePreviewResolvesExplicitStudioRoleBeforeGenericPreferredProducer() {
+        String studio =
+            """
+            {"rank":"normal","qualifiers":{"P3831":[{"datavalue":{"value":{"id":"Q1107679"}}}]},
+             "mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q322"}}}}
+            """;
+        String claims =
+            property("P31", claim("normal", item("Q63952888"))) + "," + property("P272", claim("preferred", item("Q321")) + "," + studio);
+        entities("Q101").andRespond(json("{\"entities\":{\"Q101\":" + entity("Q101", "Anime", claims) + "}}"));
+        entities("Q322").andRespond(json("{\"entities\":{\"Q322\":" + entity("Q322", "Animation studio", "") + "}}"));
+
+        var details = provider.preview(client, MediaType.ANIME, "item", "Q101");
+
+        assertThat(((AnimeDTO) details.media()).getStudio()).isEqualTo("Animation studio");
+        server.verify();
+    }
+
+    @Test
+    void comicsSearchKeepsSeriesAndOriginalAlbumInCycleButRejectsCompilationAndEdition() {
+        String identity = String.join(
+            ",",
+            property("P1476", claim("normal", "{\"text\":\"Original title\"}")),
+            property("P50", claim("normal", item("Q321"))),
+            property("P577", claim("normal", date("+1980-00-00", 9))),
+            property("P179", claim("normal", item("Q900")))
+        );
+        search("fr", "0").andRespond(
+            json(
+                """
+                {"search":[{"id":"Q101"},{"id":"Q102"},{"id":"Q103"},{"id":"Q104"},{"id":"Q105"},{"id":"Q106"}]}
+                """
+            )
+        );
+        entities("Q101%7CQ102%7CQ103%7CQ104%7CQ105%7CQ106").andRespond(
+            json(
+                """
+                {"entities":{"Q101":%s,"Q102":%s,"Q103":%s,"Q104":%s,"Q105":%s,"Q106":%s}}
+                """.formatted(
+                        typedEntity("Q101", "Comic series", "Q14406742"),
+                        entity("Q102", "Original album", property("P31", claim("normal", item("Q2831984"))) + "," + identity),
+                        entity(
+                            "Q103",
+                            "Edition",
+                            property("P31", claim("normal", item("Q2831984"))) +
+                            "," +
+                            identity +
+                            "," +
+                            property("P629", claim("normal", item("Q102")))
+                        ),
+                        entity(
+                            "Q104",
+                            "Compilation",
+                            property("P31", claim("normal", item("Q2831984"))) + "," + property("P179", claim("normal", item("Q900")))
+                        ),
+                        typedEntity("Q105", "Manga volume", "Q2831984", "Q125632018"),
+                        typedEntity("Q106", "Numbered issue", "Q140727568", "Q14406742")
+                    )
+            )
+        );
+        search("en", "0").andRespond(json("{\"search\":[]}"));
+        entities("Q106").andRespond(
+            json("{\"entities\":{\"Q106\":" + typedEntity("Q106", "Numbered issue", "Q140727568", "Q14406742") + "}}")
+        );
+
+        assertThat(provider.search(client, MediaType.COMICS, "Comics"))
+            .extracting(candidate -> candidate.key().externalId())
+            .containsExactly("Q101", "Q102");
+        assertThatThrownBy(() -> provider.preview(client, MediaType.COMICS, "item", "Q106")).isInstanceOfSatisfying(
+            ExternalMediaException.class,
+            error -> assertThat(error.getReason()).isEqualTo(NOT_FOUND)
+        );
+        server.verify();
+    }
+
+    @Test
+    void comicsPreviewMapsCreditsAndOnlyVolumeScopedCounts() {
+        String claims = String.join(
+            ",",
+            property("P31", claim("normal", item("Q14406742"))),
+            property("P58", claim("normal", item("Q320"))),
+            property("P110", claim("normal", item("Q321"))),
+            property("P6338", claim("normal", item("Q322"))),
+            property("P123", claim("normal", item("Q323")) + "," + claim("normal", item("Q324"))),
+            property("P2635", partCount("75", "Q140727568") + "," + partCount("10", "Q1238720"))
+        );
+        entities("Q101").andRespond(json("{\"entities\":{\"Q101\":" + entity("Q101", "Comic series", claims) + "}}"));
+        entities("Q320%7CQ321%7CQ322%7CQ323%7CQ324").andRespond(
+            json(
+                """
+                {"entities":{"Q320":%s,"Q321":%s,"Q322":%s,"Q323":%s,"Q324":%s}}
+                """.formatted(
+                        entity("Q320", "Writer", ""),
+                        entity("Q321", "Illustrator", ""),
+                        entity("Q322", "Colorist", ""),
+                        entity("Q323", "Publisher", ""),
+                        entity("Q324", "Other publisher", "")
+                    )
+            )
+        );
+
+        var media = (ComicsDTO) provider.preview(client, MediaType.COMICS, "item", "Q101").media();
+        assertThat(media.getScenarist()).isEqualTo("Writer");
+        assertThat(media.getIllustrator()).isEqualTo("Illustrator");
+        assertThat(media.getColorist()).isEqualTo("Colorist");
+        assertThat(media.getPublisher()).isNull();
+        assertThat(media.getVolumeCount()).isEqualTo(10);
+        server.verify();
+    }
+
+    @Test
+    void comicsPreviewDoesNotPromoteAGenericSeriesAuthorToWriter() {
+        String claims = String.join(
+            ",",
+            property("P31", claim("normal", item("Q14406742"))),
+            property("P50", claim("normal", item("Q321")))
+        );
+        entities("Q101").andRespond(json("{\"entities\":{\"Q101\":" + entity("Q101", "Comic series", claims) + "}}"));
+
+        var media = (ComicsDTO) provider.preview(client, MediaType.COMICS, "item", "Q101").media();
+        assertThat(media.getScenarist()).isNull();
         server.verify();
     }
 
@@ -306,6 +517,11 @@ class WikidataProviderTest {
 
     private static String item(String id) {
         return "{\"id\":\"" + id + "\"}";
+    }
+
+    private static String typedEntity(String id, String label, String... classes) {
+        var claims = java.util.Arrays.stream(classes).map(type -> claim("normal", item(type))).toList();
+        return entity(id, label, property("P31", String.join(",", claims)));
     }
 
     private static String property(String property, String claims) {

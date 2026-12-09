@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -132,9 +133,22 @@ class ExternalMediaResourceIT {
         mvc.perform(previewRequest("unknown-rights").with(account("user"))).andExpect(status().isUnprocessableEntity());
     }
 
-    @Test
-    void importsWikidataFactsAndReusesTheCanonicalQidWithoutOverwriting() throws Exception {
-        String qid = "Q1000754321";
+    @ParameterizedTest
+    @CsvSource(
+        {
+            "FILM, Q1000754321, Q11424, P2047, http://www.wikidata.org/entity/Q7727, duration",
+            "ANIME, Q1000754322, Q63952888, P1113, 1, episodesCount",
+            "COMICS, Q1000754323, Q14406742, P2635, http://www.wikidata.org/entity/Q1238720, volumeCount",
+        }
+    )
+    void importsWikidataFactsAndReusesTheCanonicalQidWithoutOverwriting(
+        MediaType type,
+        String qid,
+        String mediaClass,
+        String property,
+        String unit,
+        String field
+    ) throws Exception {
         var client = RestClient.builder();
         var server = MockRestServiceServer.bindTo(client).build();
         server
@@ -143,11 +157,11 @@ class ExternalMediaResourceIT {
             .andRespond(
                 withSuccess(
                     """
-                    {"entities":{"%1$s":{"id":"%1$s","labels":{"fr":{"value":"Wikidata film"}},
-                     "claims":{"P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q11424"}}}}],
-                     "P2047":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{
-                     "amount":"+120","unit":"http://www.wikidata.org/entity/Q7727"}}}}]}}}}
-                    """.formatted(qid),
+                    {"entities":{"%1$s":{"id":"%1$s","labels":{"fr":{"value":"Wikidata item"}},
+                     "claims":{"P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"%2$s"}}}}],
+                     "%3$s":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{
+                     "amount":"+120","unit":"%4$s"}}}}]}}}}
+                    """.formatted(qid, mediaClass, property, unit),
                     org.springframework.http.MediaType.APPLICATION_JSON
                 )
             );
@@ -155,23 +169,23 @@ class ExternalMediaResourceIT {
         var adapter = new WikidataProvider();
         doAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-            return adapter.preview(deterministicClient, MediaType.FILM, "item", qid);
+            return adapter.preview(deterministicClient, type, "item", qid);
         })
             .when(wikidata)
-            .preview(any(RestClient.class), eq(MediaType.FILM), eq("item"), eq(qid), isNull());
+            .preview(any(RestClient.class), eq(type), eq("item"), eq(qid), isNull());
 
         var preview = body(
             mvc
                 .perform(
                     get(EXTERNAL + "/preview")
-                        .param("mediaType", "FILM")
+                        .param("mediaType", type.name())
                         .param("provider", "wikidata")
                         .param("namespace", "item")
                         .param("externalId", qid)
                         .with(account("user"))
                 )
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fields.duration").value(120))
+                .andExpect(jsonPath("$.fields." + field).value(120))
                 .andReturn()
                 .getResponse()
                 .getContentAsString()
@@ -181,18 +195,18 @@ class ExternalMediaResourceIT {
         String editedTitle = "Wikidata user title " + UUID.randomUUID();
         var media = request
             .putObject("media")
-            .put("mediaType", "film")
+            .put("mediaType", type.name().toLowerCase(java.util.Locale.ROOT))
             .put("title", editedTitle)
             .put("releaseState", "COMPLETE")
-            .put("duration", 120);
+            .put(field, 120);
         var first = confirm(request, "user").andExpect(status().isCreated()).andReturn();
         long id = body(first.getResponse().getContentAsString()).at("/media/id").longValue();
-        media.put("title", "Unrelated second proposal").put("duration", 90);
+        media.put("title", "Unrelated second proposal").put(field, 90);
         confirm(request, "admin")
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.media.id").value(id))
             .andExpect(jsonPath("$.media.title").value(editedTitle))
-            .andExpect(jsonPath("$.media.duration").value(120));
+            .andExpect(jsonPath("$.media." + field).value(120));
         var attribution = body(
             jdbc.queryForObject(
                 "select imported_fields::text from external_media_reference where provider = 'wikidata' and namespace = 'item' and external_id = ?",
@@ -200,8 +214,8 @@ class ExternalMediaResourceIT {
                 qid
             )
         );
-        assertThat(attribution.at("/duration/license").asText()).isEqualTo("CC0-1.0");
-        assertThat(attribution.at("/duration/sourceUrl").asText()).isEqualTo("https://www.wikidata.org/wiki/" + qid);
+        assertThat(attribution.at("/" + field + "/license").asText()).isEqualTo("CC0-1.0");
+        assertThat(attribution.at("/" + field + "/sourceUrl").asText()).isEqualTo("https://www.wikidata.org/wiki/" + qid);
         assertThat(attribution.has("title")).isFalse();
         server.verify();
     }

@@ -2,6 +2,9 @@ package com.syht.vaultapp.service.external;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.MissingNode;
+import com.syht.vaultapp.api.model.AdaptedFrom;
+import com.syht.vaultapp.api.model.AnimeDTO;
+import com.syht.vaultapp.api.model.ComicsDTO;
 import com.syht.vaultapp.api.model.Demographic;
 import com.syht.vaultapp.api.model.FilmDTO;
 import com.syht.vaultapp.api.model.MangaDTO;
@@ -27,12 +30,28 @@ import java.util.regex.Pattern;
 final class WikidataMetadata {
 
     static final Pattern ITEM_ID = Pattern.compile("Q[1-9][0-9]{0,18}");
+    static final String COMIC_BOOK_ALBUM = "Q2831984";
+    static final String GRAPHIC_NOVEL = "Q725377";
+    static final Set<String> MANGA_CLASSES = Set.of("Q8274", "Q21198342", "Q21202185");
     private static final Pattern TIME = Pattern.compile("\\+(0*[0-9]{4})-([0-9]{2})-([0-9]{2})T00:00:00Z");
     private static final Pattern DECIMAL = Pattern.compile("[+-]?[0-9]{1,10}(?:\\.[0-9]{1,9})?");
     private static final String ONE_SHOT_MANGA = "Q21202185";
     private static final String FILM_SERIES = "Q24856";
     private static final String CHAPTER = "Q1980247";
     private static final String VOLUME = "Q1238720";
+    private static final String ANIMATION_STUDIO = "Q1107679";
+    private static final Map<String, AdaptedFrom> ADAPTATION_SOURCES = Map.of(
+        "Q747381",
+        AdaptedFrom.LIGHT_NOVEL,
+        "Q104213567",
+        AdaptedFrom.LIGHT_NOVEL,
+        "Q689445",
+        AdaptedFrom.VISUAL_NOVEL,
+        "Q7889",
+        AdaptedFrom.VIDEO_GAME,
+        "Q7978994",
+        AdaptedFrom.WEBTOON
+    );
     private static final Map<String, Demographic> DEMOGRAPHICS = Map.of(
         "Q231302",
         Demographic.SHONEN,
@@ -94,8 +113,18 @@ final class WikidataMetadata {
 
     static Set<String> detailReferences(JsonNode entity, MediaType type) {
         Set<String> references = new LinkedHashSet<>();
-        Collection<String> properties = type == MediaType.MANGA ? List.of("P50", "P110") : List.of("P57", "P179");
+        Collection<String> properties =
+            switch (type) {
+                case MANGA -> List.of("P50", "P110");
+                case FILM -> List.of("P57", "P179");
+                case ANIME -> List.of("P144");
+                case COMICS -> List.of(comicWriterProperty(entity), "P110", "P6338", "P123");
+                default -> List.of();
+            };
         properties.forEach(property -> references.addAll(itemIds(unqualified(entity, property))));
+        if (type == MediaType.ANIME) {
+            references.addAll(itemIds(productionCompanies(entity)));
+        }
         return references;
     }
 
@@ -115,7 +144,7 @@ final class WikidataMetadata {
                 manga.setEndDate(end.date());
             }
             media = manga;
-        } else {
+        } else if (type == MediaType.FILM) {
             var film = new FilmDTO("film", title, null);
             film.setDirector(name(entity, "P57", referencedEntities));
             film.setDuration(unique(unqualified(entity, "P2047"), WikidataMetadata::wholeMinutes));
@@ -125,6 +154,30 @@ final class WikidataMetadata {
                 film.setSaga(label(series));
             }
             media = film;
+        } else if (type == MediaType.ANIME) {
+            var anime = new AnimeDTO("anime", title, null);
+            anime.setStudio(studio(entity, referencedEntities));
+            anime.setEpisodesCount(
+                unique(unqualified(entity, "P1113"), value ->
+                    "1".equals(value.path("unit").textValue()) ? positiveInteger(amount(value)) : null
+                )
+            );
+            anime.setAdaptedFrom(adaptedFrom(entity, referencedEntities));
+            media = anime;
+        } else {
+            var comics = new ComicsDTO("comics", title, null);
+            comics.setScenarist(name(entity, comicWriterProperty(entity), referencedEntities));
+            comics.setIllustrator(name(entity, "P110", referencedEntities));
+            comics.setColorist(name(entity, "P6338", referencedEntities));
+            comics.setPublisher(name(entity, "P123", referencedEntities));
+            comics.setVolumeCount(parts(entity, VOLUME));
+            media = comics;
+        }
+        if (type == MediaType.ANIME || type == MediaType.COMICS) {
+            ReleaseDate end = unique(unqualified(entity, "P582"), WikidataMetadata::calendarDate);
+            if (end != null && end.date() != null && release != null && release.date() != null && !end.date().isBefore(release.date())) {
+                media.setEndDate(end.date());
+            }
         }
         media.setReleaseDate(release == null ? null : release.date());
         var genres = EnumSet.noneOf(MediaGenre.class);
@@ -148,11 +201,94 @@ final class WikidataMetadata {
             return unique(unqualified(entity, "P577"), WikidataMetadata::calendarDate);
         }
         var start = unqualified(entity, "P580");
-        if (start.isEmpty() && itemIds(unqualified(entity, "P31")).contains(ONE_SHOT_MANGA)) {
+        var classes = itemIds(unqualified(entity, "P31"));
+        if (
+            start.isEmpty() &&
+            ((type == MediaType.MANGA && classes.contains(ONE_SHOT_MANGA)) ||
+                (type == MediaType.COMICS && (classes.contains(COMIC_BOOK_ALBUM) || classes.contains(GRAPHIC_NOVEL))))
+        ) {
             // A series publication claim can describe an individual volume.
             return unique(unqualified(entity, "P577"), WikidataMetadata::calendarDate);
         }
         return unique(start, WikidataMetadata::calendarDate);
+    }
+
+    static boolean isComicEditionOrNumberedIssue(JsonNode entity) {
+        return List.of("P629", "P433", "P478").stream().anyMatch(property -> !values(entity, property, statement -> true).isEmpty());
+    }
+
+    static boolean hasOriginalComicIdentity(JsonNode entity) {
+        // A named original album can belong to a cycle. Membership alone does not establish work identity.
+        return (
+            unique(unqualified(entity, "P1476"), value -> text(value.path("text"))) != null &&
+            (!itemIds(unqualified(entity, "P58")).isEmpty() || !itemIds(unqualified(entity, "P50")).isEmpty()) &&
+            (unique(unqualified(entity, "P577"), WikidataMetadata::calendarDate) != null ||
+                unique(unqualified(entity, "P580"), WikidataMetadata::calendarDate) != null)
+        );
+    }
+
+    private static String comicWriterProperty(JsonNode entity) {
+        var classes = itemIds(unqualified(entity, "P31"));
+        boolean authoredAlbum = (classes.contains(COMIC_BOOK_ALBUM) || classes.contains(GRAPHIC_NOVEL)) && hasOriginalComicIdentity(entity);
+        // A work's author may supply the writing credit for an original album if no scriptwriting claim exists.
+        return authoredAlbum && values(entity, "P58", statement -> true).isEmpty() ? "P50" : "P58";
+    }
+
+    private static List<JsonNode> productionCompanies(JsonNode entity) {
+        var explicit = values(entity, "P272", WikidataMetadata::animationStudioRole);
+        return explicit.isEmpty() ? unqualified(entity, "P272") : explicit;
+    }
+
+    private static boolean animationStudioRole(JsonNode statement) {
+        var qualifiers = statement.path("qualifiers");
+        if (qualifiers.size() != 1) {
+            return false;
+        }
+        for (String property : List.of("P3831", "P2868")) {
+            var role = qualifiers.path(property);
+            if (role.size() == 1 && ANIMATION_STUDIO.equals(entityId(role.path(0).path("datavalue").path("value")))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String studio(JsonNode entity, Map<String, JsonNode> references) {
+        var explicit = values(entity, "P272", WikidataMetadata::animationStudioRole);
+        if (!explicit.isEmpty()) {
+            String id = unique(explicit, WikidataMetadata::entityId);
+            return id == null || !references.containsKey(id) ? null : label(references.get(id));
+        }
+        var known = itemIds(unqualified(entity, "P272"))
+            .stream()
+            .map(references::get)
+            .filter(Objects::nonNull)
+            .filter(company -> itemIds(unqualified(company, "P31")).contains(ANIMATION_STUDIO))
+            .toList();
+        return known.size() == 1 ? label(known.getFirst()) : null;
+    }
+
+    private static AdaptedFrom adaptedFrom(JsonNode entity, Map<String, JsonNode> references) {
+        return unique(unqualified(entity, "P144"), value -> {
+            String id = entityId(value);
+            JsonNode source = id == null ? null : references.get(id);
+            if (source == null) {
+                return null;
+            }
+            var categories = EnumSet.noneOf(AdaptedFrom.class);
+            for (String sourceClass : itemIds(unqualified(source, "P31"))) {
+                if (MANGA_CLASSES.contains(sourceClass)) {
+                    categories.add(AdaptedFrom.MANGA);
+                } else if (ADAPTATION_SOURCES.containsKey(sourceClass)) {
+                    categories.add(ADAPTATION_SOURCES.get(sourceClass));
+                }
+            }
+            // A visual novel can also be classified as a video game.
+            if (categories.contains(AdaptedFrom.VISUAL_NOVEL)) {
+                categories.remove(AdaptedFrom.VIDEO_GAME);
+            }
+            return categories.size() == 1 ? categories.iterator().next() : null;
+        });
     }
 
     private static String name(JsonNode entity, String property, Map<String, JsonNode> references) {

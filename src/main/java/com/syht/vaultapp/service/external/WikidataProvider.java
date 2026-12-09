@@ -48,20 +48,36 @@ public class WikidataProvider implements ExternalMediaProvider {
     private static final Duration CLASS_CACHE_TTL = Duration.ofMinutes(5);
     private static final Duration REQUEST_WINDOW = Duration.ofMinutes(1);
     private static final int MAX_REQUESTS = 30;
-    private static final Set<String> MANGA_CLASSES = Set.of("Q8274", "Q21198342", "Q21202185");
     private static final Set<String> FILM_CLASSES = Set.of("Q11424", "Q24869", "Q24862");
+    private static final Set<String> ANIME_CLASSES = Set.of("Q63952888", "Q113671041", "Q113687694");
+    private static final String TELEVISION_SERIES = "Q5398426";
+    private static final String COMIC_SERIES = "Q14406742";
+    private static final Set<String> COMIC_CLASSES = Set.of(COMIC_SERIES, COMIC_BOOK_ALBUM, GRAPHIC_NOVEL);
     private static final Set<String> NON_WORK_CLASSES = Set.of(
         "Q196600",
         "Q24856",
         "Q3331189",
         "Q1238720",
         "Q1980247",
-        "Q5398426",
+        TELEVISION_SERIES,
         "Q63952888",
         "Q21191270",
         "Q7889"
     );
     private static final Set<String> OTHER_FILM_CONFLICTS = Set.of("Q7725634", "Q8261");
+    private static final Set<String> NEW_TYPE_NON_WORK_CLASSES = Set.of(
+        "Q559618", // fictional universe
+        "Q95074", // fictional character
+        "Q1114461", // comics character
+        "Q100269041", // anime season
+        "Q102364578", // anime episode
+        "Q29982285", // anime film series
+        "Q1983062", // episode
+        "Q140727568", // comic book issue
+        "Q867242", // comics anthology
+        "Q125632018", // manga volume
+        "Q53460949" // manga chapter
+    );
 
     private final Clock clock;
     private final ReentrantLock lookup = new ReentrantLock();
@@ -84,7 +100,7 @@ public class WikidataProvider implements ExternalMediaProvider {
 
     @Override
     public Set<MediaType> mediaTypes() {
-        return Set.of(MediaType.MANGA, MediaType.FILM);
+        return Set.of(MediaType.MANGA, MediaType.FILM, MediaType.ANIME, MediaType.COMICS);
     }
 
     @Override
@@ -125,7 +141,7 @@ public class WikidataProvider implements ExternalMediaProvider {
                 throw new ExternalMediaException(INVALID_RESPONSE);
             }
             var references = detailReferences(entity, type);
-            var related = entities(client, references, type == MediaType.MANGA ? "labels" : "labels|claims");
+            var related = entities(client, references, type == MediaType.FILM || type == MediaType.ANIME ? "labels|claims" : "labels");
             URI source = URI.create("https://www.wikidata.org/wiki/" + canonicalId);
             return new Details(
                 key(canonicalId),
@@ -189,11 +205,30 @@ public class WikidataProvider implements ExternalMediaProvider {
     }
 
     private Set<String> qualification(RestClient client, Collection<JsonNode> entries, MediaType type) {
-        var allowed = type == MediaType.MANGA ? MANGA_CLASSES : FILM_CLASSES;
+        var allowed =
+            switch (type) {
+                case MANGA -> MANGA_CLASSES;
+                case FILM -> FILM_CLASSES;
+                case ANIME -> ANIME_CLASSES;
+                case COMICS -> COMIC_CLASSES;
+                default -> throw new ExternalMediaException(INVALID_INPUT);
+            };
         var excluded = new LinkedHashSet<>(type == MediaType.MANGA ? FILM_CLASSES : MANGA_CLASSES);
         excluded.addAll(NON_WORK_CLASSES);
         if (type == MediaType.FILM) {
             excluded.addAll(OTHER_FILM_CONFLICTS);
+        }
+        if (type == MediaType.ANIME || type == MediaType.COMICS) {
+            excluded.addAll(FILM_CLASSES);
+            excluded.addAll(NEW_TYPE_NON_WORK_CLASSES);
+            excluded.addAll(Set.of("Q20650540", "Q29168811")); // anime film and animated feature film
+        }
+        if (type == MediaType.ANIME) {
+            excluded.removeAll(ANIME_CLASSES);
+            excluded.remove(TELEVISION_SERIES);
+            excluded.addAll(COMIC_CLASSES);
+        } else if (type == MediaType.COMICS) {
+            excluded.addAll(ANIME_CLASSES);
         }
         var examined = new LinkedHashMap<String, Set<String>>();
         var frontiers = new LinkedHashMap<String, Set<String>>();
@@ -208,7 +243,12 @@ public class WikidataProvider implements ExternalMediaProvider {
             for (var entry : frontiers.entrySet()) {
                 var visited = examined.get(entry.getKey());
                 for (String candidateClass : entry.getValue()) {
-                    if (visited.add(candidateClass) && !allowed.contains(candidateClass) && !excluded.contains(candidateClass)) {
+                    if (
+                        visited.add(candidateClass) &&
+                        !allowed.contains(candidateClass) &&
+                        !excluded.contains(candidateClass) &&
+                        !(type == MediaType.ANIME && TELEVISION_SERIES.equals(candidateClass))
+                    ) {
                         unresolved.add(candidateClass);
                     }
                 }
@@ -244,12 +284,25 @@ public class WikidataProvider implements ExternalMediaProvider {
             });
         }
         Set<String> qualified = new LinkedHashSet<>();
-        examined.forEach((id, ancestry) -> {
-            if (ancestry.stream().anyMatch(allowed::contains) && ancestry.stream().noneMatch(excluded::contains)) {
+        for (var entity : entries) {
+            String id = entity.path("id").asText();
+            var ancestry = examined.get(id);
+            if (
+                ancestry.stream().anyMatch(allowed::contains) &&
+                ancestry.stream().noneMatch(excluded::contains) &&
+                (type != MediaType.COMICS || isComicWork(entity, ancestry))
+            ) {
                 qualified.add(id);
             }
-        });
+        }
         return qualified;
+    }
+
+    private static boolean isComicWork(JsonNode entity, Set<String> ancestry) {
+        return (
+            !isComicEditionOrNumberedIssue(entity) &&
+            (!(ancestry.contains(COMIC_BOOK_ALBUM) || ancestry.contains(GRAPHIC_NOVEL)) || hasOriginalComicIdentity(entity))
+        );
     }
 
     private Set<String> cachedParents(String id) {

@@ -39,6 +39,14 @@ On 9 December 2026, the compiled adapter and service performed bounded searches 
 
 All eight searches and previews ultimately succeeded. Two transient `INVALID_RESPONSE` results for Berserk and Alien did not recur on targeted diagnostics; the first complete run found seven of eight. No 429 occurred. This is a small observed sample, not a coverage or availability guarantee. Automated mapping and error tests use simulated responses independently of these calls.
 
+## L5.5 Wikidata Anime and Comics
+
+The existing Wikidata adapter supports Anime and Comics on the feature branch, sharing the same client, batched entity lookup, classification cache and request budget as Manga and Movie. Anime qualification excludes seasons, episodes, franchises and incompatible adaptations; animated feature films remain Movie. Comics qualification includes series and sufficiently evidenced original albums, including albums within a cycle, while excluding identifiable editions, issues and compilations. Classification is conservative and depends on Wikidata's completeness; an album's title, authorship and date are evidence, not proof that every edition is correctly marked.
+
+Anime mapping includes a clearly identified studio, unqualified whole-work episode count and an unambiguous adaptation source. Comics mapping can include a verified writing credit, illustrator, colorist, publisher and volume count; ambiguous credits and counts remain absent. A date-qualified episode count is not treated as a definitive total. Structured facts retain CC0 provenance; external prose and cover images are not imported.
+
+Real tests of the compiled adapter on 9 December 2026 found all eight requested titles using literal searches and returned a preview: Frieren Q115792176, Naruto Q25929253, Monster Q100944081, Cowboy Bebop Q101244908, Sandman Q827099, Batman Q2633138, La Foire aux immortels Q2261631 and Corto Maltese Q12116. No 429 or INVALID_RESPONSE was observed. Monster and Batman did not require refined searches in this run, even though earlier raw search results ranked other entities ahead. The eight-title run preceded a targeted animation-studio selection fix; Frieren and Monster were searched and previewed again successfully on the final code. Simulated tests are independent of these network observations.
+
 ## Public API experiments
 
 Live read-only requests on 9 December 2026, without a provider account. A title in the top three is not proof of correct work identity or full field coverage. No accounts were created.
