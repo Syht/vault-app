@@ -6,7 +6,7 @@
 >
 > **Roadmap status:** Proposed for review
 >
-> **Progress status:** Lots 1–4 are `COMPLETED` and integrated. Lot 5 is `IN_PROGRESS` at Angular discovery and import L5.6; Lot 6 is `NOT_STARTED`.
+> **Progress status:** Lots 1–4 are `COMPLETED` and integrated. Lot 5 is `IN_PROGRESS` at resilience, provider quotas and duplicates L5.7; Lot 6 is `NOT_STARTED`.
 
 ## 1. Product and delivery direction
 
@@ -224,7 +224,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Delivery steps:** L5.0 provider study and conditional selection ([provider study](external-metadata-providers.md)); L5.1 common architecture and provenance; L5.2 personal covers and image import policy; L5.3 Book/Series providers; L5.4 Manga/Movie; L5.5 Anime/Comics; L5.6 Angular search and import; L5.7 resilience, quotas and duplicates; L5.8 integrated and manual acceptance; L5.9 documentation and integration. Provider implementation remains gated by legal and practical validation; no provider approval is implied by the study.
 
-**Current status:** `IN_PROGRESS` at L5.6. The feature branch includes external search and import pending final review and visual acceptance. Provider resilience and integrated acceptance remain L5.7–L5.8.
+**Current status:** `IN_PROGRESS` at L5.7. Angular discovery and import passed manual visual acceptance. Provider resilience and duplicate handling are being consolidated; integrated acceptance remains L5.8.
 
 **Objective:** Add external discovery as an optional convenience without coupling it to local catalog use.
 

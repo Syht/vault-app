@@ -1,5 +1,6 @@
 package com.syht.vaultapp.service.external;
 
+import static com.syht.vaultapp.service.external.ExternalMediaException.Diagnostic.COOLDOWN;
 import static com.syht.vaultapp.service.external.ExternalMediaException.Reason.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -45,6 +46,7 @@ public class TvmazeProvider implements ExternalMediaProvider {
 
     private final Deque<Long> requests = new ArrayDeque<>();
     private Instant retryAt = Instant.MIN;
+    private ExternalMediaException.Reason cooldownReason;
 
     @Override
     public String id() {
@@ -131,9 +133,13 @@ public class TvmazeProvider implements ExternalMediaProvider {
         try {
             return client.get().uri(uri).header(HttpHeaders.USER_AGENT, USER_AGENT).retrieve().body(JsonNode.class);
         } catch (RestClientResponseException exception) {
-            if (exception.getStatusCode().value() == 429) {
+            int status = exception.getStatusCode().value();
+            if (status == 429 || status == 503) {
                 var headers = exception.getResponseHeaders();
-                backOff(headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER));
+                String retryAfter = headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER);
+                if (status == 429 || retryAfter != null) {
+                    backOff(retryAfter, status == 429 ? RATE_LIMITED : UNAVAILABLE);
+                }
             }
             throw exception;
         }
@@ -144,13 +150,16 @@ public class TvmazeProvider implements ExternalMediaProvider {
         while (!requests.isEmpty() && now - requests.peekFirst() >= REQUEST_WINDOW.toNanos()) {
             requests.removeFirst();
         }
-        if (Instant.now().isBefore(retryAt) || requests.size() >= REQUESTS_PER_WINDOW) {
+        if (Instant.now().isBefore(retryAt)) {
+            throw new ExternalMediaException(cooldownReason, COOLDOWN);
+        }
+        if (requests.size() >= REQUESTS_PER_WINDOW) {
             throw new ExternalMediaException(RATE_LIMITED);
         }
         requests.addLast(now);
     }
 
-    private synchronized void backOff(String retryAfter) {
+    private synchronized void backOff(String retryAfter, ExternalMediaException.Reason reason) {
         var now = Instant.now();
         var next = now.plus(REQUEST_WINDOW);
         if (retryAfter != null) {
@@ -169,6 +178,7 @@ public class TvmazeProvider implements ExternalMediaProvider {
         }
         if (next.isAfter(retryAt)) {
             retryAt = next;
+            cooldownReason = reason;
         }
     }
 

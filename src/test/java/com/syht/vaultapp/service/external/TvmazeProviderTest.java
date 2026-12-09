@@ -16,6 +16,8 @@ import com.syht.vaultapp.api.model.SeriesDTO;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.client.ExpectedCount;
@@ -266,16 +268,18 @@ class TvmazeProviderTest {
         server.verify();
     }
 
-    @Test
-    void honorsUpstreamRetryAfterWithoutAnotherHttpRequest() {
-        server.expect(requestTo(SEARCH)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER, "60"));
+    @ParameterizedTest
+    @EnumSource(value = HttpStatus.class, names = { "TOO_MANY_REQUESTS", "SERVICE_UNAVAILABLE" })
+    void honorsUpstreamRetryAfterWithoutAnotherHttpRequest(HttpStatus status) {
+        server.expect(requestTo(SEARCH)).andRespond(withStatus(status).header(HttpHeaders.RETRY_AFTER, "60"));
         assertThatThrownBy(() -> provider.search(client, MediaType.SERIES, "Dark")).isInstanceOfSatisfying(
             RestClientResponseException.class,
-            failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+            failure -> assertThat(failure.getStatusCode()).isEqualTo(status)
         );
+        var reason = status == HttpStatus.TOO_MANY_REQUESTS ? RATE_LIMITED : UNAVAILABLE;
         assertThatThrownBy(() -> provider.preview(client, MediaType.SERIES, "show", "42")).isInstanceOfSatisfying(
             ExternalMediaException.class,
-            failure -> assertThat(failure.getReason()).isEqualTo(RATE_LIMITED)
+            failure -> assertThat(failure.getReason()).isEqualTo(reason)
         );
         server.verify();
     }

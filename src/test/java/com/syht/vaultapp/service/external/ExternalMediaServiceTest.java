@@ -2,21 +2,34 @@ package com.syht.vaultapp.service.external;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.config.ApplicationProperties;
 import com.syht.vaultapp.service.LibraryService;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 class ExternalMediaServiceTest {
@@ -58,7 +71,7 @@ class ExternalMediaServiceTest {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(ints = { 500, 502 })
+    @ValueSource(ints = { 500, 502, 503 })
     void mapsUpstreamServerErrorsToUnavailable(int status) throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
@@ -77,6 +90,57 @@ class ExternalMediaServiceTest {
             );
         } finally {
             server.stop(0);
+        }
+    }
+
+    @Test
+    void logsOnlySafeMetadataForInvalidProviderResponses() {
+        var properties = new ApplicationProperties();
+        properties.getExternalMedia().getProviders().put("fixture", true);
+        var provider = mock(ExternalMediaProvider.class);
+        when(provider.id()).thenReturn("fixture");
+        when(provider.mediaTypes()).thenReturn(Set.of(MediaType.BOOK));
+        when(provider.isConfigured()).thenReturn(true);
+        var service = new ExternalMediaService(List.of(provider), properties, mock(LibraryService.class), new ObjectMapper());
+        var logger = (Logger) LoggerFactory.getLogger(ExternalMediaService.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        var previousLevel = logger.getLevel();
+        appender.start();
+        logger.setLevel(Level.WARN);
+        logger.addAppender(appender);
+        try {
+            when(provider.search(any(), eq(MediaType.BOOK), eq("private-search"))).thenThrow(
+                HttpClientErrorException.create(
+                    "private-uri-and-configured-contact",
+                    HttpStatus.BAD_REQUEST,
+                    "Bad Request",
+                    null,
+                    "private-response-body".getBytes(StandardCharsets.UTF_8),
+                    StandardCharsets.UTF_8
+                )
+            );
+            when(provider.preview(any(), eq(MediaType.BOOK), eq("work"), eq("private-id"), isNull())).thenThrow(
+                new ExternalMediaException(
+                    ExternalMediaException.Reason.INVALID_RESPONSE,
+                    ExternalMediaException.Diagnostic.WIKIDATA_ENTITY_RECORD
+                )
+            );
+
+            assertThatThrownBy(() -> service.search(MediaType.BOOK, "private-search")).isInstanceOf(ExternalMediaException.class);
+            assertThatThrownBy(() -> service.preview(MediaType.BOOK, "fixture", "work", "private-id", null)).isInstanceOf(
+                ExternalMediaException.class
+            );
+            assertThat(appender.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .containsExactly(
+                    "External media provider failure provider=fixture operation=SEARCH category=INVALID_RESPONSE phase=HTTP_STATUS httpStatus=400",
+                    "External media provider failure provider=fixture operation=PREVIEW category=INVALID_RESPONSE phase=WIKIDATA_ENTITY_RECORD httpStatus=null"
+                );
+            assertThat(appender.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+            appender.stop();
         }
     }
 

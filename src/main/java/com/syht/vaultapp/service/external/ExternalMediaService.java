@@ -1,5 +1,6 @@
 package com.syht.vaultapp.service.external;
 
+import static com.syht.vaultapp.service.external.ExternalMediaException.Diagnostic.*;
 import static com.syht.vaultapp.service.external.ExternalMediaException.Reason.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -26,6 +27,8 @@ import com.syht.vaultapp.domain.ExternalMediaReference.Attribution;
 import com.syht.vaultapp.service.CatalogMetadataFields;
 import com.syht.vaultapp.service.LibraryService;
 import com.syht.vaultapp.service.LibraryService.Addition;
+import com.syht.vaultapp.service.external.ExternalMediaException.Diagnostic;
+import com.syht.vaultapp.service.external.ExternalMediaException.Reason;
 import com.syht.vaultapp.service.external.ExternalMediaProvider.Key;
 import com.syht.vaultapp.service.external.ExternalMediaProvider.Rights;
 import java.io.IOException;
@@ -44,6 +47,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -54,6 +58,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 @Service
+@Slf4j
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class ExternalMediaService {
 
@@ -116,11 +121,19 @@ public class ExternalMediaService {
             throw new ExternalMediaException(ExternalMediaException.Reason.INVALID_INPUT, "An external search query is required");
         }
         var provider = select(type, null);
-        return callProvider(() -> provider.search(client, type, query.strip()))
+        return callProvider(provider, Operation.SEARCH, () -> searchCandidates(provider, type, query.strip()));
+    }
+
+    private List<ExternalMediaCandidate> searchCandidates(ExternalMediaProvider provider, MediaType type, String query) {
+        var candidates = provider.search(client, type, query);
+        if (candidates == null) {
+            throw new ExternalMediaException(INVALID_RESPONSE, PROVIDER_CONTRACT);
+        }
+        return candidates
             .stream()
             .map(candidate -> {
                 if (candidate == null || !validText(candidate.title(), 255)) {
-                    throw new ExternalMediaException(INVALID_RESPONSE);
+                    throw new ExternalMediaException(INVALID_RESPONSE, PROVIDER_CONTRACT);
                 }
                 var suggestion = candidate.suggestedEdition();
                 return new ExternalMediaCandidate(key(provider, candidate.key()), candidate.title())
@@ -136,7 +149,7 @@ public class ExternalMediaService {
     }
 
     public ExternalMediaPreview preview(MediaType type, String providerId, String namespace, String externalId, String editionId) {
-        return loadPreview(type, providerId, namespace, externalId, editionId).preview();
+        return loadPreview(type, providerId, namespace, externalId, editionId, Operation.PREVIEW).preview();
     }
 
     public Addition confirm(ExternalMediaImportRequest request) {
@@ -152,7 +165,14 @@ public class ExternalMediaService {
         if (type == null) {
             throw new ExternalMediaException(ExternalMediaException.Reason.INVALID_INPUT, "A supported external media type is required");
         }
-        var snapshot = loadPreview(type, reference.provider(), reference.namespace(), reference.externalId(), request.editionId());
+        var snapshot = loadPreview(
+            type,
+            reference.provider(),
+            reference.namespace(),
+            reference.externalId(),
+            request.editionId(),
+            Operation.CONFIRM
+        );
         var preview = snapshot.preview();
         if (!reference.equals(preview.getReference()) || !preview.getRevision().equals(request.revision())) {
             throw new ExternalMediaException(PREVIEW_CHANGED);
@@ -193,7 +213,14 @@ public class ExternalMediaService {
         );
     }
 
-    private Snapshot loadPreview(MediaType type, String providerId, String namespace, String externalId, String editionId) {
+    private Snapshot loadPreview(
+        MediaType type,
+        String providerId,
+        String namespace,
+        String externalId,
+        String editionId,
+        Operation operation
+    ) {
         if (providerId.isBlank() || namespace.isBlank() || externalId.isBlank()) {
             throw new ExternalMediaException(
                 ExternalMediaException.Reason.INVALID_INPUT,
@@ -201,7 +228,23 @@ public class ExternalMediaService {
             );
         }
         var provider = select(type, providerId);
-        var details = callProvider(() -> provider.preview(client, type, namespace, externalId, editionId));
+        return callProvider(provider, operation, () -> {
+            var details = provider.preview(client, type, namespace, externalId, editionId);
+            return toSnapshot(provider, type, namespace, externalId, editionId, details);
+        });
+    }
+
+    private Snapshot toSnapshot(
+        ExternalMediaProvider provider,
+        MediaType type,
+        String namespace,
+        String externalId,
+        String editionId,
+        ExternalMediaProvider.Details details
+    ) {
+        if (details == null) {
+            throw new ExternalMediaException(INVALID_RESPONSE, PROVIDER_CONTRACT);
+        }
         var reference = key(provider, details.key());
         if (
             !namespace.equals(reference.namespace()) ||
@@ -211,7 +254,7 @@ public class ExternalMediaService {
             !validText(details.media().getTitle(), 255) ||
             !validUrl(details.sourceUrl())
         ) {
-            throw new ExternalMediaException(INVALID_RESPONSE);
+            throw new ExternalMediaException(INVALID_RESPONSE, PROVIDER_CONTRACT);
         }
         if (!importableFacts(provider, details.facts())) {
             throw new ExternalMediaException(RIGHTS_UNVERIFIED);
@@ -231,7 +274,7 @@ public class ExternalMediaService {
         if (details.edition() != null) {
             var edition = key(provider, details.edition().key());
             if (!Objects.equals(editionId, edition.externalId()) || edition.granularity() != ExternalMediaGranularity.EDITION) {
-                throw new ExternalMediaException(INVALID_RESPONSE);
+                throw new ExternalMediaException(INVALID_RESPONSE, PROVIDER_CONTRACT);
             }
             editionRights = details.edition().rights();
             if (!importableFacts(provider, editionRights)) {
@@ -239,7 +282,7 @@ public class ExternalMediaService {
             }
             preview.edition(edition).editionRights(toApiRights(editionRights));
         } else if (editionId != null) {
-            throw new ExternalMediaException(INVALID_RESPONSE);
+            throw new ExternalMediaException(INVALID_RESPONSE, PROVIDER_CONTRACT);
         }
         preview.setRevision(revision(preview));
         return new Snapshot(preview, details.facts(), description, editionRights);
@@ -271,29 +314,48 @@ public class ExternalMediaService {
         return provider.isConfigured() ? ExternalProviderStatus.READY : ExternalProviderStatus.MISCONFIGURED;
     }
 
-    private static <T> T callProvider(Supplier<T> request) {
+    private static <T> T callProvider(ExternalMediaProvider provider, Operation operation, Supplier<T> request) {
         try {
-            var result = request.get();
-            if (result == null) {
-                throw new ExternalMediaException(INVALID_RESPONSE);
+            return request.get();
+        } catch (ExternalMediaException exception) {
+            if (exception.getReason() != INVALID_INPUT) {
+                logFailure(provider, operation, exception.getReason(), exception.getDiagnostic(), null);
             }
-            return result;
+            throw exception;
         } catch (RestClientResponseException exception) {
-            throw new ExternalMediaException(
-                switch (exception.getStatusCode().value()) {
+            int status = exception.getStatusCode().value();
+            var reason =
+                switch (status) {
                     case 404 -> NOT_FOUND;
                     case 429 -> RATE_LIMITED;
                     case 408, 504 -> TIMEOUT;
                     case 401, 403, 503 -> UNAVAILABLE;
                     default -> exception.getStatusCode().is5xxServerError() ? UNAVAILABLE : INVALID_RESPONSE;
-                }
-            );
+                };
+            logFailure(provider, operation, reason, HTTP_STATUS, status);
+            throw new ExternalMediaException(reason, HTTP_STATUS);
         } catch (RestClientException exception) {
             // Conversion can wrap a socket timeout when response headers arrived before the body stalled.
-            if (exception.contains(SocketTimeoutException.class)) {
-                throw new ExternalMediaException(TIMEOUT);
-            }
-            throw new ExternalMediaException(exception instanceof ResourceAccessException ? COMMUNICATION : INVALID_RESPONSE);
+            boolean transportFailure = exception instanceof ResourceAccessException;
+            var diagnostic = transportFailure ? HTTP_TRANSPORT : HTTP_DECODING;
+            var reason = exception.contains(SocketTimeoutException.class) ? TIMEOUT : transportFailure ? COMMUNICATION : INVALID_RESPONSE;
+            logFailure(provider, operation, reason, diagnostic, null);
+            throw new ExternalMediaException(reason, diagnostic);
+        }
+    }
+
+    private static void logFailure(
+        ExternalMediaProvider provider,
+        Operation operation,
+        Reason reason,
+        Diagnostic diagnostic,
+        Integer status
+    ) {
+        String message = "External media provider failure provider={} operation={} category={} phase={} httpStatus={}";
+        if (diagnostic == COOLDOWN || reason == RATE_LIMITED || reason == NOT_FOUND) {
+            log.debug(message, provider.id(), operation, reason, diagnostic, status);
+        } else {
+            log.warn(message, provider.id(), operation, reason, diagnostic, status);
         }
     }
 
@@ -305,7 +367,7 @@ public class ExternalMediaService {
             !validText(key.externalId(), 255) ||
             key.granularity() == null
         ) {
-            throw new ExternalMediaException(INVALID_RESPONSE);
+            throw new ExternalMediaException(INVALID_RESPONSE, PROVIDER_CONTRACT);
         }
         return new ExternalMediaKey(provider.id(), key.namespace(), key.externalId(), key.granularity());
     }
@@ -367,4 +429,10 @@ public class ExternalMediaService {
     }
 
     private record Snapshot(ExternalMediaPreview preview, Rights facts, Rights description, Rights edition) {}
+
+    private enum Operation {
+        SEARCH,
+        PREVIEW,
+        CONFIRM,
+    }
 }

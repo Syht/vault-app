@@ -174,7 +174,16 @@ public class LibraryService {
                     .flatMap(mediaRepository::findById);
                 if (referenced.isPresent()) {
                     Media media = referenced.orElseThrow();
-                    if (media.getMediaType() != type) {
+                    // This check needs no lock on another work, so competing imports cannot lock the two works in opposite order.
+                    if (
+                        media.getMediaType() != type ||
+                        mediaRepository.existsByNormalizedTitleAndMediaTypeAndReleaseDateAndIdNot(
+                            TitleNormalizer.normalize(request.details().getTitle()),
+                            type,
+                            request.details().getReleaseDate(),
+                            media.getId()
+                        )
+                    ) {
                         throw new ExternalMediaException(ExternalMediaException.Reason.REFERENCE_CONFLICT);
                     }
                     saveExternalEdition(media, edition, verifiedAt, false);

@@ -303,6 +303,42 @@ class ExternalMediaResourceIT {
         ).isEqualTo("{}");
     }
 
+    @Test
+    void rejectsImportWhenTheExternalReferenceAndExactCatalogIdentityDisagree() throws Exception {
+        String externalId = UUID.randomUUID().toString();
+        var source = preview(externalId);
+        var original = confirmation(source, "Imported " + externalId);
+        long importedId = importedMediaId(original, "user");
+        var rename = original.withObject("/media").deepCopy().put("title", "Renamed " + externalId).put("coverAction", "KEEP");
+        mvc
+            .perform(put("/api/catalog/" + importedId).contentType(JSON).content(rename.toString()).with(account("user")))
+            .andExpect(status().isOk());
+
+        var manual = original.withObject("/media").deepCopy().put("title", "Manual work " + externalId).put("author", "Manual author");
+        var created = mvc
+            .perform(post("/api/catalog").contentType(JSON).content(manual.toString()).with(account("user")))
+            .andExpect(status().isCreated())
+            .andReturn();
+        long manualId = body(created.getResponse().getContentAsString()).path("id").longValue();
+        var collision = confirmation(source, "MANUAL   WORK " + externalId).put("personalCoverImage", png(Color.RED));
+        var before = counts();
+        confirm(collision, "admin")
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value("error.externalMedia.reference_conflict"));
+        assertThat(counts()).isEqualTo(before);
+        mvc
+            .perform(get("/api/catalog/" + manualId).with(account("admin")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.author").value("Manual author"));
+
+        collision.withObject("/media").put("releaseDate", "1980-01-01");
+        confirm(collision, "admin")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.media.id").value(importedId))
+            .andExpect(jsonPath("$.media.title").value("Renamed " + externalId))
+            .andExpect(jsonPath("$.media.releaseDate").doesNotExist());
+    }
+
     @ParameterizedTest
     @EnumSource(MediaType.class)
     void importsEditedDetailsThroughTheExistingMediaSubtypes(MediaType type) throws Exception {
@@ -452,6 +488,11 @@ class ExternalMediaResourceIT {
                 .perform(get("/api/catalog/" + mediaId).with(account("admin")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value(title));
+            mvc
+                .perform(get("/api/catalog/" + mediaId + "/provenance").with(account("user")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].fields.author.license").value("CC0-1.0"))
+                .andExpect(jsonPath("$[0].fields.author.sourceUrl").value(SOURCE.toString()));
         } finally {
             provider.available().set(true);
         }
@@ -498,6 +539,44 @@ class ExternalMediaResourceIT {
                 otherEditionId
             )
         ).isEqualTo("{}");
+    }
+
+    @Test
+    void rollsBackImportWhenAnEditionIsAlreadyLinkedToAnotherWork() throws Exception {
+        String externalId = UUID.randomUUID().toString();
+        String editionOwner = "edition-owner-" + externalId;
+        String editionId = "OL" + Long.toUnsignedString(UUID.randomUUID().getLeastSignificantBits()) + "M";
+        long editionOwnerId = importedMediaId(
+            confirmation(editionPreview(editionOwner, editionId), "Edition owner " + externalId).put("editionId", editionId),
+            "user"
+        );
+        long otherId = importedMediaId(confirmation(preview(externalId), "Other work " + externalId), "user");
+        var before = counts();
+
+        for (String conflictingReference : List.of(externalId, "new-" + externalId)) {
+            var request = confirmation(editionPreview(conflictingReference, editionId), "New draft " + externalId).put(
+                "editionId",
+                editionId
+            );
+            confirm(request, "admin")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("error.externalMedia.reference_conflict"));
+            assertThat(counts()).isEqualTo(before);
+        }
+        assertThat(
+            jdbc.queryForObject(
+                "select media_id from external_media_reference where namespace = 'edition' and external_id = ?",
+                Long.class,
+                editionId
+            )
+        ).isEqualTo(editionOwnerId);
+        assertThat(
+            jdbc.queryForObject(
+                "select media_id from external_media_reference where namespace = 'work' and external_id = ?",
+                Long.class,
+                externalId
+            )
+        ).isEqualTo(otherId);
     }
 
     private JsonNode editionPreview(String externalId, String editionId) throws Exception {

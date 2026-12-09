@@ -14,14 +14,19 @@ import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.config.ApplicationProperties;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.RequestMatcher;
-import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 class OpenLibraryProviderTest {
@@ -125,19 +130,30 @@ class OpenLibraryProviderTest {
         server.verify();
     }
 
-    @Test
-    void observesUpstreamRetryAfterWithoutAnotherHttpRequest() {
-        server
-            .expect(queryParam("title", "First"))
-            .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header(HttpHeaders.RETRY_AFTER, "30"));
-        assertThatThrownBy(() -> provider.search(client, MediaType.BOOK, "First")).isInstanceOf(
-            HttpClientErrorException.TooManyRequests.class
+    @ParameterizedTest
+    @EnumSource(value = HttpStatus.class, names = { "TOO_MANY_REQUESTS", "SERVICE_UNAVAILABLE" })
+    void observesUpstreamRetryAfterWithoutAnotherHttpRequest(HttpStatus status) {
+        server.expect(queryParam("title", "First")).andRespond(withStatus(status).header(HttpHeaders.RETRY_AFTER, "30"));
+        assertThatThrownBy(() -> provider.search(client, MediaType.BOOK, "First")).isInstanceOfSatisfying(
+            RestClientResponseException.class,
+            error -> assertThat(error.getStatusCode()).isEqualTo(status)
         );
+        var reason = status == HttpStatus.TOO_MANY_REQUESTS
+            ? ExternalMediaException.Reason.RATE_LIMITED
+            : ExternalMediaException.Reason.UNAVAILABLE;
         assertThatThrownBy(() -> provider.search(client, MediaType.BOOK, "Second")).isInstanceOfSatisfying(
             ExternalMediaException.class,
-            error -> assertThat(error.getReason()).isEqualTo(ExternalMediaException.Reason.RATE_LIMITED)
+            error -> assertThat(error.getReason()).isEqualTo(reason)
         );
         server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "172800", "Sat, 03 Jan 2026 00:00:00 GMT" })
+    void acceptsRetryAfterLongerThanOneDay(String retryAfter) {
+        assertThat(OpenLibraryProvider.retryDelay(retryAfter, Instant.parse("2026-01-01T00:00:00Z"))).isEqualTo(
+            Duration.ofDays(2).toNanos()
+        );
     }
 
     @Test

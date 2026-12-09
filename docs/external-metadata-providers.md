@@ -47,6 +47,10 @@ Anime mapping includes a clearly identified studio, unqualified whole-work episo
 
 Real tests of the compiled adapter on 9 December 2026 found all eight requested titles using literal searches and returned a preview: Frieren Q115792176, Naruto Q25929253, Monster Q100944081, Cowboy Bebop Q101244908, Sandman Q827099, Batman Q2633138, La Foire aux immortels Q2261631 and Corto Maltese Q12116. No 429 or INVALID_RESPONSE was observed. Monster and Batman did not require refined searches in this run, even though earlier raw search results ranked other entities ahead. The eight-title run preceded a targeted animation-studio selection fix; Frieren and Monster were searched and previewed again successfully on the final code. Simulated tests are independent of these network observations.
 
+## L5.7 resilience
+
+The existing per-provider budgets remain in place. HTTP 503 with `Retry-After` is honored as a temporary unavailability and HTTP 429 remains rate-limited; callers do not automatically retry. Connection and read-inactivity timeouts do not form a total operation deadline. Diagnostics use safe provider/operation/category/phase metadata rather than raw provider payloads or contact details. The cause of the transient L5.4 Wikidata `INVALID_RESPONSE` results remains unknown; no repeat network probing was undertaken in L5.7.
+
 ## Public API experiments
 
 Live read-only requests on 9 December 2026, without a provider account. A title in the top three is not proof of correct work identity or full field coverage. No accounts were created.

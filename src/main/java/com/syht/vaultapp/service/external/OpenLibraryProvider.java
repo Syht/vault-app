@@ -1,5 +1,6 @@
 package com.syht.vaultapp.service.external;
 
+import static com.syht.vaultapp.service.external.ExternalMediaException.Diagnostic.COOLDOWN;
 import static com.syht.vaultapp.service.external.ExternalMediaException.Reason.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -43,6 +44,7 @@ public class OpenLibraryProvider implements ExternalMediaProvider {
     private static final long SEARCH_CACHE_TTL = Duration.ofMinutes(2).toNanos();
     private static final int REQUESTS_PER_SECOND = 3;
     private static final long WINDOW = Duration.ofSeconds(1).toNanos();
+    private static final long MAX_RETRY_SECONDS = Duration.ofNanos(Long.MAX_VALUE).toSeconds();
     private static final Pattern WORK_ID = Pattern.compile("OL[0-9]{1,20}W");
     private static final Pattern EDITION_ID = Pattern.compile("OL[0-9]{1,20}M");
     private static final Pattern CONTACT_EMAIL = Pattern.compile("[^\\s()@]+@[^\\s()@]+\\.[^\\s()@]+");
@@ -55,7 +57,7 @@ public class OpenLibraryProvider implements ExternalMediaProvider {
     private final Deque<Long> requestStarts = new ArrayDeque<>();
     private final Map<String, CachedSearch> searchCache = new LinkedHashMap<>();
     private long retryAt;
-    private boolean coolingDown;
+    private ExternalMediaException.Reason cooldownReason;
 
     public OpenLibraryProvider(ApplicationProperties properties) {
         String contact = properties.getExternalMedia().getOpenLibraryContactEmail();
@@ -207,25 +209,29 @@ public class OpenLibraryProvider implements ExternalMediaProvider {
             }
             return response;
         } catch (RestClientResponseException exception) {
-            if (exception.getStatusCode().value() == 429) {
+            int status = exception.getStatusCode().value();
+            if (status == 429 || status == 503) {
                 HttpHeaders headers = exception.getResponseHeaders();
-                retryAt = System.nanoTime() + retryDelay(headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER));
-                coolingDown = true;
+                String retryAfter = headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER);
+                if (status == 429 || retryAfter != null) {
+                    retryAt = System.nanoTime() + retryDelay(retryAfter, Instant.now());
+                    cooldownReason = status == 429 ? RATE_LIMITED : UNAVAILABLE;
+                }
             }
             throw exception;
         }
     }
 
-    private static long retryDelay(String retryAfter) {
+    static long retryDelay(String retryAfter, Instant now) {
         if (retryAfter != null) {
             try {
-                return Duration.ofSeconds(Math.clamp(Long.parseLong(retryAfter), 1, 86_400)).toNanos();
+                return Duration.ofSeconds(Math.clamp(Long.parseLong(retryAfter), 1, MAX_RETRY_SECONDS)).toNanos();
             } catch (NumberFormatException ignored) {
                 try {
                     var retryDate = ZonedDateTime.parse(retryAfter, DateTimeFormatter.RFC_1123_DATE_TIME);
-                    return Duration.ofSeconds(
-                        Math.clamp(Duration.between(Instant.now(), retryDate.toInstant()).toSeconds() + 1, 1, 86_400)
-                    ).toNanos();
+                    var remaining = Duration.between(now, retryDate.toInstant());
+                    long seconds = remaining.getSeconds() + (remaining.getNano() == 0 ? 0 : 1);
+                    return Duration.ofSeconds(Math.clamp(seconds, 1, MAX_RETRY_SECONDS)).toNanos();
                 } catch (DateTimeParseException invalidDate) {
                     // The documented local request window still applies.
                 }
@@ -250,10 +256,10 @@ public class OpenLibraryProvider implements ExternalMediaProvider {
 
     private void reserve(int count) {
         long now = System.nanoTime();
-        if (coolingDown && retryAt - now > 0) {
-            throw new ExternalMediaException(RATE_LIMITED);
+        if (cooldownReason != null && retryAt - now > 0) {
+            throw new ExternalMediaException(cooldownReason, COOLDOWN);
         }
-        coolingDown = false;
+        cooldownReason = null;
         while (!requestStarts.isEmpty() && now - requestStarts.getFirst() >= WINDOW) {
             requestStarts.removeFirst();
         }

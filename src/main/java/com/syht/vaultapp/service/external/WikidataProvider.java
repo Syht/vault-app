@@ -1,5 +1,6 @@
 package com.syht.vaultapp.service.external;
 
+import static com.syht.vaultapp.service.external.ExternalMediaException.Diagnostic.*;
 import static com.syht.vaultapp.service.external.ExternalMediaException.Reason.*;
 import static com.syht.vaultapp.service.external.WikidataMetadata.*;
 
@@ -84,6 +85,7 @@ public class WikidataProvider implements ExternalMediaProvider {
     private final Deque<Instant> requests = new ArrayDeque<>();
     private final Map<String, CachedClass> classes = new LinkedHashMap<>();
     private Instant retryAt = Instant.MIN;
+    private ExternalMediaException.Reason cooldownReason;
 
     public WikidataProvider() {
         this(Clock.systemUTC());
@@ -138,7 +140,7 @@ public class WikidataProvider implements ExternalMediaProvider {
             }
             String title = title(entity);
             if (title == null) {
-                throw new ExternalMediaException(INVALID_RESPONSE);
+                throw new ExternalMediaException(INVALID_RESPONSE, WIKIDATA_TITLE);
             }
             var references = detailReferences(entity, type);
             var related = entities(client, references, type == MediaType.FILM || type == MediaType.ANIME ? "labels|claims" : "labels");
@@ -167,13 +169,13 @@ public class WikidataProvider implements ExternalMediaProvider {
         JsonNode response = get(client, uri);
         JsonNode hits = response.path("search");
         if (!hits.isArray() || hits.size() > SEARCH_PAGE_SIZE) {
-            throw new ExternalMediaException(INVALID_RESPONSE);
+            throw new ExternalMediaException(INVALID_RESPONSE, WIKIDATA_SEARCH);
         }
         var ids = new LinkedHashSet<String>();
         for (JsonNode hit : hits) {
             String id = hit.path("id").textValue();
             if (!isItemId(id)) {
-                throw new ExternalMediaException(INVALID_RESPONSE);
+                throw new ExternalMediaException(INVALID_RESPONSE, WIKIDATA_SEARCH);
             }
             ids.add(id);
         }
@@ -335,7 +337,7 @@ public class WikidataProvider implements ExternalMediaProvider {
         JsonNode response = get(client, uri);
         JsonNode entries = response.path("entities");
         if (!entries.isObject()) {
-            throw new ExternalMediaException(INVALID_RESPONSE);
+            throw new ExternalMediaException(INVALID_RESPONSE, WIKIDATA_ENTITY_BATCH);
         }
         Map<String, String> redirects = new HashMap<>();
         for (JsonNode redirect : response.path("redirects")) {
@@ -356,7 +358,7 @@ public class WikidataProvider implements ExternalMediaProvider {
                 continue;
             }
             if (!entity.isObject() || !target.equals(entity.path("id").textValue())) {
-                throw new ExternalMediaException(INVALID_RESPONSE);
+                throw new ExternalMediaException(INVALID_RESPONSE, WIKIDATA_ENTITY_RECORD);
             }
             result.put(id, entity);
         }
@@ -368,7 +370,10 @@ public class WikidataProvider implements ExternalMediaProvider {
         while (!requests.isEmpty() && !requests.peekFirst().plus(REQUEST_WINDOW).isAfter(now)) {
             requests.removeFirst();
         }
-        if (now.isBefore(retryAt) || requests.size() >= MAX_REQUESTS) {
+        if (now.isBefore(retryAt)) {
+            throw new ExternalMediaException(cooldownReason, COOLDOWN);
+        }
+        if (requests.size() >= MAX_REQUESTS) {
             throw new ExternalMediaException(RATE_LIMITED);
         }
         requests.addLast(now);
@@ -379,26 +384,27 @@ public class WikidataProvider implements ExternalMediaProvider {
             int status = exception.getStatusCode().value();
             if (status == 429 || status == 503) {
                 var headers = exception.getResponseHeaders();
-                pause(headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER));
+                pause(headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER), status == 429 ? RATE_LIMITED : UNAVAILABLE);
             }
             throw exception;
         }
         JsonNode response = exchange.getBody();
         if (response == null || !response.isObject()) {
-            throw new ExternalMediaException(INVALID_RESPONSE);
+            throw new ExternalMediaException(INVALID_RESPONSE, HTTP_ENVELOPE);
         }
         if (response.has("error")) {
             String code = response.path("error").path("code").asText();
             if ("ratelimited".equals(code) || "maxlag".equals(code)) {
-                pause(exchange.getHeaders().getFirst(HttpHeaders.RETRY_AFTER));
-                throw new ExternalMediaException("maxlag".equals(code) ? UNAVAILABLE : RATE_LIMITED);
+                var reason = "maxlag".equals(code) ? UNAVAILABLE : RATE_LIMITED;
+                pause(exchange.getHeaders().getFirst(HttpHeaders.RETRY_AFTER), reason);
+                throw new ExternalMediaException(reason, WIKIDATA_ACTION_ERROR);
             }
-            throw new ExternalMediaException(INVALID_RESPONSE);
+            throw new ExternalMediaException(INVALID_RESPONSE, WIKIDATA_ACTION_ERROR);
         }
         return response;
     }
 
-    private void pause(String retryAfter) {
+    private void pause(String retryAfter, ExternalMediaException.Reason reason) {
         Instant now = clock.instant();
         Instant next = now.plus(REQUEST_WINDOW);
         if (retryAfter != null) {
@@ -416,6 +422,7 @@ public class WikidataProvider implements ExternalMediaProvider {
         }
         if (next.isAfter(retryAt)) {
             retryAt = next;
+            cooldownReason = reason;
         }
     }
 

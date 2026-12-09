@@ -138,6 +138,12 @@ The selected provider is registered by media type and enabled explicitly through
 
 `ExternalMediaReference` records provider, namespace, external identifier and granularity with a PostgreSQL uniqueness constraint, source URL and verification time. An empty imported-field map denotes a match only; populated entries record the source and rights of fields actually retained. A changed description is treated as derived unless the user declares it independent. External identity and existing catalog identity are checked before the shared media, reference and library addition are committed together; reuse does not overwrite existing metadata or personal tracking. No image is imported by L5.1.
 
+### Provider resilience and reference conflicts (L5.7)
+
+Provider requests retain per-provider local quotas and connection/read-inactivity timeouts. They do not have a total operation deadline: a continuously active response or several sequential requests may exceed the read timeout in total. A 503 carrying `Retry-After` pauses subsequent requests as an unavailable service; a 429 remains rate-limited. No automatic retry is introduced. Safe diagnostics record provider, operation, category, bounded phase and available HTTP status, without query text, contact details, raw response, credentials or binary data. The cause of the two L5.4 transient Wikidata `INVALID_RESPONSE` incidents is unknown.
+
+When a known external reference identifies one catalog work but the exact confirmed business identity identifies another, import rejects the conflict instead of silently associating the wrong work. An edition reference already linked elsewhere likewise produces a conflict and rolls back. The normal reimport of a work after a title change remains possible when no other identity conflicts. A new, not-yet-linked external ID with an identical business identity may still denote an alias or a distinct work; the current model cannot infer that distinction. Strictly homonymous undated works remain a separate product decision in [#34](https://github.com/Syht/vault-app/issues/34).
+
 ### External discovery and import in Angular (L5.6)
 
 The feature branch adds an Add a work flow with independent local catalog search, explicitly initiated online search, and manual creation. Provider availability is read from the authenticated backend: disabled, locally misconfigured and locally ready are distinct. Ready confirms only local configuration; an actual search can still report remote unavailability, rate limiting, communication failure or invalid data.
@@ -197,6 +203,8 @@ Publication status is a single status for the work as a whole, independent of pe
 Personal ratings belong to a user's library entry and use a decimal scale from 1 to 10 in increments of 0.5. When at least one personal rating exists, the shared catalog also exposes the arithmetic mean of all personal ratings for the work. The mean is calculated dynamically from non-null personal ratings and rounded to two decimal places using HALF_UP; it is absent when there are no ratings.
 
 ### Catalog identity and portable title comparison
+
+The current validated identity rules can treat two distinct works with the same normalized title and media type, both without a release date, as one work. No fuzzy matching is involved. Reassessing this case is tracked in [#34](https://github.com/Syht/vault-app/issues/34); L5.7 does not change the identity model.
 
 A catalog work is unique by its normalized title, immutable media type, and release date. An unknown date remains null. Two partial unique indexes enforce uniqueness separately for known and unknown dates. Accordingly, a work with an unknown release date and a work with a known release date can coexist, but updating a date must not create an existing triple. The database is the final authority when concurrent writes race.
 

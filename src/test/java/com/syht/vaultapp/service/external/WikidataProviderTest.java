@@ -438,7 +438,7 @@ class WikidataProviderTest {
     }
 
     @Test
-    void upstreamThrottleInterruptsSearchAndAppliesToBothMediaTypes() {
+    void upstreamThrottleInterruptsSearchAndAppliesToAllMediaTypes() {
         search("fr", "0").andRespond(
             json(
                 """
@@ -452,9 +452,40 @@ class WikidataProviderTest {
             RestClientResponseException.class,
             error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
         );
-        assertThatThrownBy(() -> provider.preview(client, MediaType.MANGA, "item", "Q101")).isInstanceOfSatisfying(
+        for (var type : provider.mediaTypes()) {
+            assertThatThrownBy(() -> provider.preview(client, type, "item", "Q101")).isInstanceOfSatisfying(
+                ExternalMediaException.class,
+                error -> assertThat(error.getReason()).isEqualTo(RATE_LIMITED)
+            );
+        }
+        server.verify();
+    }
+
+    @Test
+    void upstreamUnavailabilityHonorsRetryAfterDateAcrossMediaTypes() {
+        var clock = mock(Clock.class);
+        Instant start = Instant.parse("2026-01-01T00:00:00Z");
+        when(clock.instant()).thenReturn(start);
+        var throttled = new WikidataProvider(clock);
+        search("fr", "0").andRespond(
+            withStatus(HttpStatus.SERVICE_UNAVAILABLE).header(HttpHeaders.RETRY_AFTER, "Thu, 01 Jan 2026 00:02:00 GMT")
+        );
+        entities("Q101").andRespond(json("{\"entities\":{\"Q101\":{\"missing\":\"\"}}}"));
+        assertThatThrownBy(() -> throttled.search(client, MediaType.FILM, "Manga")).isInstanceOfSatisfying(
+            RestClientResponseException.class,
+            error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+        );
+        when(clock.instant()).thenReturn(start.plusSeconds(119));
+        for (var type : throttled.mediaTypes()) {
+            assertThatThrownBy(() -> throttled.preview(client, type, "item", "Q101")).isInstanceOfSatisfying(
+                ExternalMediaException.class,
+                error -> assertThat(error.getReason()).isEqualTo(UNAVAILABLE)
+            );
+        }
+        when(clock.instant()).thenReturn(start.plusSeconds(120));
+        assertThatThrownBy(() -> throttled.preview(client, MediaType.MANGA, "item", "Q101")).isInstanceOfSatisfying(
             ExternalMediaException.class,
-            error -> assertThat(error.getReason()).isEqualTo(RATE_LIMITED)
+            error -> assertThat(error.getReason()).isEqualTo(NOT_FOUND)
         );
         server.verify();
     }
@@ -478,7 +509,7 @@ class WikidataProviderTest {
         when(clock.instant()).thenReturn(start.plusSeconds(61));
         assertThatThrownBy(() -> throttled.search(client, MediaType.FILM, "Manga")).isInstanceOfSatisfying(
             ExternalMediaException.class,
-            error -> assertThat(error.getReason()).isEqualTo(RATE_LIMITED)
+            error -> assertThat(error.getReason()).isEqualTo(UNAVAILABLE)
         );
         server.verify();
     }
@@ -488,7 +519,10 @@ class WikidataProviderTest {
         search("fr", "0").andRespond(json("{\"search\":{}}"));
         assertThatThrownBy(() -> provider.search(client, MediaType.FILM, "Manga")).isInstanceOfSatisfying(
             ExternalMediaException.class,
-            error -> assertThat(error.getReason()).isEqualTo(INVALID_RESPONSE)
+            error -> {
+                assertThat(error.getReason()).isEqualTo(INVALID_RESPONSE);
+                assertThat(error.getDiagnostic()).isEqualTo(ExternalMediaException.Diagnostic.WIKIDATA_SEARCH);
+            }
         );
         server.verify();
     }
