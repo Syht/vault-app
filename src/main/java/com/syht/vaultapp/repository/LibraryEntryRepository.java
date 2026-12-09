@@ -56,6 +56,24 @@ public interface LibraryEntryRepository extends JpaRepository<LibraryEntry, Long
 
     boolean existsByMediaId(Long mediaId);
 
+    @Query(
+        """
+        SELECT entry.progressState AS progressState, media.mediaType AS mediaType, COUNT(entry) AS entryCount
+        FROM LibraryEntry entry JOIN entry.media media
+        WHERE entry.user.id = :userId
+        GROUP BY entry.progressState, media.mediaType
+        """
+    )
+    List<SummaryCount> summarizeByUserId(@Param("userId") Long userId);
+
+    interface SummaryCount {
+        ProgressState getProgressState();
+
+        MediaType getMediaType();
+
+        long getEntryCount();
+    }
+
     @Query(value = "SELECT AVG(personal_rating) FROM library_entry WHERE media_id = :mediaId", nativeQuery = true)
     Optional<BigDecimal> findAveragePersonalRatingByMediaId(@Param("mediaId") Long mediaId);
 

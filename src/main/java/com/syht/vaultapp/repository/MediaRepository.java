@@ -20,6 +20,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -42,7 +43,7 @@ public interface MediaRepository extends JpaRepository<Media, Long> {
     @Query(
         """
         SELECT media.id FROM Media media
-        WHERE media.mediaType = :mediaType
+        WHERE (:mediaType IS NULL OR media.mediaType = :mediaType)
           AND (:normalizedTitle = '' OR LOCATE(:normalizedTitle, media.normalizedTitle) > 0)
           AND (:releaseState IS NULL OR media.releaseState = :releaseState)
           AND (:genre IS NULL OR EXISTS (SELECT 1 FROM media.genres genre WHERE genre.name = :genre))
@@ -61,13 +62,24 @@ public interface MediaRepository extends JpaRepository<Media, Long> {
         """
         SELECT DISTINCT media FROM Media media
         LEFT JOIN FETCH media.genres
-        WHERE (:mediaType IS NULL OR media.mediaType = :mediaType) AND media.id IN :mediaIds
+        WHERE media.id IN :mediaIds
         """
     )
-    List<Media> findCatalogMediaWithGenres(@Param("mediaType") MediaType mediaType, @Param("mediaIds") Collection<Long> mediaIds);
+    List<Media> findCatalogMediaWithGenres(@Param("mediaIds") Collection<Long> mediaIds);
 
-    @Query(value = "SELECT id FROM media WHERE id = :id AND media_type = :mediaType FOR NO KEY UPDATE", nativeQuery = true)
-    Optional<Long> lockCatalogId(@Param("mediaType") String mediaType, @Param("id") Long id);
+    @Query(value = "SELECT cover_image FROM media WHERE id = :id AND octet_length(cover_image) > 0", nativeQuery = true)
+    Optional<byte[]> findCoverImage(@Param("id") Long id);
+
+    @Query(value = "SELECT coalesce(cover_image = :cover, false) FROM media WHERE id = :id", nativeQuery = true)
+    boolean hasIdenticalCoverImage(@Param("id") Long id, @Param("cover") byte[] cover);
+
+    @Modifying
+    @Query(value = "UPDATE media SET cover_image = :cover WHERE id = :id", nativeQuery = true)
+    void replaceCoverImage(@Param("id") Long id, @Param("cover") byte[] cover);
+
+    @Modifying
+    @Query(value = "UPDATE media SET cover_image = NULL WHERE id = :id", nativeQuery = true)
+    void removeCoverImage(@Param("id") Long id);
 
     @Query(value = "SELECT id FROM media WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<Long> lockCatalogId(@Param("id") Long id);

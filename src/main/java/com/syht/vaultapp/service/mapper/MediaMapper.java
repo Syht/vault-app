@@ -7,6 +7,7 @@ import com.syht.vaultapp.api.model.FilmDTO;
 import com.syht.vaultapp.api.model.MangaDTO;
 import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaGenre;
+import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.SeriesDTO;
 import com.syht.vaultapp.domain.Anime;
 import com.syht.vaultapp.domain.Book;
@@ -21,6 +22,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.mapstruct.Context;
@@ -98,6 +100,11 @@ public interface MediaMapper {
     @Named("filmAmount")
     default BigDecimal toFilmAmount(Float amount) {
         return amount == null ? null : BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    @Named("mediaTypeDiscriminator")
+    default String toMediaTypeDiscriminator(MediaType mediaType) {
+        return mediaType == null ? null : mediaType.name().toLowerCase(Locale.ROOT);
     }
 
     default <T, U> List<U> mapList(List<T> objects, Function<T, U> mapper) {

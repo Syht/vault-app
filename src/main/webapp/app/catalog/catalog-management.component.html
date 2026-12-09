@@ -1,0 +1,41 @@
+<h2>Manage shared work</h2>
+<p>Editing changes the catalog details for every account.</p>
+<div class="management-actions">
+  <a class="btn vault-button" [routerLink]="['/catalog', mediaId(), 'edit']" queryParamsHandling="preserve">Edit shared details</a>
+</div>
+<hr class="my-1" />
+<p>Catalog deletion permanently removes this work and is only possible if no library contains it.</p>
+@if (inLibrary()) {
+  <p id="catalog-delete-unavailable">Remove this work from your library before deleting it from the catalog.</p>
+}
+@if (confirming()) {
+  <p id="catalog-delete-warning">Delete this work from the shared catalog?</p>
+  <div class="management-actions" role="group" aria-labelledby="catalog-delete-warning">
+    <button #cancelButton type="button" class="btn vault-button" [disabled]="deleting()" (click)="cancel()">Cancel</button>
+    <button
+      type="button"
+      class="btn btn-danger"
+      [disabled]="deleting() || inLibrary()"
+      [attr.aria-describedby]="inLibrary() ? 'catalog-delete-unavailable' : null"
+      (click)="delete()"
+    >
+      {{ deleting() ? 'Deleting…' : 'Confirm catalog deletion' }}
+    </button>
+  </div>
+} @else {
+  <div class="management-actions">
+    <button
+      #deleteButton
+      type="button"
+      class="btn btn-outline-danger"
+      [disabled]="inLibrary()"
+      [attr.aria-describedby]="inLibrary() ? 'catalog-delete-unavailable' : null"
+      (click)="confirm()"
+    >
+      Delete from catalog
+    </button>
+  </div>
+}
+@if (error()) {
+  <p class="text-danger-emphasis" role="alert">{{ error() }}</p>
+}

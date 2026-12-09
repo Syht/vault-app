@@ -36,7 +36,7 @@ class MediaEqualityCharacterizationTest {
     void comparesAnyMediaSubtypeByItsNonNullId(MediaType type) {
         Media media = type.create("Original");
         media.setId(42L);
-        media.setCoverImage(new byte[] { 1, 2 });
+        media.setHasCover(true);
         media.getGenres().add(Genre.builder().name(MediaGenre.FANTASY).build());
         type.changeSubtypeField.accept(media);
 
@@ -72,7 +72,7 @@ class MediaEqualityCharacterizationTest {
 
         media.setId(42L);
         media.setTitle("Edited title");
-        media.setCoverImage(new byte[] { 5, 6 });
+        media.setHasCover(true);
         media.getGenres().add(Genre.builder().name(MediaGenre.FANTASY).build());
         type.changeSubtypeField.accept(media);
 

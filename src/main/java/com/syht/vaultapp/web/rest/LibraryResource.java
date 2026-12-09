@@ -3,22 +3,23 @@ package com.syht.vaultapp.web.rest;
 import com.syht.vaultapp.api.controller.LibraryApi;
 import com.syht.vaultapp.api.model.LibraryEntryDTO;
 import com.syht.vaultapp.api.model.LibraryProgressRequest;
-import com.syht.vaultapp.api.model.MediaDTO;
-import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ProgressState;
+import com.syht.vaultapp.api.request.CatalogWorkRequest;
 import com.syht.vaultapp.api.request.LibraryProgressStateRequest;
 import com.syht.vaultapp.api.request.LibraryRatingRequest;
+import com.syht.vaultapp.api.response.LibrarySummaryResponse;
 import com.syht.vaultapp.service.LibraryService;
 import com.syht.vaultapp.service.LibraryService.Addition;
 import com.syht.vaultapp.service.LibraryService.CatalogAddition;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import java.net.URI;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api")
@@ -30,6 +31,11 @@ public class LibraryResource implements LibraryApi {
     private final LibraryService libraryService;
 
     @Override
+    public ResponseEntity<LibrarySummaryResponse> getLibrarySummary() {
+        return ResponseEntity.ok(libraryService.summarize());
+    }
+
+    @Override
     public ResponseEntity<List<LibraryEntryDTO>> getLibraryEntries(
         Integer page,
         Integer size,
@@ -38,7 +44,7 @@ public class LibraryResource implements LibraryApi {
         ProgressState progressState
     ) {
         CatalogResponses.validatePageOffset(page, size);
-        return CatalogResponses.page(libraryService.findAll(page, size, title, parseMediaType(mediaType), progressState));
+        return CatalogResponses.page(libraryService.findAll(page, size, title, CatalogResponses.parseMediaType(mediaType), progressState));
     }
 
     @Override
@@ -55,7 +61,11 @@ public class LibraryResource implements LibraryApi {
     }
 
     @Override
-    public ResponseEntity<LibraryEntryDTO> createOrAddLibraryEntry(MediaDTO request) {
+    public ResponseEntity<LibraryEntryDTO> createOrAddLibraryEntry(
+        @RequestBody(
+            content = @Content(schema = @Schema(implementation = CatalogWorkRequest.CreationSchema.class))
+        ) CatalogWorkRequest request
+    ) {
         CatalogAddition result = libraryService.createOrAdd(request);
         return additionResponse(result.addition())
             .header(CATALOG_WORK_CREATED_HEADER, Boolean.toString(result.catalogWorkCreated()))
@@ -98,16 +108,5 @@ public class LibraryResource implements LibraryApi {
             return ResponseEntity.created(URI.create("/api/library/entries/" + addition.entry().getMedia().getId()));
         }
         return ResponseEntity.ok();
-    }
-
-    private static MediaType parseMediaType(String mediaType) {
-        if (mediaType == null) {
-            return null;
-        }
-        try {
-            return MediaType.fromValue(mediaType);
-        } catch (IllegalArgumentException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid media type");
-        }
     }
 }

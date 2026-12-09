@@ -1,58 +1,90 @@
-<div class="row">
-  <div class="col-md-3">
-    <span class="hipster img-fluid rounded"></span>
-  </div>
+<div class="vault-page">
+  <h1>Home</h1>
+  <p class="vault-page-description">{{ account() ? 'Welcome back to Vault' : 'Welcome to Vault' }}</p>
 
-  <div class="col-md-9">
-    <h1 class="display-4"><span>Welcome, Java Hipster!</span> (Vault App)</h1>
+  @if (account()) {
+    <a class="btn btn-primary mt-2" routerLink="/catalog/new"><fa-icon [icon]="addIcon" aria-hidden="true" /> Add a work</a>
 
-    <p class="lead">This is your homepage</p>
+    @let result = dashboard();
+    @if (result.status === 'ready') {
+      <nav class="dashboard-counts mt-3" aria-label="Library overview">
+        <a routerLink="/library">
+          <fa-icon [icon]="collectionIcon" aria-hidden="true" />
+          <span>My library</span>
+          <strong>{{ result.summary.total | number }}</strong>
+        </a>
+        <a routerLink="/library" [queryParams]="inProgressFilter">
+          <fa-icon [icon]="inProgressIcon" aria-hidden="true" />
+          <span>In progress</span>
+          <strong>{{ result.summary.byStatus.IN_PROGRESS | number }}</strong>
+        </a>
+        <a routerLink="/library" [queryParams]="finishedFilter">
+          <fa-icon [icon]="finishedIcon" aria-hidden="true" />
+          <span>Finished</span>
+          <strong>{{ result.summary.byStatus.FINISHED | number }}</strong>
+        </a>
+      </nav>
 
-    <div>
-      @if (account() !== null) {
-        <div class="alert alert-success">
-          @if (account(); as accountRef) {
-            <span id="home-logged-message">You are logged in as user &quot;{{ accountRef.login }}&quot;.</span>
+      <section class="dashboard-section" aria-labelledby="journey-title">
+        <div class="d-flex flex-wrap justify-content-between gap-2">
+          <h2 id="journey-title">Continue your journey</h2>
+          @if (result.entries.length) {
+            <a routerLink="/library" [queryParams]="inProgressFilter" aria-label="View all works in progress">View all</a>
           }
         </div>
-      } @else {
-        <div class="alert alert-warning">
-          <span>If you want to </span>
-          <a class="alert-link" (click)="login()">sign in</a
-          ><span
-            >, you can try the default accounts:<br />- Administrator (login=&quot;admin&quot; and password=&quot;admin&quot;) <br />- User
-            (login=&quot;user&quot; and password=&quot;user&quot;).</span
-          >
-        </div>
+        @if (result.entries.length) {
+          <ul class="dashboard-journey" role="list">
+            @for (entry of result.entries; track entry.media.id) {
+              <li><jhi-media-card [media]="entry.media" [tracking]="entry" [queryParams]="journeyQuery" journey /></li>
+            }
+          </ul>
+        } @else {
+          <p class="dashboard-message">
+            {{ result.summary.total ? 'No works are in progress yet.' : 'Your library is empty.' }}
+          </p>
+        }
+      </section>
 
-        <div class="alert alert-warning">
-          <span>You don&apos;t have an account yet?</span>&nbsp;
-          <a class="alert-link" routerLink="/account/register">Register a new account</a>
-        </div>
-      }
-    </div>
+      <section class="dashboard-section" aria-labelledby="collection-title">
+        <h2 id="collection-title">Your collection</h2>
+        @if (result.summary.total) {
+          <ul class="dashboard-distribution d-grid gap-2" role="list">
+            @for (type of distribution(); track type.value) {
+              <li [attr.data-media-type]="type.value">
+                <span>{{ type.label }}</span>
+                <span class="dashboard-bar" aria-hidden="true">
+                  <span [style.width.%]="type.width"></span>
+                </span>
+                <strong>{{ type.count | number }}</strong>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="dashboard-message">Add a work to see your collection by media type.</p>
+        }
+      </section>
+    } @else if (result.status === 'error') {
+      <div class="dashboard-message mt-3">
+        <p role="alert">Your dashboard could not be loaded.</p>
+        <button class="btn vault-button" type="button" (click)="retry()">Try again</button>
+      </div>
+    } @else {
+      <p class="dashboard-message mt-3" role="status">Loading your dashboard…</p>
+    }
 
-    <p>If you have any question on JHipster:</p>
-
-    <ul>
-      <li><a href="https://www.jhipster.tech/" target="_blank" rel="noopener noreferrer">JHipster homepage</a></li>
-      <li>
-        <a href="https://stackoverflow.com/tags/jhipster/info" target="_blank" rel="noopener noreferrer">JHipster on Stack Overflow</a>
-      </li>
-      <li>
-        <a href="https://github.com/jhipster/generator-jhipster/issues?state=open" target="_blank" rel="noopener noreferrer"
-          >JHipster bug tracker</a
-        >
-      </li>
-      <li>
-        <a href="https://gitter.im/jhipster/generator-jhipster" target="_blank" rel="noopener noreferrer">JHipster public chat room</a>
-      </li>
-      <li><a href="https://twitter.com/jhipster" target="_blank" rel="noopener noreferrer">follow &#64;jhipster on Twitter</a></li>
-    </ul>
-
-    <p>
-      <span>If you like JHipster, don&apos;t forget to give us a star on</span>
-      <a href="https://github.com/jhipster/generator-jhipster" target="_blank" rel="noopener noreferrer">GitHub</a>!
-    </p>
-  </div>
+    <nav class="d-flex flex-wrap gap-2 mt-3" aria-label="Quick actions">
+      <a class="btn vault-button" routerLink="/catalog"><fa-icon [icon]="catalogIcon" aria-hidden="true" /> Explore the catalog</a>
+    </nav>
+  } @else {
+    <section
+      class="vault-home-intro d-flex flex-column align-items-center mt-4 border rounded-4 text-center"
+      aria-labelledby="vault-home-intro-title"
+    >
+      <fa-icon class="vault-home-icon" [icon]="collectionIcon" aria-hidden="true"></fa-icon>
+      <h2 id="vault-home-intro-title" class="mt-3 mb-2 fs-5 fw-semibold">Your personal media collection</h2>
+      <p class="text-body-secondary">Discover, organize and track your favorite works.</p>
+      <a class="btn btn-primary" routerLink="/login">Sign in</a>
+      <a class="mt-3 small" routerLink="/account/register">Create an account</a>
+    </section>
+  }
 </div>

@@ -12,9 +12,13 @@ components:
           anime: '#/components/schemas/AnimeDTO'
       type: object
       required:
+        - mediaType
         - title
         - releaseState
       properties:
+        mediaType:
+          type: string
+          description: The lowercase discriminator of the catalog media subtype
         id:
           type: integer
           format: int64
@@ -37,12 +41,12 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/MediaGenre'
-        coverImage:
-          type: string
-          format: byte
-        thumbnail:
-          type: string
-          format: byte
+        hasCover:
+          type: boolean
+          readOnly: true
+          description: Whether binary cover data is available through GET /api/catalog/{mediaId}/cover.
+          x-field-extra-annotation: >-
+            @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
         releaseState:
           allOf:
             - $ref: '#/components/schemas/ReleaseState'

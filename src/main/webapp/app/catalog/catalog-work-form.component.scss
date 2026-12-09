@@ -1,0 +1,119 @@
+.catalog-work-form {
+  max-width: 56rem;
+  margin-inline: auto;
+}
+
+.work-form-panel {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--vault-space-3);
+  margin-block-end: var(--vault-space-3);
+  padding: clamp(0.75rem, 2vw, 1rem);
+  border-radius: var(--vault-radius-lg);
+  background: var(--vault-surface);
+
+  h2,
+  legend {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+  }
+}
+
+.work-type-options,
+.work-form-general,
+.work-form-fields,
+.work-form-specific,
+.work-genre-options {
+  display: grid;
+  gap: var(--vault-space-2);
+}
+
+.work-type-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.work-type-option {
+  display: grid;
+  justify-items: center;
+  gap: var(--vault-space-1);
+  padding: var(--vault-space-2);
+  border: 1px solid var(--vault-border);
+  border-radius: var(--vault-radius);
+  background: var(--vault-surface-hover);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+
+  &:has(:checked) {
+    border-color: var(--vault-accent);
+    background: var(--vault-selection);
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--vault-accent);
+    outline-offset: 2px;
+  }
+}
+
+.work-form-general {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.work-cover-preview {
+  justify-self: center;
+  width: min(100%, 7rem);
+  jhi-media-cover {
+    display: block;
+    overflow: hidden;
+    border-radius: var(--vault-radius);
+    aspect-ratio: 3 / 4;
+  }
+}
+
+.work-form-specific,
+.work-genre-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+.work-genre-picker {
+  border: 1px solid var(--vault-border);
+  border-radius: var(--vault-radius);
+
+  summary,
+  .work-genre-options {
+    padding: var(--vault-space-2) var(--vault-space-3);
+  }
+}
+
+.work-cover-controls,
+.work-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vault-space-2);
+}
+
+.work-form-actions {
+  justify-content: flex-end;
+  padding-block-start: var(--vault-space-3);
+  border-block-start: 1px solid var(--vault-border);
+}
+
+.work-control {
+  border-radius: 2rem;
+}
+
+.work-field-error {
+  margin: var(--vault-space-1) 0;
+  color: var(--bs-danger-text-emphasis);
+}
+
+@media (min-width: 34rem) {
+  .work-form-general {
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: var(--vault-space-3);
+  }
+
+  .work-cover-preview {
+    justify-self: start;
+  }
+}

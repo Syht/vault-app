@@ -38,10 +38,8 @@ public class CatalogReadService {
     private final LibraryEntryRepository libraryEntryRepository;
     private final MediaMapper mediaMapper;
 
-    public <M extends Media, D extends MediaDTO> Page<D> findAll(
+    public Page<MediaDTO> findAll(
         MediaType mediaType,
-        Class<M> mediaClass,
-        Function<M, D> mapper,
         Integer page,
         Integer size,
         String title,
@@ -56,36 +54,26 @@ public class CatalogReadService {
         }
 
         Map<Long, Media> mediaById = mediaRepository
-            .findCatalogMediaWithGenres(mediaType, ids.getContent())
+            .findCatalogMediaWithGenres(ids.getContent())
             .stream()
             .collect(Collectors.toMap(Media::getId, Function.identity()));
         Map<Long, CatalogMetadata> metadata = loadMetadata(mediaById.keySet());
-        List<D> content = ids
+        List<MediaDTO> content = ids
             .getContent()
             .stream()
             .map(mediaById::get)
             .filter(Objects::nonNull)
-            .map(media -> toCatalogDto(mediaClass.cast(media), mapper, metadata.get(media.getId())))
+            .map(media -> toCatalogDto(media, metadata.get(media.getId())))
             .toList();
         return new PageImpl<>(content, pageable, ids.getTotalElements());
     }
 
-    public <M extends Media, D extends MediaDTO> Optional<D> findById(
-        MediaType mediaType,
-        Class<M> mediaClass,
-        Function<M, D> mapper,
-        Long id
-    ) {
-        List<Long> ids = List.of(id);
-        return mediaRepository
-            .findCatalogMediaWithGenres(mediaType, ids)
-            .stream()
-            .findFirst()
-            .map(media -> toCatalogDto(mediaClass.cast(media), mapper));
+    public Optional<MediaDTO> findById(Long id) {
+        return mediaRepository.findCatalogMediaWithGenres(List.of(id)).stream().findFirst().map(this::toCatalogDto);
     }
 
-    <M extends Media, D extends MediaDTO> D toCatalogDto(M media, Function<M, D> mapper) {
-        return toCatalogDto(media, mapper, loadMetadata(List.of(media.getId())).get(media.getId()));
+    MediaDTO toCatalogDto(Media media) {
+        return toCatalogDto(media, loadMetadata(List.of(media.getId())).get(media.getId()));
     }
 
     Map<Long, MediaDTO> toCatalogDtos(Collection<Long> ids) {
@@ -94,9 +82,9 @@ public class CatalogReadService {
         }
         Map<Long, CatalogMetadata> metadata = loadMetadata(ids);
         return mediaRepository
-            .findCatalogMediaWithGenres(null, ids)
+            .findCatalogMediaWithGenres(ids)
             .stream()
-            .collect(Collectors.toMap(Media::getId, media -> toCatalogDto(media, mediaMapper::toDto, metadata.get(media.getId()))));
+            .collect(Collectors.toMap(Media::getId, media -> toCatalogDto(media, metadata.get(media.getId()))));
     }
 
     private Map<Long, CatalogMetadata> loadMetadata(Collection<Long> ids) {
@@ -110,8 +98,8 @@ public class CatalogReadService {
             .collect(Collectors.toMap(CatalogMetadata::getMediaId, Function.identity()));
     }
 
-    private <M extends Media, D extends MediaDTO> D toCatalogDto(M media, Function<M, D> mapper, CatalogMetadata metadata) {
-        D dto = mapper.apply(media);
+    private MediaDTO toCatalogDto(Media media, CatalogMetadata metadata) {
+        MediaDTO dto = mediaMapper.toDto(media);
         dto.setInLibrary(metadata != null && metadata.getInLibrary());
         if (metadata != null) {
             dto.setOverallRating(CatalogRatingService.roundAverage(metadata.getAverageRating()));

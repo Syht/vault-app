@@ -25,7 +25,6 @@
       <column name="release_date" type="date"/>
       <column name="end_date" type="date"/>
       <column name="cover_image" type="bytea"/>
-      <column name="thumbnail" type="bytea"/>
       <column name="creation_date" type="timestamp"/>
       <column name="release_state" type="varchar(50)">
         <constraints nullable="false"/>

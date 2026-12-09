@@ -87,7 +87,7 @@ Vault retains an account and authentication system.
 
 Multiple accounts can coexist within the same application installation. Accounts are local to that installation, and signing in to an existing account must not require a remote server or an Internet connection.
 
-Registration requires email confirmation with a six-digit code; the user sets a password when activating the account. Password recovery also uses an emailed six-digit code and requires Internet access. An activated account can sign in offline while the local services are available.
+Registration requires email confirmation with a six-digit code; the user sets a password when activating the account. Password recovery also uses an emailed six-digit code and requires a working email transport; a local development mailbox does not require Internet access. An activated account can sign in offline while the local services are available.
 
 Each account has its own personal library, while all accounts share the same local catalog.
 
@@ -437,18 +437,6 @@ A user can remove a work from their library, which ends their personal tracking 
 
 ## 10. Current Project State
 
-This document describes the intended functional behavior of Vault, not the current implementation.
+This document defines the intended functional behavior. The Lot 4 feature branch implements the local catalog, personal library and dashboard journeys, including per-account progress and ratings, shared metadata and manual work management. Manual acceptance has been granted; final integration into `main` remains pending.
 
-The project is still at an early stage:
-
-- The backend is incomplete and requires substantial review and refactoring.
-- The frontend currently consists mainly of the initial JHipster-generated scaffold.
-- The actual user interface and user experience have not yet been implemented.
-- Some existing behavior may not reflect the intended functional requirements described here.
-- The technical architecture and several implementation details remain open for discussion.
-
-The purpose of this document is to establish a shared functional direction before entering the detailed analysis and architecture design phases.
-
-It should be used as a high-level reference when analyzing the existing code, identifying functional gaps, proposing architectural changes, and planning future development.
-
-It is not intended to define detailed technical specifications or dictate implementation choices.
+External discovery providers and standalone Android are future work. Full host-and-server offline validation remains a release follow-up. See the [roadmap](roadmap.md) and [technical overview](technical-overview.md) for delivery status and technical constraints.

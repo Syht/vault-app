@@ -30,6 +30,7 @@ import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.LocalDate;
+import java.util.Locale;
 import java.util.stream.Stream;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -53,6 +55,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class CatalogReadResourceIT {
 
+    private static final String CATALOG = "/api/catalog";
+    private static final String WORK = CATALOG + "/{id}";
     private static final String READER = "catalog-reader";
     private static final String OTHER_READER = "catalog-other-reader";
 
@@ -76,26 +80,27 @@ class CatalogReadResourceIT {
 
     @ParameterizedTest
     @MethodSource("mediaTypes")
-    void listsAndReadsEverySubtype(String route, Media media, String subtypeField) throws Exception {
+    void listsAndReadsEverySubtype(String mediaType, Media media, String subtypeField) throws Exception {
         String title = "Catalog subtype validation";
         long id = saveMedia(media, title, ReleaseState.COMPLETE, null, MediaGenre.FANTASY, MediaGenre.ACTION);
-        saveMedia(route.equals("book") ? new Film() : new Book(), title, ReleaseState.COMPLETE, null, MediaGenre.FANTASY);
+        saveMedia(mediaType.equals("book") ? new Film() : new Book(), title, ReleaseState.COMPLETE, null, MediaGenre.FANTASY);
         flushAndClear();
 
-        getAs(READER, get("/api/{route}", route).param("title", title))
+        getAs(READER, get(CATALOG).param("title", title).param("mediaType", mediaType.toUpperCase(Locale.ROOT)))
             .andExpect(status().isOk())
             .andExpect(header().string("X-Total-Count", "1"))
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].id").value(id))
-            .andExpect(jsonPath("$[0].mediaType").value(route))
+            .andExpect(jsonPath("$[0].mediaType").value(mediaType))
+            .andExpect(jsonPath("$[0]." + subtypeField).value("Subtype value"))
             .andExpect(jsonPath("$[0].inLibrary").value(false))
             .andExpect(jsonPath("$[0].overallRating").doesNotHaveJsonPath());
 
-        getAs(READER, get("/api/{route}/{id}", route, id))
+        getAs(READER, get(WORK, id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(id))
             .andExpect(jsonPath("$.title").value(title))
-            .andExpect(jsonPath("$.mediaType").value(route))
+            .andExpect(jsonPath("$.mediaType").value(mediaType))
             .andExpect(jsonPath("$.releaseState").value("COMPLETE"))
             .andExpect(jsonPath("$.genres", containsInAnyOrder("FANTASY", "ACTION")))
             .andExpect(jsonPath("$." + subtypeField).value("Subtype value"))
@@ -118,6 +123,7 @@ class CatalogReadResourceIT {
         long second = saveMedia(new Manga(), prefix + " alpha", ReleaseState.COMPLETE, LocalDate.of(2021, 1, 1), MediaGenre.SCI_FI);
         saveMedia(new Manga(), prefix + " Aardvark", ReleaseState.ONGOING, null, MediaGenre.SCI_FI);
         saveMedia(new Manga(), prefix + " Bison", ReleaseState.COMPLETE, null, MediaGenre.ACTION);
+        saveMedia(new Book(), prefix + " Cheetah", ReleaseState.COMPLETE, null, MediaGenre.SCI_FI);
         saveMedia(new Manga(), "Different title", ReleaseState.COMPLETE, null, MediaGenre.SCI_FI);
         flushAndClear();
 
@@ -126,6 +132,7 @@ class CatalogReadResourceIT {
             .andExpect(header().string("X-Total-Count", "3"))
             .andExpect(header().string("Link", containsString("rel=\"next\"")))
             .andExpect(header().string("Link", containsString("title=Catalog%20filter")))
+            .andExpect(header().string("Link", containsString("mediaType=MANGA")))
             .andExpect(header().string("Link", containsString("releaseState=COMPLETE")))
             .andExpect(header().string("Link", containsString("genre=SCI-FI")))
             .andExpect(jsonPath("$.length()").value(2))
@@ -152,12 +159,47 @@ class CatalogReadResourceIT {
     }
 
     @Test
+    void paginatesMixedTypesInNormalizedTitleThenIdOrder() throws Exception {
+        String prefix = "Catalog mixed page";
+        long laterTitle = saveMedia(new Series(), prefix + " Zebra", ReleaseState.COMPLETE, null);
+        var book = new Book();
+        book.setAuthor("Book author");
+        long first = saveMedia(book, prefix + " ALPHA", ReleaseState.COMPLETE, null);
+        var film = new Film();
+        film.setDirector("Film director");
+        long second = saveMedia(film, prefix + "  alpha", ReleaseState.COMPLETE, null);
+        flushAndClear();
+
+        getAs(READER, get(CATALOG).queryParam("title", prefix).queryParam("size", "2"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("X-Total-Count", "3"))
+            .andExpect(header().string("Link", containsString("rel=\"next\"")))
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].id").value(first))
+            .andExpect(jsonPath("$[0].mediaType").value("book"))
+            .andExpect(jsonPath("$[0].author").value("Book author"))
+            .andExpect(jsonPath("$[0].director").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$[1].id").value(second))
+            .andExpect(jsonPath("$[1].mediaType").value("film"))
+            .andExpect(jsonPath("$[1].director").value("Film director"))
+            .andExpect(jsonPath("$[1].author").doesNotHaveJsonPath());
+
+        getAs(READER, get(CATALOG).queryParam("title", prefix).queryParam("size", "2").queryParam("page", "1"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("X-Total-Count", "3"))
+            .andExpect(header().string("Link", containsString("rel=\"prev\"")))
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(laterTitle))
+            .andExpect(jsonPath("$[0].mediaType").value("series"));
+    }
+
+    @Test
     void matchesNormalizedSubstringsAndTreatsLikeWildcardsLiterally() throws Exception {
         long matching = saveMedia(new Manga(), "An Édition 100%_local in print", ReleaseState.COMPLETE, null);
         saveMedia(new Manga(), "An Édition 100replacementXlocal in print", ReleaseState.COMPLETE, null);
         flushAndClear();
 
-        getAs(READER, get("/api/manga").param("title", "\u00a0E\u0301DITION\u3000100%_LOCAL\t"))
+        getAs(READER, get(CATALOG).param("title", "\u00a0E\u0301DITION\u3000100%_LOCAL\t"))
             .andExpect(status().isOk())
             .andExpect(header().string("X-Total-Count", "1"))
             .andExpect(jsonPath("$[0].id").value(matching));
@@ -169,7 +211,7 @@ class CatalogReadResourceIT {
         saveMedia(new Manga(), "Catalog equation AB", ReleaseState.COMPLETE, null);
         flushAndClear();
 
-        getAs(READER, get(URI.create("/api/manga?title=A=B&size=1")))
+        getAs(READER, get(URI.create("/api/catalog?title=A=B&size=1")))
             .andExpect(status().isOk())
             .andExpect(header().string("X-Total-Count", "1"))
             .andExpect(header().string("Link", containsString("title=A%3DB")))
@@ -193,7 +235,7 @@ class CatalogReadResourceIT {
 
         for (String login : new String[] { READER, OTHER_READER }) {
             boolean ownsSecond = login.equals(OTHER_READER);
-            getAs(login, get("/api/manga").param("title", "Catalog visibility"))
+            getAs(login, get(CATALOG).param("title", "Catalog visibility"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(sharedId))
                 .andExpect(jsonPath("$[0].overallRating").value(8.13))
@@ -205,7 +247,7 @@ class CatalogReadResourceIT {
                 .andExpect(jsonPath("$[*].progressState").isEmpty())
                 .andExpect(jsonPath("$[*].chapter").isEmpty());
 
-            getAs(login, get("/api/manga/{id}", sharedId))
+            getAs(login, get(WORK, sharedId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.overallRating").value(8.13))
                 .andExpect(jsonPath("$.inLibrary").value(true))
@@ -213,7 +255,7 @@ class CatalogReadResourceIT {
                 .andExpect(jsonPath("$.progressState").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.chapter").doesNotHaveJsonPath());
 
-            getAs(login, get("/api/manga/{id}", otherOnlyId))
+            getAs(login, get(WORK, otherOnlyId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.overallRating").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.inLibrary").value(ownsSecond));
@@ -221,28 +263,33 @@ class CatalogReadResourceIT {
     }
 
     @Test
-    void rejectsAnonymousRequestsAndDoesNotReturnAnotherSubtypeById() throws Exception {
-        long bookId = saveMedia(new Book(), "Catalog wrong subtype", ReleaseState.COMPLETE, null);
+    void rejectsAnonymousRequestsAndReturnsNotFoundForAnUnknownId() throws Exception {
+        long bookId = saveMedia(new Book(), "Catalog protected book", ReleaseState.COMPLETE, null);
         flushAndClear();
 
-        mockMvc.perform(get("/api/book")).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/book/{id}", bookId)).andExpect(status().isUnauthorized());
-        getAs(READER, get("/api/manga/{id}", bookId)).andExpect(status().isNotFound());
-        getAs(READER, get("/api/manga/{id}", Long.MAX_VALUE)).andExpect(status().isNotFound());
+        mockMvc.perform(get(CATALOG)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(WORK, bookId)).andExpect(status().isUnauthorized());
+        getAs(READER, get(WORK, Long.MAX_VALUE)).andExpect(status().isNotFound());
     }
 
     @ParameterizedTest
-    @CsvSource({ "page,-1", "page,2147483647", "size,0", "size,101", "releaseState,UNKNOWN", "genre,UNKNOWN" })
+    @ValueSource(strings = { "anime", "book", "comics", "film", "manga", "series" })
+    void removesFormerTypedCatalogRoutes(String mediaType) throws Exception {
+        getAs(READER, get("/api/{mediaType}", mediaType)).andExpect(status().isNotFound());
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "page,-1", "page,2147483647", "size,0", "size,101", "mediaType,UNKNOWN", "releaseState,UNKNOWN", "genre,UNKNOWN" })
     void rejectsInvalidListParameters(String name, String value) throws Exception {
-        getAs(READER, get("/api/manga").param(name, value)).andExpect(status().isBadRequest());
+        getAs(READER, get(CATALOG).param(name, value)).andExpect(status().isBadRequest());
     }
 
     @Test
     void doesNotReadGenresOrLibraryDataOneMediaAtATime() throws Exception {
         for (int index = 0; index < 9; index++) {
-            var manga = new Manga();
-            saveMedia(manga, "Catalog query budget " + index, ReleaseState.COMPLETE, null, MediaGenre.FANTASY);
-            saveEntry(reader, manga, "8");
+            Media media = index % 2 == 0 ? new Manga() : new Book();
+            saveMedia(media, "Catalog query budget " + index, ReleaseState.COMPLETE, null, MediaGenre.FANTASY);
+            saveEntry(reader, media, "8");
         }
         flushAndClear();
 
@@ -278,8 +325,9 @@ class CatalogReadResourceIT {
     }
 
     private static MockHttpServletRequestBuilder filteredMangaPage(String prefix, int page) {
-        return get("/api/manga")
+        return get(CATALOG)
             .queryParam("title", prefix)
+            .queryParam("mediaType", "MANGA")
             .queryParam("releaseState", "COMPLETE")
             .queryParam("genre", "SCI-FI")
             .queryParam("size", "2")
@@ -290,7 +338,7 @@ class CatalogReadResourceIT {
         var statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
         assertThat(statistics.isStatisticsEnabled()).isTrue();
         long before = statistics.getPrepareStatementCount();
-        getAs(READER, get("/api/manga").param("title", "Catalog query budget").param("size", String.valueOf(size)))
+        getAs(READER, get(CATALOG).param("title", "Catalog query budget").param("size", String.valueOf(size)))
             .andExpect(status().isOk())
             .andExpect(header().string("X-Total-Count", "9"))
             .andExpect(jsonPath("$.length()").value(size))
@@ -327,9 +375,11 @@ class CatalogReadResourceIT {
         return media.getId();
     }
 
-    private void saveEntry(User user, Manga media, String rating) {
+    private void saveEntry(User user, Media media, String rating) {
         var entry = new LibraryEntry(user, media, ProgressState.IN_PROGRESS);
-        entry.updateProgress(null, null, 3, null, null);
+        if (media instanceof Manga) {
+            entry.updateProgress(null, null, 3, null, null);
+        }
         if (rating != null) {
             entry.setPersonalRating(new BigDecimal(rating));
         }

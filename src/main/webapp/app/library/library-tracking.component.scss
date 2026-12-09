@@ -1,0 +1,133 @@
+.tracking-panel {
+  display: grid;
+  justify-items: start;
+  gap: var(--vault-space-2);
+  padding: clamp(0.75rem, 3vw, 1.25rem);
+  border: 1px solid var(--vault-border);
+  border-radius: var(--vault-radius-lg);
+  background: var(--vault-surface);
+
+  h2 {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+
+    fa-icon {
+      margin-inline-end: 0.25rem;
+      color: var(--vault-accent);
+    }
+  }
+
+  p,
+  dl,
+  dd {
+    margin: 0;
+  }
+
+  .form-label {
+    margin-block-end: 0.25rem;
+    color: var(--vault-muted);
+    font-size: 0.875rem;
+  }
+
+  .tracking-control {
+    border-radius: 2rem;
+    background-color: var(--vault-background);
+  }
+}
+
+.tracking-progress,
+.tracking-rating,
+.tracking-average {
+  width: 100%;
+}
+
+.tracking-private,
+.tracking-average {
+  font-size: 0.875rem;
+}
+
+.tracking-private {
+  color: var(--vault-muted);
+}
+
+.tracking-progress {
+  display: grid;
+  gap: var(--vault-space-2);
+}
+
+.tracking-stepper {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--vault-space-1);
+}
+
+.tracking-icon {
+  min-width: 2.75rem;
+  border-radius: 2rem;
+}
+
+.tracking-actions,
+.tracking-rating-row,
+.tracking-average {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vault-space-2);
+}
+
+.tracking-rating-row,
+.tracking-average {
+  justify-content: space-between;
+}
+
+.tracking-rating-value {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.tracking-stars {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  align-items: center;
+  min-height: 2.75rem;
+  margin-block: var(--vault-space-1);
+  container-type: inline-size;
+  cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+
+  &[aria-disabled='true'] {
+    cursor: default;
+  }
+}
+
+.tracking-star {
+  position: relative;
+  justify-self: center;
+  color: var(--vault-muted);
+  font-size: min(8cqi, 3rem);
+  line-height: 1.2;
+}
+
+.tracking-star-fill {
+  position: absolute;
+  inset: 0;
+}
+
+.tracking-star-half {
+  clip-path: inset(0 50% 0 0);
+}
+
+.tracking-average {
+  padding-block: var(--vault-space-2);
+  border-block-start: 1px solid var(--vault-border);
+}
+
+.tracking-average dt {
+  font-weight: 500;
+}
+
+.tracking-confirm p {
+  margin-block-end: var(--vault-space-2);
+}

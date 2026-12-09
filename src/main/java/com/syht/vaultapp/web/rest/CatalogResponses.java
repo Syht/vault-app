@@ -1,5 +1,6 @@
 package com.syht.vaultapp.web.rest;
 
+import com.syht.vaultapp.api.model.MediaType;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +22,17 @@ final class CatalogResponses {
     static void validatePageOffset(int page, int size) {
         if ((long) page * size > Integer.MAX_VALUE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page offset is out of range");
+        }
+    }
+
+    static MediaType parseMediaType(String mediaType) {
+        if (mediaType == null) {
+            return null;
+        }
+        try {
+            return MediaType.fromValue(mediaType);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid media type");
         }
     }
 

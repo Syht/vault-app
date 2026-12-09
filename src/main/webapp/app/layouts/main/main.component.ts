@@ -1,25 +1,30 @@
 import { Component, OnInit, inject } from '@angular/core';
-import { Router, RouterOutlet } from '@angular/router';
+import { RouterOutlet } from '@angular/router';
 
 import { AccountService } from 'app/core/auth/account.service';
-import { AppPageTitleStrategy } from 'app/app-page-title-strategy';
-import FooterComponent from '../footer/footer.component';
-import PageRibbonComponent from '../profiles/page-ribbon.component';
+import { ThemeService } from 'app/core/theme/theme.service';
 
 @Component({
   standalone: true,
   selector: 'jhi-main',
   templateUrl: './main.component.html',
-  providers: [AppPageTitleStrategy],
-  imports: [RouterOutlet, FooterComponent, PageRibbonComponent],
+  imports: [RouterOutlet],
+  styleUrl: './main.component.scss',
 })
 export default class MainComponent implements OnInit {
-  private router = inject(Router);
-  private appPageTitleStrategy = inject(AppPageTitleStrategy);
-  private accountService = inject(AccountService);
+  private readonly accountService = inject(AccountService);
+
+  constructor() {
+    inject(ThemeService);
+  }
 
   ngOnInit(): void {
     // try to log in automatically
     this.accountService.identity().subscribe();
+  }
+
+  protected skipToMain(event: Event, mainContent: HTMLElement): void {
+    event.preventDefault();
+    mainContent.focus();
   }
 }

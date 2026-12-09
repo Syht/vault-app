@@ -5,6 +5,8 @@ import com.syht.vaultapp.api.model.LibraryProgressRequest;
 import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaType;
 import com.syht.vaultapp.api.model.ProgressState;
+import com.syht.vaultapp.api.request.CatalogWorkRequest;
+import com.syht.vaultapp.api.response.LibrarySummaryResponse;
 import com.syht.vaultapp.domain.LibraryEntry;
 import com.syht.vaultapp.domain.Media;
 import com.syht.vaultapp.domain.User;
@@ -15,9 +17,9 @@ import com.syht.vaultapp.security.SecurityUtils;
 import com.syht.vaultapp.service.CatalogWriteService.CatalogWork;
 import com.syht.vaultapp.service.LibraryWriteException.Reason;
 import com.syht.vaultapp.service.mapper.LibraryEntryMapper;
-import com.syht.vaultapp.service.mapper.MediaMapper;
 import com.syht.vaultapp.shared.TitleNormalizer;
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,8 +46,27 @@ public class LibraryService {
     private final CatalogReadService catalogReadService;
     private final CatalogWriteService catalogWriteService;
     private final LibraryEntryMapper libraryEntryMapper;
-    private final MediaMapper mediaMapper;
     private final TransactionTemplate transactions;
+
+    @Transactional(readOnly = true)
+    public LibrarySummaryResponse summarize() {
+        Map<String, Long> byStatus = new HashMap<>();
+        Map<String, Long> byMediaType = new HashMap<>();
+        for (ProgressState state : ProgressState.values()) {
+            byStatus.put(state.name(), 0L);
+        }
+        for (MediaType type : MediaType.values()) {
+            byMediaType.put(type.name(), 0L);
+        }
+        long total = 0;
+        for (var group : libraryEntryRepository.summarizeByUserId(currentUser().getId())) {
+            long count = group.getEntryCount();
+            total += count;
+            byStatus.merge(group.getProgressState().name(), count, Long::sum);
+            byMediaType.merge(group.getMediaType().name(), count, Long::sum);
+        }
+        return new LibrarySummaryResponse(total, byStatus, byMediaType);
+    }
 
     @Transactional(readOnly = true)
     public Page<LibraryEntryDTO> findAll(int page, int size, String title, MediaType mediaType, ProgressState progressState) {
@@ -80,7 +101,7 @@ public class LibraryService {
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public CatalogAddition createOrAdd(MediaDTO request) {
+    public CatalogAddition createOrAdd(CatalogWorkRequest request) {
         try {
             return createOrAddInTransaction(request);
         } catch (CatalogWriteException exception) {
@@ -92,7 +113,7 @@ public class LibraryService {
         }
     }
 
-    private CatalogAddition createOrAddInTransaction(MediaDTO request) {
+    private CatalogAddition createOrAddInTransaction(CatalogWorkRequest request) {
         return transactions.execute(status -> {
             User user = lockCurrentUser();
             CatalogWork work = catalogWriteService.findOrCreateForLibrary(request);
@@ -179,7 +200,7 @@ public class LibraryService {
     }
 
     private LibraryEntryDTO toDto(LibraryEntry entry) {
-        MediaDTO catalog = catalogReadService.toCatalogDto(Hibernate.unproxy(entry.getMedia(), Media.class), mediaMapper::toDto);
+        MediaDTO catalog = catalogReadService.toCatalogDto(Hibernate.unproxy(entry.getMedia(), Media.class));
         return libraryEntryMapper.toDto(entry, catalog);
     }
 

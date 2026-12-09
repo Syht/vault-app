@@ -15,19 +15,22 @@ import org.mapstruct.ReportingPolicy;
     unmappedTargetPolicy = ReportingPolicy.ERROR
 )
 interface MediaMappingConfig {
-    // The timestamp, search key, and persistence discriminator are managed internally.
-    @BeanMapping(ignoreUnmappedSourceProperties = { "creationDate", "normalizedTitle", "mediaType" })
+    // The timestamp and search key are managed internally.
+    @BeanMapping(ignoreUnmappedSourceProperties = { "creationDate", "normalizedTitle" })
     @Mapping(target = "overallRating", ignore = true)
     @Mapping(target = "inLibrary", ignore = true)
+    @Mapping(target = "mediaType", qualifiedByName = "mediaTypeDiscriminator")
     MediaDTO toDto(Media media);
 
-    @BeanMapping(ignoreUnmappedSourceProperties = { "overallRating", "inLibrary" })
+    @BeanMapping(ignoreUnmappedSourceProperties = { "overallRating", "inLibrary", "mediaType", "hasCover" })
     @Mapping(target = "creationDate", ignore = true)
+    @Mapping(target = "hasCover", ignore = true)
     Media toEntity(MediaDTO dto);
 
-    @BeanMapping(ignoreUnmappedSourceProperties = { "id", "genres", "overallRating", "inLibrary" })
+    @BeanMapping(ignoreUnmappedSourceProperties = { "id", "genres", "overallRating", "inLibrary", "mediaType", "hasCover" })
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "creationDate", ignore = true)
     @Mapping(target = "genres", ignore = true)
+    @Mapping(target = "hasCover", ignore = true)
     void replaceDetails(MediaDTO dto, @MappingTarget Media media);
 }

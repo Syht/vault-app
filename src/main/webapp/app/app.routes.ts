@@ -9,12 +9,42 @@ const routes: Routes = [
   {
     path: '',
     loadComponent: () => import('./home/home.component'),
-    title: 'home.title',
+    title: 'Home · Vault',
   },
   {
     path: '',
     loadComponent: () => import('./layouts/navbar/navbar.component'),
     outlet: 'navbar',
+  },
+  {
+    path: 'library',
+    canActivate: [UserRouteAccessService],
+    loadComponent: () => import('./library/library.component'),
+    title: 'My library · Vault',
+  },
+  {
+    path: 'catalog',
+    canActivate: [UserRouteAccessService],
+    loadComponent: () => import('./catalog/catalog.component'),
+    title: 'Catalog · Vault',
+  },
+  {
+    path: 'catalog/new',
+    canActivate: [UserRouteAccessService],
+    loadComponent: () => import('./catalog/catalog-work-form.component'),
+    title: 'Add a work · Vault',
+  },
+  {
+    path: 'catalog/:mediaId/edit',
+    canActivate: [UserRouteAccessService],
+    loadComponent: () => import('./catalog/catalog-work-form.component'),
+    title: 'Edit shared details · Vault',
+  },
+  {
+    path: 'catalog/:mediaId',
+    canActivate: [UserRouteAccessService],
+    loadComponent: () => import('./catalog/catalog-detail.component'),
+    title: 'Work details · Vault',
   },
   {
     path: 'admin',
