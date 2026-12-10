@@ -30,6 +30,8 @@ The command requires the backend port (8080 by default), Angular port 4200, and 
 
 On Windows, native development processes run in private Job Objects. If PowerShell cannot compile the small interop helper or Windows denies Job assignment, startup fails before the wrappers run. On Linux, cleanup uses private process groups; a child that deliberately leaves its group is outside that protection. Docker services remain independent of this cleanup.
 
+An intermittent Angular startup `AggregateError` observed before BrowserSync starts remains unexplained and is tracked in [#35](https://github.com/Syht/vault-app/issues/35); it was not reproduced during the latest manual acceptance.
+
 For debugging, the services can still be started individually:
 
 ```bash

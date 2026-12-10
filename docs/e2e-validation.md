@@ -15,4 +15,12 @@ The script creates a unique Compose project and PostgreSQL volume, uses random v
 
 The `--launcher` mode separately tests the official launcher and its supported image pair; it requires the launcher JAR and local `vaultapp:latest` and `postgres:16.4` images. `VAULT_LAUNCHER_JAR` overrides the launcher path. Do not replace an existing `vaultapp:latest` image for validation. The direct Compose browser scenario and official launcher smoke validate different boundaries.
 
-The browser scenario blocks external hostname resolution, but does not disconnect the host or server from the Internet. Full offline operation remains tracked in [#19](https://github.com/Syht/vault-app/issues/19). Do not interpret a browser DNS restriction as a full offline test.
+The browser scenario blocks external hostname resolution, but does not disconnect the host or server from the Internet. Do not interpret that browser DNS restriction as a full offline test.
+
+## Lot 5 acceptance
+
+- **Automated validation:** On revision `e0e1a5c9b38a3e4a1475f1c87e51a1433cca210c`, 198 backend unit and architecture tests, 306 PostgreSQL integration tests, and 388 frontend tests passed. OpenAPI generation, Checkstyle, Spotless, ESLint, Prettier, the Angular production build and `git diff --check` passed. A pre-existing Windows JAR lock prevented the combined Maven lifecycle; integration tests and Jib succeeded through separate goals.
+- **Agent integrated acceptance:** A uniquely tagged Jib image and a fresh isolated PostgreSQL database were used with two accounts, Mailpit and real providers. Search, preview, confirmed import and attribution were exercised in Angular for Frieren, Berserk, Dune (including an optional edition), La Foire aux immortels, Interstellar and Breaking Bad. Reuse, cover isolation, provenance, restart and tracking were checked. With the backend's outbound network actually disconnected, stored works remained accessible and local tracking editable; this did not disconnect the host.
+- **User manual acceptance:** All 42 functional checks passed on `localhost:4200`, including the six media types, covers, attribution, account isolation and ratings. The user disconnected the host from the Internet, verified offline use, restart and persistence, then confirmed provider searches resumed after reconnection. The user also validated `npm run dev:start` after its process-cleanup correction.
+
+These are distinct validations, not a claim that the committed Lot 4 browser script automatically runs the Lot 5 real-provider or host-disconnection scenarios. Remaining release checks are tracked in [#19](https://github.com/Syht/vault-app/issues/19).

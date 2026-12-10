@@ -121,7 +121,7 @@ The existing catalog has a shared cover. A personal cover belongs only to its li
 
 ## 3. Work Discovery and Addition
 
-**Approved future import behavior:** External search is voluntary; local search remains independent. Results are transient until confirmation. Users can edit metadata before and after import, use imported works offline, and missing covers never block import. Do not silently overwrite an existing work, refresh metadata automatically, or include external ratings in Vault averages. Preserve external identifiers and required provenance; a matching reference differs from an actual source of imported data. Open Library (books) and TVmaze (series) are selected; Wikidata (manga and movies) requires further integration-time sampling. Anime and comics choices remain conditional; see the [L5.0 study](external-metadata-providers.md).
+**Implemented import behavior:** External search is voluntary; local search remains independent. Results are transient until confirmation. Users can edit metadata before and after import, use imported works offline, and missing covers never block import. Existing works are not silently overwritten, metadata is not automatically refreshed, and external ratings do not enter Vault averages. External identifiers and provenance are preserved; a matching reference differs from a source actually used. Open Library supplies books, TVmaze supplies series, and Wikidata supplies anime, manga, comics and movies. See the [provider assessment](external-metadata-providers.md).
 
 Vault should make adding works to a personal library as simple as possible.
 

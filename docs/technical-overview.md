@@ -154,7 +154,7 @@ Authenticated catalog provenance reads expose persisted imported-field rights; m
 
 ### External references and personal covers (Lot 5)
 
-L5.1 associates multiple provider references with one work and distinguishes matching-only references from imported field provenance. Provider image license and attribution storage are deferred to the first adapter authorized to import artwork. Search is explicit; imported data is editable, never automatically refreshed, available offline, and cannot silently overwrite existing shared metadata. External ratings are excluded. [Provider evaluation](external-metadata-providers.md) records conditional choices and unresolved rights.
+L5.1 associates multiple provider references with one work and distinguishes matching-only references from imported field provenance. Provider image license and attribution storage are deferred to the first adapter authorized to import artwork. Search is explicit; imported data is editable, never automatically refreshed, available offline, and cannot silently overwrite existing shared metadata. External ratings are excluded. [Provider evaluation](external-metadata-providers.md) records the historical comparison, final selection and unresolved image rights.
 
 L5.2 adds an optional owner-only personal cover associated with a library entry, alongside the existing shared cover, with priority personal, shared, placeholder. Deleting the entry removes only its personal image. Image rights must be verified before any automatic download; manual shared images require suitable rights. Use the existing image processor and authenticated binary transport, with account-isolated cache and authorization including conditional responses. Read DTOs must not include bytes or require unnecessary binary column loads. Personal covers are implemented on the feature branch; automatic provider artwork import remains future work.
 
@@ -176,7 +176,7 @@ Integrated validation exercised the Angular journeys with Mailpit, resend, expir
 - **Password recovery limitation.** Resetting a password does not revoke JWTs already issued to that account; they remain valid until expiration. Per-account revocation is deferred for reassessment in Lot 6.
 - **SMTP behavior.** With SMTP absent or unreachable, Spring can start and reach readiness. With no SMTP transport configured, registration returns HTTP 503 with `error.registration.mailUnavailable` before writing an account. Password reset requests keep a uniform response and leave stored reset state unchanged. Activation uses a six-digit email code and supports a limited resend when asynchronous delivery fails. An unconfirmed registration reserves its login until activation or administrative deletion; there is no automatic purge.
 
-Local account, catalog, and library operations do not depend on external providers. External discovery is attempted only when connectivity is available. Results from providers remain temporary until the user confirms adding a work. Open Library and TVmaze adapters support books and series on the feature branch; Wikidata supports manga, movies, anime and comics with bounded type-specific qualification. Wikidata provides anime and comics on the feature branch. Provider-specific metadata handling remains subject to rights and design decisions.
+Local account, catalog, and library operations do not depend on external providers. External discovery is attempted only when connectivity is available. Results from providers remain temporary until the user confirms adding a work. Open Library and TVmaze support books and series on the feature branch; Wikidata supports manga, movies, anime and comics with bounded type-specific qualification. Provider-specific metadata handling remains subject to applicable rights and attribution.
 
 Errors should preserve this separation: provider unavailability must not be reported as failure of local catalog access, and a local validation or persistence error should be distinguishable from an external search failure. Exact error messages and validation rules belong to later design.
 
@@ -250,9 +250,8 @@ The Functional Overview remains the source of functional scope. The following it
 
 - Detailed search, filtering, and sorting behavior beyond the minimum filters by media type and consumption status.
 - Representation of uncommon work variants, including individual editions of a book.
-- External providers and the media categories and metadata each supports.
 - Whether related adaptations, remakes, or reboots should be linked for navigation, beyond treating them as separate works.
 - Android's local runtime and storage integration.
 - The application hosting and access model required to realize the validated future option of remotely hosted PostgreSQL for multi-user or multi-device access.
 
-No framework change, detailed schema, endpoint design, provider, Android runtime, remote topology, or cross-installation synchronization is approved by this overview.
+The selected providers and implemented endpoints are described above. Android runtime, remote topology and cross-installation synchronization remain future decisions.
