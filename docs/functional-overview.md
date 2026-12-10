@@ -1,6 +1,6 @@
 # Vault – Functional Overview
 
-> **Status:** Functional target. The Java implementation of Lots 1–5 was retired and remains available as a historical baseline; the Rust/Tauri foundation is in progress, while functional reconstruction remains to be implemented. Local profiles below supersede Java account and authentication flows. See the [roadmap](roadmap.md) and [L6.2a](l6-2a-target-architecture.md).
+> **Status:** Functional target. The Java implementation of Lots 1–5 was retired and remains available as a historical baseline; the Rust/Tauri foundation is complete, while functional reconstruction remains to be implemented. Local profiles below supersede Java account and authentication flows. See the [roadmap](roadmap.md) and [L6.2a](l6-2a-target-architecture.md).
 
 ## 1. Product Vision
 
@@ -423,4 +423,4 @@ A user can remove a work from their library, which ends their personal tracking 
 
 ## 10. Current Project State
 
-Lots 1–5 delivered the Java/Spring Boot, Angular and PostgreSQL behavioral baseline, including catalog, libraries, covers, dashboard and external providers. That code was retired in L6.3a and remains available in the historical reference. The Rust/Tauri foundation is in progress; the SQLite-backed application and its functional reconstruction are not yet implemented. L6.2a and L6.2b define the target and reconstruction plan; see the [roadmap](roadmap.md) for progress. Portable exchange, backup, restoration and synchronization are outside Lot 6.
+Lots 1–5 delivered the Java/Spring Boot, Angular and PostgreSQL behavioral baseline, including catalog, libraries, covers, dashboard and external providers. That code was retired in L6.3a and remains available in the historical reference. The Rust/Tauri foundation is complete; the SQLite-backed application and its functional reconstruction are not yet implemented. L6.2a and L6.2b define the target and reconstruction plan; see the [roadmap](roadmap.md) for progress. Portable exchange, backup, restoration and synchronization are outside Lot 6.

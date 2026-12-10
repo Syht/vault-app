@@ -1,6 +1,6 @@
 # L6.3b validation record
 
-Status: in progress; L6.3b is not yet accepted. This record distinguishes observations from outstanding checks. The application is a foundation, not functional parity.
+Status: complete and accepted; L6.3b provides the native foundation. This record distinguishes observations from outstanding checks. The application is a foundation, not functional parity.
 
 ## Observations from the interrupted session
 
@@ -49,7 +49,7 @@ Connect an ARM64 Android device with USB debugging authorized. From the reposito
 
 Confirm that `adb devices` lists an authorized device before installation. `install -r` replaces an existing installation of the same application ID while retaining its data; this debug package may conflict with an app signed using another key. Expect the Vault screen and `Version 0.1.0`, close and reopen it, and verify that it starts normally. No database or business functionality is expected. The APK above was built for the current commit; no device was connected during automated validation.
 
-GitHub CI results and the completed manual acceptance are recorded below. L6.3b remains in progress pending a successful GitHub CI run.
+GitHub CI results and the completed manual acceptance are recorded below.
 
 ## Owner manual acceptance
 
@@ -67,7 +67,7 @@ The owner reported all 12 checks passed on the current foundation:
 
 `chrono` is not a direct workspace dependency. The lockfile lists it under `serde_with` 3.25.0, which is reached through Tauri's `tauri-utils`; `serde_with` declares the `chrono` integration optional. Both `cargo tree -i chrono --workspace --target all` and the same query with all workspace features return no active reverse dependency. Thus the warning applies to a package retained in the lockfile, not an observed active dependency for the checked workspace features and targets. This does not guarantee absence in future configurations or of other advisories. No dependencies were altered or warnings suppressed.
 
-GitHub Actions run 48648676973 on `67de8c8` failed: Windows Prettier reported 18 files, and Ubuntu Rust test `existing_lock_excludes_a_canonical_alias_but_not_another_directory` failed on reacquiring the lock. The cause has not yet been established. The local working tree also contains pre-existing deletions of `.github/workflows/ci.yml` and `.github/dependabot.yml`; they were preserved. GitHub's active `main` ruleset has no named required status checks, so it does not enforce the foundation checks. The workflow and these failures require resolution and a successful GitHub run before closure.
+GitHub Actions run 48648676973 on `67de8c8` failed: Windows Prettier reported 18 files, and Ubuntu Rust test `existing_lock_excludes_a_canonical_alias_but_not_another_directory` failed on reacquiring the lock. The cause has not yet been established. The local working tree also contains pre-existing deletions of `.github/workflows/ci.yml` and `.github/dependabot.yml`; they were preserved. GitHub's active `main` ruleset has no named required status checks, so it does not enforce the foundation checks. These failures were corrected and the successful follow-up run is recorded below.
 
 ## CI failure analysis and local corrections
 
@@ -76,10 +76,16 @@ GitHub run 48648676973 failed on commit `67de8c8`; the restored workflow and Dep
 - Ubuntu: the lock reacquisition test raced with the separate process-termination test. Linux tracing reproduced a child inheriting the locked file descriptor between `fork` and `execve`, so dropping the parent's descriptor did not yet release `flock`. The unmodified test binary failed 79 of 1,000 parallel runs under WSL and passed 100 isolated and 100 serial runs. A test-only mutex now synchronizes these two tests; production locking and all assertions remain unchanged. After the change, the integrated WSL suite passed (5 tests; one helper ignored and used by its parent), followed by 1,000 parallel passes and 25 passes with delayed `execve`. Windows workspace tests also passed (5 tests). Future tests spawning children in this binary must participate in this synchronization.
 - Windows: Prettier reported 18 files, while the local checkout used LF and passed. A CRLF copy reproduces the Prettier failure. The runner log does not record its Git line-ending configuration, so CRLF checkout is the supported explanation rather than directly observed proof. Git attributes now force LF for frontend text and its EditorConfig declares LF. Local Prettier passes; a checkout simulation with `core.autocrlf=true` produced LF for checked frontend files and passed targeted formatting checks.
 
-The focused independent review approved the changes. `cargo fmt --all -- --check` and `git diff --check` passed. No corrected GitHub run has yet occurred; L6.3b remains in progress.
+The focused independent review approved the changes. `cargo fmt --all -- --check` and `git diff --check` passed. The corrected GitHub run succeeded as recorded below.
 
 ## Repository-wide line endings
 
 The repository convention is UTF-8 and LF. The general Git attribute is `* text=auto eol=lf`; binary overrides remain in place. The root EditorConfig declares UTF-8/LF, the frontend EditorConfig inherits it, and Prettier explicitly uses LF. No CRLF exception is currently required by the repository.
 
 Prettier passed. A `core.autocrlf=true` checkout-index simulation checked all 107 tracked paths: no text file contained CRLF and binary contents matched the index. Local tracked text files were normalized without functional changes, except four existing agent TOML files in the sandbox-protected `.codex` directory; their current working copies still use CRLF, while a future checkout follows the LF attributes. No Git configuration was changed. The lock tests were not repeated. The restored GitHub files remain untracked and untouched. GitHub CI remains to run on the corrected revision.
+
+## Final acceptance
+
+L6.3b is complete and accepted by the owner. GitHub Actions [Foundation validation run 48660581726](https://github.com/Syht/vault-app/actions/runs/48660581726) succeeded for Windows and Ubuntu on pushed commit `d5c11c50773c442a16954310c5ba8d04f2c8a33a`. The owner approved all 12 manual Windows, WSLg and Android checks recorded above. Independent review approved the foundation and focused CI fixes.
+
+Residual limitations remain: the `chrono` unmaintained advisory concerns an inactive lockfile entry, Gradle reports deprecated APIs before Gradle 10, WSLg is not native Linux release qualification, and automatic foreground activation is deferred to Lot 7. The main ruleset does not name required status checks. Security and confidentiality checks must be extended as new functionality is introduced.

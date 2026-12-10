@@ -1,6 +1,6 @@
 # Vault Technical Overview
 
-> **Status:** L6.3a retired the historical application and prototype. L6.3b initializes the Angular and Rust/Tauri foundation; SQLite and business functionality remain future increments.
+> **Status:** L6.3a retired the historical application and prototype. L6.3b completed the Angular and Rust/Tauri foundation; SQLite and business functionality remain future increments.
 
 The [functional overview](functional-overview.md) defines product behavior. [L6.2a](l6-2a-target-architecture.md) is the authoritative approved target architecture and data model; [L6.2b](l6-2b-porting-plan.md) defines the reconstruction and validation plan. ADRs record the product, runtime and persistence decisions. The tag `legacy-java-v0.1.0` and the read-only `../vault-app-legacy` worktree preserve the historical source, contracts and tests.
 
