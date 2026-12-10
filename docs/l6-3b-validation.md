@@ -24,3 +24,47 @@ Recheck changed frontend and native code, generated contracts, independent revie
 - Final WSLg/X11 smoke: concurrent launch exited 2, two different data directories ran simultaneously, restart succeeded, and an unavailable data path exited 1. The checks included an XDG data path containing spaces. The rendered IPC version was not inspected on Linux.
 - Final Windows frontend lint, Prettier, three Vitest tests and production build passed with Node 26.15.0.
 - The independent reviewer approved the code and the CI ordering correction. The GitHub workflow has not yet run. Android device startup, Linux rendered IPC, Windows data paths with spaces, actual development/distribution separation and desktop release builds remain to validate. Rust advisory audit is unavailable because cargo-audit is not installed.
+
+## Targeted follow-up — 2026-12-10, commit 67de8c8
+
+- npm audit scanned the resolved lockfile and reported zero known vulnerabilities. Rust `cargo audit` scanned 410 locked crates and returned success with one unmaintained warning: `chrono` 0.4.46, RUSTSEC-2026-0543; no fixed upgrade was reported. These databases cannot guarantee the absence of unknown vulnerabilities.
+- The Android aarch64 debug APK was rebuilt successfully from the current revision, with the locked Rust dependencies. SHA-256: `8278EDB751FF78190D9A9F6606E79C2692512C76F2417B6E3CB9F43BC2CEEC54`. It identifies as `com.syht.vault` version 0.1.0, minimum Android API 24. Gradle reports deprecated APIs before Gradle 10. No device was attached and no Android runtime test was performed.
+- Windows release build succeeded. Windows smoke with test data paths containing spaces verified two independent directories, simultaneous instances, explicit contention and exit 2, normal exit and restart. WSLg/X11 visually displayed the IPC version `0.1.0`. Linux release compilation succeeded. The earlier cross-process termination tests remain valid for this unchanged revision.
+- Windows release build passed using `npm --prefix frontend run tauri -- build --no-bundle -- --locked`. The tested executable is `target/release/vault-tauri.exe`; the test used an isolated Tauri data-directory override. Linux release passed with `cargo build --offline --locked --release -p vault-tauri --bin vault-tauri --features custom-protocol`. The tested Linux executable is `/var/tmp/vault-l63b-native-release-20261210/vault-distribution` inside WSL. These are native builds, not installers.
+- WSLg/X11 ran distribution and development variants simultaneously with the exact development overlay, distinct identifiers and locks in an XDG data path with spaces. Both windows displayed `Version 0.1.0`. A local HTTP server served the development bundle; `ng serve` and HMR were not exercised in this test.
+
+## Manual acceptance procedure (completed; results below)
+
+From the repository root in PowerShell, run `./target/release/vault-tauri.exe`. Expect the Vault window and `Version 0.1.0`; launch it again while open and expect the explicit already-running message. Close both and check that Vault starts again. The executable is the current Windows distribution build.
+
+From the same root in PowerShell, run `wsl -d Ubuntu --exec /var/tmp/vault-l63b-native-release-20261210/vault-distribution` in a WSLg session. Expect Vault and `Version 0.1.0`, then check the concurrent-launch message and restart as above. The executable is a local WSL test artifact; `/var/tmp` is not a permanent distribution location.
+
+Connect an ARM64 Android device with USB debugging authorized. From the repository root in PowerShell run:
+
+```powershell
+& 'D:\Sdk\platform-tools\adb.exe' devices
+& 'D:\Sdk\platform-tools\adb.exe' install -r 'crates\vault-tauri\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk'
+& 'D:\Sdk\platform-tools\adb.exe' shell monkey -p com.syht.vault -c android.intent.category.LAUNCHER 1
+```
+
+Confirm that `adb devices` lists an authorized device before installation. `install -r` replaces an existing installation of the same application ID while retaining its data; this debug package may conflict with an app signed using another key. Expect the Vault screen and `Version 0.1.0`, close and reopen it, and verify that it starts normally. No database or business functionality is expected. The APK above was built for the current commit; no device was connected during automated validation.
+
+GitHub CI results and the completed manual acceptance are recorded below. L6.3b remains in progress pending a successful GitHub CI run.
+
+## Owner manual acceptance
+
+The owner reported all 12 checks passed on the current foundation:
+
+| Platform | Checks passed |
+| --- | --- |
+| Windows | Launch, version 0.1.0, second launch refused with an explicit message, restart after closure. |
+| Linux / WSLg | Launch, version 0.1.0, second launch refused with an explicit message, restart after closure. |
+| Android | APK installation, launch, version 0.1.0, closure and reopening. |
+
+## Dependency audit clarification and GitHub CI
+
+`cargo-audit` is installed at the user's Cargo bin directory. The prior audit and the current `Cargo.lock` refer to the same Git blob (`1731c56bd3f8de17f456fb22baec9db2ce002fc8`), identical to commit `67de8c8`. A repeat using the locally available advisory database reports the same unmaintained warning RUSTSEC-2026-0543 for `chrono` 0.4.46. Audit scans the entire lockfile, including packages not selected in the active dependency graph.
+
+`chrono` is not a direct workspace dependency. The lockfile lists it under `serde_with` 3.25.0, which is reached through Tauri's `tauri-utils`; `serde_with` declares the `chrono` integration optional. Both `cargo tree -i chrono --workspace --target all` and the same query with all workspace features return no active reverse dependency. Thus the warning applies to a package retained in the lockfile, not an observed active dependency for the checked workspace features and targets. This does not guarantee absence in future configurations or of other advisories. No dependencies were altered or warnings suppressed.
+
+GitHub Actions run 48648676973 on `67de8c8` failed: Windows Prettier reported 18 files, and Ubuntu Rust test `existing_lock_excludes_a_canonical_alias_but_not_another_directory` failed on reacquiring the lock. The cause has not yet been established. The local working tree also contains pre-existing deletions of `.github/workflows/ci.yml` and `.github/dependabot.yml`; they were preserved. GitHub's active `main` ruleset has no named required status checks, so it does not enforce the foundation checks. The workflow and these failures require resolution and a successful GitHub run before closure.
