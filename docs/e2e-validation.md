@@ -1,5 +1,7 @@
 # Integrated browser validation
 
+> **Historical context:** Historical Java/HTTP validation and evidence for the tagged baseline. These commands do not validate the future native reconstruction.
+
 The `scripts/e2e/vault-local.cjs` scenario exercises the built application against PostgreSQL and Mailpit in an isolated Compose project. It uses two accounts and a real Edge browser to check account activation and recovery, catalog creation and reuse, cover upload, library tracking, rating, shared metadata and mean, dashboard, removal and deletion, then restarts the isolated application to check persistence. Mouse and emulated touch rating gestures are exercised; emulation is not a physical touch-device test.
 
 ## Prerequisites and execution

@@ -1,5 +1,7 @@
 # Vault – Functional Overview
 
+> **Status:** Functional target. The Java implementation of Lots 1–5 remains present as a historical baseline; the approved Rust/Tauri reconstruction has not yet been implemented. Local profiles below supersede Java account and authentication flows. See the [roadmap](roadmap.md) and [L6.2a](l6-2a-target-architecture.md).
+
 ## 1. Product Vision
 
 ### 1.1. Purpose
@@ -45,7 +47,7 @@ The list of supported media types may evolve over time.
 
 ## 2. Core Concepts
 
-Vault relies on three main concepts: the shared catalog, user accounts, and personal libraries.
+Vault relies on three main concepts: the shared catalog, local profiles, and personal libraries.
 
 Understanding their separation is essential to understanding the intended behavior of the application.
 
@@ -59,7 +61,7 @@ A catalog entry represents a work independently of any particular user's consump
 
 For example, a catalog entry may contain information such as its title, media type, description, release information, or other relevant metadata.
 
-The catalog should not be populated with every work returned by an external search. A new work is stored in the shared catalog when a user confirms adding it to a personal library.
+The catalog should not be populated with every work returned by an external search. A user may create a work directly in the shared catalog. A library addition can instead create a new work or reuse an existing catalog entry on confirmation.
 
 This approach is intended to prevent unnecessary data storage and keep the catalog focused on works that are genuinely relevant to its users.
 
@@ -81,17 +83,9 @@ Removing a work from a personal library does not remove it from the shared catal
 
 The application should therefore distinguish between information describing the work itself and information describing an individual user's relationship with that work.
 
-### 2.2. User Accounts
+### 2.2. Local profiles
 
-Vault retains an account and authentication system.
-
-Multiple accounts can coexist within the same application installation. Accounts are local to that installation, and signing in to an existing account must not require a remote server or an Internet connection.
-
-Registration requires email confirmation with a six-digit code; the user sets a password when activating the account. Password recovery also uses an emailed six-digit code and requires a working email transport; a local development mailbox does not require Internet access. An activated account can sign in offline while the local services are available.
-
-Each account has its own personal library, while all accounts share the same local catalog.
-
-Account management is part of the intended product. Initially, all users have the same administrative and maintenance rights; differentiated roles are a possible future evolution, not an initial requirement.
+Multiple local profiles share one installation's catalog and have separate libraries. Profiles are organizational contexts, not authentication or security boundaries; they have no password or email confirmation, and users may switch freely. When no profile exists, offer creation; remember and reopen the last used profile. If it is unavailable, select the only remaining profile or offer a choice. Confirm deletion, prohibit deleting the last profile and atomically remove its personal data while preserving the shared catalog and other profiles. If the active profile is deleted, transition coherently to a remaining profile. Shared means reflect deleted ratings. See [L6.2a](l6-2a-target-architecture.md) for stale-context protection.
 
 ### 2.3. Personal Libraries
 
@@ -117,11 +111,11 @@ Neither user's personal information should overwrite or affect the other's.
 
 ### Personal and shared covers
 
-The existing catalog has a shared cover. A personal cover belongs only to its library entry and is deleted with that entry; adding, replacing or deleting it never changes the shared cover. For the signed-in account, display personal cover first, then shared cover, then a placeholder. For manual creation, prefer a personal cover by default with an explicit shared-cover choice. A user may supply an image for lawful private use; shared manual images require appropriate rights. No provider image may be downloaded automatically when its rights are unknown, even for personal storage. Provider images in the shared catalog require verified sharing rights and preserved provenance, license and attribution. Personal covers are implemented and integrated into `main`; provider artwork import remains future work.
+The existing catalog has a shared cover. A personal cover belongs only to its library entry and is deleted with that entry; adding, replacing or deleting it never changes the shared cover. For the active profile, display personal cover first, then shared cover, then a placeholder. For manual creation, prefer a personal cover by default with an explicit shared-cover choice. A user may supply an image for lawful private use; shared manual images require appropriate rights. No provider image may be downloaded automatically when its rights are unknown, even for personal storage. Provider images in the shared catalog require verified sharing rights and preserved provenance, license and attribution. Personal covers were implemented in the Java baseline and are planned for reconstruction; verified-rights provider artwork import remains future work.
 
 ## 3. Work Discovery and Addition
 
-**Implemented import behavior:** External search is voluntary; local search remains independent. Results are transient until confirmation. Users can edit metadata before and after import, use imported works offline, and missing covers never block import. Existing works are not silently overwritten, metadata is not automatically refreshed, and external ratings do not enter Vault averages. External identifiers and provenance are preserved; a matching reference differs from a source actually used. Open Library supplies books, TVmaze supplies series, and Wikidata supplies anime, manga, comics and movies. See the [provider assessment](external-metadata-providers.md).
+**Java baseline and target discovery behavior:** External search is voluntary; local search remains independent. Results are transient until confirmation. Users can edit metadata before and after import, use imported works offline, and missing covers never block import. Existing works are not silently overwritten, metadata is not automatically refreshed, and external ratings do not enter Vault averages. External identifiers and provenance are preserved; a matching reference differs from a source actually used. Open Library supplies books, TVmaze supplies series, and Wikidata supplies anime, manga, comics and movies. See the [provider assessment](external-metadata-providers.md).
 
 Vault should make adding works to a personal library as simple as possible.
 
@@ -153,7 +147,7 @@ A result from an external source must not be stored in the local catalog automat
 
 If the same work is already present in the local catalog, Vault should reuse the existing entry.
 
-The exact external providers, supported information, and data retrieval mechanisms remain to be determined during the technical and architectural design phases.
+The approved port uses Open Library, TVmaze and Wikidata; provider mappings, terms and rights must be verified during their respective increments.
 
 ### 3.2. Manual Work Creation
 
@@ -163,7 +157,7 @@ Manual creation must also remain available when external services are unavailabl
 
 The user should be able to provide the information necessary to identify and describe the work.
 
-The newly created work is stored in the shared local catalog and added to the user's personal library.
+Direct catalog creation stores the work in the shared catalog and rejects an identity duplicate. Creation from a personal library creates and adds the work atomically, or reuses a matching existing work without overwriting its shared data.
 
 External sources are therefore optional conveniences rather than prerequisites for using Vault.
 
@@ -177,7 +171,7 @@ This applies whether the work was originally created manually or imported using 
 
 The goal is to maintain one shared representation of a given work within an application installation, avoiding unnecessary duplicates. If the work is already in the current user's library, the application should show that distinction rather than add it again.
 
-A work is unique within an installation by its normalized title, media type, and release date. An unknown release date remains absent and participates in the identity as the unknown-date case: only one work with the same normalized title and media type may have an unknown date. Titles are compared without case or redundant Unicode whitespace while preserving accents and punctuation. The exact normalization rules are recorded in the [Technical Overview](technical-overview.md#catalog-identity-and-portable-title-comparison).
+A work is unique within an installation by its normalized title, media type, and release date. An unknown release date remains absent and participates in the identity as the unknown-date case: only one work with the same normalized title and media type may have an unknown date. Titles are compared without case or redundant Unicode whitespace while preserving accents and punctuation. The exact normalization rules are recorded in the [L6.2a target design](l6-2a-target-architecture.md#identity-and-atomic-operations).
 
 ---
 
@@ -187,7 +181,7 @@ Personal consumption tracking is the central feature of Vault.
 
 Users should be able to organize their personal libraries according to their current relationship with each work.
 
-Users must be able to find and organize works in their libraries as those libraries grow. Searching, filtering, and sorting are important capabilities. Filtering by media type and consumption status is a minimum functional need; the exact search behavior, filters, and sort options remain to be defined.
+The catalog supports title search and filters by media type, publication status and genre. The personal library supports title search and filters by media type and consumption status. Results use stable normalized-title ordering with an identifier tie-break and pagination; title matching is literal, including `%` and `_`. Preserve the historical behavior described in L6.2a and L6.2b.
 
 ### 4.1. Consumption Status
 
@@ -303,7 +297,7 @@ It must not depend on a remote application server or a permanently available ext
 
 Each application installation manages its own local data.
 
-The way local data is stored or managed is a future design decision. This requirement does not prescribe a technical implementation.
+The approved target uses embedded SQLite; its reconstruction is not yet implemented.
 
 ### 6.2. Local Data Persistence
 
@@ -311,7 +305,7 @@ All application data must be stored locally and persist between application rest
 
 Closing and reopening Vault must not result in the loss of:
 
-- User accounts.
+- Local profiles.
 - The shared catalog.
 - Personal libraries.
 - Consumption statuses.
@@ -327,7 +321,7 @@ Core application features must remain available without an Internet connection.
 
 When offline, users should still be able to:
 
-- Sign in to an existing local account and access their personal library.
+- Select a local profile and access its personal library.
 - Browse their locally stored catalog.
 - Find works in their library, including works marked Finished or Dropped.
 - Change consumption statuses.
@@ -358,22 +352,7 @@ The local catalog and personal libraries must remain independent of those servic
 
 ## 7. Target Platforms and Data Isolation
 
-Vault is initially developed as a web application for Windows and Linux. A standalone Android application for maintaining and consulting a personal library is a major long-term product objective.
-
-Each target platform, including Android, should be evaluated against the same fundamental requirements:
-
-- The application operates autonomously.
-- Its data is stored locally.
-- Data persists between application restarts.
-- Core features remain available offline.
-- External services are optional.
-- Multiple accounts can use the same installation, sharing its catalog while keeping their personal libraries independent.
-
-Separate installations own separate local data. A centralized service or automatic synchronization between installations is not part of the current functional scope.
-
-Within a single installation, however, multiple user accounts can coexist and share the same local catalog while maintaining independent personal libraries.
-
-The technical approach used to support these principles across platforms remains an architectural decision.
+The approved standalone target is Windows, Linux and Android. Lot 6 validates parity on all three platforms; Lot 8 covers further Android adaptations and delivery. Each installation owns its local data and supports offline core workflows. Profiles on an installation share the catalog but have independent personal libraries; they do not prevent another person using the installation from accessing those libraries. Separate installations do not synchronize automatically. Rust, Tauri and SQLite are approved target choices, not yet the implemented application.
 
 ---
 
@@ -384,7 +363,7 @@ Vault's initial objective is to provide a reliable and convenient way to maintai
 The initial scope focuses on:
 
 - Managing a shared catalog of works.
-- Supporting multiple user accounts within one installation.
+- Supporting multiple local profiles within one installation.
 - Maintaining independent personal libraries.
 - Searching the local catalog and, when online, external sources.
 - Adding works through external discovery or manual creation, including offline creation.
@@ -409,9 +388,8 @@ The following capabilities are outside the initial functional scope:
 
 The following details remain open and must not be treated as settled rules:
 
-- Detailed search, filtering, and sorting behavior beyond the minimum filters by media type and consumption status.
 - Whether and how uncommon variants, such as individual editions of a book, should be represented when their differences matter to a user.
-- Which external services will be used and which media categories they will support; these choices belong to future design.
+- Future changes to provider choices and their terms; the current port scope uses Open Library, TVmaze and Wikidata as described in L6.2b.
 
 These topics may be revisited as Vault evolves.
 
@@ -431,7 +409,7 @@ Without an Internet connection, a user can enter the information needed to ident
 
 ### Adding a work already in the catalog
 
-A user finds a work in the local catalog. Vault indicates whether it is already in that user's library. If it is only followed by another account, the user can add the existing catalog work to their own library without creating a duplicate.
+A user finds a work in the local catalog. Vault indicates whether it is already in that user's library. If it is only followed by another profile, the user can add the existing catalog work to their own library without creating a duplicate.
 
 ### Tracking, finishing, and resuming a work
 
@@ -445,6 +423,4 @@ A user can remove a work from their library, which ends their personal tracking 
 
 ## 10. Current Project State
 
-This document defines the intended functional behavior. Lot 4 is integrated in `main`, including local catalog, personal library, dashboard, per-account progress and ratings, shared metadata and manual work management.
-
-External discovery providers are implemented; standalone Android is future work. Full host-and-server offline validation remains a release follow-up. See the [roadmap](roadmap.md) and [technical overview](technical-overview.md) for delivery status and technical constraints.
+Lots 1–5 delivered the Java/Spring Boot, Angular and PostgreSQL behavioral baseline, including catalog, libraries, covers, dashboard and external providers. That code remains in the repository pending L6.3a retirement. The approved Rust/Tauri/SQLite application is not yet implemented. L6.2a and L6.2b define the target and reconstruction plan; see the [roadmap](roadmap.md) for progress. Portable exchange, backup, restoration and synchronization are outside Lot 6.

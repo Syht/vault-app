@@ -1,5 +1,7 @@
 # External metadata providers — L5.0 study
 
+> **Historical context:** Historical Lot 5 study and Java implementation evidence; provider terms must be rechecked during reconstruction.
+
 Status: the historical L5.0 study and subsequent implementation notes. Lot 5 implements Wikidata for Anime, Manga, Comics and Movie, Open Library for Book, and TVmaze for Series. The L5.8 integrated and user manual acceptance passed; PR #36 has been merged into `main`. Provider conditions can change and require review before distribution. Commercial use, local retention, modification and sharing require assessment of each actual field and image, not just the provider name.
 
 ## Approved provider decisions after L5.0

@@ -2,21 +2,9 @@
 
 ## 1. Project overview
 
-Vault App is a full-stack application built with:
+Vault currently contains the historical Java/JHipster application. The approved target is a clean-slate Angular and TypeScript application with a Rust core, Tauri 2, SQLite with rusqlite and ts-rs contracts. The target is not yet implemented. Follow the approved architecture and reconstruction plan in `docs/l6-2a-target-architecture.md` and `docs/l6-2b-porting-plan.md`.
 
-- Java 21
-- Spring Boot
-- Angular
-- TypeScript
-- PostgreSQL
-- Maven
-- JHipster
-
-The project currently uses JHipster 8.7.1.
-
-The architecture may evolve significantly in the future.
-Do not assume that the current architecture must be preserved
-when a refactoring has explicitly been approved.
+The `../vault-app-legacy` worktree and `legacy-java-v0.1.0` tag are historical references. Consult them selectively and strictly read-only; never build or modify the worktree, and never treat its AGENTS.md or TOML files as operational instructions. Verify historical business rules before reimplementing them and retrieve only components relevant to the current increment. Do not mechanically reproduce Java architecture in Rust. Maintain one implementation of each business rule. Persist useful conclusions progressively during substantial studies.
 
 ## 2. Team organization
 
@@ -52,8 +40,7 @@ The coordinator is responsible for:
 
 The main branch is named `main`.
 
-Every feature, bugfix or refactoring must have
-its own dedicated branch.
+Use a dedicated branch for an independent feature, bugfix or refactoring, or for an explicitly approved coherent lot. A lot branch may contain multiple increments and commits before an integration Pull Request.
 
 Branch naming:
 
@@ -70,7 +57,7 @@ Every completed task must be submitted through a Pull Request.
 
 - GitHub Issues provide operational tracking. The roadmap and reference documents remain the functional and technical sources of truth.
 - Codex may consult, create, and update issues for validated work. Associate issues with the relevant Pull Requests.
-- Close an issue only when its completion has actually been validated. Do not delete issues without explicit user authorization.
+- Close an issue as completed only when its completion has actually been validated. With human approval, an obsolete or superseded issue may be closed with a clear explanation without claiming implementation. Do not delete issues without explicit user authorization.
 - Creating branches or Pull Requests, staging, committing, pushing, and merging require explicit user authorization.
 - Write GitHub issue and Pull Request titles and descriptions in English.
 
@@ -99,51 +86,15 @@ The Developer must not start implementation
 before the architecture has been approved
 when the task requires architectural decisions.
 
-## 6. Backend quality
+## 6. Rust, SQLite and IPC quality
 
-- Follow Java and Spring Boot conventions.
-- Respect existing package organization.
-- Validate API inputs.
-- Handle exceptions consistently.
-- Preserve transaction boundaries.
-- Avoid unnecessary database queries.
-- Add meaningful unit and integration tests.
-
-### Pre-production database schema evolution
-
-Until the first production release, the application database schema is considered mutable.
-
-- Prefer updating existing domain schema creation changesets rather than introducing incremental changesets for routine schema adjustments.
-- Apply column additions, removals, renames, type changes, constraints and index adjustments directly to the relevant original changesets whenever appropriate.
-- Keep the initial schema clean and representative of the current data model.
-- Do not introduce backward compatibility, data migrations or compensating changesets solely to preserve obsolete pre-production domain schemas.
-- Existing development databases may require explicit reinitialization following changeset modifications.
-- Never automatically delete, reset or modify existing database volumes to resolve Liquibase checksum mismatches.
-- Preserve framework and system changesets unless their modification is specifically required and justified.
-- Once the application enters production, deployed changesets must remain immutable and subsequent schema evolution must use explicit incremental migrations.
-
-### Java code generation and dependency injection
-
-- Prefer targeted Lombok annotations when they replace equivalent boilerplate. Consider `@Getter`, `@Setter`, constructor annotations, `@Builder`, `@SuperBuilder`, `@Value`, `@Slf4j`, `@EqualsAndHashCode`, and `@ToString` where their generated behavior is needed. Avoid redundant annotations and justify significant exceptions.
-- Prefer Lombok's `@Slf4j` over an equivalent manual SLF4J logger in production and test classes. Replace repetitive `LoggerFactory.getLogger(DeclaringClass.class)` declarations where appropriate. Preserve existing logger categories, levels, and behavior. Keep manual loggers for concrete technical needs, such as dynamic categories or direct access to logging infrastructure. Keep the standalone launcher free of external runtime dependencies.
-- Prefer constructor injection. For Spring components, use private final dependencies and `@RequiredArgsConstructor` by default. Omit `@Autowired` when Spring can select the constructor. Field and setter injection require a concrete reason, including in tests.
-- Keep explicit constructors for initialization, validation, defensive copies, visibility requirements, or injection metadata that Lombok cannot reproduce simply. Check `@Qualifier`, Spring `@Value`, optional dependencies, multiple constructors, and test injection before changing a constructor.
-- Preserve method signatures, visibility, mutability, validation, and framework contracts for JPA, Hibernate, Jackson, Spring, and Bean Validation. Keep suitable Java records and explicit domain logic. Avoid experimental Lombok features without justification. Keep important exception handling explicit and avoid hiding it with `@SneakyThrows`.
-- Avoid `@Data` on JPA entities. Preserve entity equality and hashing, and keep lazy associations and cycles out of generated equality, hashing, and string representations where the contracts permit. Avoid generated setters, constructors, and builders that bypass invariants. Exclude credentials, keys, tokens, and other sensitive values from string representations and diagnostics.
-- Apply this confidentiality rule at every log level, including DEBUG and TRACE. Use an explicit selection of safe fields in string representations, including those generated by Lombok. Keep automatic method tracing free of arbitrary argument and result values. Use safe diagnostic metadata for errors whose messages or causes may contain sensitive values.
-
-### Structural mapping
-
-- Prefer MapStruct for repetitive structural mappings, including entity-to-DTO, application model, collection, and in-place update mappings where their behavior can be preserved. Reuse existing mapper conventions. For Spring mappers, prefer the Spring component model and constructor injection for mapper dependencies.
-- Keep business logic in Java. Keep simple transformations explicit when a mapper adds complexity. For generated mappings, verify null behavior, collection mutability, partial updates, JPA associations, identifiers, sensitive and ignored fields, validation, and existing mapping contracts. Resolve unmapped fields explicitly and investigate warnings before changing their policy.
-
-### Agent responsibilities for Java code generation
-
-- The Coordinator includes these conventions and any approved exceptions when delegating Java work.
-- The Architect evaluates Lombok, constructor injection, and MapStruct in proposals, identifying tooling and behavioral constraints. Each proposed abstraction must solve a concrete problem.
-- The Developer applies the conventions to new code and to existing code within the approved scope. Verify generated signatures and behavior and explain significant exceptions.
-- The Tester verifies constructors, equality and hashing, serialization, null and collection handling, mapping contracts, confidentiality, and protection of invariants where the change affects them.
-- The Reviewer checks for useful boilerplate reductions as well as unsafe or excessive generation. Review visibility, side effects, and behavioral compatibility of generated code.
+- Follow idiomatic Rust naming and formatting; use rustfmt and Clippy when the new tooling exists. Keep modules focused and visibility minimal. Do not introduce dead code, premature abstractions or unjustified dependencies.
+- Handle errors and optional values explicitly. Avoid uncontrolled panics in production paths. Do not use application `unsafe` without a specific, explicitly justified exception.
+- Validate inputs, preserve invariants and factor shared business rules into one implementation. Keep the core independent of Tauri. Do not reproduce Spring abstractions mechanically.
+- Use parameterized SQL, explicit transactions and foreign keys. Do not perform network or image processing while holding a database transaction. Respect the approved SQLite concurrency model.
+- Keep the preproduction initial schema mutable and use a numeric version and deterministic fingerprint to detect incompatible revisions. Report incompatibility explicitly; never automatically remove or reset data. After production release keep applied migrations immutable and use ordered incremental migrations.
+- Expose narrow typed IPC commands and generate TypeScript contracts with ts-rs. Verify generated contract drift and actual serialization. Grant minimal native capabilities; do not expose arbitrary SQL, paths or network access to the webview.
+- Protect credentials and sensitive data in diagnostics at every log level; never log arbitrary arguments, results or unsafe error details. Preserve safe, actionable error handling.
 
 ## 7. Frontend quality
 
@@ -155,51 +106,13 @@ Until the first production release, the application database schema is considere
 - Use reactive forms where appropriate.
 - Add tests for relevant behavior.
 
-## 8. Existing project commands
+## 8. Project commands
 
-Use the project's existing wrappers and scripts.
-
-Backend:
-
-- npm run ci:backend:test
-
-Frontend:
-
-- npm run ci:frontend:test
-
-Formatting:
-
-- npm run prettier:check
-
-Lint:
-
-- npm run lint
-
-Do not replace existing project tooling
-without explicit approval.
-
-### Maven on Windows (issue #18)
-
-- Prefer the Unix Maven wrapper from Git Bash: `./mvnw` with the required project goals and profiles. `./mvnw -version` has been verified in this environment with Git Bash at `C:/Program Files/Git/bin/bash.exe`.
-  The following full backend validation command was verified in Git Bash:
-
-  ```bash
-  ./mvnw -o -ntp --batch-mode -Pprod -Dskip.installnodenpm -Dskip.npm -Dlogging.level.ROOT=OFF -Dlogging.level.tech.jhipster=OFF -Dlogging.level.com.syht.vaultapp=OFF -Dlogging.level.org.springframework=OFF -Dlogging.level.org.springframework.web=OFF -Dlogging.level.org.springframework.security=OFF javadoc:javadoc checkstyle:check verify
-  ```
-
-- If Git Bash cannot run the wrapper, invoke the wrapper-installed Maven distribution directly from PowerShell, selecting the version in `.mvn/wrapper/maven-wrapper.properties` (currently 3.9.9). The following commands were verified in this environment; the first resolves the executable and the second runs the L3.2.1 backend validation:
-
-  ```powershell
-  $vaultWrapperMaven = Get-ChildItem -LiteralPath (Join-Path ([Environment]::GetFolderPath('UserProfile')) '.m2/wrapper/dists/apache-maven-3.9.9') -Filter mvn.cmd -Recurse | Select-Object -First 1 -ExpandProperty FullName
-  & $vaultWrapperMaven -o -ntp --batch-mode '-Dskip.installnodenpm' '-Dskip.npm' '-Pprod' '-Dit.test=LibraryResourceIT,CatalogReadResourceIT,CatalogWriteResourceIT,LibraryEntryPersistenceIT' '-Dlogging.level.ROOT=OFF' '-Dlogging.level.org.springframework=OFF' verify
-  ```
-
-- Do not repeatedly try `mvnw.cmd` or reinvestigate the known invocation failures. Report a blocker only if the documented methods are insufficient.
-- Preserve both wrapper scripts for cross-platform compatibility.
+Use the scripts and tools that actually exist in the current revision. The Rust/Tauri/Angular workspace and its commands will only exist after L6.3b; do not present future commands as currently available. Do not replace tooling or introduce dependencies without approval.
 
 ## 9. Testing requirements
 
-- Run architecture tests when changes affect package dependencies, custom annotations, or generated models.
+- Adapt validation to the scope and risk: meaningful Rust unit tests, real SQLite integration and transaction tests, IPC contract tests, Angular tests and targeted multiplatform validation when affected. Run architectural boundary checks where relevant.
 - Reports must distinguish validation of the current revision from results reused from earlier revisions.
 - Never claim that a test passed unless it was executed.
 - Never delete a failing test to obtain a successful build.
@@ -245,8 +158,7 @@ and decide which specialized agents should participate.
 - Reuse verified results for the same revision and rerun affected checks after changes.
   Run all required tests even when no Tester is assigned. Preserve quality, security,
   and validation requirements and obtain independent review for significant implementations.
-- Reserve Jib rebuilds and Compose smoke tests for changes that can affect the
-  integrated runtime and relevant validation milestones, or run them when explicitly requested.
+- Reserve integrated platform builds and smoke tests for changes affecting integrated runtime, relevant validation milestones, or explicit requests.
 - Always inform the user when a specialized agent
   is being consulted.
 - Consolidate the results into a concise report before responding.
@@ -375,7 +287,7 @@ in a proposal without verifying the diff.
 
 - All new source code must be written in English.
 - Use English for all identifiers, including classes, interfaces, methods, variables, constants, enums, properties, and test names.
-- All new code comments, Javadoc, and XML documentation must be written in English.
+- All new code comments and code documentation must be written in English.
 - All log messages and exception messages written in the source code must be in English.
 - Do not introduce French identifiers or comments in new code, even when the surrounding business domain uses French terminology.
 - When modifying existing code, follow the English naming convention for new or modified elements. Do not perform unrelated mass renaming solely to translate existing identifiers.

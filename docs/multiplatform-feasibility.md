@@ -1,5 +1,7 @@
 # L6.0 — Multiplatform feasibility study
 
+> **Historical context:** Historical L6.0 study: subsequent approved decisions, including clean-slate reconstruction and UUID v4, supersede conflicting recommendations and ordering below. See L6.2a and L6.2b.
+
 [ADR 0001](adr/0001-local-first-product-direction.md) records accepted product decisions. Everything below is a recommendation or a hypothesis to verify. The [existing roadmap](roadmap.md) and [Java technical overview](technical-overview.md) remain the reference for the delivered application.
 
 L6.1 is complete. The owner approved Angular, Rust, Tauri 2, SQLite with rusqlite, and ts-rs after building a debug Android APK and manually validating local operation on Windows, Ubuntu WSLg and a physical Android device. [ADR 0002](adr/0002-candidate-native-runtime.md) and [ADR 0003](adr/0003-candidate-embedded-persistence.md) record the decision.

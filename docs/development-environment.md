@@ -1,5 +1,7 @@
 # Development environment
 
+> **Historical context:** Historical Java baseline instructions; valid only while the legacy application remains present. They do not describe the approved future Rust/Tauri workspace.
+
 ## Prerequisites
 
 - JDK 21; Git; Docker Engine with Docker Compose and access to PostgreSQL image `postgres:16.4` and Mailpit image `axllent/mailpit:latest`.
@@ -64,7 +66,7 @@ The Compose project `vault-dev` uses the persistent volume `vault-dev_postgresql
 
 ### Pre-production schema changes
 
-L5.2 adds personal cover storage directly to the original domain schema changeset. A development database initialized from an older revision may therefore fail Liquibase checksum validation. Reinitialize a disposable database only after an explicit decision; never automatically remove or reset an existing volume. See `AGENTS.md` for the pre-production schema policy.
+L5.2 adds personal cover storage directly to the original domain schema changeset. A development database initialized from an older revision may therefore fail Liquibase checksum validation. Reinitialize a disposable database only after an explicit decision; never automatically remove or reset an existing volume. The historical pre-production policy is available in `AGENTS.md` at the read-only `legacy-java-v0.1.0` tag; the current SQLite target policy is in [L6.2a](l6-2a-target-architecture.md).
 
 ## JWT and account email
 
@@ -119,4 +121,4 @@ $vaultWrapperMaven = Get-ChildItem -LiteralPath (Join-Path ([Environment]::GetFo
 & $vaultWrapperMaven -ntp --batch-mode -Pdev '-Dskip.installnodenpm' '-Dskip.npm' spring-boot:run
 ```
 
-For npm scripts that expand shell variables, configure npm to use Git Bash as its script shell on Windows. The backend validation command and offline options are documented in [AGENTS.md](../AGENTS.md).
+For npm scripts that expand shell variables, configure npm to use Git Bash as its script shell on Windows. The historical backend validation command and offline options are documented in `AGENTS.md` at the read-only `legacy-java-v0.1.0` tag.
