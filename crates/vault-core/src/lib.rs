@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+pub mod profiles;
+
 /// Returns the version of the Vault application.
 pub fn app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")

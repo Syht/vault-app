@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Read the app version from the local main webview.",
+  "description": "Allow the local main webview to manage profiles.",
   "local": true,
   "webviews": ["main"],
-  "permissions": ["allow-get-app-version"]
+  "permissions": ["allow-get-app-version", "allow-get-profile-state", "allow-create-profile", "allow-select-profile", "allow-delete-profile"]
 }

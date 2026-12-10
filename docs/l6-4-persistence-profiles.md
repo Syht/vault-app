@@ -1,0 +1,63 @@
+# L6.4 â€” SQLite and local profiles
+
+Issue: #39. Architecture and functional rules remain in [L6.2a](l6-2a-target-architecture.md) and [L6.2b](l6-2b-porting-plan.md).
+
+## Implementation
+
+`vault.sqlite3` resides in Tauri's application-local data directory, under the existing desktop instance lock. `rusqlite` 0.43.0 uses bundled SQLite 3.54.1; direct dependencies also include `uuid` 1.29.3 (v4), `sha2` 0.11.3 and `tokio` 1.54.1 (sync). SQLite supplies UTC timestamps. The initial STRICT schema contains only `profile` and the singleton `active_profile`; UUIDs are 16-byte BLOBs. The selection references a profile with a restrictive foreign key. Names are trimmed, nonempty and need not be unique.
+
+The SQLite owner uses a bounded queue of 16 pending jobs plus one running job. Admission is nonblocking; queue saturation and SQLite lock contention return busy. Foreign keys are enabled and checked; the busy timeout is five seconds. Composite writes use immediate transactions. Shutdown closes admission, drains accepted work and closes the connection. Context generation changes only after a successful transaction changing the selection. Deleting the active profile selects the oldest remaining profile, with UUID as tie-breaker.
+
+`user_version` is 1. At opening, the application creates a reference schema in memory from the embedded DDL and compares SHA-256 fingerprints of sorted `(type, name, tbl_name, sql)` rows from `sqlite_schema`, excluding SQLite internal objects. Fields have explicit null markers and big-endian length prefixes. Integrity and foreign-key checks are separate. Existing empty, incompatible or corrupt files are not reset. Before production, revise the initial schema and its version or fingerprint together; after release use ordered immutable migrations.
+
+## Validation
+
+Automated checks on this revision: 11 Rust core tests; 6 Tauri tests (one subprocess fixture ignored when run directly); Clippy for both crates; Rust formatting; generated contract drift; 5 Angular tests, lint and build; and a Windows native debug build. Core tests cover real files, rollback, schema and integrity checks, locking, saturation, shutdown and stale contexts. The Windows build emitted Cargoâ€™s binary/library PDB filename collision warning. Native platform acceptance remains pending until explicitly recorded below. A successful build or an emulated UI test does not establish a native journey.
+
+| Platform | Manual creation, selection, deletion, restart and error display |
+| --- | --- |
+| Windows | Pending |
+| Linux | Pending |
+| Android | Pending; verify lifecycle, storage and dialog focus on device or emulator |
+
+## Native validation and manual acceptance â€” 2026-12-11
+
+- Windows x86-64: the custom-protocol debug executable built successfully using `cargo build --offline --locked -p vault-tauri --bin vault-tauri --features custom-protocol`. An independently configured executable with an isolated Tauri data-directory override created a real SQLite file (`user_version=1`, `integrity_check=ok`) and reopened it after a profile and selection were inserted into that isolated file. The profile and selection survived restart. An intentionally incompatible version was refused with exit 1 and a safe diagnostic; the isolated profile and version were retained. This validates native open/reopen and refusal, not creation through the UI.
+- Ubuntu 24.04.1 WSLg/X11 and WebKitGTK 2.52.6: `cargo test --offline --locked --workspace` passed (11 core, 6 Tauri, one subprocess fixture ignored directly). The release custom-protocol binary built offline. In isolated directories, native WebKit interaction verified empty startup, name rejection, profile creation and selection, last-profile protection, cancel focus and focus restoration, active-profile deletion and fallback, and persistence across two restarts. The main harness stopped later on an accessibility-label assertion; do not treat it as a complete acceptance run.
+- Separate Linux native checks verified concurrent-launch refusal (exit 2), independent directories, and a SQLite write lock producing the IPC busy message without changing selection; selection succeeded after rollback. Incompatible, corrupt and unavailable storage produced the expected displayed errors and exit 1; synthetic database hashes remained unchanged. WSLg is not qualification of native Linux or Wayland.
+- The first Windows launch attempted to isolate data using `LOCALAPPDATA`, but Tauri uses the Windows known-folder API. It created a new empty database at `%LOCALAPPDATA%\com.syht.vault\vault.sqlite3`; it was left untouched. All subsequent automated Windows database operations used a Tauri-configured isolated directory.
+- The direct `cargo build -p vault-tauri` requested both library (`staticlib`, `cdylib`, `rlib`) and binary targets. Their normalized names both map to `vault_tauri.pdb` on Windows, so Cargo warned that debug symbol output may collide. The binary-only command above did not emit that warning. This concerns potentially overwritten or mismatched debugger symbols; no functional runtime failure was observed or proven from the warning.
+- Android: an ARM64 debug APK was built offline with SDK `D:\Sdk`, NDK 28.2.13676358, JDK 21 and the already-installed Rust 1.100.1 stable toolchain. Package `com.syht.vault`, minimum API 24; `apksigner` verified v2 signature. SHA-256 `F6FAFA1828BE3EBEBA88853E43B5EFF784D77B3438788F8A89F9A80E69FEEDB1`. Gradle reported deprecated APIs; Kotlin fell back from its daemon due to cross-drive paths, and Tauri copied libraries when symlinks were denied. No device was connected; the available emulator is x86_64 and this APK contains ARM64 only.
+- The ignored Rust fixture `holds_lock_in_child` is invoked indirectly by the passing `terminating_the_owner_process_releases_the_lock` test with `--ignored`, in a subprocess. Its direct ignored status is intentional.
+
+## Manual acceptance procedure
+
+Run the following from the repository root in PowerShell. These normal executables use their usual application data; they do not erase it. Perform the first-start scenario only in an empty installation or an intentionally isolated test environment.
+
+```powershell
+.\target\debug\vault-tauri.exe
+wsl -d Ubuntu --exec /var/tmp/vault-l64-linux-WSIQd2Pm/target/release/vault-tauri
+& 'D:\Sdk\platform-tools\adb.exe' devices -l
+& 'D:\Sdk\platform-tools\adb.exe' install -r 'crates\vault-tauri\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk'
+& 'D:\Sdk\platform-tools\adb.exe' shell monkey -p com.syht.vault -c android.intent.category.LAUNCHER 1
+```
+
+The Linux executable is a WSL temporary build artifact, not an installer. Android requires an authorized ARM64 device. `install -r` updates the matching application and retains its data; a differently signed existing installation can prevent installation. Do not uninstall or clear its data. No device was attached during this validation.
+
+On Windows, WSLg and Android, record pass/fail for the following:
+
+1. On an empty installation the first-profile prompt appears. Reject an empty or whitespace-only name; create A and confirm A is active and cannot be deleted as the last profile.
+2. Create B and C; each new profile becomes active. Select A, close and reopen Vault: A remains active and all profiles remain.
+3. Open a deletion confirmation, cancel it and confirm nothing changes. Delete inactive B: A remains active. Delete active A: the oldest remaining profile C becomes active. Deleting C is prohibited.
+4. Check light and dark system modes and mobile layout. With keyboard or device controls, opening confirmation focuses Cancel, keeps interaction within the dialog, Escape/back cancels where supported, and closing returns focus appropriately.
+5. On Android background and resume the app, close and reopen it, and verify selection and profiles survive. Record device/OS and actual results separately from build results.
+
+The dialog focus and Android back behavior depend on the platform WebView and require the manual check above; emulated Angular tests do not establish native focus behavior.
+
+### Android device session
+
+The owner connected a Samsung SM-S921B, Android 17, ARM64. The debug APK installed successfully and its main activity was observed running in the foreground through ADB. The owner reports success for first startup, creating and selecting profiles, persistence after closing and reopening, cancelling deletion, deleting inactive and active profiles, and last-profile protection. Empty-name rejection, background/resume, theme and dialog/back checks are pending. No application data was cleared.
+
+### Loading feedback and Android update
+
+The owner confirmed empty-name rejection and Android background/resume. The profile-switch loading text displaced content on the device; it was replaced with a fixed screen overlay. Five Angular tests, lint, formatting and build passed after this change. A new ARM64 debug APK was built and installed with data retained; SHA-256 `B1B72F40636CC2AF2AD718F253D648EE98B8B1114D4BA284E87B3B937300E7D9`. Owner confirmation of the overlay, system dark theme and Android back on the confirmation dialog is pending. The earlier Windows and Linux native binaries and graphical results predate this frontend change.

@@ -1,4 +1,6 @@
 name = "developer"
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
 
 description = "Full-stack developer responsible for implementing approved features in Vault App."
 

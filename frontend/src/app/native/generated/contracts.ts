@@ -2,4 +2,16 @@
 
 export type AppVersion = { version: string, };
 
-export type IpcError = { "code": "internal" };
+export type ProfileContext = { profile_id: string, generation: string, };
+
+export type Profile = { id: string, name: string, created_at: string, };
+
+export type ProfileState = { profiles: Array<Profile>, active: ProfileContext | null, };
+
+export type CreateProfileRequest = { name: string, expected: ProfileContext | null, };
+
+export type SelectProfileRequest = { profile_id: string, expected: ProfileContext | null, };
+
+export type DeleteProfileRequest = { profile_id: string, expected: ProfileContext | null, confirmed: boolean, };
+
+export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" };

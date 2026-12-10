@@ -1,10 +1,123 @@
 mod storage;
 
-use std::io::Write;
+use std::{io::Write, sync::Arc};
 
 use tauri::{Manager, WebviewWindowBuilder};
 
-use crate::contracts::{AppVersion, IpcError};
+use crate::contracts::{
+    AppVersion, CreateProfileRequest, DeleteProfileRequest, IpcError, Profile, ProfileContext,
+    ProfileState, SelectProfileRequest,
+};
+use vault_core::profiles::{ProfileError, Profiles};
+
+fn parse_request<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result<T, IpcError> {
+    serde_json::from_value(value).map_err(|_| IpcError::InvalidRequest)
+}
+
+#[cfg(test)]
+mod ipc_tests {
+    use super::*;
+    #[test]
+    fn invalid_arguments_do_not_expose_values() {
+        let input =
+            serde_json::json!({"profile_id":"id", "expected":null, "confirmed":"PRIVATE_SENTINEL"});
+        let error = match parse_request::<DeleteProfileRequest>(input) {
+            Ok(_) => panic!("expected invalid request"),
+            Err(error) => error,
+        };
+        let serialized = serde_json::to_string(&error).unwrap();
+        assert_eq!(serialized, r#"{"code":"invalid_request"}"#);
+    }
+}
+
+impl From<ProfileError> for IpcError {
+    fn from(error: ProfileError) -> Self {
+        match error {
+            ProfileError::Busy => Self::Busy,
+            ProfileError::Unavailable => Self::Unavailable,
+            ProfileError::Incompatible => Self::Incompatible,
+            ProfileError::Corrupt => Self::Corrupt,
+            ProfileError::InvalidName => Self::InvalidName,
+            ProfileError::InvalidProfileId => Self::InvalidProfileId,
+            ProfileError::MissingProfile => Self::MissingProfile,
+            ProfileError::LastProfile => Self::LastProfile,
+            ProfileError::ConfirmationRequired => Self::ConfirmationRequired,
+            ProfileError::StaleContext => Self::StaleContext,
+            ProfileError::Internal => Self::Internal,
+        }
+    }
+}
+impl From<ProfileContext> for vault_core::profiles::ProfileContext {
+    fn from(c: ProfileContext) -> Self {
+        Self {
+            profile_id: c.profile_id,
+            generation: c.generation,
+        }
+    }
+}
+impl From<vault_core::profiles::ProfileState> for ProfileState {
+    fn from(s: vault_core::profiles::ProfileState) -> Self {
+        Self {
+            profiles: s
+                .profiles
+                .into_iter()
+                .map(|p| Profile {
+                    id: p.id,
+                    name: p.name,
+                    created_at: p.created_at,
+                })
+                .collect(),
+            active: s.active.map(|c| ProfileContext {
+                profile_id: c.profile_id,
+                generation: c.generation,
+            }),
+        }
+    }
+}
+#[tauri::command]
+async fn get_profile_state(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+) -> Result<ProfileState, IpcError> {
+    Ok(profiles.get().await?.into())
+}
+#[tauri::command]
+async fn create_profile(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<ProfileState, IpcError> {
+    let request: CreateProfileRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    Ok(profiles
+        .create(request.name, request.expected.map(Into::into))
+        .await?
+        .into())
+}
+#[tauri::command]
+async fn select_profile(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<ProfileState, IpcError> {
+    let request: SelectProfileRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    Ok(profiles
+        .select(request.profile_id, request.expected.map(Into::into))
+        .await?
+        .into())
+}
+#[tauri::command]
+async fn delete_profile(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<ProfileState, IpcError> {
+    let request: DeleteProfileRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    Ok(profiles
+        .delete(
+            request.profile_id,
+            request.expected.map(Into::into),
+            request.confirmed,
+        )
+        .await?
+        .into())
+}
+
 use storage::{StartupStorage, StorageError};
 
 #[tauri::command]
@@ -22,11 +135,20 @@ fn initialize(app: &mut tauri::App) -> Result<(), StartupError> {
         .path()
         .app_local_data_dir()
         .map_err(|_| StorageError::Unavailable)?;
+    let storage_path = path.clone();
     let storage = tauri::async_runtime::block_on(tauri::async_runtime::spawn_blocking(move || {
-        StartupStorage::prepare(&path)
+        StartupStorage::prepare(&storage_path)
     }))
     .map_err(|_| StartupError::Runtime)??;
     app.manage(storage);
+    let db_path = path.join("vault.sqlite3");
+    let profiles =
+        tauri::async_runtime::block_on(tauri::async_runtime::spawn_blocking(move || {
+            Profiles::start(db_path)
+        }))
+        .map_err(|_| StartupError::Runtime)?
+        .map_err(StartupError::Profiles)?;
+    app.manage(Arc::new(profiles));
 
     let main = app
         .config()
@@ -44,6 +166,7 @@ fn initialize(app: &mut tauri::App) -> Result<(), StartupError> {
 enum StartupError {
     Storage(StorageError),
     Runtime,
+    Profiles(ProfileError),
 }
 
 #[cfg(desktop)]
@@ -69,6 +192,21 @@ impl StartupError {
                 "storage-unavailable",
                 1,
             ),
+            Self::Profiles(ProfileError::Incompatible) => (
+                "Vault cannot open an incompatible database.",
+                "database-incompatible",
+                1,
+            ),
+            Self::Profiles(ProfileError::Corrupt) => (
+                "Vault cannot open a damaged database.",
+                "database-corrupt",
+                1,
+            ),
+            Self::Profiles(_) => (
+                "Vault could not open its local database.",
+                "storage-unavailable",
+                1,
+            ),
             Self::Runtime => (
                 "Vault could not start its native runtime.",
                 "runtime-error",
@@ -91,7 +229,16 @@ fn report_startup_error(app: &tauri::AppHandle, error: StartupError) {
     }
 
     #[cfg(not(desktop))]
-    let _ = page;
+    if WebviewWindowBuilder::new(
+        app,
+        "startup-error",
+        tauri::WebviewUrl::App(format!("startup-error.html#{page}").into()),
+    )
+    .build()
+    .is_ok()
+    {
+        return;
+    }
     app.exit(code);
 }
 
@@ -123,7 +270,13 @@ fn show_startup_error_window(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let result = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_app_version])
+        .invoke_handler(tauri::generate_handler![
+            get_app_version,
+            get_profile_state,
+            create_profile,
+            select_profile,
+            delete_profile
+        ])
         .setup(|app| {
             if let Err(error) = initialize(app) {
                 report_startup_error(app.handle(), error);
@@ -142,12 +295,25 @@ pub fn run() {
     {
         let handle = app.handle().clone();
         let runtime_code = app.run_return(|_, _| {});
+        if let Some(profiles) = handle.try_state::<Arc<Profiles>>() {
+            let profiles = Arc::clone(profiles.inner());
+            let _ = std::thread::spawn(move || profiles.shutdown()).join();
+        }
         let exit_code = handle
             .try_state::<StartupExitCode>()
             .map_or(runtime_code, |status| status.0);
         std::process::exit(exit_code);
     }
 
-    #[cfg(not(desktop))]
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.handle().clone();
+        app.run_return(|_, _| {});
+        if let Some(profiles) = handle.try_state::<Arc<Profiles>>() {
+            let profiles = Arc::clone(profiles.inner());
+            let _ = std::thread::spawn(move || profiles.shutdown()).join();
+        }
+    }
+    #[cfg(all(not(desktop), not(target_os = "android")))]
     app.run(|_, _| {});
 }

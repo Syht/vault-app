@@ -1,45 +1,119 @@
 import { TestBed } from '@angular/core/testing';
-import { invoke, isTauri } from '@tauri-apps/api/core';
 import { App } from './app';
+import { NativeClient } from './native/native-client';
+import type { ProfileState } from './native/generated/contracts';
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn() }));
+const alice = { id: 'alice', name: 'Alice', created_at: '2026-01-01T00:00:00Z' };
+const bob = { id: 'bob', name: 'Bob', created_at: '2026-01-02T00:00:00Z' };
+const initial: ProfileState = {
+  profiles: [alice, bob],
+  active: { profile_id: 'alice', generation: '1' },
+};
 
-describe('App', () => {
+describe('profile management', () => {
+  const native = {
+    available: true,
+    getProfileState: vi.fn(),
+    createProfile: vi.fn(),
+    selectProfile: vi.fn(),
+    deleteProfile: vi.fn(),
+  };
   beforeEach(() => {
     vi.resetAllMocks();
+    HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    });
+    HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    });
+    native.getProfileState.mockResolvedValue(initial);
+    TestBed.configureTestingModule({ providers: [{ provide: NativeClient, useValue: native }] });
   });
 
-  it('displays the version returned by the native command', async () => {
-    vi.mocked(isTauri).mockReturnValue(true);
-    vi.mocked(invoke).mockResolvedValue({ version: '0.1.0' });
+  it('creates a profile with the current context', async () => {
+    native.createProfile.mockResolvedValue(initial);
     const fixture = TestBed.createComponent(App);
-
     await fixture.whenStable();
-
-    expect(invoke).toHaveBeenCalledExactlyOnceWith('get_app_version');
-    expect(fixture.nativeElement.textContent).toContain('Version 0.1.0');
+    const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    input.value = ' New ';
+    input.dispatchEvent(new Event('input'));
+    fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(native.createProfile).toHaveBeenCalledWith('New', initial.active);
   });
 
-  it('reports an IPC failure without displaying native error details', async () => {
-    vi.mocked(isTauri).mockReturnValue(true);
-    vi.mocked(invoke).mockRejectedValue({ code: 'internal', details: 'Sensitive failure details' });
+  it('requires confirmation and protects the last profile', async () => {
+    native.deleteProfile.mockResolvedValue({
+      profiles: [bob],
+      active: { profile_id: 'bob', generation: '2' },
+    });
     const fixture = TestBed.createComponent(App);
-
     await fixture.whenStable();
-
-    expect(fixture.nativeElement.textContent).toContain('Could not read the app version.');
-    expect(fixture.nativeElement.textContent).not.toContain('Sensitive failure details');
+    (
+      fixture.nativeElement.querySelector('[aria-label="Delete Alice"]') as HTMLButtonElement
+    ).click();
+    await fixture.whenStable();
+    expect(native.deleteProfile).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('dialog').hasAttribute('open')).toBe(true);
+    (fixture.nativeElement.querySelector('dialog .danger') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(native.deleteProfile).toHaveBeenCalledWith('alice', initial.active);
+    expect(
+      (fixture.nativeElement.querySelector('[aria-label="Delete Bob"]') as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
   });
 
-  it('explains how to open Vault when visited in a browser', async () => {
-    vi.mocked(isTauri).mockReturnValue(false);
+  it('captures the active context when confirmation is opened', async () => {
+    native.deleteProfile.mockResolvedValue(initial);
     const fixture = TestBed.createComponent(App);
-
     await fixture.whenStable();
+    (
+      fixture.nativeElement.querySelector('[aria-label="Delete Alice"]') as HTMLButtonElement
+    ).click();
+    initial.active!.generation = '2';
+    (fixture.nativeElement.querySelector('dialog .danger') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(native.deleteProfile).toHaveBeenCalledWith('alice', {
+      profile_id: 'alice',
+      generation: '1',
+    });
+    initial.active!.generation = '1';
+  });
 
-    expect(fixture.nativeElement.textContent).toContain(
-      'Open Vault from the desktop or mobile app.',
+  it('serializes actions while a delayed selection is pending', async () => {
+    let resolve!: (value: ProfileState) => void;
+    native.selectProfile.mockReturnValue(
+      new Promise<ProfileState>((done) => {
+        resolve = done;
+      }),
     );
-    expect(invoke).not.toHaveBeenCalled();
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    (fixture.nativeElement.querySelector('.secondary') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('input') as HTMLInputElement).disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('.loading-overlay[role=status]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('main [role=status]')).toBeNull();
+    expect(native.selectProfile).toHaveBeenCalledWith('bob', initial.active);
+    resolve({ ...initial, active: { profile_id: 'bob', generation: '2' } });
+    await Promise.resolve();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.loading-overlay')).toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[aria-label="Delete Bob"]').closest('li').textContent,
+    ).toContain('Active');
+  });
+
+  it('never displays raw native errors', async () => {
+    native.getProfileState.mockRejectedValue({
+      code: 'internal',
+      details: 'Sensitive failure details',
+    });
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Could not complete the request');
+    expect(fixture.nativeElement.textContent).not.toContain('Sensitive failure details');
   });
 });

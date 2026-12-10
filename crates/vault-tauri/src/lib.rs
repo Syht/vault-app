@@ -4,6 +4,9 @@ mod contracts;
 #[cfg(feature = "native")]
 mod native;
 
-pub use contracts::{AppVersion, IpcError, typescript_contract};
+pub use contracts::{
+    AppVersion, CreateProfileRequest, DeleteProfileRequest, IpcError, Profile, ProfileContext,
+    ProfileState, SelectProfileRequest, typescript_contract,
+};
 #[cfg(feature = "native")]
 pub use native::run;

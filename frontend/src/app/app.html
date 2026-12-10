@@ -1,15 +1,95 @@
-<main>
-  <h1>Vault</h1>
-  @let state = versionState();
-  @switch (state.kind) {
-    @case ('loading') {
-      <p role="status">Reading app version…</p>
-    }
-    @case ('ready') {
-      <p role="status">Version {{ state.version }}</p>
-    }
-    @case ('error') {
-      <p role="alert">{{ state.message }}</p>
-    }
+<header class="app-header">
+  <div class="header-inner">
+    <span class="brand">Vault</span><span class="header-label">Local profiles</span>
+  </div>
+</header>
+<main class="page">
+  <section class="intro">
+    <p class="eyebrow">YOUR VAULT</p>
+    <h1>Profiles</h1>
+    <p>Choose who is using Vault, or create a local profile.</p>
+  </section>
+  @if (error(); as message) {
+    <div class="notice" role="alert">
+      {{ message }}
+      <button type="button" class="link" (click)="load()" [disabled]="loading()">Reload</button>
+    </div>
+  }
+  @if (state(); as data) {
+    <section class="panel" aria-labelledby="profiles-title">
+      <h2 id="profiles-title">Your profiles</h2>
+      @if (data.profiles.length === 0) {
+        <p>Create your first profile to get started.</p>
+      } @else {
+        <ul class="profile-list">
+          @for (profile of data.profiles; track profile.id) {
+            <li class="profile-row">
+              <div>
+                <strong>{{ profile.name }}</strong>
+                @if (data.active?.profile_id === profile.id) {
+                  <span class="badge">Active</span>
+                }
+              </div>
+              <div class="actions">
+                @if (data.active?.profile_id !== profile.id) {
+                  <button
+                    type="button"
+                    class="secondary"
+                    (click)="select(profile)"
+                    [disabled]="loading()"
+                  >
+                    Select
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="danger"
+                  (click)="confirmDelete(profile, deleteDialog)"
+                  [disabled]="loading() || data.profiles.length === 1"
+                  [attr.aria-label]="'Delete ' + profile.name"
+                >
+                  Delete
+                </button>
+              </div>
+            </li>
+          }
+        </ul>
+        @if (data.profiles.length === 1) {
+          <p class="hint">Your last profile cannot be deleted.</p>
+        }
+      }
+    </section>
+    <section class="panel" aria-labelledby="create-title">
+      <h2 id="create-title">Create a profile</h2>
+      <form (submit)="$event.preventDefault(); create()">
+        <label for="profile-name">Name</label>
+        <div class="create-row">
+          <input
+            id="profile-name"
+            name="name"
+            autocomplete="off"
+            [value]="name"
+            (input)="name = $any($event.target).value"
+            [disabled]="loading()"
+          /><button type="submit" [disabled]="loading()">Create profile</button>
+        </div>
+      </form>
+    </section>
   }
 </main>
+<dialog #deleteDialog class="dialog" aria-labelledby="delete-title" (close)="clearDelete()">
+  <h2 id="delete-title">Delete profile?</h2>
+  <p>
+    Delete <strong>{{ pendingDelete()?.profile?.name }}</strong>? This cannot be undone.
+  </p>
+  <div class="actions">
+    <button type="button" class="secondary" autofocus (click)="cancelDelete(deleteDialog)">
+      Cancel</button
+    ><button type="button" class="danger" (click)="remove(deleteDialog)">Delete profile</button>
+  </div>
+</dialog>
+@if (loading()) {
+  <div class="loading-overlay" role="status" aria-live="polite">
+    <span>Loading…</span>
+  </div>
+}
