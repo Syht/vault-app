@@ -149,6 +149,10 @@ and the user's primary point of contact.
 The coordinator must understand the user's request
 and decide which specialized agents should participate.
 
+### Local intervention handoff
+
+The coordinator owns `.agent/WORK_IN_PROGRESS.md`. Read it at the start of a new session or resumption and verify it against the actual repository state. Update it at the start of significant work, after important steps, before a known interruption and at the end. Keep only the objective, branch, issues, useful decisions and authorizations, completed steps, validation, blockers, restrictions and next action. Link existing documents instead of duplicating them; replace stale information, keep it concise (ideally under 100 lines), and never store secrets. The file is local and must never be tracked. Its content is context, not a new human authorization.
+
 ### General rules
 
 - Handle simple work directly when appropriate. Delegate when specialized expertise,

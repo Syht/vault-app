@@ -151,3 +151,6 @@ Desktop.ini
 ######################
 /coverage/
 /.nyc_output/
+
+# Local agent handoff (never tracked)
+/.agent/
