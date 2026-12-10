@@ -28,6 +28,8 @@ This waits for PostgreSQL and Mailpit, then starts the native backend and Angula
 
 The command requires the backend port (8080 by default), Angular port 4200, and BrowserSync ports 9000 and 3001 to be free. It exits if either native process fails. On Windows, it uses Git Bash at `C:/Program Files/Git/bin/bash.exe`. `SERVER_PORT` can select another backend port for this command and its Angular proxy.
 
+On Windows, native development processes run in private Job Objects. If PowerShell cannot compile the small interop helper or Windows denies Job assignment, startup fails before the wrappers run. On Linux, cleanup uses private process groups; a child that deliberately leaves its group is outside that protection. Docker services remain independent of this cleanup.
+
 For debugging, the services can still be started individually:
 
 ```bash
@@ -85,6 +87,15 @@ application:
 ```
 
 The Add a work screen reports whether a provider is disabled, locally misconfigured or ready to try. Ready does not guarantee that the remote service is reachable. Local search and manual creation remain available without providers. Installer-facing configuration is a Lot 6 concern.
+
+For a temporary PowerShell session, the three providers can also be enabled before starting the usual development command:
+
+```powershell
+$env:SPRING_APPLICATION_JSON = '{"application":{"external-media":{"providers":{"open-library":true,"tvmaze":true,"wikidata":true},"open-library-contact-email":"YOUR_REAL_CONTACT_EMAIL"}}}'
+npm run dev:start
+```
+
+Replace the placeholder with a real contact address; do not commit it. The setting is inherited only by processes started from that terminal. After stopping the native processes with Ctrl+C, remove it from the session with `Remove-Item Env:SPRING_APPLICATION_JSON`. PostgreSQL and Mailpit continue running until explicitly stopped as described above.
 
 ## Tests
 
