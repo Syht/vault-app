@@ -6,7 +6,7 @@
 
 L6.1 is complete. The owner approved Angular, Rust, Tauri 2, SQLite with rusqlite, and ts-rs after building a debug Android APK and manually validating local operation on Windows, Ubuntu WSLg and a physical Android device. [ADR 0002](adr/0002-candidate-native-runtime.md) and [ADR 0003](adr/0003-candidate-embedded-persistence.md) record the decision.
 
-An earlier Windows check reached Wikidata over HTTPS. The owner's later online searches failed on all three targets for an unknown reason. Multiplatform provider operation is mandatory for acceptance of the provider port. The [L6.1 report](../prototypes/tauri-vault/README.md) records the distinct results, the Gradle 10 compatibility warning, and release checks still due.
+An earlier Windows check reached Wikidata over HTTPS. The owner's later online searches failed on all three targets for an unknown reason. Multiplatform provider operation is mandatory for acceptance of the provider port. The [L6.1 report](l6-1-prototype-validation.md) records the distinct results, the Gradle 10 compatibility warning, and release checks still due.
 
 ## Options evaluated in L6.0
 
