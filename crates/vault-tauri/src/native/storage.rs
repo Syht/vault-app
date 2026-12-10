@@ -68,8 +68,14 @@ mod tests {
         io::{BufRead, BufReader, Write},
         path::PathBuf,
         process::{Command, Stdio},
-        sync::atomic::{AtomicUsize, Ordering},
+        sync::{
+            Mutex,
+            atomic::{AtomicUsize, Ordering},
+        },
     };
+
+    // A concurrent fork can briefly inherit another test's lock until exec closes it.
+    static PROCESS_SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
     struct TestDirectory(PathBuf);
 
@@ -92,6 +98,7 @@ mod tests {
 
     #[test]
     fn existing_lock_excludes_a_canonical_alias_but_not_another_directory() {
+        let _guard = PROCESS_SPAWN_LOCK.lock().unwrap();
         let directory = TestDirectory::new();
         let separate = TestDirectory::new();
         let lock = StartupStorage::prepare(&directory.0).unwrap();
@@ -119,6 +126,7 @@ mod tests {
 
     #[test]
     fn terminating_the_owner_process_releases_the_lock() {
+        let _guard = PROCESS_SPAWN_LOCK.lock().unwrap();
         let directory = TestDirectory::new();
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args([
