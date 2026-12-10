@@ -1,0 +1,16 @@
+{
+  "identifier": "main",
+  "description": "Vault prototype operations exposed to its bundled UI.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-list-profiles",
+    "allow-create-profile",
+    "allow-list-library",
+    "allow-create-manga",
+    "allow-update-progress",
+    "allow-read-cover",
+    "allow-discover-manga",
+    "allow-export-library",
+    "allow-import-library"
+  ]
+}

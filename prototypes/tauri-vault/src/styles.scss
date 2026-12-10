@@ -1,0 +1,76 @@
+@use '../../../src/main/webapp/content/scss/vault-theme';
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--vault-background);
+  color: var(--vault-text);
+  font:
+    1rem system-ui,
+    sans-serif;
+}
+main {
+  max-width: 55rem;
+  margin: auto;
+  padding: var(--vault-content-padding);
+}
+section,
+article {
+  background: var(--vault-surface);
+  border: 1px solid var(--vault-border);
+  border-radius: var(--vault-radius-lg);
+  padding: 1rem;
+  margin-block: 1rem;
+}
+form,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+input,
+select,
+button {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--vault-border);
+  border-radius: var(--vault-radius);
+  padding: 0.5rem;
+  max-width: 100%;
+  background: var(--vault-background);
+}
+button {
+  cursor: pointer;
+}
+button.primary {
+  color: white;
+  background: var(--vault-action);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.cover {
+  width: 7rem;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+  border-radius: var(--vault-radius);
+  background: var(--vault-frame);
+}
+.feedback {
+  min-height: 1.5rem;
+}

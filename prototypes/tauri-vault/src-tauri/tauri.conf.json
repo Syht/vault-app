@@ -1,0 +1,19 @@
+{
+  "productName": "Vault Feasibility",
+  "version": "0.1.0",
+  "identifier": "com.syht.vault.feasibility",
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist/browser",
+    "beforeDevCommand": "npm run start",
+    "devUrl": "http://localhost:4200"
+  },
+  "app": {
+    "windows": [{ "label": "main", "title": "Vault Feasibility", "width": 900, "height": 700 }],
+    "security": {
+      "capabilities": ["main"],
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'none'"
+    }
+  },
+  "bundle": { "active": true, "targets": "all", "icon": ["icons/icon.png", "icons/icon.ico"] }
+}

@@ -2,6 +2,8 @@
 
 [ADR 0001](adr/0001-local-first-product-direction.md) records accepted product decisions. Everything below is a recommendation or a hypothesis to verify. The [existing roadmap](roadmap.md) and [Java technical overview](technical-overview.md) remain the reference for the delivered application.
 
+L6.1 implements the isolated experiment described in the [prototype report](../prototypes/tauri-vault/README.md). [ADR 0002](adr/0002-candidate-native-runtime.md) and [ADR 0003](adr/0003-candidate-embedded-persistence.md) record the provisional runtime, IPC and database choices. The report distinguishes successful checks from outstanding platform validation.
+
 ## Recommended candidate
 
 Tauri documents support for all three targets. Desktop is the lower-risk starting point because the application shell, installation and file workflows are more conventional. Android viability depends on the real device and plugin checks below. If a mobile plugin is insufficient, keep the same Angular and Rust core and evaluate a small Android-specific bridge. If Tauri itself fails the Android gate, evaluate a native Android shell around the core before committing to the shared shell. Both are fallback proposals.
