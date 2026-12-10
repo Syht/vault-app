@@ -20,7 +20,7 @@ Vault supports anime, books, comics, manga, movies, and TV series. Users can bro
 
 ## Project status
 
-Vault is under development. Lots 1–4 are integrated into `main`. Lot 5 implements external discovery and personal covers on the feature branch and has passed integrated and manual acceptance; integration remains pending. Standalone Android remains future work. See the [roadmap](docs/roadmap.md) for scope and deferred release work.
+Vault is under development. Lots 1–5 are integrated into `main`. Lot 5 implements external discovery and personal covers and has passed integrated and manual acceptance. Standalone Android remains future work. See the [roadmap](docs/roadmap.md) for scope and deferred release work.
 
 ## Documentation
 

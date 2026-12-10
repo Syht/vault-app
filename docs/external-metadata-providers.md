@@ -1,6 +1,6 @@
 # External metadata providers — L5.0 study
 
-Status: the historical L5.0 study and subsequent implementation notes. Lot 5 implements Wikidata for Anime, Manga, Comics and Movie, Open Library for Book, and TVmaze for Series. The L5.8 integrated and user manual acceptance passed; integration into `main` remains pending. Provider conditions can change and require review before distribution. Commercial use, local retention, modification and sharing require assessment of each actual field and image, not just the provider name.
+Status: the historical L5.0 study and subsequent implementation notes. Lot 5 implements Wikidata for Anime, Manga, Comics and Movie, Open Library for Book, and TVmaze for Series. The L5.8 integrated and user manual acceptance passed; PR #36 has been merged into `main`. Provider conditions can change and require review before distribution. Commercial use, local retention, modification and sharing require assessment of each actual field and image, not just the provider name.
 
 ## Approved provider decisions after L5.0
 
@@ -21,7 +21,7 @@ Do not import provider artwork automatically merely because an image URL exists.
 
 ## L5.3 implementation
 
-The feature branch includes Open Library and TVmaze adapters, disabled until explicitly enabled with `application.external-media.providers.open-library=true` or `application.external-media.providers.tvmaze=true`. Open Library also requires `application.external-media.open-library-contact-email`, a real contact email for the identified User-Agent. Its factual policy identifies a narrow set of structured bibliographic fields and their source; the policy identifier is not a blanket CC0 declaration for all Open Library content. Description and cover downloads are excluded.
+The application includes Open Library and TVmaze adapters, disabled until explicitly enabled with `application.external-media.providers.open-library=true` or `application.external-media.providers.tvmaze=true`. Open Library also requires `application.external-media.open-library-contact-email`, a real contact email for the identified User-Agent. Its factual policy identifies a narrow set of structured bibliographic fields and their source; the policy identifier is not a blanket CC0 declaration for all Open Library content. Description and cover downloads are excluded.
 
 Open Library uses the work ID as the canonical matching identity. An optional selected edition must belong unambiguously to that work; its ID and imported-field provenance are stored separately. A year is returned separately without inventing a day. Search results are cached briefly; preview and confirmation revalidate the provider. Requests have a local shared budget and honor upstream 429 responses. TVmaze uses the show ID, records CC BY-SA 4.0 attribution, maps clearly recognized status and genres, and counts only aired regular episodes when numbering is complete. Announced episodes, specials, ambiguous counts and contradictory end dates do not become fabricated values. Explicitly Anime-tagged shows are excluded from the Series adapter. No automatic cover or description is imported.
 
@@ -29,7 +29,7 @@ Real searches on 9 December 2026 returned HTTP 200 for Dune, Fondation, Le Petit
 
 ## L5.4 Wikidata adapter
 
-The feature branch includes one opt-in `wikidata` adapter for Manga and Movie. It uses bounded Action API search and batched entity retrieval, qualifies candidates and previews by direct and bounded subclass assertions, and records the canonical QID and CC0 structured-data provenance. Search, preview and confirmation retain the L5.1 transaction and edit rules. It does not use SPARQL. A local shared request budget, identifying User-Agent and `Retry-After` handling distinguish rate limiting from an empty result.
+The application includes one opt-in `wikidata` adapter for Manga and Movie. It uses bounded Action API search and batched entity retrieval, qualifies candidates and previews by direct and bounded subclass assertions, and records the canonical QID and CC0 structured-data provenance. Search, preview and confirmation retain the L5.1 transaction and edit rules. It does not use SPARQL. A local shared request budget, identifying User-Agent and `Retry-After` handling distinguish rate limiting from an empty result.
 
 Only unambiguous supported values are mapped; date precision, ranks, qualifiers and quantity units are preserved or lead to omission. Monetary values are not mapped. Existing title fields use a French label when available, then a unique original title or a safe fallback. Wikidata external descriptions and Commons images are not imported. File-specific verified-rights cover import is deferred to [#33](https://github.com/Syht/vault-app/issues/33).
 
@@ -41,7 +41,7 @@ All eight searches and previews ultimately succeeded. Two transient `INVALID_RES
 
 ## L5.5 Wikidata Anime and Comics
 
-The existing Wikidata adapter supports Anime and Comics on the feature branch, sharing the same client, batched entity lookup, classification cache and request budget as Manga and Movie. Anime qualification excludes seasons, episodes, franchises and incompatible adaptations; animated feature films remain Movie. Comics qualification includes series and sufficiently evidenced original albums, including albums within a cycle, while excluding identifiable editions, issues and compilations. Classification is conservative and depends on Wikidata's completeness; an album's title, authorship and date are evidence, not proof that every edition is correctly marked.
+The existing Wikidata adapter supports Anime and Comics in the application, sharing the same client, batched entity lookup, classification cache and request budget as Manga and Movie. Anime qualification excludes seasons, episodes, franchises and incompatible adaptations; animated feature films remain Movie. Comics qualification includes series and sufficiently evidenced original albums, including albums within a cycle, while excluding identifiable editions, issues and compilations. Classification is conservative and depends on Wikidata's completeness; an album's title, authorship and date are evidence, not proof that every edition is correctly marked.
 
 Anime mapping includes a clearly identified studio, unqualified whole-work episode count and an unambiguous adaptation source. Comics mapping can include a verified writing credit, illustrator, colorist, publisher and volume count; ambiguous credits and counts remain absent. A date-qualified episode count is not treated as a definitive total. Structured facts retain CC0 provenance; external prose and cover images are not imported.
 

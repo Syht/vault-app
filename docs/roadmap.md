@@ -6,7 +6,7 @@
 >
 > **Roadmap status:** Proposed for review
 >
-> **Progress status:** Lots 1–4 are `COMPLETED` and integrated. Lot 5 is `IN_PROGRESS` at L5.9, with integrated and manual acceptance complete and integration pending; Lot 6 is `NOT_STARTED`.
+> **Progress status:** Lots 1–5 are `COMPLETED` and integrated. Lot 5 was merged into `main` in PR #36; issues #15 and #31 and its milestone are closed. Lot 6 is `NOT_STARTED`.
 
 ## 1. Product and delivery direction
 
@@ -57,7 +57,7 @@ This summary reflects the repository and the prior read-only audit; it is not a 
 | Angular account/admin scaffold              | Reuse where useful                                             | Login, account, shared UI, and administrative screens are reused alongside the Vault catalog and personal-library journeys.                                                                |
 | Generated media screens and CRUD experience | Replace for Vault user journeys                                | Vault catalog and personal-library workflows replace the generated media experiences in the integrated client.                                                                             |
 | Sample CSV data                             | Disposable                                                     | Files under `src/main/resources/config/liquibase/data/` are test/example data and are not business data to preserve.                                                                       |
-| External discovery                          | Implemented on the Lot 5 feature branch                        | Wikidata, Open Library and TVmaze are optional; local catalog and manual workflows remain independent.                                                                                     |
+| External discovery                          | Implemented and integrated in main                             | Wikidata, Open Library and TVmaze are optional; local catalog and manual workflows remain independent.                                                                                     |
 
 ## 4. Delivery phases and roadmap lots
 
@@ -224,7 +224,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Delivery steps:** L5.0 provider study ([provider study](external-metadata-providers.md)); L5.1 common architecture and provenance; L5.2 personal covers and image import policy; L5.3 Book/Series providers; L5.4 Manga/Movie; L5.5 Anime/Comics; L5.6 Angular search and import; L5.7 resilience, quotas and duplicates; L5.8 integrated and manual acceptance; L5.9 documentation and integration.
 
-**Current status:** `IN_PROGRESS` at L5.9. Integrated acceptance and all 42 user manual checks passed, including host-disconnected offline use and restart. The feature branch awaits integration; Lot 5 is not yet closed.
+**Current status:** `COMPLETED`. Integrated acceptance and all 42 user manual checks passed, including host-disconnected offline use and restart. PR #36 was merged into `main`; issues #15 and #31 and the Lot 5 milestone are closed.
 
 **Objective:** Add external discovery as an optional convenience without coupling it to local catalog use.
 
