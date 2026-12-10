@@ -25,6 +25,7 @@ describe('CatalogWorkFormComponent', () => {
     title: 'The Signal',
     releaseState: 'ONGOING',
     hasCover: false,
+    hasPersonalCover: false,
     releaseDate: '2002-03-04',
     genres: ['SCI-FI', 'MYSTERY'],
     mangaka: 'Nori Aster',
@@ -186,6 +187,8 @@ describe('CatalogWorkFormComponent', () => {
     expect(field(harness, 'Title').value).toBe(manga.title);
     expect(harness.routeNativeElement?.textContent).toMatch(/shared/i);
     expect(harness.routeNativeElement?.querySelector('input[type="radio"]')).toBeNull();
+    const coverNotice = field(harness, 'Shared cover image').getAttribute('aria-describedby');
+    expect(harness.routeNativeElement?.querySelector(`#${coverNotice}`)?.textContent).toMatch(/right to share/);
 
     setField(harness, 'Title', 'Edited title');
     setField(harness, 'Mangaka', '');
@@ -207,7 +210,7 @@ describe('CatalogWorkFormComponent', () => {
 
   it('sends an explicit removal without an image payload', async () => {
     const harness = await RouterTestingHarness.create('/catalog/21/edit');
-    http.expectOne({ method: 'GET', url: editEndpoint }).flush({ ...manga, hasCover: true });
+    http.expectOne({ method: 'GET', url: editEndpoint }).flush({ ...manga, hasCover: true, hasPersonalCover: false });
     harness.detectChanges();
 
     const remove = Array.from(harness.routeNativeElement?.querySelectorAll('button') ?? []).find(
@@ -222,12 +225,8 @@ describe('CatalogWorkFormComponent', () => {
     request.flush(manga);
   });
 
-  it('sends the selected JPEG or PNG only as the replacement payload', async () => {
-    const harness = await RouterTestingHarness.create('/catalog/21/edit');
-    http.expectOne({ method: 'GET', url: editEndpoint }).flush({ ...manga, hasCover: true });
-    harness.detectChanges();
-
-    const input = field(harness, 'Cover image');
+  async function selectCover(harness: RouterTestingHarness, label: string): Promise<void> {
+    const input = field(harness, label);
     const file = new File([Uint8Array.from(atob(png), value => value.charCodeAt(0))], 'cover.png', { type: 'image/png' });
     Object.defineProperty(input, 'files', { value: { item: () => file } });
     const readAsDataURL = FileReader.prototype.readAsDataURL;
@@ -239,13 +238,47 @@ describe('CatalogWorkFormComponent', () => {
       input.dispatchEvent(new Event('change'));
       read.mockRestore();
     });
+  }
+
+  it.each([false, true])('sends one cover to the selected destination (shared: %s)', async shared => {
+    const harness = await RouterTestingHarness.create('/catalog/new');
+    shareChoice(harness, shared);
+    setField(harness, 'Title', 'A new work');
+    setField(harness, 'Release status', 'Ongoing');
+    await selectCover(harness, 'Cover image');
+    harness.detectChanges();
+    submit(harness);
+
+    const request = http.expectOne({ method: 'POST', url: createEndpoint });
+    expect(request.request.body).toHaveProperty(shared ? 'coverImage' : 'personalCoverImage', png);
+    expect(request.request.body).not.toHaveProperty(shared ? 'personalCoverImage' : 'coverImage');
+    request.flush({ media: manga, progressState: 'TO_CONSUME' });
+  });
+
+  function shareChoice(harness: RouterTestingHarness, shared: boolean): void {
+    const personal = harness.routeNativeElement?.querySelector<HTMLInputElement>('#work-personal-cover');
+    const common = harness.routeNativeElement?.querySelector<HTMLInputElement>('#work-shared-cover');
+    expect(personal?.checked).toBe(true);
+    expect(common?.checked).toBe(false);
+    if (shared) {
+      common!.click();
+      harness.detectChanges();
+    }
+  }
+
+  it('sends the selected JPEG or PNG only as the replacement payload', async () => {
+    const harness = await RouterTestingHarness.create('/catalog/21/edit');
+    http.expectOne({ method: 'GET', url: editEndpoint }).flush({ ...manga, hasCover: true, hasPersonalCover: false });
+    harness.detectChanges();
+
+    await selectCover(harness, 'Shared cover image');
     harness.detectChanges();
     expect(harness.routeNativeElement?.querySelector('.work-cover-preview img')?.getAttribute('src')).toBe(`data:image/png;base64,${png}`);
 
     submit(harness);
     const request = http.expectOne({ method: 'PUT', url: editEndpoint });
     expect(request.request.body).toMatchObject({ coverAction: 'REPLACE', coverImage: png });
-    request.flush({ ...manga, hasCover: true });
+    request.flush({ ...manga, hasCover: true, hasPersonalCover: false });
   });
 
   it('preserves existing optional whitespace and an empty value when editing a different field', async () => {

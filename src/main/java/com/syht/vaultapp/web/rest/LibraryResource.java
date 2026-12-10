@@ -4,9 +4,9 @@ import com.syht.vaultapp.api.controller.LibraryApi;
 import com.syht.vaultapp.api.model.LibraryEntryDTO;
 import com.syht.vaultapp.api.model.LibraryProgressRequest;
 import com.syht.vaultapp.api.model.ProgressState;
-import com.syht.vaultapp.api.request.CatalogWorkRequest;
 import com.syht.vaultapp.api.request.LibraryProgressStateRequest;
 import com.syht.vaultapp.api.request.LibraryRatingRequest;
+import com.syht.vaultapp.api.request.LibraryWorkRequest;
 import com.syht.vaultapp.api.response.LibrarySummaryResponse;
 import com.syht.vaultapp.service.LibraryService;
 import com.syht.vaultapp.service.LibraryService.Addition;
@@ -17,6 +17,11 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import java.net.URI;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -63,13 +68,41 @@ public class LibraryResource implements LibraryApi {
     @Override
     public ResponseEntity<LibraryEntryDTO> createOrAddLibraryEntry(
         @RequestBody(
-            content = @Content(schema = @Schema(implementation = CatalogWorkRequest.CreationSchema.class))
-        ) CatalogWorkRequest request
+            content = @Content(schema = @Schema(implementation = LibraryWorkRequest.CreationSchema.class))
+        ) LibraryWorkRequest request
     ) {
         CatalogAddition result = libraryService.createOrAdd(request);
         return additionResponse(result.addition())
             .header(CATALOG_WORK_CREATED_HEADER, Boolean.toString(result.catalogWorkCreated()))
             .body(result.addition().entry());
+    }
+
+    @Override
+    public ResponseEntity<Resource> getPersonalCover(Long mediaId, String ifNoneMatch) {
+        // Evaluate the ETag only for an image belonging to the authenticated account.
+        return libraryService
+            .findPersonalCover(mediaId)
+            .<ResponseEntity<Resource>>map(cover ->
+                ResponseEntity.ok()
+                    .cacheControl(CacheControl.noStore().cachePrivate())
+                    .varyBy(HttpHeaders.AUTHORIZATION)
+                    .eTag(cover.entityTag())
+                    .contentType(MediaType.IMAGE_JPEG)
+                    .body(new ByteArrayResource(cover.bytes()))
+            )
+            .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @Override
+    public ResponseEntity<Void> replacePersonalCover(Long mediaId, Resource body) {
+        // The cover request advice validates the stream before Spring materializes this resource.
+        byte[] bytes = ((ByteArrayResource) body).getByteArray();
+        return libraryService.replacePersonalCover(mediaId, bytes) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+    }
+
+    @Override
+    public ResponseEntity<Void> clearPersonalCover(Long mediaId) {
+        return libraryService.clearPersonalCover(mediaId) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
     }
 
     @Override

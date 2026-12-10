@@ -1,7 +1,19 @@
-<div class="vault-page catalog-work-form">
-  <h1>{{ mediaId() ? 'Edit shared details' : 'Add a work' }}</h1>
+<div class="catalog-work-form" [class.vault-page]="!manualDraft() && !externalDraft()">
+  @if (importPreview()) {
+    <h2>Preview and import</h2>
+  } @else if (manualDraft()) {
+    <h2>Create a work manually</h2>
+  } @else {
+    <h1>{{ mediaId() ? 'Edit shared details' : 'Add a work' }}</h1>
+  }
   <p class="text-body-secondary">
-    {{ mediaId() ? 'Changes to this work are shared with every account.' : 'Create or reuse a work and add it to your library.' }}
+    {{
+      mediaId()
+        ? 'Changes to this work are shared with every account.'
+        : importPreview()
+          ? 'Review the metadata and fill in missing details before adding this work to your library.'
+          : 'Create or reuse a work and add it to your library.'
+    }}
   </p>
 
   @let saved = result();
@@ -21,7 +33,7 @@
       <fieldset [disabled]="saving()">
         <fieldset class="work-form-panel">
           <legend class="float-none w-auto">Media type</legend>
-          @if (mediaId()) {
+          @if (mediaId() || importPreview()) {
             <p class="mb-0">{{ labels[mediaType()] }}</p>
           } @else {
             <div class="work-type-options">
@@ -47,7 +59,7 @@
           <h2 id="work-general-heading">General information</h2>
           <div class="work-form-general">
             <figure class="work-cover-preview text-body-secondary text-center small mb-0">
-              <jhi-media-cover [media]="preview()" [previewSource]="coverPreview()" [fullSize]="true" />
+              <jhi-media-cover [media]="preview()" [previewSource]="coverPreview()" [fullSize]="true" [sharedOnly]="true" />
               <figcaption>Cover preview</figcaption>
             </figure>
             <div class="work-form-fields">
@@ -100,7 +112,13 @@
                   [attr.aria-invalid]="form.controls.releaseDate.touched && form.controls.releaseDate.invalid"
                 />
                 <small id="work-release-date-help" class="text-body-secondary">
-                  {{ form.controls.releaseDate.invalid ? 'Enter a valid release date.' : 'Leave blank if unknown.' }}
+                  @if (form.controls.releaseDate.invalid) {
+                    Enter a valid release date.
+                  } @else if (form.controls.releaseDate.value === '' && importPreview()?.releaseYear) {
+                    Source year {{ importPreview()?.releaseYear }}. The full date is unknown.
+                  } @else {
+                    Leave blank if unknown.
+                  }
                 </small>
               </div>
               <div>
@@ -122,9 +140,51 @@
             </div>
           </div>
           <div>
-            <label class="form-label" for="work-cover">Cover image</label>
+            @if (mediaId()) {
+              <label class="form-label" for="work-cover">Shared cover image</label>
+              <p id="work-shared-cover-rights" class="text-body-secondary small">
+                Visible to everyone. Use an image you have the right to share.
+              </p>
+            } @else if (importPreview()) {
+              <label class="form-label" for="work-cover">Personal cover image (optional)</label>
+              <p id="work-personal-cover-help" class="text-body-secondary small">Visible only to you.</p>
+            } @else {
+              <fieldset class="mb-2">
+                <legend class="form-label float-none w-auto">Cover visibility</legend>
+                <div class="form-check">
+                  <input
+                    class="form-check-input"
+                    id="work-personal-cover"
+                    type="radio"
+                    name="work-cover-visibility"
+                    [checked]="!sharedCover()"
+                    (change)="chooseCoverTarget(false)"
+                  />
+                  <label class="form-check-label" for="work-personal-cover">Personal — only you can see it</label>
+                </div>
+                <div class="form-check">
+                  <input
+                    class="form-check-input"
+                    id="work-shared-cover"
+                    type="radio"
+                    name="work-cover-visibility"
+                    [checked]="sharedCover()"
+                    (change)="chooseCoverTarget(true)"
+                  />
+                  <label class="form-check-label" for="work-shared-cover">Shared — I have the right to share this image</label>
+                </div>
+              </fieldset>
+              <label class="form-label" for="work-cover">Cover image</label>
+            }
             <div class="work-cover-controls">
-              <input id="work-cover" class="form-control" type="file" accept="image/png,image/jpeg" (change)="selectCover($event)" />
+              <input
+                id="work-cover"
+                class="form-control"
+                type="file"
+                accept="image/png,image/jpeg"
+                [attr.aria-describedby]="mediaId() ? 'work-shared-cover-rights' : importPreview() ? 'work-personal-cover-help' : null"
+                (change)="selectCover($event)"
+              />
               @if (preview().hasCover || coverPreview()) {
                 <button class="btn vault-button" type="button" (click)="removeCover()">Remove cover</button>
               }
@@ -139,12 +199,17 @@
           <div>
             <label class="form-label" for="work-description">Description</label>
             <textarea
+              #descriptionEditor
               id="work-description"
               class="form-control"
               rows="3"
               formControlName="description"
               placeholder="Describe the work…"
             ></textarea>
+            @if (importPreview()?.descriptionRights && !independentDescription()) {
+              <button type="button" class="btn vault-button mt-2" (click)="replaceSourceDescription()">Write my own description</button>
+              <p class="text-body-secondary small mb-0 mt-1">This clears the source description before you write yours.</p>
+            }
           </div>
           <div>
             <span id="work-genres-label" class="form-label d-block">Genres</span>
@@ -239,12 +304,35 @@
             }
           </div>
         </section>
+        @if (importPreview(); as source) {
+          <section class="work-form-panel" aria-label="External reference">
+            <p class="mb-0">
+              Work {{ source.reference.externalId }}
+              @if (source.edition) {
+                · Edition {{ source.edition.externalId }}
+              }
+            </p>
+          </section>
+          <jhi-data-sources [sources]="stagedSources()" [preview]="true" />
+        }
+        @if (revisionNotice()) {
+          <p role="status">{{ revisionNotice() }}</p>
+        }
         @if (requestError()) {
           <p class="work-field-error" role="alert">{{ requestError() }}</p>
         }
         <div class="work-form-actions">
-          <button class="btn vault-button" type="button" [routerLink]="cancelPath()" queryParamsHandling="preserve">Cancel</button>
-          <button class="btn btn-primary" type="submit" [disabled]="readingCover()">
+          @if (manualDraft() || externalDraft()) {
+            <button class="btn vault-button" type="button" (click)="closed.emit()">Back to search</button>
+          } @else {
+            <button class="btn vault-button" type="button" [routerLink]="cancelPath()" queryParamsHandling="preserve">Cancel</button>
+          }
+          @if (revisionConflict()) {
+            <button class="btn vault-button" type="button" [disabled]="refreshingPreview()" (click)="refreshPreview()">
+              {{ refreshingPreview() ? 'Refreshing preview…' : 'Refresh preview' }}
+            </button>
+          }
+          <button class="btn btn-primary" type="submit" [disabled]="readingCover() || revisionConflict() || refreshingPreview()">
             {{ saving() ? 'Saving…' : mediaId() ? 'Save changes' : 'Add to my library' }}
           </button>
         </div>

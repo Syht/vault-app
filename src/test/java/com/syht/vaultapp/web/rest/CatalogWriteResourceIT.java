@@ -332,7 +332,7 @@ class CatalogWriteResourceIT {
             )
             .andExpect(
                 jsonPath("$.paths['/api/library/entries'].post.requestBody.content['application/json'].schema['$ref']").value(
-                    "#/components/schemas/MediaCreateRequest"
+                    "#/components/schemas/LibraryWorkCreateRequest"
                 )
             )
             .andExpect(
@@ -361,6 +361,10 @@ class CatalogWriteResourceIT {
         String title = title("Covered library entry");
         long id = create(request("manga", title).put("coverImage", pngCover()));
         addLibraryEntry(READER, id, ProgressState.IN_PROGRESS, 3, "8");
+        as(
+            READER,
+            put("/api/library/entries/{mediaId}/cover", id).contentType(MediaType.IMAGE_PNG).content(Base64.getDecoder().decode(pngCover()))
+        ).andExpect(status().isNoContent());
         List<String> sql = new ArrayList<>();
         SqlCapture.statements.set(sql);
         try {
@@ -386,6 +390,7 @@ class CatalogWriteResourceIT {
             SqlCapture.statements.remove();
         }
         assertThat(sql).anySatisfy(statement -> assertThat(statement).contains("octet_length(", "cover_image"));
+        assertThat(sql).anySatisfy(statement -> assertThat(statement).contains("octet_length(entry.personal_cover_image)"));
         assertThat(sql).allSatisfy(statement ->
             assertThat(statement.replaceAll("octet_length\\([^)]*cover_image\\)", "")).doesNotContain("cover_image")
         );

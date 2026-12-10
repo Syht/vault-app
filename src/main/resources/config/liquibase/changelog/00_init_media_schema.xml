@@ -208,6 +208,7 @@
       <column name="chapter" type="integer"/>
       <column name="season" type="integer"/>
       <column name="episode" type="integer"/>
+      <column name="personal_cover_image" type="bytea"/>
     </createTable>
     <addUniqueConstraint tableName="library_entry" columnNames="user_id, media_id" constraintName="ux_library_entry_user_media"/>
     <addForeignKeyConstraint baseTableName="library_entry" baseColumnNames="user_id" referencedTableName="jhi_user" referencedColumnNames="id" constraintName="fk_library_entry_user" onDelete="CASCADE"/>

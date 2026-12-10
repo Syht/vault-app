@@ -115,19 +115,27 @@ describe('Home Component', () => {
     journey.flush(
       [
         {
-          media: { hasCover: false, id: 21, mediaType: 'manga', title: 'The Signal', releaseState: 'ONGOING', overallRating: 8.25 },
+          media: {
+            hasCover: false,
+            hasPersonalCover: false,
+            id: 21,
+            mediaType: 'manga',
+            title: 'The Signal',
+            releaseState: 'ONGOING',
+            overallRating: 8.25,
+          },
           progressState: 'IN_PROGRESS',
           chapter: 187,
           personalRating: 9.5,
         },
         {
-          media: { hasCover: false, id: 22, mediaType: 'anime', title: 'The Coast', releaseState: 'COMPLETE' },
+          media: { hasCover: false, hasPersonalCover: false, id: 22, mediaType: 'anime', title: 'The Coast', releaseState: 'COMPLETE' },
           progressState: 'IN_PROGRESS',
           season: 2,
           episode: 7,
         },
         {
-          media: { hasCover: false, id: 23, mediaType: 'book', title: 'The Letters', releaseState: 'COMPLETE' },
+          media: { hasCover: false, hasPersonalCover: false, id: 23, mediaType: 'book', title: 'The Letters', releaseState: 'COMPLETE' },
           progressState: 'IN_PROGRESS',
           page: 240,
         },

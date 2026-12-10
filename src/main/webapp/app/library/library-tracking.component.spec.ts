@@ -4,9 +4,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { of } from 'rxjs';
 
 import CatalogDetailComponent from 'app/catalog/catalog-detail.component';
 import { CatalogMedia } from 'app/catalog/catalog.model';
+import { ExternalMediaService } from 'app/catalog/external-media.service';
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { StateStorageService } from 'app/core/auth/state-storage.service';
 import { LibraryEntry, ProgressField } from './library.model';
@@ -18,6 +20,7 @@ describe('Personal tracking on catalog details', () => {
   const common = {
     id: mediaId,
     hasCover: false,
+    hasPersonalCover: false,
     title: 'The Signal',
     releaseState: 'ONGOING',
     inLibrary: true,
@@ -43,6 +46,7 @@ describe('Personal tracking on catalog details', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: ExternalMediaService, useValue: { provenance: () => of([]) } },
         provideRouter([{ path: 'catalog/:mediaId', component: CatalogDetailComponent }]),
       ],
     });
@@ -156,6 +160,28 @@ describe('Personal tracking on catalog details', () => {
     for (const key of fields) {
       expect(field(key).value).toBe(String(position[key]));
     }
+  });
+
+  it('adds and replaces a private cover, then restores the shared cover', async () => {
+    await open(book, entry(book));
+    expect(tracking().textContent).toContain('Only you can see this cover.');
+    expect(button('Choose personal cover')).toBeDefined();
+    const coverInput = field('personal-cover');
+    for (const name of ['first.png', 'replacement.png']) {
+      const file = new File(['cover'], name, { type: 'image/png' });
+      Object.defineProperty(coverInput, 'files', { configurable: true, value: { item: () => file } });
+      coverInput.dispatchEvent(new Event('change'));
+      const upload = http.expectOne({ method: 'PUT', url: `${endpoint}/cover` });
+      expect(upload.request.body).toBe(file);
+      upload.flush(null, { status: 204, statusText: 'No Content' });
+      harness.detectChanges();
+      expect(button('Replace personal cover')).toBeDefined();
+    }
+
+    click('Restore shared cover');
+    http.expectOne({ method: 'DELETE', url: `${endpoint}/cover` }).flush(null, { status: 204, statusText: 'No Content' });
+    harness.detectChanges();
+    expect(button('Choose personal cover')).toBeDefined();
   });
 
   it('accepts a complete season and episode pair only when both values are positive int32 positions', async () => {

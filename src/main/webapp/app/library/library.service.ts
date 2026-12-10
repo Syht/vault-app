@@ -2,7 +2,8 @@ import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { EMPTY, Observable, ReplaySubject, Subject, catchError, concatAll, defer, finalize, forkJoin, map, of, tap } from 'rxjs';
 
-import { CatalogMediaWrite } from 'app/catalog/catalog.model';
+import { CatalogCoverService } from 'app/catalog/catalog-cover.service';
+import { LibraryMediaWrite } from 'app/catalog/catalog.model';
 import { TOTAL_COUNT_RESPONSE_HEADER } from 'app/config/pagination.constants';
 import { StateStorageService } from 'app/core/auth/state-storage.service';
 import { ApplicationConfigService } from 'app/core/config/application-config.service';
@@ -18,6 +19,7 @@ interface MutationQueue {
 export class LibraryService {
   private readonly http = inject(HttpClient);
   private readonly storage = inject(StateStorageService);
+  private readonly covers = inject(CatalogCoverService);
   private readonly libraryEndpoint = inject(ApplicationConfigService).getEndpointFor('api/library');
   private readonly endpoint = `${this.libraryEndpoint}/entries`;
   private readonly queues = new Map<number, MutationQueue>();
@@ -90,12 +92,17 @@ export class LibraryService {
     return this.http.put<LibraryEntry>(this.entryUrl(mediaId), null);
   }
 
-  createOrReuse(media: CatalogMediaWrite): Observable<HttpResponse<LibraryEntry>> {
-    return this.http.post<LibraryEntry>(this.endpoint, media, { observe: 'response' });
+  createOrReuse(media: LibraryMediaWrite): Observable<HttpResponse<LibraryEntry>> {
+    const request = this.http.post<LibraryEntry>(this.endpoint, media, { observe: 'response' });
+    return this.covers.trackPersonalChange(request, response =>
+      response.body && media.personalCoverImage
+        ? { mediaId: response.body.media.id, hasCover: response.body.media.hasPersonalCover }
+        : undefined,
+    );
   }
 
   remove(mediaId: number): Observable<null> {
-    return this.http.delete<null>(this.entryUrl(mediaId));
+    return this.covers.trackPersonalChange(this.http.delete<null>(this.entryUrl(mediaId)), () => ({ mediaId, hasCover: false }));
   }
 
   updateProgressState(mediaId: number, progressState: ProgressState): Observable<LibraryEntry> {

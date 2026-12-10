@@ -41,6 +41,10 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/MediaGenre'
+        hasPersonalCover:
+          type: boolean
+          readOnly: true
+          description: Whether the authenticated account has a personal cover for this work.
         hasCover:
           type: boolean
           readOnly: true

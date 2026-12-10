@@ -84,7 +84,7 @@ export function isoDateValidator(control: AbstractControl<string>): ValidationEr
   return valid ? null : { isoDate: true };
 }
 
-export function workFields(type: MediaType, work?: CatalogMedia): FormRecord<FormControl<WorkFieldValue>> {
+export function workFields(type: MediaType, work?: Readonly<Record<string, unknown>>): FormRecord<FormControl<WorkFieldValue>> {
   const values: Readonly<Record<string, unknown>> = { ...work };
   return new FormRecord(
     Object.fromEntries(

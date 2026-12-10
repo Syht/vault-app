@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class CoverImageProcessor {
 
-    private static final int MAX_INPUT_BYTES = 10 * 1024 * 1024;
+    public static final int MAX_INPUT_BYTES = 10 * 1024 * 1024;
     private static final int MAX_PIXELS = 20_000_000;
     private static final int MAX_WIDTH = 800;
     private static final int MAX_HEIGHT = 1_200;

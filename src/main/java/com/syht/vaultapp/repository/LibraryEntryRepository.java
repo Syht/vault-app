@@ -54,6 +54,36 @@ public interface LibraryEntryRepository extends JpaRepository<LibraryEntry, Long
     @Query("DELETE FROM LibraryEntry entry WHERE entry.user.id = :userId AND entry.media.id = :mediaId")
     void removeLibraryEntry(@Param("userId") Long userId, @Param("mediaId") Long mediaId);
 
+    @Query(
+        value = """
+        SELECT id AS "entryId", personal_cover_image AS "bytes"
+        FROM library_entry
+        WHERE user_id = :userId AND media_id = :mediaId AND octet_length(personal_cover_image) > 0
+        """,
+        nativeQuery = true
+    )
+    Optional<PersonalCover> findPersonalCover(@Param("userId") Long userId, @Param("mediaId") Long mediaId);
+
+    @Modifying
+    @Query(
+        value = "UPDATE library_entry SET personal_cover_image = :cover WHERE user_id = :userId AND media_id = :mediaId",
+        nativeQuery = true
+    )
+    int replacePersonalCover(@Param("userId") Long userId, @Param("mediaId") Long mediaId, @Param("cover") byte[] cover);
+
+    @Modifying
+    @Query(
+        value = "UPDATE library_entry SET personal_cover_image = NULL WHERE user_id = :userId AND media_id = :mediaId",
+        nativeQuery = true
+    )
+    int clearPersonalCover(@Param("userId") Long userId, @Param("mediaId") Long mediaId);
+
+    interface PersonalCover {
+        Long getEntryId();
+
+        byte[] getBytes();
+    }
+
     boolean existsByMediaId(Long mediaId);
 
     @Query(
@@ -80,7 +110,9 @@ public interface LibraryEntryRepository extends JpaRepository<LibraryEntry, Long
     @Query(
         value = """
         SELECT entry.media_id AS "mediaId", AVG(entry.personal_rating) AS "averageRating",
-               COALESCE(BOOL_OR(entry.user_id = (SELECT id FROM jhi_user WHERE login = :login)), FALSE) AS "inLibrary"
+               COALESCE(BOOL_OR(entry.user_id = (SELECT id FROM jhi_user WHERE login = :login)), FALSE) AS "inLibrary",
+               COALESCE(BOOL_OR(entry.user_id = (SELECT id FROM jhi_user WHERE login = :login)
+                   AND octet_length(entry.personal_cover_image) > 0), FALSE) AS "hasPersonalCover"
         FROM library_entry entry
         WHERE entry.media_id IN (:mediaIds)
         GROUP BY entry.media_id
@@ -95,5 +127,7 @@ public interface LibraryEntryRepository extends JpaRepository<LibraryEntry, Long
         BigDecimal getAverageRating();
 
         boolean getInLibrary();
+
+        boolean getHasPersonalCover();
     }
 }

@@ -9,7 +9,14 @@ import { CatalogMedia } from './catalog.model';
 import { MediaCardComponent } from './media-card.component';
 
 describe('MediaCardComponent', () => {
-  const work: CatalogMedia = { id: 17, mediaType: 'book', title: 'The Archive', hasCover: false, releaseState: 'COMPLETE' };
+  const work: CatalogMedia = {
+    id: 17,
+    mediaType: 'book',
+    title: 'The Archive',
+    hasCover: false,
+    hasPersonalCover: false,
+    releaseState: 'COMPLETE',
+  };
   let fixture: ComponentFixture<MediaCardComponent>;
   let card: HTMLElement;
   let http: HttpTestingController;

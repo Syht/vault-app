@@ -11,7 +11,7 @@ import { LibraryEntry } from './library.model';
 
 describe('LibraryComponent', () => {
   const endpoint = 'api/library/entries';
-  const shared = { hasCover: false, releaseState: 'ONGOING', inLibrary: true } as const;
+  const shared = { hasCover: false, hasPersonalCover: false, releaseState: 'ONGOING', inLibrary: true } as const;
   const entries = [
     { media: { ...shared, id: 21, mediaType: 'anime', title: 'After the Signal' }, progressState: 'IN_PROGRESS', season: 2, episode: 3 },
     {

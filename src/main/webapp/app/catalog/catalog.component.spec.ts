@@ -15,6 +15,7 @@ describe('CatalogComponent', () => {
     mediaType: 'anime',
     title: 'The Signal',
     hasCover: false,
+    hasPersonalCover: false,
     releaseState: 'ONGOING',
     genres: ['SCI-FI'],
   };

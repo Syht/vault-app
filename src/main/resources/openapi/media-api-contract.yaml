@@ -7,6 +7,163 @@ servers:
   - url: http://localhost:8080/api
 
 paths:
+  /external-media/providers:
+    get:
+      tags: [ExternalMedia]
+      summary: Read the configured external providers without contacting them
+      operationId: getExternalMediaProviders
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The local configuration status of registered providers by media type
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExternalProviderAvailability'
+        '401':
+          description: Authentication required
+
+  /external-media/search:
+    get:
+      tags: [ExternalMedia]
+      summary: Search the enabled provider for a media type without saving results
+      operationId: searchExternalMedia
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExternalMediaType'
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        '200':
+          description: Transient search results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExternalMediaCandidate'
+        '400':
+          description: Invalid search query
+        '401':
+          description: Authentication required
+        '429':
+          $ref: '#/components/responses/ExternalRateLimited'
+        '502':
+          $ref: '#/components/responses/ExternalInvalidResponse'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+        '504':
+          $ref: '#/components/responses/ExternalTimeout'
+
+  /external-media/preview:
+    get:
+      tags: [ExternalMedia]
+      summary: Read details and attribution without writing to the catalog
+      operationId: previewExternalMedia
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExternalMediaType'
+        - name: provider
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
+        - name: namespace
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 50
+        - name: externalId
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: editionId
+          in: query
+          description: Optional Open Library edition belonging to the selected work.
+          schema:
+            type: string
+            pattern: '^OL[0-9]{1,20}M$'
+      responses:
+        '200':
+          description: A transient draft with source rights and a confirmation revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalMediaPreview'
+        '400':
+          description: Invalid reference or an edition that cannot be matched to the selected work
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/ExternalNotFound'
+        '422':
+          $ref: '#/components/responses/ExternalRightsUnverified'
+        '429':
+          $ref: '#/components/responses/ExternalRateLimited'
+        '502':
+          $ref: '#/components/responses/ExternalInvalidResponse'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+        '504':
+          $ref: '#/components/responses/ExternalTimeout'
+
+  /external-media/import:
+    post:
+      tags: [ExternalMedia]
+      summary: Confirm edited media details and add the resulting work to the personal library
+      description: An external reference or catalog identity already in use is reused without replacing catalog metadata, tracking or an existing personal cover.
+      operationId: importExternalMedia
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExternalMediaImportRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ExistingLibraryEntry'
+        '201':
+          $ref: '#/components/responses/CreatedLibraryEntry'
+        '400':
+          $ref: '#/components/responses/CatalogWriteBadRequest'
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/ExternalNotFound'
+        '409':
+          description: >-
+            The problem message is error.externalMedia.preview_changed for changed provider data or rights,
+            or error.externalMedia.reference_conflict for an incompatible reference. Catalog conflicts may also occur.
+        '422':
+          $ref: '#/components/responses/ExternalRightsUnverified'
+        '429':
+          $ref: '#/components/responses/ExternalRateLimited'
+        '502':
+          $ref: '#/components/responses/ExternalInvalidResponse'
+        '503':
+          $ref: '#/components/responses/ExternalUnavailable'
+        '504':
+          $ref: '#/components/responses/ExternalTimeout'
+
   /library/summary:
     get:
       tags: [Library]
@@ -66,6 +223,7 @@ paths:
         Omit the identifier and specify the lowercase mediaType discriminator. An existing work is matched by normalized title,
         media type and release date, including an unknown release date. Matched catalog details and personal tracking are preserved.
         Catalog creation and library insertion are committed together, and new library entries start at TO_CONSUME.
+        A personal cover is recorded only for a newly created entry. A shared cover is recorded only for a newly created work.
       operationId: createOrAddLibraryEntry
       security:
         - bearerAuth: []
@@ -74,7 +232,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/MediaCreateRequest'
+              $ref: '#/components/schemas/LibraryWorkCreateRequest'
       responses:
         '200':
           description: The account already had a library entry for the matched work
@@ -260,6 +418,79 @@ paths:
         '404':
           $ref: '#/components/responses/LibraryEntryNotFound'
 
+  /library/entries/{mediaId}/cover:
+    parameters:
+      - $ref: '#/components/parameters/MediaId'
+    get:
+      tags: [Library]
+      summary: Get the authenticated account's personal cover
+      operationId: getPersonalCover
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The optimized personal cover, private to the entry owner
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: The authorized personal cover matches the supplied ETag
+        '401':
+          description: Authentication required
+        '404':
+          description: The account has no personal cover for this work
+    put:
+      tags: [Library]
+      summary: Set or replace the authenticated account's personal cover
+      operationId: replacePersonalCover
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        description: A binary JPEG or PNG of at most 10 MiB and 20 megapixels.
+        content:
+          image/jpeg:
+            schema:
+              $ref: '#/components/schemas/PersonalCoverUpload'
+          image/png:
+            schema:
+              $ref: '#/components/schemas/PersonalCoverUpload'
+      responses:
+        '204':
+          description: Personal cover optimized and stored
+        '400':
+          description: Invalid or oversized image
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/LibraryEntryNotFound'
+        '415':
+          description: Unsupported image content type
+    delete:
+      tags: [Library]
+      summary: Clear the authenticated account's personal cover
+      operationId: clearPersonalCover
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: The existing library entry has no personal cover
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/LibraryEntryNotFound'
+
   /catalog:
     get:
       tags: [Catalog]
@@ -402,6 +633,29 @@ paths:
         '500':
           description: Internal server error
 
+  /catalog/{mediaId}/provenance:
+    parameters:
+      - $ref: '#/components/parameters/MediaId'
+    get:
+      tags: [Catalog]
+      summary: Read stored attributions for a catalog work
+      operationId: getCatalogProvenance
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Sources of previously imported fields, with edits identified separately
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogDataSource'
+        '401':
+          description: Authentication required
+        '404':
+          $ref: '#/components/responses/CatalogWorkNotFound'
+
   /catalog/{mediaId}/cover:
     parameters:
       - $ref: '#/components/parameters/MediaId'
@@ -459,6 +713,13 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    ExternalMediaType:
+      name: mediaType
+      in: query
+      required: true
+      schema:
+        type: string
+        enum: [ANIME, BOOK, COMICS, FILM, MANGA, SERIES]
     MediaId:
       name: mediaId
       in: path
@@ -534,6 +795,22 @@ components:
       schema:
         type: string
   responses:
+    ExternalNotFound:
+      description: The provider could not find this external reference
+    ExternalRightsUnverified:
+      description: The provider metadata is not approved for import
+    ExternalRateLimited:
+      description: The provider rate limit was reached
+    ExternalInvalidResponse:
+      description: >-
+        The provider returned invalid data (error.externalMedia.invalid_response)
+        or a transport error occurred (error.externalMedia.communication).
+    ExternalUnavailable:
+      description: >-
+        The provider is disabled (error.externalMedia.disabled), misconfigured (error.externalMedia.misconfigured),
+        or temporarily unavailable (error.externalMedia.unavailable).
+    ExternalTimeout:
+      description: The provider did not respond within the configured timeout
     ExistingLibraryEntry:
       description: The account's existing library entry
       content:
@@ -568,6 +845,170 @@ components:
     CatalogWorkReferenced:
       description: At least one personal library references this work. The problem message is `error.catalog.referenced`.
   schemas:
+    ExternalProviderStatus:
+      type: string
+      enum: [READY, DISABLED, MISCONFIGURED]
+    ExternalProviderAvailability:
+      type: object
+      required: [mediaType, provider, label, status]
+      properties:
+        mediaType:
+          type: string
+          description: Lowercase media type discriminator.
+          pattern: '^(anime|book|comics|film|manga|series)$'
+        provider:
+          type: string
+        label:
+          type: string
+        status:
+          $ref: '#/components/schemas/ExternalProviderStatus'
+    CatalogDataSource:
+      type: object
+      required: [provider, label, granularity, fields]
+      properties:
+        provider:
+          type: string
+        label:
+          type: string
+        granularity:
+          $ref: '#/components/schemas/ExternalMediaGranularity'
+        fields:
+          type: object
+          description: Fields with stored attribution, including previously attributed fields that were subsequently edited.
+          additionalProperties:
+            $ref: '#/components/schemas/CatalogFieldAttribution'
+    CatalogFieldAttribution:
+      type: object
+      required: [license, attribution, sourceUrl, modified]
+      properties:
+        license:
+          type: string
+        attribution:
+          type: string
+        sourceUrl:
+          type: string
+          format: uri
+        modified:
+          type: boolean
+          description: The attribution is historical and does not establish that the current value is supplied by the source.
+    ExternalMediaGranularity:
+      type: string
+      enum: [WORK, EDITION, ISSUE, VOLUME, SEASON]
+    ExternalMediaKey:
+      type: object
+      required: [provider, namespace, externalId, granularity]
+      properties:
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 50
+        namespace:
+          type: string
+          minLength: 1
+          maxLength: 50
+        externalId:
+          type: string
+          minLength: 1
+          maxLength: 255
+        granularity:
+          $ref: '#/components/schemas/ExternalMediaGranularity'
+    ExternalMediaCandidate:
+      type: object
+      required: [reference, title]
+      properties:
+        reference:
+          $ref: '#/components/schemas/ExternalMediaKey'
+        title:
+          type: string
+        releaseYear:
+          type: integer
+          format: int32
+        authors:
+          type: array
+          items:
+            type: string
+        suggestedEdition:
+          $ref: '#/components/schemas/ExternalMediaEditionHint'
+    ExternalMediaEditionHint:
+      type: object
+      description: An optional search hint. It does not select an edition for import.
+      required: [id, title]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        language:
+          type: string
+    ExternalMediaRights:
+      type: object
+      required: [license, attribution, sourceUrl]
+      properties:
+        license:
+          type: string
+        attribution:
+          type: string
+        sourceUrl:
+          type: string
+          format: uri
+    ExternalMediaPreview:
+      type: object
+      required: [reference, mediaType, fields, sourceUrl, factsRights, revision]
+      properties:
+        reference:
+          $ref: '#/components/schemas/ExternalMediaKey'
+        mediaType:
+          $ref: '#/components/schemas/MediaType'
+        fields:
+          type: object
+          description: >-
+            Suggested fields of the indicated MediaDTO subtype, excluding identifiers, covers and ratings.
+            A field is omitted if unknown or not authorized for import. An omitted releaseState must be supplied by the user.
+          additionalProperties: true
+        releaseYear:
+          type: integer
+          format: int32
+          description: A partial release date for display only. Do not construct a full releaseDate from this value.
+        sourceUrl:
+          type: string
+          format: uri
+        factsRights:
+          $ref: '#/components/schemas/ExternalMediaRights'
+        descriptionRights:
+          $ref: '#/components/schemas/ExternalMediaRights'
+        edition:
+          $ref: '#/components/schemas/ExternalMediaKey'
+        editionRights:
+          $ref: '#/components/schemas/ExternalMediaRights'
+        revision:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+    ExternalMediaImportRequest:
+      type: object
+      required: [reference, media, revision]
+      properties:
+        reference:
+          $ref: '#/components/schemas/ExternalMediaKey'
+        media:
+          $ref: '#/components/schemas/MediaDTO'
+        revision:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: Revision returned by preview. On error.externalMedia.preview_changed, keep the user's draft and request a fresh preview.
+        personalCoverImage:
+          type: string
+          format: byte
+          writeOnly: true
+          description: Optional Base64 JPEG or PNG of at most 10 MiB for a newly added personal library entry.
+        descriptionDerivedFromProvider:
+          type: boolean
+          description: >-
+            For an edited description, set false only if it was replaced with independent text. Otherwise retain the preview
+            description's attribution when both the preview and confirmation contain text. An unchanged description always retains attribution.
+        editionId:
+          type: string
+          pattern: '^OL[0-9]{1,20}M$'
+          description: Include only when an Open Library edition was selected in the confirmed preview.
     LibraryProgressStateRequest:
       type: object
       required: [progressState]
@@ -677,6 +1118,21 @@ components:
               format: byte
               nullable: true
               description: A Base64 JPEG or PNG cover up to 10 MiB and 20 megapixels. The stored output is an optimized JPEG.
+    LibraryWorkCreateRequest:
+      description: Choose at most one image. Providing both cover fields is invalid.
+      allOf:
+        - $ref: '#/components/schemas/MediaCreateRequest'
+        - type: object
+          properties:
+            personalCoverImage:
+              type: string
+              format: byte
+              nullable: true
+              writeOnly: true
+              description: A Base64 JPEG or PNG up to 10 MiB and 20 megapixels for the account's new entry.
+    PersonalCoverUpload:
+      type: string
+      format: binary
     MediaReplaceRequest:
       allOf:
         - $ref: '#/components/schemas/MediaCreateRequest'

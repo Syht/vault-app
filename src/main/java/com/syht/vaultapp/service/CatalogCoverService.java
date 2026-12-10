@@ -57,12 +57,18 @@ public class CatalogCoverService {
         return true;
     }
 
-    private static String entityTag(byte[] bytes) {
+    static String entityTag(byte[] bytes, String scope) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            var hash = MessageDigest.getInstance("SHA-256");
+            hash.update(scope.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash.digest(bytes));
         } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is required to identify catalog covers", exception);
+            throw new IllegalStateException("SHA-256 is required to identify covers", exception);
         }
+    }
+
+    private static String entityTag(byte[] bytes) {
+        return entityTag(bytes, "");
     }
 
     public record Cover(byte[] bytes, String contentType, String entityTag) {}

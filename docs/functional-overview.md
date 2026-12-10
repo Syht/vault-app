@@ -115,7 +115,13 @@ Neither user's personal information should overwrite or affect the other's.
 
 ---
 
+### Personal and shared covers
+
+The existing catalog has a shared cover. A personal cover belongs only to its library entry and is deleted with that entry; adding, replacing or deleting it never changes the shared cover. For the signed-in account, display personal cover first, then shared cover, then a placeholder. For manual creation, prefer a personal cover by default with an explicit shared-cover choice. A user may supply an image for lawful private use; shared manual images require appropriate rights. No provider image may be downloaded automatically when its rights are unknown, even for personal storage. Provider images in the shared catalog require verified sharing rights and preserved provenance, license and attribution. Personal covers are implemented on the L5.2 feature branch; provider artwork import remains future work.
+
 ## 3. Work Discovery and Addition
+
+**Implemented import behavior:** External search is voluntary; local search remains independent. Results are transient until confirmation. Users can edit metadata before and after import, use imported works offline, and missing covers never block import. Existing works are not silently overwritten, metadata is not automatically refreshed, and external ratings do not enter Vault averages. External identifiers and provenance are preserved; a matching reference differs from a source actually used. Open Library supplies books, TVmaze supplies series, and Wikidata supplies anime, manga, comics and movies. See the [provider assessment](external-metadata-providers.md).
 
 Vault should make adding works to a personal library as simple as possible.
 
@@ -287,6 +293,8 @@ Publication status must not be confused with personal consumption status. For ex
 
 ## 6. Standalone and Offline Operation
 
+**Future connected offline-first mode:** A personal library, including metadata and covers needed to consult it, must be stored on the device and remain readable and editable without Internet or a remote server. Shared remote catalog, provider access and synchronization require connectivity. Synchronization, conflict resolution, offline authentication and remote storage will be designed separately in [#32](https://github.com/Syht/vault-app/issues/32). This is not implemented in Lot 5.
+
 ### 6.1. Standalone Application
 
 Vault is intended to operate as a standalone application.
@@ -437,6 +445,6 @@ A user can remove a work from their library, which ends their personal tracking 
 
 ## 10. Current Project State
 
-This document defines the intended functional behavior. The Lot 4 feature branch implements the local catalog, personal library and dashboard journeys, including per-account progress and ratings, shared metadata and manual work management. Manual acceptance has been granted; final integration into `main` remains pending.
+This document defines the intended functional behavior. Lot 4 is integrated in `main`, including local catalog, personal library, dashboard, per-account progress and ratings, shared metadata and manual work management.
 
 External discovery providers and standalone Android are future work. Full host-and-server offline validation remains a release follow-up. See the [roadmap](roadmap.md) and [technical overview](technical-overview.md) for delivery status and technical constraints.

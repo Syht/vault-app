@@ -5,16 +5,18 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { of } from 'rxjs';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import CatalogDetailComponent from './catalog-detail.component';
 import { CatalogMedia } from './catalog.model';
+import { ExternalMediaService } from './external-media.service';
 
 @Component({ standalone: true, template: '<h1>Catalog</h1>' })
 class CatalogDestinationComponent {}
 
 describe('CatalogDetailComponent', () => {
-  const common = { id: 21, title: 'The Signal', hasCover: false, releaseState: 'COMPLETE' } as const;
+  const common = { id: 21, title: 'The Signal', hasCover: false, hasPersonalCover: false, releaseState: 'COMPLETE' } as const;
   const mediaVariants: { work: CatalogMedia; label: string; details: Record<string, string> }[] = [
     {
       work: { ...common, mediaType: 'anime', studio: 'North Quay Animation', episodesCount: 12, adaptedFrom: 'ANIME_ORIGINAL' },
@@ -72,12 +74,15 @@ describe('CatalogDetailComponent', () => {
     },
   ];
   let http: HttpTestingController;
+  const provenance = jest.fn();
 
   beforeEach(() => {
+    provenance.mockReset().mockReturnValue(of([]));
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: ExternalMediaService, useValue: { provenance } },
         provideRouter([
           { path: 'catalog/:mediaId', component: CatalogDetailComponent },
           { path: 'catalog', component: CatalogDestinationComponent },
@@ -106,6 +111,33 @@ describe('CatalogDetailComponent', () => {
 
     expect(harness.routeNativeElement?.querySelector('.detail-type')?.textContent?.trim()).toBe(label);
     expect(definitionList(harness.routeNativeElement?.querySelector('section[aria-labelledby="detail-metadata"]'))).toEqual(details);
+  });
+
+  it('attributes imported fields and identifies historical source credit for edited fields', async () => {
+    const rights = { license: 'CC-BY-SA-4.0', attribution: 'TVmaze', sourceUrl: 'https://www.tvmaze.com/shows/123' };
+    provenance.mockReturnValue(
+      of([
+        {
+          provider: 'tvmaze',
+          label: 'TVmaze',
+          granularity: 'WORK',
+          fields: {
+            genres: { ...rights, modified: false },
+            title: { ...rights, modified: true },
+          },
+        },
+      ]),
+    );
+    const harness = await RouterTestingHarness.create('/catalog/21');
+    http.expectOne({ method: 'GET', url: 'api/catalog/21' }).flush(mediaVariants[5].work);
+    harness.detectChanges();
+
+    const sources = harness.routeNativeElement?.querySelector('[aria-label="Data sources"]');
+    expect(provenance).toHaveBeenCalledWith(21);
+    expect(sources?.textContent).toContain('Genres');
+    expect(sources?.textContent).toContain('Source credit for edited fields: Title');
+    expect(sources?.querySelector<HTMLAnchorElement>('a[aria-label="Open source at TVmaze"]')?.href).toBe(rights.sourceUrl);
+    expect(sources?.querySelector<HTMLAnchorElement>('a[href*="creativecommons.org"]')).not.toBeNull();
   });
 
   it('renders shared metadata, formats the average to two decimals and preserves browse context', async () => {

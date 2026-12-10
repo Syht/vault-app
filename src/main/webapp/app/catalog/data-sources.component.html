@@ -1,0 +1,38 @@
+@if (groups().length) {
+  <section class="data-sources" aria-label="Data sources">
+    <h2 class="h6 mb-0"><fa-icon [icon]="databaseIcon" aria-hidden="true" /> Data sources</h2>
+    <ul class="data-source-list" role="list">
+      @for (source of groups(); track source.key) {
+        <li class="data-source">
+          <div class="data-source-heading">
+            <strong
+              >{{ source.label }}
+              @if (source.scope === 'EDITION') {
+                · Edition
+              }
+            </strong>
+            @if (externalUrl(source.sourceUrl); as url) {
+              <a [href]="url" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Open source at ' + source.label">
+                <fa-icon [icon]="linkIcon" aria-hidden="true" />
+              </a>
+            }
+          </div>
+          @if (source.current.length) {
+            <p>{{ preview() ? 'Suggested fields: ' : '' }}{{ source.current.join(', ') }}</p>
+          }
+          @if (source.edited.length) {
+            <p>Source credit for edited fields: {{ source.edited.join(', ') }}</p>
+          }
+          @if (source.attribution !== source.label) {
+            <p>{{ source.attribution }}</p>
+          }
+          @if (licenses[source.license]; as licenseUrl) {
+            <a [href]="licenseUrl" target="_blank" rel="noopener noreferrer">{{ licenseLabel(source.license) }}</a>
+          } @else {
+            <span>{{ licenseLabel(source.license) }}</span>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}

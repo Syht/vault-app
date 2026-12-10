@@ -5,7 +5,9 @@ import com.syht.vaultapp.api.model.MediaDTO;
 import com.syht.vaultapp.api.model.MediaGenre;
 import com.syht.vaultapp.api.model.ReleaseState;
 import com.syht.vaultapp.api.request.CatalogWorkRequest;
+import com.syht.vaultapp.api.response.CatalogDataSource;
 import com.syht.vaultapp.service.CatalogCoverService;
+import com.syht.vaultapp.service.CatalogProvenanceService;
 import com.syht.vaultapp.service.CatalogReadService;
 import com.syht.vaultapp.service.CatalogWriteService;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -31,6 +33,7 @@ public class CatalogResource implements CatalogApi {
     private final CatalogReadService catalogReadService;
     private final CatalogWriteService catalogWriteService;
     private final CatalogCoverService catalogCoverService;
+    private final CatalogProvenanceService catalogProvenance;
 
     @Override
     public ResponseEntity<List<MediaDTO>> getCatalogWorks(
@@ -50,6 +53,11 @@ public class CatalogResource implements CatalogApi {
     @Override
     public ResponseEntity<MediaDTO> getCatalogWork(Long mediaId) {
         return ResponseEntity.of(catalogReadService.findById(mediaId));
+    }
+
+    @Override
+    public ResponseEntity<List<CatalogDataSource>> getCatalogProvenance(Long mediaId) {
+        return ResponseEntity.of(catalogProvenance.findByMediaId(mediaId));
     }
 
     @Override

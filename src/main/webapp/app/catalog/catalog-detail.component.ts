@@ -1,7 +1,7 @@
 import { DatePipe, DecimalPipe, formatNumber } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faArrowLeft, faCheck, faStar } from '@fortawesome/free-solid-svg-icons';
@@ -14,6 +14,8 @@ import { CatalogMedia, SeriesMedia } from './catalog.model';
 import { catalogQueryParams, readCatalogQuery } from './catalog-query';
 import { CatalogService } from './catalog.service';
 import { CatalogManagementComponent } from './catalog-management.component';
+import { DataSourcesComponent } from './data-sources.component';
+import { ExternalMediaService } from './external-media.service';
 import { MediaCoverComponent } from './media-cover.component';
 import { MEDIA_TYPE_LABELS, mediaLabel } from './media-labels';
 
@@ -46,6 +48,7 @@ const EPISODE_FORMATS: Record<NonNullable<SeriesMedia['episodeFormat']>, string>
     MediaCoverComponent,
     LibraryTrackingComponent,
     CatalogManagementComponent,
+    DataSourcesComponent,
   ],
   templateUrl: './catalog-detail.component.html',
   styleUrl: './catalog-detail.component.scss',
@@ -59,6 +62,7 @@ export default class CatalogDetailComponent {
   protected readonly label = mediaLabel;
   protected readonly state;
   protected readonly back;
+  protected readonly sources;
   protected readonly trackingSummary = signal<TrackingSummary | null>(null);
   protected readonly mediaFacts = computed(() => {
     const state = this.state();
@@ -77,6 +81,7 @@ export default class CatalogDetailComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly catalog = inject(CatalogService);
   private readonly library = inject(LibraryService);
+  private readonly external = inject(ExternalMediaService);
   private readonly locale = inject(LOCALE_ID);
   private readonly reload = new Subject<void>();
 
@@ -103,6 +108,19 @@ export default class CatalogDetailComponent {
         }),
       ),
       { initialValue: { status: 'loading' } as DetailState },
+    );
+    this.sources = toSignal(
+      toObservable(this.state).pipe(
+        switchMap(result =>
+          result.status === 'ready'
+            ? this.external.provenance(result.media.id).pipe(
+                startWith([]),
+                catchError(() => of([])),
+              )
+            : of([]),
+        ),
+      ),
+      { initialValue: [] },
     );
     this.back = toSignal(
       this.route.queryParamMap.pipe(

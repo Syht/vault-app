@@ -6,15 +6,15 @@
 >
 > **Roadmap status:** Proposed for review
 >
-> **Progress status:** Lots 1 and 2 are `COMPLETED`. Lot 3 is `COMPLETED` and integrated. Lot 4 is `IN_PROGRESS`; Lots 5–6 are `NOT_STARTED`.
+> **Progress status:** Lots 1–4 are `COMPLETED` and integrated. Lot 5 is `IN_PROGRESS` at L5.9, with integrated and manual acceptance complete and integration pending; Lot 6 is `NOT_STARTED`.
 
 ## 1. Product and delivery direction
 
 Vault is a standalone application for tracking cultural works, including anime, TV series, movies, books, comics, and manga. Users can discover or manually create works, reuse entries in a shared catalog, keep separate personal libraries, record their current consumption status and progress, and rate works. The personal rating remains private to its user; an arithmetic mean is visible to users of the same installation.
 
-The current delivery target is a Windows and Linux web application backed by a local PostgreSQL service whose lifecycle is managed with Vault. The catalog and accounts are local to an installation. Core local workflows should not depend on external discovery providers. A standalone Android application is a major long-term objective; its architecture is not selected. Server deployment and shared remote access are secondary possibilities, not prerequisites for functional development.
+The current delivery target is a Windows and Linux web application backed by a local PostgreSQL service whose lifecycle is managed with Vault. The catalog and accounts are local to an installation. Core local workflows should not depend on external discovery providers. Standalone Windows and Linux remain the current target; a standalone Android application is a future objective. A connected offline-first mode is a separate future architecture tracked in #32 and is not required for Lot 5.
 
-This is a progressive refactor, not a presumption that every current component must be replaced. The existing project is a JHipster-generated Spring Boot and Angular application. The shared catalog and account-specific library model are implemented; the Lot 4 feature branch provides the Angular local workflows. The target work therefore reuses useful foundations where they fit, while replacing global media tracking behavior with shared catalog and account-specific library behavior.
+This is a progressive refactor, not a presumption that every current component must be replaced. The existing project is a JHipster-generated Spring Boot and Angular application. The shared catalog and account-specific library model are implemented; Lot 4 provides the integrated Angular local workflows. The target work therefore reuses useful foundations where they fit, while replacing global media tracking behavior with shared catalog and account-specific library behavior.
 
 ## 2. Validated decisions and delivery constraints
 
@@ -55,9 +55,9 @@ This summary reflects the repository and the prior read-only audit; it is not a 
 | Account and email flows                     | Implemented                                                    | Registration, activation and recovery use email codes; activated accounts can sign in offline.                                                                                             |
 | Media domain and CRUD                       | Refactor or replace affected behavior                          | `Media` holds shared catalog information and `LibraryEntry` holds personal tracking. The unified catalog API and separate personal-library operations are implemented on the Lot 4 branch. |
 | Angular account/admin scaffold              | Reuse where useful                                             | Login, account, shared UI, and administrative screens are reused alongside the Vault catalog and personal-library journeys.                                                                |
-| Generated media screens and CRUD experience | Replace for Vault user journeys                                | Vault catalog and personal-library workflows replace the generated media experiences on the feature branch.                                                                                |
+| Generated media screens and CRUD experience | Replace for Vault user journeys                                | Vault catalog and personal-library workflows replace the generated media experiences in the integrated client.                                                                             |
 | Sample CSV data                             | Disposable                                                     | Files under `src/main/resources/config/liquibase/data/` are test/example data and are not business data to preserve.                                                                       |
-| External discovery                          | Build as an optional capability                                | No selected provider is a baseline dependency. Local catalog and manual workflows must stand independently.                                                                                |
+| External discovery                          | Implemented on the Lot 5 feature branch                        | Wikidata, Open Library and TVmaze are optional; local catalog and manual workflows remain independent.                                                                                     |
 
 ## 4. Delivery phases and roadmap lots
 
@@ -212,27 +212,31 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 - The UI remains usable for local workflows with Internet access disabled while local services remain available.
 - The UI enforces media-specific progress input and rating increments and renders the shared mean to two decimals.
 
-**Tests and review:** Angular unit/component tests; API-backed workflow tests including a two-account check that shared metadata edits are visible to the other account; end-to-end scenarios for the journeys above; full host-and-server offline check with local PostgreSQL and Vault available, deferred to #19. Tester validates the user-visible flows; Reviewer reviews UI/backend integration.
+**Tests and review:** Angular unit/component tests; API-backed workflow tests including a two-account check that shared metadata edits are visible to the other account; end-to-end scenarios for the journeys above. Host-disconnected offline use and restart were manually accepted in L5.8; remaining release checks are tracked in #19. Tester validates the user-visible flows; Reviewer reviews UI/backend integration.
 
 **Dependencies and risks:** Generated entity routes and forms may encode the old global-media model. Avoid building the full experience against mock contracts that differ from Lot 3. Detailed sorting and filtering are not prerequisites for a first usable local workflow.
 
-**Current status:** `IN_PROGRESS`, pending final validation, review and integration into `main`. Unified catalog endpoints ([#26](https://github.com/Syht/vault-app/issues/26)) and local Angular journeys ([#14](https://github.com/Syht/vault-app/issues/14)) are implemented and manual acceptance has been granted. Full host-and-server offline validation remains a release follow-up in [#19](https://github.com/Syht/vault-app/issues/19).
+**Current status:** `COMPLETED` and integrated through PR #30. Host-disconnected offline use and restart were manually accepted in L5.8; remaining release checks are tracked in [#19](https://github.com/Syht/vault-app/issues/19), and visual polish in [#29](https://github.com/Syht/vault-app/issues/29).
 
 ### Phase D — Optional discovery
 
 #### Lot 5 — Optional discovery providers
 
+**Delivery steps:** L5.0 provider study ([provider study](external-metadata-providers.md)); L5.1 common architecture and provenance; L5.2 personal covers and image import policy; L5.3 Book/Series providers; L5.4 Manga/Movie; L5.5 Anime/Comics; L5.6 Angular search and import; L5.7 resilience, quotas and duplicates; L5.8 integrated and manual acceptance; L5.9 documentation and integration.
+
+**Current status:** `IN_PROGRESS` at L5.9. Integrated acceptance and all 42 user manual checks passed, including host-disconnected offline use and restart. The feature branch awaits integration; Lot 5 is not yet closed.
+
 **Objective:** Add external discovery as an optional convenience without coupling it to local catalog use.
 
 **Scope and expected results**
 
-- Select providers and supported media categories only after the open provider decision is resolved.
+- Use Open Library for books, TVmaze for series, and Wikidata for anime, manga, comics and movies.
 - Search external results separately from the local catalog and make result source and current-account library membership clear.
 - Use selected external metadata to prefill a user-controlled work addition flow; do not persist a search result automatically.
 - On confirmation, reuse a matching local catalog entry when found or create and add a new work according to the agreed duplicate-handling behavior.
 - Handle provider errors, rate limits, and unavailability without blocking local search, manual creation, or library operations.
 
-**Existing areas:** No provider integration is established as a target dependency. Existing local media CRUD can be replaced behind the Lot 3 operations; provider selection is an open product/design decision.
+**Existing areas:** The local catalog, personal libraries and manual creation remain independent of provider availability. The selected providers are optional and disabled by default.
 
 **Dependencies:** Lots 3 and 4 for local add operations and UI integration. Provider research and option assessment can proceed in parallel with earlier lots, but provider-specific implementation should wait for an approved provider and media scope.
 
@@ -245,9 +249,7 @@ The [Technical Overview](technical-overview.md#7-local-postgresql-lifecycle-and-
 
 **Tests and review:** Provider adapter unit tests using controlled responses; integration tests for success, empty results, rate limiting, and outage; end-to-end confirmation and local fallback scenarios. Tester verifies provider failure isolation; Reviewer assesses integration boundaries and data handling.
 
-**Dependencies and risks:** Provider terms, coverage, quotas, and metadata quality vary and remain undecided. Do not make a provider a required startup or core data dependency.
-
-**Initial status:** `NOT_STARTED`
+**Dependencies and risks:** Provider terms, coverage, quotas, and metadata quality vary. Do not make a provider a required startup or core data dependency; follow the rights and limitations in the provider assessment.
 
 ### Phase E — Integrated delivery and schema assurance
 
@@ -343,7 +345,6 @@ These questions are not prerequisites for the local data model unless noted. Res
 | Open decision                                                                                                    | Lots affected                                         | Needed by                                                    | If deferred                                                                                                                     |
 | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
 | Detailed catalog/library search, filters, and sort options beyond filtering by media type and consumption status | Lots 3–4                                              | Before finalizing the search and organization scope in Lot 4 | Search UI or API may need a follow-up increment; keep the first local search scope modest.                                      |
-| External providers and the media categories/metadata each will support                                           | Lot 5                                                 | Before provider-specific implementation                      | Provider integration cannot be scoped or accepted; provider research may continue without commitment.                           |
 | Representation of unusual work variants, such as editions of the same book                                       | Lots 2–3, potentially Lot 5                           | Before adding matching rules for such variants               | Duplicate matching may remain ambiguous for those cases; do not broaden the initial scope implicitly.                           |
 | Whether separate adaptations, remakes, or reboots should be linked for navigation                                | Lots 2–4                                              | Before implementing related-work navigation                  | Separate work entries remain valid; no relationship behavior should be implied.                                                 |
 | Android local runtime and storage approach                                                                       | Major long-term objective; architecture remains open  | Before Android architecture or implementation                | Android reuse and local database lifecycle remain uncommitted; do not constrain initial web delivery with an invented solution. |

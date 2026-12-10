@@ -4,6 +4,7 @@ import static org.springframework.core.annotation.AnnotatedElementUtils.findMerg
 
 import com.syht.vaultapp.service.CatalogWriteException;
 import com.syht.vaultapp.service.LibraryWriteException;
+import com.syht.vaultapp.service.external.ExternalMediaException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
@@ -187,6 +188,9 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
     }
 
     private String getMappedMessageKey(Throwable err) {
+        if (err instanceof ExternalMediaException external) {
+            return "error.externalMedia." + external.getReason().name().toLowerCase(java.util.Locale.ROOT);
+        }
         if (err instanceof CatalogWriteException catalogWriteException) {
             return switch (catalogWriteException.getReason()) {
                 case DUPLICATE -> "error.catalog.duplicate";
@@ -219,6 +223,18 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
     }
 
     private HttpStatus getMappedStatus(Throwable err) {
+        if (err instanceof ExternalMediaException external) {
+            return switch (external.getReason()) {
+                case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
+                case DISABLED, MISCONFIGURED, UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+                case NOT_FOUND -> HttpStatus.NOT_FOUND;
+                case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
+                case TIMEOUT -> HttpStatus.GATEWAY_TIMEOUT;
+                case COMMUNICATION, INVALID_RESPONSE -> HttpStatus.BAD_GATEWAY;
+                case RIGHTS_UNVERIFIED -> HttpStatus.UNPROCESSABLE_ENTITY;
+                case PREVIEW_CHANGED, REFERENCE_CONFLICT -> HttpStatus.CONFLICT;
+            };
+        }
         // Where we disagree with Spring defaults
         if (err instanceof CatalogWriteException catalogWriteException) {
             return switch (catalogWriteException.getReason()) {

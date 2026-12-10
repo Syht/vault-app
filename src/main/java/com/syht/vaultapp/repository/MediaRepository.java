@@ -99,6 +99,13 @@ public interface MediaRepository extends JpaRepository<Media, Long> {
         @Param("releaseDate") LocalDate releaseDate
     );
 
+    boolean existsByNormalizedTitleAndMediaTypeAndReleaseDateAndIdNot(
+        String normalizedTitle,
+        MediaType mediaType,
+        LocalDate releaseDate,
+        Long id
+    );
+
     // ---------------------------------------------
     // Manga specific queries
     // ---------------------------------------------

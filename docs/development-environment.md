@@ -28,6 +28,10 @@ This waits for PostgreSQL and Mailpit, then starts the native backend and Angula
 
 The command requires the backend port (8080 by default), Angular port 4200, and BrowserSync ports 9000 and 3001 to be free. It exits if either native process fails. On Windows, it uses Git Bash at `C:/Program Files/Git/bin/bash.exe`. `SERVER_PORT` can select another backend port for this command and its Angular proxy.
 
+On Windows, native development processes run in private Job Objects. If PowerShell cannot compile the small interop helper or Windows denies Job assignment, startup fails before the wrappers run. On Linux, cleanup uses private process groups; a child that deliberately leaves its group is outside that protection. Docker services remain independent of this cleanup.
+
+An intermittent Angular startup `AggregateError` observed before BrowserSync starts remains unexplained and is tracked in [#35](https://github.com/Syht/vault-app/issues/35); it was not reproduced during the latest manual acceptance.
+
 For debugging, the services can still be started individually:
 
 ```bash
@@ -58,6 +62,10 @@ The Compose project `vault-dev` uses the persistent volume `vault-dev_postgresql
 
 `VAULT_DEV_DB_PORT` and `VAULT_DEV_DB_PASSWORD` override the port and password for both Compose and the backend. Set the same values in each terminal or IDE process, before starting either service; no permanent Windows environment variable is required. PostgreSQL applies its initialization password only to a new volume: changing the variable does not change an existing database password. `dev:start` does not recreate existing containers. If the published port configuration changes, run `npm run docker:dev:up` with the new setting first to apply the Compose configuration, then run `npm run dev:start`; the named database volume is retained.
 
+### Pre-production schema changes
+
+L5.2 adds personal cover storage directly to the original domain schema changeset. A development database initialized from an older revision may therefore fail Liquibase checksum validation. Reinitialize a disposable database only after an explicit decision; never automatically remove or reset an existing volume. See `AGENTS.md` for the pre-production schema policy.
+
 ## JWT and account email
 
 The `dev` profile has a fixed, public JWT key for local development and does not require `VAULT_JWT_SECRET`. It must never be used for a deployment. To override it for one terminal or IDE process, set `VAULT_JWT_SECRET` to standard padded Base64 encoding of exactly 64 bytes. Changing the key invalidates existing tokens and pending account codes. The launcher-managed `local` profile and `prod` still require their own private key; the launcher creates a separate key per installation.
@@ -65,6 +73,31 @@ The `dev` profile has a fixed, public JWT key for local development and does not
 Mailpit receives development emails at `127.0.0.1:1025`. Open its inbox at [http://127.0.0.1:8025](http://127.0.0.1:8025) to retrieve registration activation and password recovery codes. Mailpit captures messages locally; it does not deliver them to external recipients. Both published ports bind exclusively to loopback.
 
 To use another SMTP service, override `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, and any authentication or TLS settings for the backend process. Never commit SMTP credentials. Activated accounts can sign in without an SMTP service.
+
+## Optional external discovery
+
+The Open Library, TVmaze and Wikidata providers are disabled by default. For local development, enable only the desired providers using Spring configuration; Open Library additionally requires a real contact email for its User-Agent. For example, in a local configuration supplied to the backend process (do not commit personal contact details):
+
+```yaml
+application:
+  external-media:
+    providers:
+      open-library: true
+      tvmaze: true
+      wikidata: true
+    open-library-contact-email: your-contact@example.org
+```
+
+The Add a work screen reports whether a provider is disabled, locally misconfigured or ready to try. Ready does not guarantee that the remote service is reachable. Local search and manual creation remain available without providers. Installer-facing configuration is a Lot 6 concern.
+
+For a temporary PowerShell session, the three providers can also be enabled before starting the usual development command:
+
+```powershell
+$env:SPRING_APPLICATION_JSON = '{"application":{"external-media":{"providers":{"open-library":true,"tvmaze":true,"wikidata":true},"open-library-contact-email":"YOUR_REAL_CONTACT_EMAIL"}}}'
+npm run dev:start
+```
+
+Replace the placeholder with a real contact address; do not commit it. The setting is inherited only by processes started from that terminal. After stopping the native processes with Ctrl+C, remove it from the session with `Remove-Item Env:SPRING_APPLICATION_JSON`. PostgreSQL and Mailpit continue running until explicitly stopped as described above.
 
 ## Tests
 

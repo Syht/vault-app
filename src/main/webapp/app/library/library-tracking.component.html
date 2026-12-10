@@ -133,9 +133,41 @@
       </dd>
     </dl>
 
+    <div class="tracking-personal-cover">
+      <p class="form-label">Personal cover</p>
+      <p id="tracking-cover-privacy" class="tracking-private">Only you can see this cover. The shared cover stays unchanged.</p>
+      <div class="tracking-actions">
+        <input
+          #personalCoverInput
+          id="tracking-personal-cover"
+          type="file"
+          accept="image/png,image/jpeg"
+          hidden
+          (change)="selectPersonalCover($event)"
+        />
+        <button
+          class="btn vault-button"
+          type="button"
+          aria-describedby="tracking-cover-privacy"
+          [disabled]="coverBusy() || membershipBusy()"
+          (click)="personalCoverInput.click()"
+        >
+          {{ tracking.media.hasPersonalCover ? 'Replace personal cover' : 'Choose personal cover' }}
+        </button>
+        @if (tracking.media.hasPersonalCover) {
+          <button class="btn vault-button" type="button" [disabled]="coverBusy() || membershipBusy()" (click)="restoreSharedCover()">
+            Restore shared cover
+          </button>
+        }
+      </div>
+      @if (coverError()) {
+        <p role="alert">{{ coverError() }}</p>
+      }
+    </div>
+
     @if (confirming()) {
       <div class="tracking-confirm" role="group" aria-labelledby="tracking-remove-question">
-        <p id="tracking-remove-question">Remove this work and its personal tracking from your library?</p>
+        <p id="tracking-remove-question">Remove this work, its tracking and your personal cover from your library?</p>
         <div class="tracking-actions">
           <button class="btn btn-outline-danger vault-button" type="button" [disabled]="pending() > 0" (click)="remove()">Remove</button>
           <button #confirmCancel class="btn vault-button" type="button" [disabled]="membershipBusy()" (click)="cancelRemoval()">

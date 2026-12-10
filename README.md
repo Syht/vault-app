@@ -8,7 +8,7 @@ Vault is a standalone, local-first application designed to help users manage and
 
 Its primary purpose is to provide a centralized personal library where users can track their progress across different types of media, remember what they have already completed, and easily find works they intend to discover.
 
-Vault supports various types of media, including anime, books, comics, manga, movies, and TV series. Users can browse the local catalog or add works manually, then organize them into personal libraries. External discovery is planned.
+Vault supports anime, books, comics, manga, movies, and TV series. Users can browse the local catalog, create works manually, or explicitly search optional external providers, then organize works into personal libraries.
 
 ## Key principles
 
@@ -20,7 +20,7 @@ Vault supports various types of media, including anime, books, comics, manga, mo
 
 ## Project status
 
-Vault is under development. The local lifecycle, account flows, shared catalog and personal-library backend are implemented. The Lot 4 feature branch adds the Angular catalog, library, tracking and dashboard workflows, and is awaiting final integration into `main`. External discovery and standalone Android remain future work. See the [roadmap](docs/roadmap.md) for scope and deferred release work.
+Vault is under development. Lots 1–4 are integrated into `main`. Lot 5 implements external discovery and personal covers on the feature branch and has passed integrated and manual acceptance; integration remains pending. Standalone Android remains future work. See the [roadmap](docs/roadmap.md) for scope and deferred release work.
 
 ## Documentation
 
@@ -69,13 +69,7 @@ You will only need to run this command when dependencies change in [package.json
 
 We use npm scripts and [Angular CLI][] with [Webpack][] as our build system.
 
-Run the following commands in two separate terminals to create a blissful development experience where your browser
-auto-refreshes when files change on your hard drive.
-
-```
-./mvnw
-./npmw start
-```
+For separate backend and Angular processes with automatic browser refresh, use the individual commands in the [development environment guide](docs/development-environment.md#start-and-stop).
 
 Npm is also used to manage CSS and JavaScript dependencies used in this application. You can upgrade dependencies by
 specifying a newer version in [package.json](package.json). You can also run `./npmw update` and `./npmw install` to manage dependencies.

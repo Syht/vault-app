@@ -49,7 +49,7 @@ Adding a local work reuses its catalog entry. An external result is not persiste
 
 ## 5. Backend responsibilities
 
-**Current baseline:** The catalog and personal-library backend is implemented. Authenticated users can browse, search, create, replace and explicitly delete shared works. Personal-library operations and transactional create-and-add were integrated into `main` in [#13](https://github.com/Syht/vault-app/issues/13); unified catalog endpoints are implemented on `feature/angular-local-workflows` in [#26](https://github.com/Syht/vault-app/issues/26), pending integration. The media APIs and DTOs are generated from OpenAPI specifications.
+**Current baseline:** The catalog and personal-library backend is implemented. Authenticated users can browse, search, create, replace and explicitly delete shared works. Personal-library operations and transactional create-and-add were integrated into `main` in [#13](https://github.com/Syht/vault-app/issues/13); unified catalog endpoints were integrated in [#26](https://github.com/Syht/vault-app/issues/26) through PR #30. The media APIs and DTOs are generated from OpenAPI specifications.
 
 ### Local catalog REST contract
 
@@ -69,7 +69,7 @@ The authenticated identity determines ownership; no other account's tracking is 
 
 **Target direction:** the local application services should enforce the distinction between catalog operations and personal library operations. Each request involving personal tracking must be associated with the authenticated account. Shared metadata, publication status, and the overall rating are common to all accounts; consumption status, progress, and each user's personal rating are private to that account. The overall rating is the arithmetic mean of the personal ratings for the work. The backend remains responsible for consistent validation and error reporting across clients.
 
-The catalog and library API contracts support the Lot 4 local user-facing workflows on the feature branch.
+The catalog and library API contracts support the integrated Lot 4 local user-facing workflows.
 
 ### Java implementation baseline
 
@@ -87,7 +87,7 @@ Application logs use selected diagnostic fields. Automatic method tracing record
 
 The approved [Vault UI reference](design/vault-ui-reference.png) is the primary visual reference for Lot 4: preserve its composition, sidebar, proportions, hierarchy, palette, surfaces and information density, with adaptations for responsive layouts, accessibility and the light theme. For the personal library and tracking, the approved [library reference](design/vault-library-reference.png) and [tracking reference](design/vault-tracking-reference.png) define the visual hierarchy, layout and controls, with responsive and accessible adaptations. Their works and personal values are illustrative only.
 
-**Current baseline:** the feature branch contains the Vault catalog, work management, personal library, tracking and dashboard, alongside the account and administration screens. Manual Lot 4 acceptance has been granted; integration remains pending.
+**Current baseline:** the integrated client contains the Vault catalog, work management, personal library, tracking and dashboard alongside account and administration screens.
 
 **Target direction:** the initial web client presents the catalog, account library, discovery results, and account-specific tracking. It must remain usable with the local application and database when the Internet is unavailable. The exact delivery and packaging details remain design decisions.
 
@@ -130,6 +130,40 @@ Catalog and library read models expose `hasCover` rather than image bytes. Authe
 
 Create requests retain the existing optional Base64 `coverImage`. Catalog PUT requests explicitly choose `KEEP`, `REPLACE`, or `REMOVE` in `coverAction`; only `REPLACE` supplies `coverImage`. New images pass through the shared JPEG optimization processor. Existing images are not recompressed during metadata changes. Historical images may not meet the current output limits; assess their format, dimensions, and size before deciding on individual replacements. No bulk conversion is performed.
 
+### External provider foundation (L5.1)
+
+Authenticated `GET /api/external-media/search` and `GET /api/external-media/preview` return transient candidates and an editable proposal; `POST /api/external-media/import` confirms a reference, preview revision and user-edited media. The provider is re-read outside the database transaction. If its proposal or rights change, the API returns 409 and the client must preserve the user's edits for review against a new preview. The confirmed user values are not replaced with the reloaded proposal.
+
+The selected provider is registered by media type and enabled explicitly through `application.external-media.providers.<id>`. Open Library (Book), TVmaze (Series) and Wikidata (Manga, Movie, Anime and Comics) adapters are implemented on the feature branch; they are disabled by default. See the [provider study](external-metadata-providers.md) for opt-in configuration, rate limits and data rights. Connection timeout defaults to 2 seconds and socket read inactivity timeout to 5 seconds; these do not impose a total response duration. Provider failures have distinct safe error categories. The initial importable license list is CC0-1.0, CC-BY-4.0 and CC-BY-SA-4.0; ODbL remains conditional on provider-specific clarification. Unsupported or uncertain provider descriptions are not offered for import.
+
+`ExternalMediaReference` records provider, namespace, external identifier and granularity with a PostgreSQL uniqueness constraint, source URL and verification time. An empty imported-field map denotes a match only; populated entries record the source and rights of fields actually retained. A changed description is treated as derived unless the user declares it independent. External identity and existing catalog identity are checked before the shared media, reference and library addition are committed together; reuse does not overwrite existing metadata or personal tracking. No image is imported by L5.1.
+
+### Provider resilience and reference conflicts (L5.7)
+
+Provider requests retain per-provider local quotas and connection/read-inactivity timeouts. They do not have a total operation deadline: a continuously active response or several sequential requests may exceed the read timeout in total. A 503 carrying `Retry-After` pauses subsequent requests as an unavailable service; a 429 remains rate-limited. No automatic retry is introduced. Safe diagnostics record provider, operation, category, bounded phase and available HTTP status, without query text, contact details, raw response, credentials or binary data. The cause of the two L5.4 transient Wikidata `INVALID_RESPONSE` incidents is unknown.
+
+When a known external reference identifies one catalog work but the exact confirmed business identity identifies another, import rejects the conflict instead of silently associating the wrong work. An edition reference already linked elsewhere likewise produces a conflict and rolls back. The normal reimport of a work after a title change remains possible when no other identity conflicts. A new, not-yet-linked external ID with an identical business identity may still denote an alias or a distinct work; the current model cannot infer that distinction. Strictly homonymous undated works remain a separate product decision in [#34](https://github.com/Syht/vault-app/issues/34).
+
+### External discovery and import in Angular (L5.6)
+
+The feature branch adds an Add a work flow with independent local catalog search, explicitly initiated online search, and manual creation. Provider availability is read from the authenticated backend: disabled, locally misconfigured and locally ready are distinct. Ready confirms only local configuration; an actual search can still report remote unavailability, rate limiting, communication failure or invalid data.
+
+A selected external work and optional Open Library edition are previewed in the existing editable form. An optional personal cover is processed before and saved in the same transaction as a new library entry; reusing an existing entry does not replace its cover or shared metadata. On a changed-preview conflict, the user requests a fresh preview and confirms again; edits and the selected cover are preserved, while previously sourced description text with revoked rights is removed. A user can explicitly clear the source description and write an independent replacement.
+
+Authenticated catalog provenance reads expose persisted imported-field rights; match-only references are omitted and changes to imported values are marked. The Data sources section displays source and license links and identifies modified fields without exposing sensitive provider configuration. Providers remain disabled by default; installation-facing configuration is deferred to Lot 6.
+
+### External references and personal covers (Lot 5)
+
+L5.1 associates multiple provider references with one work and distinguishes matching-only references from imported field provenance. Provider image license and attribution storage are deferred to the first adapter authorized to import artwork. Search is explicit; imported data is editable, never automatically refreshed, available offline, and cannot silently overwrite existing shared metadata. External ratings are excluded. [Provider evaluation](external-metadata-providers.md) records the historical comparison, final selection and unresolved image rights.
+
+L5.2 adds an optional owner-only personal cover associated with a library entry, alongside the existing shared cover, with priority personal, shared, placeholder. Deleting the entry removes only its personal image. Image rights must be verified before any automatic download; manual shared images require suitable rights. Use the existing image processor and authenticated binary transport, with account-isolated cache and authorization including conditional responses. Read DTOs must not include bytes or require unnecessary binary column loads. Personal covers are implemented on the feature branch; automatic provider artwork import remains future work.
+
+### Standalone and future connected operation
+
+Windows and Linux currently use local PostgreSQL; standalone Android is a future target with its runtime and local storage to be designed separately. A possible connected offline-first architecture must persist the personal library and its required metadata and images on each device, permit local tracking changes when disconnected or the remote server is unavailable, and require connectivity only for the remote catalog, providers and synchronization. Synchronization, conflict resolution, offline identity and remote storage are deferred to [#32](https://github.com/Syht/vault-app/issues/32), distinct from remote PostgreSQL hosting in #22. No distributed storage or synchronization is introduced in Lot 5.
+
+Personal covers in the standalone installation have no count quota. A configurable quota for a future hosted service may be considered separately; existing image size and optimization limits remain applicable.
+
 ## 8. Offline use, accounts, and external services
 
 Creating an account requires email confirmation and a working email transport; a remote mail service may require Internet access. Existing activated accounts can sign in offline using local PostgreSQL. Password recovery requires email.
@@ -142,7 +176,7 @@ Integrated validation exercised the Angular journeys with Mailpit, resend, expir
 - **Password recovery limitation.** Resetting a password does not revoke JWTs already issued to that account; they remain valid until expiration. Per-account revocation is deferred for reassessment in Lot 6.
 - **SMTP behavior.** With SMTP absent or unreachable, Spring can start and reach readiness. With no SMTP transport configured, registration returns HTTP 503 with `error.registration.mailUnavailable` before writing an account. Password reset requests keep a uniform response and leave stored reset state unchanged. Activation uses a six-digit email code and supports a limited resend when asynchronous delivery fails. An unconfirmed registration reserves its login until activation or administrative deletion; there is no automatic purge.
 
-Local account, catalog, and library operations do not depend on external providers. External discovery is attempted only when connectivity is available. Results from providers remain temporary until the user confirms adding a work. Provider selection, supported media, and handling of provider-specific metadata remain open decisions.
+Local account, catalog, and library operations do not depend on external providers. External discovery is attempted only when connectivity is available. Results from providers remain temporary until the user confirms adding a work. Open Library and TVmaze support books and series on the feature branch; Wikidata supports manga, movies, anime and comics with bounded type-specific qualification. Provider-specific metadata handling remains subject to applicable rights and attribution.
 
 Errors should preserve this separation: provider unavailability must not be reported as failure of local catalog access, and a local validation or persistence error should be distinguishable from an external search failure. Exact error messages and validation rules belong to later design.
 
@@ -170,6 +204,8 @@ Personal ratings belong to a user's library entry and use a decimal scale from 1
 
 ### Catalog identity and portable title comparison
 
+The current validated identity rules can treat two distinct works with the same normalized title and media type, both without a release date, as one work. No fuzzy matching is involved. Reassessing this case is tracked in [#34](https://github.com/Syht/vault-app/issues/34); L5.7 does not change the identity model.
+
 A catalog work is unique by its normalized title, immutable media type, and release date. An unknown date remains null. Two partial unique indexes enforce uniqueness separately for known and unknown dates. Accordingly, a work with an unknown release date and a work with a known release date can coexist, but updating a date must not create an existing triple. The database is the final authority when concurrent writes race.
 
 The display title retains its accents and punctuation. Its comparison key is generated by the application using Unicode NFC normalization, collapsing Unicode `White_Space` sequences (Java regex `\s` with `UNICODE_CHARACTER_CLASS`) to one ASCII space, trimming that space at both ends, lowercase conversion independent of the system locale (`Locale.ROOT`), then NFC normalization again. Empty normalized titles are invalid. The key is not independently editable and must be recalculated whenever the title changes. Database uniqueness applies to the stored key; all application write paths must maintain its correspondence to the title. Direct database writes can bypass that invariant.
@@ -187,7 +223,7 @@ The following assessment records the baseline and direction for the local web ap
 | Local account authentication                            | **Keep local sign-in and completed account flows** | Activated accounts can sign in without SMTP; registration and recovery use email codes.                                                     |
 | Descriptive media fields and supported media categories | **Refactor**                                       | Shared catalog metadata remains separate from personal tracking.                                                                            |
 | Media tracking model and CRUD behavior                  | **Implemented**                                    | `LibraryEntry` holds independent tracking, exposed through the personal-library API.                                                        |
-| Current Angular home and generated entity screens       | **Implemented on the feature branch**              | Vault catalog, library, tracking and dashboard replace the generated media journeys.                                                        |
+| Current Angular home and generated entity screens       | **Implemented and integrated**                     | Vault catalog, library, tracking and dashboard replace the generated media journeys.                                                        |
 | Liquibase media schema and sample data                  | **Refactored in Lot 2**                            | The schema represents personal libraries; disposable media samples are loaded in the test context.                                          |
 
 ## 11. Migration and test strategy
@@ -214,9 +250,8 @@ The Functional Overview remains the source of functional scope. The following it
 
 - Detailed search, filtering, and sorting behavior beyond the minimum filters by media type and consumption status.
 - Representation of uncommon work variants, including individual editions of a book.
-- External providers and the media categories and metadata each supports.
 - Whether related adaptations, remakes, or reboots should be linked for navigation, beyond treating them as separate works.
 - Android's local runtime and storage integration.
 - The application hosting and access model required to realize the validated future option of remotely hosted PostgreSQL for multi-user or multi-device access.
 
-No framework change, detailed schema, endpoint design, provider, Android runtime, remote topology, or cross-installation synchronization is approved by this overview.
+The selected providers and implemented endpoints are described above. Android runtime, remote topology and cross-installation synchronization remain future decisions.
