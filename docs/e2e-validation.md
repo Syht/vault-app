@@ -1,3 +1,5 @@
+> **Historical reference:** The legacy application and scripts have been retired. All commands below apply only to the historical checkout.
+
 # Integrated browser validation
 
 > **Historical context:** Historical Java/HTTP validation and evidence for the tagged baseline. These commands do not validate the future native reconstruction.

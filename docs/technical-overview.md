@@ -1,6 +1,6 @@
 # Vault Technical Overview
 
-> **Status:** The repository currently contains the completed Lots 1–5 Java/Spring Boot, Angular, JHipster and PostgreSQL application. The Rust/Tauri/SQLite target is approved but not implemented. L6.3a will retire the legacy application; L6.3b will initialize a fresh workspace after the required approvals.
+> **Status:** L6.3a retired the historical application and prototype. The approved Rust/Tauri/SQLite workspace is not initialized; the repository is intentionally not buildable until L6.3b.
 
 The [functional overview](functional-overview.md) defines product behavior. [L6.2a](l6-2a-target-architecture.md) is the authoritative approved target architecture and data model; [L6.2b](l6-2b-porting-plan.md) defines the reconstruction and validation plan. ADRs record the product, runtime and persistence decisions. The tag `legacy-java-v0.1.0` and the read-only `../vault-app-legacy` worktree preserve the historical source, contracts and tests.
 

@@ -1,6 +1,6 @@
 # Historical prototype evidence
 
-The last tracked prototype version is available at Git commit `785128ab86421ee9e55bb83550a1d45410510f76` under `prototypes/tauri-vault`. The instructions below document the historical environment.
+The last tracked prototype version is available at Git commit `785128ab86421ee9e55bb83550a1d45410510f76` under `prototypes/tauri-vault`. The commands and instructions below document the historical environment only and cannot be run from the current checkout.
 
 # Vault L6.1 feasibility prototype
 

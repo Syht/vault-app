@@ -1,6 +1,6 @@
 # Development environment
 
-> **Historical context:** Historical Java baseline instructions; valid only while the legacy application remains present. They do not describe the approved future Rust/Tauri workspace.
+> **Historical reference:** The Java application and its tooling have been retired. All commands below apply only to the historical checkout and do not describe the future workspace.
 
 ## Prerequisites
 
