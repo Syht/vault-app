@@ -4,7 +4,7 @@
 
 ## Baseline and target
 
-Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional heritage, preserved by `legacy-java-v0.1.0`. Their code remains present pending L6.3a; it is not the target architecture. The approved Angular/Rust/Tauri 2/SQLite application has not been implemented. Reconstruction preserves functional guarantees with approved local profiles without authentication. No experimental Java data migration is planned.
+Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional heritage, preserved by `legacy-java-v0.1.0`. Their code was retired in L6.3a; it is not the target architecture. The approved Angular/Rust/Tauri 2/SQLite application has not been implemented. Reconstruction preserves functional guarantees with approved local profiles without authentication. No experimental Java data migration is planned.
 
 ## Delivery
 
@@ -16,8 +16,8 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.2a      | Completed                                   | Approved target architecture and data model.                                                                                                     |
 | L6.2b      | Completed                                   | Approved clean-slate reconstruction and validation plan.                                                                                         |
 | L6.2c      | Completed                                   | Documentation, tracking and agent configuration consolidation.                                                                                   |
-| L6.3a      | Not started                                 | Retire legacy application and prototype, preserve evidence and reference.                                                                        |
-| L6.3b      | Not started                                 | Initialize fresh Rust/Tauri/Angular foundation after version approval.                                                                           |
+| L6.3a      | Completed                                   | Retire legacy application and prototype, preserve evidence and reference.                                                                        |
+| L6.3b      | Preparation                                 | Initialize fresh Rust/Tauri/Angular foundation after version approval.                                                                           |
 | L6.4       | Not started                                 | SQLite persistence and local profiles.                                                                                                           |
 | L6.5       | Not started                                 | Shared catalog and six media types.                                                                                                              |
 | L6.6       | Not started                                 | Personal libraries.                                                                                                                              |
