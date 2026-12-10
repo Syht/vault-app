@@ -296,6 +296,10 @@ in a proposal without verifying the diff.
 - Do not introduce French identifiers or comments in new code, even when the surrounding business domain uses French terminology.
 - When modifying existing code, follow the English naming convention for new or modified elements. Do not perform unrelated mass renaming solely to translate existing identifiers.
 
+### Repository text format
+
+- Use UTF-8 and LF line endings for repository text files. Git attributes, EditorConfig and Prettier enforce this convention; preserve binary files unchanged.
+
 ### Technical consistency
 
 - Follow the naming conventions and idioms of the language and framework in use.
