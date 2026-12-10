@@ -1,0 +1,22 @@
+{
+  "identifier": "com.syht.vault.dev",
+  "productName": "Vault Dev",
+  "build": {
+    "beforeDevCommand": { "script": "npm run start", "cwd": "../../frontend" },
+    "devUrl": "http://127.0.0.1:4200"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Vault Dev",
+        "width": 900,
+        "height": 650,
+        "create": false
+      }
+    ],
+    "security": {
+      "devCsp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost http://127.0.0.1:4200 ws://127.0.0.1:4200; base-uri 'self'; form-action 'none'; object-src 'none'; frame-ancestors 'none'"
+    }
+  }
+}

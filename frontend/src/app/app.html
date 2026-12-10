@@ -1,0 +1,15 @@
+<main>
+  <h1>Vault</h1>
+  @let state = versionState();
+  @switch (state.kind) {
+    @case ('loading') {
+      <p role="status">Reading app version…</p>
+    }
+    @case ('ready') {
+      <p role="status">Version {{ state.version }}</p>
+    }
+    @case ('error') {
+      <p role="alert">{{ state.message }}</p>
+    }
+  }
+</main>

@@ -26,7 +26,7 @@ L6.0 feasibility and L6.1 multiplatform POC are complete; L6.2a architecture and
 
 **Prerequisites:** L6.3a, approved compatible dependency versions and implementation authorization. Initialize fresh `vault-core` and `vault-tauri` packages and Angular shell; introduce native paths, desktop single-instance per data directory, narrow IPC/ts-rs contracts, error conventions and blocking execution boundary. Build CI for the new stack. Do not create speculative domain abstractions.
 
-**Acceptance and validation:** application builds, launches and exits without Java/PostgreSQL; the second desktop launch focuses the first where supported; only real shell routes are reachable. Verify Rust/Angular builds, formatting/lint, IPC serialization and generated contract drift; manually test desktop startup, path and single instance, and native Android shell when available. Choose lock and platform fallback. Proposed separate commit: `feat: initialize native Rust Tauri and Angular workspace`.
+**Acceptance and validation:** application builds, launches and exits without Java/PostgreSQL; a concurrent desktop launch reports contention and exits cleanly; automatic activation is deferred to Lot 7; only real shell routes are reachable. Verify Rust/Angular builds, formatting/lint, IPC serialization and generated contract drift; manually test desktop startup, path and single instance, and native Android shell when available. Validate file locking, independent directories, process termination and platform paths. Proposed separate commit: `feat: initialize native Rust Tauri and Angular workspace`.
 
 ### L6.4 — SQLite persistence and local profiles
 
@@ -121,7 +121,7 @@ Additional evidence: legacy suites are under `src/test/java/com/syht/vaultapp/`,
 
 - Select and obtain approval for supported Angular, Node.js, TypeScript and compatible dependencies before L6.3b; verify current support and compatibility then.
 - Define the SQLite initial-schema fingerprint, supported SQLite version and incompatibility presentation before L6.4; verify Unicode and ordering compatibility before L6.5.
-- Define desktop instance-lock and foreground behavior in L6.3b and validate platform paths and permissions.
+- Validate the desktop file lock, clean contention behavior, platform paths and permissions in L6.3b; automatic foreground activation is deferred to Lot 7.
 - Before L6.3a removal, verify historical access, retain POC evidence and identify its last immutable commit; correct links and preserve agent configurations and useful documentation. Do not touch databases, volumes or installations.
 - Profile separation is organizational, not authentication. Preserve confidentiality, safe native permissions and data integrity when obsolete security and launcher tests are retired.
 - Real external search remains a hard gate for each provider on Windows, Linux and Android and for L6.13. Device and network availability are required; the earlier Windows HTTPS success does not resolve the POC failure.

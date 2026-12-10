@@ -27,6 +27,7 @@
 *.sql           text
 *.txt           text
 *.ts            text
+frontend/src/app/native/generated/*.ts text eol=lf
 *.xml           text
 *.yaml          text
 *.yml           text

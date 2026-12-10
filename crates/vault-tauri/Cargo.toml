@@ -1,0 +1,32 @@
+[package]
+name = "vault-tauri"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+default-run = "vault-tauri"
+
+[lib]
+name = "vault_tauri"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "vault-tauri"
+path = "src/main.rs"
+required-features = ["native"]
+
+[features]
+default = ["native"]
+native = ["dep:tauri", "dep:tauri-build", "dep:vault-core"]
+custom-protocol = ["native", "tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "=2.8.0", optional = true , features = [] }
+
+[dependencies]
+serde = { version = "=1.0.230", features = ["derive"] }
+tauri = { version = "=2.13.0", optional = true , features = [] }
+ts-rs = "=12.0.1"
+vault-core = { path = "../vault-core", optional = true }
+
+[dev-dependencies]
+serde_json = "=1.0.157"

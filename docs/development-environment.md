@@ -1,5 +1,17 @@
 # Development environment
 
+## Native foundation
+
+The L6.3b workspace uses Node.js 26.15.0, npm 12.2.3 and Rust 1.100.1 with rustfmt and Clippy. Angular 22.3.3 uses CLI/build 22.3.1 and TypeScript 6.0.3. Tauri and its CLI/API use 2.13.0; see the manifests and lockfiles for the complete resolved versions. Install the platform prerequisites documented by [Tauri](https://v2.tauri.app/start/prerequisites/). Windows needs MSVC and WebView2; Linux needs WebKitGTK development packages; Android additionally needs its SDK, NDK, JDK and Rust targets.
+
+From the repository root, install locked frontend dependencies with `npm --prefix frontend ci`. Use `npm --prefix frontend run tauri:dev` for development and `npm --prefix frontend run tauri -- build --no-bundle` for a native build. The development identifier `com.syht.vault.dev` is separate from the distribution identifier `com.syht.vault`. No database is created by the foundation.
+
+On Windows, ensure the intended Node executable is first in `PATH`: an IDE may prepend its own runtime. Android scaffolding is generated on demand with `npm --prefix frontend run tauri -- android init`; use `npm --prefix frontend run tauri -- android dev` or `npm --prefix frontend run tauri -- android build --debug --apk` after configuring the SDK, NDK and JDK. Device execution is a separate validation.
+
+On a clean checkout, run `npm --prefix frontend run build` before native-feature Cargo checks: Tauri embeds the frontend distribution. Checks from the root: `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`, `cargo run --locked -p vault-tauri --no-default-features --bin export-contracts -- --check`, and `npm --prefix frontend run lint`, `format:check`, `test -- --watch=false` or `build`. The GitHub workflow executes these checks and native builds on Windows and Linux; device startup remains a separate manual validation.
+
+## Historical Java environment
+
 > **Historical reference:** The Java application and its tooling have been retired. All commands below apply only to the historical checkout and do not describe the future workspace.
 
 ## Prerequisites

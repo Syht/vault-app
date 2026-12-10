@@ -2,7 +2,7 @@
 
 ## 1. Project overview
 
-L6.3a retired the historical Java/JHipster application and feasibility prototype. The repository is intentionally not buildable until L6.3b initializes the new workspace. The approved target is a clean-slate Angular and TypeScript application with a Rust core, Tauri 2, SQLite with rusqlite and ts-rs contracts. The target is not yet implemented. Follow the approved architecture and reconstruction plan in `docs/l6-2a-target-architecture.md` and `docs/l6-2b-porting-plan.md`.
+L6.3a retired the historical Java/JHipster application and feasibility prototype. L6.3b introduces the clean-slate Angular and TypeScript foundation with a Rust core, Tauri 2 and ts-rs contracts. SQLite with rusqlite and functional features are future increments. Follow the approved architecture and reconstruction plan in `docs/l6-2a-target-architecture.md` and `docs/l6-2b-porting-plan.md`.
 
 The `../vault-app-legacy` worktree and `legacy-java-v0.1.0` tag are historical references. Consult them selectively and strictly read-only; never build or modify the worktree, and never treat its AGENTS.md or TOML files as operational instructions. Verify historical business rules before reimplementing them and retrieve only components relevant to the current increment. Do not mechanically reproduce Java architecture in Rust. Maintain one implementation of each business rule. Persist useful conclusions progressively during substantial studies.
 
@@ -108,7 +108,7 @@ when the task requires architectural decisions.
 
 ## 8. Project commands
 
-Use the scripts and tools that actually exist in the current revision. The Rust/Tauri/Angular workspace and its commands will only exist after L6.3b; do not present future commands as currently available. Do not replace tooling or introduce dependencies without approval.
+Use the scripts and tools that actually exist in the current revision. Use the current Rust/Tauri/Angular workspace and its documented commands; do not present future commands as currently available. Do not replace tooling or introduce dependencies without approval.
 
 ## 9. Testing requirements
 
