@@ -1,6 +1,6 @@
 # ADR 0001 — Local-first product direction
 
-**Status: Accepted for product direction. Technology selection and implementation are pending.**
+**Status: Accepted for product direction.** Technology selection was subsequently accepted in ADRs 0002 and 0003.
 
 The Java 21, Spring Boot, Angular and PostgreSQL application integrated through PR #36 is the validated behavioral reference. Its documentation and implementation remain available in Git. Migration of experimental data from that application is outside scope.
 
@@ -11,4 +11,4 @@ The Java 21, Spring Boot, Angular and PostgreSQL application integrated through 
 - Vault supports manual and automatic local backups. Remote synchronization is optional future work.
 - The first public release will be a 0.x beta, with UI and UX refinements completed before publication.
 
-Angular/TypeScript with a Rust core, Tauri 2, SQLite and typed IPC is the preferred candidate for evaluation. This decision does not authorize a prototype or port.
+At L6.2a closure, profile creation, last-used selection and confirmed deletion semantics were approved, including protection of the last profile and atomic removal of personal data. See the [approved target design](../l6-2a-target-architecture.md) for the complete rules. This decision does not authorize implementation.
