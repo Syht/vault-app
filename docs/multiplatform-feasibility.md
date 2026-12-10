@@ -2,9 +2,13 @@
 
 [ADR 0001](adr/0001-local-first-product-direction.md) records accepted product decisions. Everything below is a recommendation or a hypothesis to verify. The [existing roadmap](roadmap.md) and [Java technical overview](technical-overview.md) remain the reference for the delivered application.
 
-L6.1 implements the isolated experiment described in the [prototype report](../prototypes/tauri-vault/README.md). [ADR 0002](adr/0002-candidate-native-runtime.md) and [ADR 0003](adr/0003-candidate-embedded-persistence.md) record the provisional runtime, IPC and database choices. The report distinguishes successful checks from outstanding platform validation.
+L6.1 is complete. The owner approved Angular, Rust, Tauri 2, SQLite with rusqlite, and ts-rs after building a debug Android APK and manually validating local operation on Windows, Ubuntu WSLg and a physical Android device. [ADR 0002](adr/0002-candidate-native-runtime.md) and [ADR 0003](adr/0003-candidate-embedded-persistence.md) record the decision.
 
-## Recommended candidate
+An earlier Windows check reached Wikidata over HTTPS. The owner's later online searches failed on all three targets for an unknown reason. Multiplatform provider operation is mandatory for acceptance of the provider port. The [L6.1 report](../prototypes/tauri-vault/README.md) records the distinct results, the Gradle 10 compatibility warning, and release checks still due.
+
+## Options evaluated in L6.0
+
+This section records the pre-prototype analysis. The accepted ADRs above govern technology selection.
 
 Tauri documents support for all three targets. Desktop is the lower-risk starting point because the application shell, installation and file workflows are more conventional. Android viability depends on the real device and plugin checks below. If a mobile plugin is insufficient, keep the same Angular and Rust core and evaluate a small Android-specific bridge. If Tauri itself fails the Android gate, evaluate a native Android shell around the core before committing to the shared shell. Both are fallback proposals.
 
@@ -33,7 +37,7 @@ Create parity fixtures for NFC, whitespace and case normalization, half-step rat
 
 For backups, evaluate a consistent SQLite snapshot, with rotation and validation before restore. Keep the portable business export separate. Include selected libraries, their referenced works, covers and provenance, and define the full export's treatment of unreferenced catalog works. Stage and validate imports before previewing their replacement scope. Require confirmation and a verified pre-import backup, then replace atomically. Evaluate opaque portable IDs independently of catalog matching and provider IDs. Define format versions, archive limits, compatibility and corruption behavior. [SQLite Online Backup API](https://www.sqlite.org/backup.html)
 
-## Prototype gate
+## Original prototype plan
 
 Use one isolated Angular screen from Vault, a small Rust core and a disposable SQLite database. On all three platforms, demonstrate a packaged launch without a local HTTP server or Docker, a typed command with a typed error, and one transaction creating a work, library entry and cover. Force a late failure and verify no partial writes. Restart and verify data and image. Make one representative provider HTTPS request and verify a bounded failure offline while local operations still work. Export using the native picker, reimport the file and verify identical business data. Check cancellation without mutation and record OS, WebView and toolchain versions.
 
@@ -45,13 +49,11 @@ Use one isolated Angular screen from Vault, a small Rust core and a disposable S
 
 Angular 18.2.5 is the starting reference and is outside active support. Verify actual routed screens, forms, CSS, fonts and cover previews on the three WebViews, then select a supported Angular upgrade path for release. Android may require a narrow native bridge for save/create if the plugin cannot satisfy the picker workflow. Plan CI on native desktop runners and an Android SDK/NDK runner, with signed artifacts and clean-install and upgrade smoke checks. [Angular compatibility](https://angular.dev/reference/versions) · [Tauri WebViews](https://v2.tauri.app/reference/webview-versions/) · [Prerequisites](https://v2.tauri.app/start/prerequisites/) · [Dialog](https://v2.tauri.app/plugin/dialog/) · [Android Auto Backup](https://developer.android.com/identity/data/autobackup) · [Distribution](https://v2.tauri.app/distribute/)
 
-## Proposed roadmap and tracking
+## Agreed development order
 
-1. **Multiplatform port.** Approve the prototype, review its results, then decide the stack and port by functional parity. Validate Android feasibility at the prototype gate.
-2. **Desktop public beta.** Determine supported systems, installation and signing, update and rollback policy, backup guarantees, and UI/UX release criteria.
-3. **Android delivery.** Harden storage, lifecycle and document handling, then select the signing and distribution channel.
-4. **Connected evolution.** Revisit synchronization and hosting separately after portable exchanges are stable.
+1. Complete stack validation in Lot 6. L6.1 is complete.
+2. Port Vault at functional parity in Lot 6 with the explicitly approved local-profile adaptations. Evaluate portable identifiers during data-model design.
+3. Develop new local features in Lot 7, including portable exchange, backup, restoration and UI refinements.
+4. Prepare and distribute the desktop beta in Lot 7, then adapt and distribute Android in Lot 8. Connected evolution remains deferred.
 
-Proposed triage after approval: reassess Lot 6 issues #16 and #19 against native lifecycle and SQLite. Review the surviving diagnostic objective of #17. Reclassify Java-specific #18 and #21 as baseline maintenance if still needed. Revise Android #20 around the shared core and local profiles. Leave #22 and #32 for connected evolution, #29 for UI polish, #34 for identity, #33 for optional rights research and #35 for frontend development follow-up. Preserve Lot 5 closure.
-
-Keep accepted decisions in numbered ADRs. Add proposed ADRs for the runtime, persistence, IPC, exchange/identity, backup and distribution after evidence is available. Record options, reasons, consequences, status and links to prototype results. The release choices to confirm are the supported platform floor, desktop/mobile channels, signing and update policy, exchange replacement scope and identity policy, and backup retention and recovery guarantees.
+The official roadmap, issues and milestones are tracked separately for L6.2.
