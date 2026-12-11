@@ -329,9 +329,9 @@ fn refuses_version_schema_and_empty_file_mismatches_without_reset() {
     create(&profiles, "Preserved", None).unwrap();
     profiles.shutdown().unwrap();
     let connection = database.inspect();
-    connection.pragma_update(None, "user_version", 2).unwrap();
-    assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     connection.pragma_update(None, "user_version", 1).unwrap();
+    assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
+    connection.pragma_update(None, "user_version", 2).unwrap();
     connection
         .execute_batch("CREATE INDEX unexpected ON profile (name);")
         .unwrap();
@@ -470,4 +470,66 @@ fn rejects_saturation_and_drains_accepted_mutations_on_shutdown() {
         created.profiles
     );
     reopened.shutdown().unwrap();
+}
+
+#[test]
+fn resolves_competing_catalog_creates_on_the_profile_connection() {
+    use crate::catalog::{MediaDetails, ReleaseState};
+
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let input = |title: &str| MediaInput {
+        title: title.into(),
+        description: None,
+        release_date: None,
+        end_date: None,
+        release_state: ReleaseState::Complete,
+        genres: vec![],
+        details: MediaDetails::Book {
+            author: None,
+            edition: None,
+            page_count: None,
+        },
+    };
+    let submit_catalog = |title| {
+        let (reply, result) = oneshot::channel();
+        profiles
+            .admit(Job::SaveMedia(None, Box::new(input(title)), reply))
+            .unwrap();
+        result
+    };
+    let first = submit_catalog("  The Book ");
+    let profile = profiles
+        .submit(Request::Mutate {
+            expected: None,
+            mutation: Mutation::Create("Owner".into()),
+        })
+        .unwrap();
+    let second = submit_catalog("the book");
+    assert!(first.blocking_recv().unwrap().is_ok());
+    assert_eq!(
+        profile.blocking_recv().unwrap().unwrap().profiles[0].name,
+        "Owner"
+    );
+    assert_eq!(
+        second.blocking_recv().unwrap(),
+        Err(CatalogError::DuplicateMedia)
+    );
+    profiles.shutdown().unwrap();
+}
+
+#[test]
+fn version_one_database_is_preserved_byte_for_byte() {
+    let database = TestDatabase::new();
+    let connection = database.inspect();
+    connection
+        .execute_batch(
+            "PRAGMA user_version=1; CREATE TABLE profile (id BLOB PRIMARY KEY, name TEXT);
+        INSERT INTO profile VALUES (zeroblob(16), 'Existing profile');",
+        )
+        .unwrap();
+    drop(connection);
+    let before = fs::read(&database.path).unwrap();
+    assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
+    assert_eq!(fs::read(&database.path).unwrap(), before);
 }

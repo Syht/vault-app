@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { NativeClient } from './native/native-client';
@@ -29,7 +30,9 @@ describe('profile management', () => {
       this.dispatchEvent(new Event('close'));
     });
     native.getProfileState.mockResolvedValue(initial);
-    TestBed.configureTestingModule({ providers: [{ provide: NativeClient, useValue: native }] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: NativeClient, useValue: native }],
+    });
   });
 
   afterEach(() => {
@@ -238,6 +241,7 @@ describe('profile management', () => {
   });
 
   it('follows the system theme until the user toggles it', async () => {
+    native.getProfileState.mockResolvedValue({ profiles: [], active: null });
     vi.stubGlobal('matchMedia', () => ({
       matches: true,
       addEventListener: vi.fn(),
@@ -253,6 +257,7 @@ describe('profile management', () => {
   });
 
   it('restores a persisted explicit theme', async () => {
+    native.getProfileState.mockResolvedValue({ profiles: [], active: null });
     localStorage.setItem('vault.theme', 'dark');
     const { view } = await render();
     expect(document.documentElement.dataset['theme']).toBe('dark');

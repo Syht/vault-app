@@ -1,0 +1,115 @@
+<div
+  class="vault-shell"
+  [class.authenticated]="!!native.activeProfile()"
+  [class.menu-open]="menuOpen()"
+>
+  @if (native.activeProfile(); as profile) {
+    <header class="mobile-header">
+      <button
+        #menuButton
+        type="button"
+        class="menu-toggle"
+        aria-label="Open navigation"
+        aria-controls="vault-navigation"
+        [attr.aria-expanded]="menuOpen()"
+        (click)="toggleMenu()"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </button>
+      <a
+        routerLink="/catalog"
+        [attr.inert]="native.profilePending() ? '' : null"
+        class="shell-brand"
+        (click)="closeMenu()"
+        ><img src="vault-logo.svg" alt="" /><span>Vault</span></a
+      >
+    </header>
+    @if (menuOpen()) {
+      <button
+        class="menu-backdrop"
+        type="button"
+        aria-label="Close navigation"
+        (click)="closeMenu()"
+      ></button>
+    }
+    <aside
+      #sidebar
+      id="vault-navigation"
+      class="sidebar"
+      [class.open]="menuOpen()"
+      aria-label="Application navigation"
+      tabindex="-1"
+    >
+      <a
+        routerLink="/catalog"
+        [attr.inert]="native.profilePending() ? '' : null"
+        class="shell-brand desktop-brand"
+        (click)="closeMenu()"
+        ><img src="vault-logo.svg" alt="" /><span>Vault</span></a
+      >
+      <p class="navigation-label">YOUR VAULT</p>
+      <nav
+        #navigationMenu
+        aria-label="Main navigation"
+        [attr.inert]="native.profilePending() ? '' : null"
+        [attr.aria-busy]="native.profilePending()"
+      >
+        <a
+          routerLink="/catalog"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          (click)="closeMenu()"
+          ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <path d="M4 5h16v14H4zM8 5v14m4-14v14" /></svg
+          ><span>Catalog</span></a
+        >
+        <a
+          routerLink="/profiles"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          (click)="closeMenu()"
+          ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <circle cx="12" cy="8" r="3.5" />
+            <path d="M5 20v-1a7 7 0 0 1 14 0v1Z" /></svg
+          ><span>Profiles</span></a
+        >
+      </nav>
+      <div class="sidebar-bottom">
+        <a
+          routerLink="/profiles"
+          class="profile-link"
+          [attr.inert]="native.profilePending() ? '' : null"
+          (click)="closeMenu()"
+          ><span class="profile-avatar" aria-hidden="true">{{
+            profile.name.trim().charAt(0).toUpperCase()
+          }}</span
+          ><span class="profile-copy"
+            ><small>Active profile</small><strong>{{ profile.name }}</strong></span
+          ></a
+        >
+        <button
+          type="button"
+          class="theme-action"
+          [attr.aria-label]="
+            theme.current() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
+          "
+          (click)="theme.toggle()"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            @if (theme.current() === 'dark') {
+              <path d="M18.5 15.4A7.2 7.2 0 0 1 8.6 5.5a7.6 7.6 0 1 0 9.9 9.9Z" />
+            } @else {
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"
+              />
+            }</svg
+          ><span>{{ theme.current() === 'dark' ? 'Light theme' : 'Dark theme' }}</span>
+        </button>
+      </div>
+    </aside>
+  }
+  <div class="shell-content" [attr.inert]="menuOpen() ? '' : null"><router-outlet /></div>
+</div>

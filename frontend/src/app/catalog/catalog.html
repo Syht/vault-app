@@ -1,0 +1,458 @@
+<main class="page catalog-page" [attr.aria-busy]="loading()">
+  @if (error()) {
+    <p role="alert" class="notice">{{ error() }}</p>
+  }
+  @if (view === 'list') {
+    <div class="catalog-heading">
+      <h1>Catalog</h1>
+      <a class="primary catalog-button" routerLink="/catalog/new" queryParamsHandling="preserve">
+        <span aria-hidden="true" class="plus">+</span> New work
+      </a>
+    </div>
+    <section class="catalog-filters" aria-label="Catalog filters">
+      <label class="search-field">
+        <span class="visually-hidden">Search works</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="5.5" />
+          <path d="m15 15 4 4" />
+        </svg>
+        <input
+          type="search"
+          placeholder="Search works…"
+          [value]="searchText()"
+          (input)="searchTitle($any($event.target).value)"
+        />
+      </label>
+      <button
+        type="button"
+        class="secondary filter-toggle"
+        [attr.aria-expanded]="filtersOpen"
+        aria-controls="secondary-filters"
+        (click)="filtersOpen = !filtersOpen"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h16M9 3v6m6 0v6m-6 0v6" />
+        </svg>
+        Filters
+        @if (filterCount) {
+          <span class="filter-count">{{ filterCount }}</span>
+        }
+      </button>
+      <div id="secondary-filters" class="secondary-filters" [class.expanded]="filtersOpen">
+        <label>
+          Type
+          <select
+            [value]="query.media_type ?? ''"
+            (change)="setQuery('media_type', $any($event.target).value)"
+          >
+            <option value="" [selected]="!query.media_type">All types</option>
+            @for (t of types; track t) {
+              <option [value]="t" [selected]="query.media_type === t">{{ label(t) }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Status
+          <select
+            [value]="query.release_state ?? ''"
+            (change)="setQuery('release_state', $any($event.target).value)"
+          >
+            <option value="" [selected]="!query.release_state">All statuses</option>
+            @for (s of states; track s) {
+              <option [value]="s" [selected]="query.release_state === s">{{ label(s) }}</option>
+            }
+          </select>
+        </label>
+        <label class="genre-filter">
+          Genre
+          <select
+            aria-label="Genre filter"
+            [value]="query.genre ?? ''"
+            (change)="setQuery('genre', $any($event.target).value)"
+          >
+            <option value="" [selected]="!query.genre">All genres</option>
+            @for (g of genres(); track g) {
+              <option [value]="g" [selected]="query.genre === g">{{ label(g) }}</option>
+            }
+          </select>
+        </label>
+        <button
+          type="button"
+          class="secondary clear-filters"
+          [disabled]="!filterCount"
+          (click)="clearFilters()"
+        >
+          Clear filters
+        </button>
+      </div>
+    </section>
+    <div class="catalog-toolbar">
+      <span class="catalog-count">
+        @if (results(); as page) {
+          {{ page.total }} {{ page.total === 1 ? 'work' : 'works' }}
+        }
+      </span>
+      <div class="view-picker" role="group" aria-label="Catalog layout">
+        <button
+          type="button"
+          class="icon-button"
+          (click)="grid = true"
+          [attr.aria-pressed]="grid"
+          aria-label="Grid view"
+          title="Grid view"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <rect x="14" y="14" width="7" height="7" rx="1" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="icon-button"
+          (click)="grid = false"
+          [attr.aria-pressed]="!grid"
+          aria-label="List view"
+          title="List view"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <path d="M8 5h13M8 12h13M8 19h13" />
+            <path stroke-width="2.6" d="M3 5h.01M3 12h.01M3 19h.01" />
+          </svg>
+        </button>
+      </div>
+    </div>
+    @if (results(); as page) {
+      @if (page.items.length === 0 && !loading()) {
+        <p class="catalog-empty">No works found. Create a work or change your filters.</p>
+      }
+      <ul class="catalog-results" [class.grid]="grid">
+        @for (item of page.items; track item.id) {
+          <li>
+            <a
+              [routerLink]="['/catalog', item.id]"
+              queryParamsHandling="preserve"
+              class="catalog-card"
+            >
+              <app-media-portrait [type]="item.input.details.media_type" />
+              <div class="card-copy">
+                <p class="card-context">
+                  {{ label(item.input.details.media_type) }}
+                  @if (item.input.release_date; as date) {
+                    · {{ date.slice(0, 4) }}
+                  }
+                </p>
+                <strong class="card-title">{{ item.input.title }}</strong>
+                <span class="status-pill" [attr.data-status]="item.input.release_state">{{
+                  label(item.input.release_state)
+                }}</span>
+              </div>
+              @if (!grid) {
+                <svg
+                  class="card-chevron"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
+              }
+            </a>
+          </li>
+        }
+      </ul>
+      @if (page.total > query.size || query.page > 0) {
+        <div class="pagination">
+          <button
+            type="button"
+            class="secondary"
+            [disabled]="query.page === 0 || loading()"
+            (click)="changePage(-1)"
+          >
+            Previous
+          </button>
+          <span>Page {{ query.page + 1 }}</span>
+          <button
+            type="button"
+            class="secondary"
+            [disabled]="(query.page + 1) * query.size >= page.total || loading()"
+            (click)="changePage(1)"
+          >
+            Next
+          </button>
+        </div>
+      }
+    }
+  } @else if (view === 'detail') {
+    <a routerLink="/catalog" queryParamsHandling="preserve" class="back-link">← Back to catalog</a>
+    @if (media(); as item) {
+      @let info = item.input;
+      @let details = detailFields(info.details);
+      <article class="catalog-detail">
+        <header class="detail-hero">
+          <app-media-portrait [type]="info.details.media_type" />
+          <div class="detail-identity">
+            <p class="card-context">
+              {{ label(info.details.media_type) }}
+              @if (info.release_date; as date) {
+                · {{ date.slice(0, 4) }}
+              }
+            </p>
+            <h1>{{ info.title }}</h1>
+            <p>
+              <span class="status-pill" [attr.data-status]="info.release_state">{{
+                label(info.release_state)
+              }}</span>
+            </p>
+            @if (primaryMetadata(info.details); as metadata) {
+              <p class="primary-metadata">{{ metadata }}</p>
+            }
+          </div>
+        </header>
+        @if (info.description) {
+          <section class="detail-section">
+            <h2>Description</h2>
+            <p class="description">{{ info.description }}</p>
+          </section>
+        }
+        @if (info.genres.length) {
+          <section class="detail-section">
+            <h2>Genres</h2>
+            <ul class="genre-tags">
+              @for (genre of info.genres; track genre) {
+                <li>{{ label(genre) }}</li>
+              }
+            </ul>
+          </section>
+        }
+        @if (info.release_date || info.end_date || details.length) {
+          <section class="detail-section">
+            <h2>Details</h2>
+            <dl>
+              @if (info.release_date; as date) {
+                <div>
+                  <dt>Release date</dt>
+                  <dd>
+                    <time [attr.datetime]="date">{{ displayDate(date) }}</time>
+                  </dd>
+                </div>
+              }
+              @if (info.end_date; as date) {
+                <div>
+                  <dt>End date</dt>
+                  <dd>
+                    <time [attr.datetime]="date">{{ displayDate(date) }}</time>
+                  </dd>
+                </div>
+              }
+              @for (field of details; track field.label) {
+                <div>
+                  <dt>{{ field.label }}</dt>
+                  <dd>{{ field.value }}</dd>
+                </div>
+              }
+            </dl>
+          </section>
+        }
+        <div class="dialog-actions work-actions">
+          <button type="button" class="danger" [disabled]="loading()" (click)="confirm.showModal()">
+            Delete
+          </button>
+          <a
+            class="primary"
+            [routerLink]="['/catalog', item.id, 'edit']"
+            queryParamsHandling="preserve"
+            >Edit work</a
+          >
+        </div>
+      </article>
+      <dialog #confirm class="dialog" aria-labelledby="delete-work-title">
+        <h2 id="delete-work-title">Delete this work?</h2>
+        <p>This work will be permanently removed from the shared catalog.</p>
+        <div class="dialog-actions">
+          <button type="button" class="secondary" autofocus (click)="confirm.close()">
+            Cancel
+          </button>
+          <button type="button" class="destructive" (click)="remove(confirm)">Delete work</button>
+        </div>
+      </dialog>
+    }
+  } @else {
+    <a routerLink="/catalog" queryParamsHandling="preserve" class="back-link">← Back to catalog</a>
+    @if (view === 'new' || (view === 'edit' && media())) {
+      <section class="catalog-form">
+        <h1>{{ view === 'new' ? 'New work' : 'Edit work' }}</h1>
+        <form (submit)="$event.preventDefault(); save()" novalidate>
+          <section class="form-section" aria-labelledby="general-heading">
+            <h2 id="general-heading">General information</h2>
+            <div class="catalog-form-grid">
+              @if (view === 'edit') {
+                <div class="readonly-field" [attr.data-media-type]="type">
+                  <span>Type</span>
+                  <p>{{ label(type) }}</p>
+                </div>
+              } @else {
+                <label
+                  >Type <span aria-hidden="true">*</span>
+                  <select
+                    required
+                    [value]="type"
+                    [disabled]="loading()"
+                    (change)="setType($any($event.target).value)"
+                  >
+                    @for (t of types; track t) {
+                      <option [value]="t" [selected]="type === t">{{ label(t) }}</option>
+                    }
+                  </select>
+                </label>
+              }
+              <label
+                >Publication status <span aria-hidden="true">*</span>
+                <select
+                  required
+                  [value]="releaseState"
+                  [disabled]="loading()"
+                  (change)="releaseState = $any($event.target).value"
+                >
+                  @for (s of states; track s) {
+                    <option [value]="s" [selected]="releaseState === s">{{ label(s) }}</option>
+                  }
+                </select>
+              </label>
+              <label class="wide-field"
+                >Title <span aria-hidden="true">*</span>
+                <input
+                  required
+                  maxlength="512"
+                  [value]="title"
+                  [disabled]="loading()"
+                  (input)="title = $any($event.target).value"
+                />
+              </label>
+              <label
+                >Release date
+                <input
+                  type="date"
+                  [value]="releaseDate"
+                  [disabled]="loading()"
+                  (input)="releaseDate = $any($event.target).value"
+                />
+              </label>
+              <label
+                >End date
+                <input
+                  type="date"
+                  [value]="endDate"
+                  [disabled]="loading()"
+                  (input)="endDate = $any($event.target).value"
+                />
+              </label>
+              <label class="wide-field"
+                >Description
+                <textarea
+                  [value]="description"
+                  [disabled]="loading()"
+                  (input)="description = $any($event.target).value"
+                ></textarea>
+              </label>
+            </div>
+          </section>
+          <section class="form-section" aria-labelledby="specific-heading">
+            <h2 id="specific-heading">{{ label(type) }} details</h2>
+            <div class="catalog-form-grid">
+              @for (f of fields[type]; track f.key) {
+                <label [attr.for]="'field-' + f.key"
+                  >{{ f.label }}
+                  @if (f.kind === 'enum') {
+                    <select
+                      [id]="'field-' + f.key"
+                      [value]="values[f.key] ?? ''"
+                      [disabled]="loading()"
+                      (change)="setValue(f.key, $event)"
+                    >
+                      <option value="" [selected]="!values[f.key]">Not specified</option>
+                      @for (option of f.options; track option) {
+                        <option [value]="option" [selected]="values[f.key] === option">
+                          {{ label(option) }}
+                        </option>
+                      }
+                    </select>
+                  } @else {
+                    <input
+                      [id]="'field-' + f.key"
+                      [type]="f.kind === 'integer' ? 'number' : 'text'"
+                      [attr.inputmode]="f.kind === 'decimal' ? 'decimal' : null"
+                      [value]="values[f.key] ?? ''"
+                      [disabled]="loading()"
+                      (input)="setValue(f.key, $event)"
+                    />
+                  }
+                </label>
+              }
+            </div>
+          </section>
+          <section class="form-section" aria-labelledby="genre-heading">
+            <h2 id="genre-heading">Genres</h2>
+            <div class="genre-picker">
+              @if (selectedGenres.length) {
+                <ul class="genre-tags removable-tags">
+                  @for (g of selectedGenres; track g) {
+                    <li>
+                      {{ label(g) }}
+                      <button
+                        type="button"
+                        [attr.aria-label]="'Remove ' + label(g)"
+                        [disabled]="loading()"
+                        (click)="updateGenre(g, false)"
+                      >
+                        ×
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+              <details>
+                <summary>
+                  Choose genres
+                  <span class="selected-count">{{ selectedGenres.length }} selected</span>
+                </summary>
+                <div class="genre-options">
+                  <label
+                    ><span class="visually-hidden">Search genres</span
+                    ><input
+                      type="search"
+                      placeholder="Search genres…"
+                      [value]="genreSearch"
+                      (input)="genreSearch = $any($event.target).value"
+                  /></label>
+                  <div class="genre-scroll">
+                    @for (g of filteredGenres; track g) {
+                      <label class="genre-option">
+                        <input
+                          type="checkbox"
+                          [checked]="selectedGenres.includes(g)"
+                          [disabled]="loading()"
+                          (change)="updateGenre(g, $any($event.target).checked)"
+                        />
+                        {{ label(g) }}
+                      </label>
+                    } @empty {
+                      <p class="no-genres">No genres found.</p>
+                    }
+                  </div>
+                </div>
+              </details>
+            </div>
+          </section>
+          <div class="dialog-actions">
+            <a class="secondary" routerLink="/catalog" queryParamsHandling="preserve">Cancel</a>
+            <button type="submit" class="primary" [disabled]="loading()">Save work</button>
+          </div>
+        </form>
+      </section>
+    }
+  }
+</main>
+<app-pending-indicator [pending]="loading()" />

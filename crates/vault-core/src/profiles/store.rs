@@ -12,7 +12,7 @@ pub(super) enum Mutation {
 }
 
 pub(super) struct Store {
-    connection: Connection,
+    pub(super) connection: Connection,
     generation: u64,
 }
 

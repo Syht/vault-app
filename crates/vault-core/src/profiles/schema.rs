@@ -4,12 +4,13 @@ use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 use sha2::{Digest, Sha256};
 
 use super::ProfileError;
+use crate::catalog::GENRES;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const INITIAL_SCHEMA: &str = include_str!("schema.sql");
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
-pub(super) fn open(path: &Path) -> Result<Connection, ProfileError> {
+pub(crate) fn open(path: &Path) -> Result<Connection, ProfileError> {
     // Reserve the file exclusively so an existing empty file is never mistaken for a new one.
     let new_file = match OpenOptions::new().write(true).create_new(true).open(path) {
         Ok(_) => true,
@@ -40,6 +41,9 @@ pub(super) fn open(path: &Path) -> Result<Connection, ProfileError> {
     let transaction = connection.transaction_with_behavior(behavior)?;
     if new_file {
         transaction.execute_batch(INITIAL_SCHEMA)?;
+        for code in GENRES {
+            transaction.execute("INSERT INTO genre (code) VALUES (?1)", [code])?;
+        }
         transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
     validate(&transaction, expected)?;
@@ -63,6 +67,15 @@ fn validate(connection: &Connection, expected: [u8; 32]) -> Result<(), ProfileEr
         .query([])?
         .next()?
         .is_some()
+    {
+        return Err(ProfileError::Corrupt);
+    }
+    let actual_genres = connection
+        .prepare("SELECT code FROM genre")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
+    if actual_genres.len() != GENRES.len()
+        || !GENRES.iter().all(|code| actual_genres.contains(*code))
     {
         return Err(ProfileError::Corrupt);
     }

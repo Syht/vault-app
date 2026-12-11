@@ -7,6 +7,12 @@ fn main() {
             "create_profile",
             "select_profile",
             "delete_profile",
+            "list_catalog",
+            "get_media",
+            "create_media",
+            "update_media",
+            "delete_media",
+            "list_genres",
         ]),
     ))
     .expect("Tauri build configuration must be valid");

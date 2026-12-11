@@ -5,8 +5,10 @@ mod contracts;
 mod native;
 
 pub use contracts::{
-    AppVersion, CreateProfileRequest, DeleteProfileRequest, IpcError, Profile, ProfileContext,
-    ProfileState, SelectProfileRequest, typescript_contract,
+    AdaptedFrom, AppVersion, CatalogPage, CatalogQuery, CreateMediaRequest, CreateProfileRequest,
+    DeleteProfileRequest, Demographic, EpisodeFormat, IpcError, ListCatalogRequest, Media,
+    MediaDetails, MediaIdRequest, MediaInput, MediaType, Profile, ProfileContext, ProfileState,
+    ReleaseState, SelectProfileRequest, UpdateMediaRequest, typescript_contract,
 };
 #[cfg(feature = "native")]
 pub use native::run;

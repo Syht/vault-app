@@ -170,6 +170,8 @@ button:disabled {
   padding: 0.3rem 1.5rem;
 }
 .brand {
+  color: var(--text);
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 0.55rem;

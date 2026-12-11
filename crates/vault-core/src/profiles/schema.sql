@@ -13,3 +13,82 @@ CREATE TABLE active_profile (
     profile_id BLOB NOT NULL CHECK (length(profile_id) = 16)
         REFERENCES profile(id) ON DELETE RESTRICT
 ) STRICT;
+
+CREATE TABLE media (
+    id BLOB NOT NULL PRIMARY KEY CHECK (
+        length(id) = 16
+        AND substr(hex(id), 13, 1) = '4'
+        AND substr(hex(id), 17, 1) IN ('8', '9', 'A', 'B')
+    ),
+    media_type TEXT NOT NULL CHECK (media_type IN ('BOOK', 'FILM', 'SERIES', 'ANIME', 'MANGA', 'COMICS')),
+    title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 255 AND instr(title, char(0)) = 0),
+    normalized_title TEXT NOT NULL CHECK (length(normalized_title) BETWEEN 1 AND 768 AND instr(normalized_title, char(0)) = 0),
+    description TEXT CHECK (instr(description, char(0)) = 0),
+    release_date TEXT CHECK (release_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    end_date TEXT CHECK (end_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    release_state TEXT NOT NULL CHECK (release_state IN ('UPCOMING', 'ONGOING', 'HIATUS', 'COMPLETE', 'CANCELED')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    author TEXT CHECK (length(author) <= 255 AND instr(author, char(0)) = 0),
+    edition TEXT CHECK (length(edition) <= 255 AND instr(edition, char(0)) = 0),
+    page_count INTEGER CHECK (page_count BETWEEN -2147483648 AND 2147483647),
+    director TEXT CHECK (length(director) <= 255 AND instr(director, char(0)) = 0),
+    duration INTEGER CHECK (duration BETWEEN -2147483648 AND 2147483647),
+    box_office INTEGER CHECK (box_office BETWEEN -999999999999999 AND 999999999999999),
+    budget INTEGER CHECK (budget BETWEEN -999999999999999 AND 999999999999999),
+    saga TEXT CHECK (length(saga) <= 255 AND instr(saga, char(0)) = 0),
+    seasons_count INTEGER CHECK (seasons_count BETWEEN -2147483648 AND 2147483647),
+    episodes_count INTEGER CHECK (episodes_count BETWEEN -2147483648 AND 2147483647),
+    showrunner TEXT CHECK (length(showrunner) <= 255 AND instr(showrunner, char(0)) = 0),
+    network TEXT CHECK (length(network) <= 255 AND instr(network, char(0)) = 0),
+    episode_format TEXT CHECK (episode_format IN ('VARIABLE_LENGTH', 'FIVE_MIN', 'TEN_MIN', 'TWENTY_MIN', 'THIRTY_MIN', 'FORTY_MIN', 'FIFTY_MIN')),
+    studio TEXT CHECK (length(studio) <= 255 AND instr(studio, char(0)) = 0),
+    adapted_from TEXT CHECK (adapted_from IN ('MANGA', 'LIGHT_NOVEL', 'VISUAL_NOVEL', 'VIDEO_GAME', 'WEBTOON', 'ANIME_ORIGINAL', 'DRAMA')),
+    mangaka TEXT CHECK (length(mangaka) <= 255 AND instr(mangaka, char(0)) = 0),
+    illustrator TEXT CHECK (length(illustrator) <= 255 AND instr(illustrator, char(0)) = 0),
+    chapters_count INTEGER CHECK (chapters_count BETWEEN -2147483648 AND 2147483647),
+    volume_count INTEGER CHECK (volume_count BETWEEN -2147483648 AND 2147483647),
+    demographic TEXT CHECK (demographic IN ('SHONEN', 'SEINEN', 'SHOJO', 'JOSEI')),
+    scenarist TEXT CHECK (length(scenarist) <= 255 AND instr(scenarist, char(0)) = 0),
+    colorist TEXT CHECK (length(colorist) <= 255 AND instr(colorist, char(0)) = 0),
+    publisher TEXT CHECK (length(publisher) <= 255 AND instr(publisher, char(0)) = 0),
+    CHECK (author IS NULL OR media_type = 'BOOK'),
+    CHECK (edition IS NULL OR media_type = 'BOOK'),
+    CHECK (page_count IS NULL OR media_type = 'BOOK'),
+    CHECK (director IS NULL OR media_type = 'FILM'),
+    CHECK (duration IS NULL OR media_type = 'FILM'),
+    CHECK (box_office IS NULL OR media_type = 'FILM'),
+    CHECK (budget IS NULL OR media_type = 'FILM'),
+    CHECK (saga IS NULL OR media_type = 'FILM'),
+    CHECK (seasons_count IS NULL OR media_type = 'SERIES'),
+    CHECK (episodes_count IS NULL OR media_type IN ('SERIES', 'ANIME')),
+    CHECK (showrunner IS NULL OR media_type = 'SERIES'),
+    CHECK (network IS NULL OR media_type = 'SERIES'),
+    CHECK (episode_format IS NULL OR media_type = 'SERIES'),
+    CHECK (studio IS NULL OR media_type = 'ANIME'),
+    CHECK (adapted_from IS NULL OR media_type = 'ANIME'),
+    CHECK (mangaka IS NULL OR media_type = 'MANGA'),
+    CHECK (illustrator IS NULL OR media_type IN ('MANGA', 'COMICS')),
+    CHECK (chapters_count IS NULL OR media_type = 'MANGA'),
+    CHECK (volume_count IS NULL OR media_type IN ('MANGA', 'COMICS')),
+    CHECK (demographic IS NULL OR media_type = 'MANGA'),
+    CHECK (scenarist IS NULL OR media_type = 'COMICS'),
+    CHECK (colorist IS NULL OR media_type = 'COMICS'),
+    CHECK (publisher IS NULL OR media_type = 'COMICS')
+
+) STRICT;
+
+CREATE UNIQUE INDEX media_dated_identity ON media (media_type, normalized_title, release_date) WHERE release_date IS NOT NULL;
+CREATE UNIQUE INDEX media_undated_identity ON media (media_type, normalized_title) WHERE release_date IS NULL;
+CREATE INDEX media_catalog_order ON media (normalized_title, id);
+
+CREATE TABLE genre (
+    code TEXT NOT NULL PRIMARY KEY
+) STRICT;
+
+CREATE TABLE media_genre (
+    media_id BLOB NOT NULL CHECK (length(media_id) = 16) REFERENCES media(id) ON DELETE CASCADE,
+    genre_code TEXT NOT NULL REFERENCES genre(code) ON DELETE RESTRICT,
+    PRIMARY KEY (media_id, genre_code)
+) STRICT;
+
+CREATE INDEX media_genre_by_genre ON media_genre (genre_code, media_id);

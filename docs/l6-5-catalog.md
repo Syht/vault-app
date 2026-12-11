@@ -1,0 +1,52 @@
+# L6.5 — Shared catalog
+
+Issue #40; approved architecture and increment scope: [L6.2a](l6-2a-target-architecture.md) and [L6.2b](l6-2b-porting-plan.md). L6.6 library references, covers and providers are not implemented here.
+
+## Historical functional matrix
+
+All types require a nonblank title (up to 255 Unicode scalar values), type and publication state. Description, release/end dates and genres are optional. Dates are valid exact calendar dates `0001-01-01` through `9999-12-31`; no date ordering is imposed. Specific text fields are optional, maximum 255 scalar values; integer counts and durations are optional signed i32 including zero.
+
+| Type | Optional specific fields |
+| --- | --- |
+| Book | author, edition, page count |
+| Film | director, duration in minutes, box office, budget, saga |
+| Series | seasons and episodes counts, showrunner, network, episode format |
+| Anime | studio, episodes count, adapted from |
+| Manga | mangaka, illustrator, chapters and volumes counts, demographic |
+| Comics | scenarist, volumes count, illustrator, colorist, publisher |
+
+Publication states: `UPCOMING`, `ONGOING`, `HIATUS`, `COMPLETE`, `CANCELED`. Episode formats: `VARIABLE_LENGTH`, `FIVE_MIN`, `TEN_MIN`, `TWENTY_MIN`, `THIRTY_MIN`, `FORTY_MIN`, `FIFTY_MIN`. Adaptations: `MANGA`, `LIGHT_NOVEL`, `VISUAL_NOVEL`, `VIDEO_GAME`, `WEBTOON`, `ANIME_ORIGINAL`, `DRAMA`. Demographics: `SHONEN`, `SEINEN`, `SHOJO`, `JOSEI`. The stable 30 genre codes are defined once in the core catalog vocabulary.
+
+Money crosses IPC as decimal strings and is stored as signed integer hundredths; exact HALF_UP rounding deliberately differs from the historical Java Float intermediate. No currency is implied. Title identity preserves display text and derives a normalized key; dated and undated identities use separate unique indexes. Filters combine title, type, state and genre; title search is literal and ordering is binary normalized title then UUID. Page size is 1–100.
+
+## Preproduction database
+
+Schema version 2 extends the mutable initial schema. A version 1 database is rejected explicitly and retained unchanged; no migration or reset runs automatically. Before starting a fresh development database, close Vault, make and verify a backup of the existing application-local `vault.sqlite3` including any SQLite journal files, then manually move the originals together to a separate safe directory. On the next launch Vault initializes a new database. Never perform this on user data without the owner's informed choice. The native application-local directory is platform-dependent; see [L6.4](l6-4-persistence-profiles.md). On Android, preserve data using a suitable user-controlled backup before any manual action; uninstalling or clearing data deletes app-private storage and is not an acceptable backup.
+
+## Validation
+
+Validation and native acceptance remain in progress. Do not equate browser screenshots using mocked IPC with native runtime or database testing. Unicode parity is verified against a Java 21 oracle for a finite corpus; full Unicode parity must not be claimed without evidence.
+
+### Current validation and remaining acceptance
+
+On the current working tree, 22 Rust core tests and 7 Tauri tests passed (one subprocess helper ignored directly and invoked by its parent); workspace Clippy, rustfmt, generated contract drift, 22 Angular tests, lint, formatting and frontend build passed. ts-rs warns that it ignores serde `deny_unknown_fields` while generating TypeScript; runtime serde continues to enforce it. The Java 21 oracle comparison covered 60,515 canonical normalization entries, 17,576 sigma combinations and cased classification across Unicode scalars; segmentation parity outside the tested corpus is not established. The targeted independent review approved after corrections.
+
+Edge screenshots in `.agent/screenshots/l6-5/` use mocked IPC and isolated demonstration data; they are not native/SQLite tests. Native Windows, WSL/Linux and Android builds and manual journeys remain to be performed after visual review. Verify CRUD, filtering, restart, Android Back, both themes, and profile non-regression.
+
+For disposable development data only, the Windows database is normally `%LOCALAPPDATA%\com.syht.vault\vault.sqlite3`; Linux is `$XDG_DATA_HOME/com.syht.vault/vault.sqlite3` (or `~/.local/share/com.syht.vault/vault.sqlite3` when unset). Close Vault and preserve the original database and any journal files together before moving them manually to a verified backup location. Do not execute automatic deletion or reset. Android app-private data needs a verified user-controlled backup and device-specific procedure; do not uninstall or clear app data as a shortcut.
+
+### Catalog visual improvements
+
+The catalog now uses responsive profile-aware navigation, portrait media placeholders, distinct grid and compact list views, mobile filter disclosure and a searchable multi-genre selector. Detail and form layouts use the L6.4 theme tokens and exact monetary strings. The 30 Angular tests, lint, formatting and frontend build passed after mobile navigation focus corrections; the catalog stylesheet exceeds the configured 4 kB warning budget (7.79 kB). Rust validation is unchanged. Current screenshots still require regeneration; earlier Edge captures represent the preceding UI. Native builds remain deferred pending graphical approval.
+
+### Visual review tooling follow-up
+
+Edge headless with an isolated temporary profile opened its DevTools WebSocket but did not answer the initial `Page.enable` command; the same method had produced the earlier L6.4 captures. Both Node 24 and the documented Node 26 were tried. Existing Edge processes were not terminated. Firefox is installed but no browser driver was found; WSL returned access denied in this session. No current-UI captures were produced; existing PNGs predate the visual changes.
+
+The catalog component emits 7.79 kB of CSS against the 4 kB warning and 8 kB error thresholds. A targeted audit found no major duplication or clearly unused block: the styles cover responsive filters, grid/list, detail, forms and genre selection. A possible future threshold is 10 kB warning / 12 kB error, subject to owner approval; no budget was changed.
+
+A Windows intermediate custom-protocol debug build succeeded using `cargo build --offline --locked -p vault-tauri --bin vault-tauri --features custom-protocol`. It embeds the current frontend and is available at `target/debug/vault-tauri.exe` for manual visual review. This is not final native acceptance. It refuses incompatible v1 databases without resetting them; preserve existing user data and follow the database instructions above.
+
+### Session resumption (2026-12-11)
+
+The approved anyComponentStyle budget is now 10 kB warning and 12 kB error. The frontend build passed with `npm run build -- --output-path ../.agent/l65-build-session`; the usual output directory was locked during a concurrent build. Node 24.22.1 and npm 11.19.1 responded. A standalone Edge headless instance with an isolated profile did not accept a DevTools connection on port 19333. Playwright and its Chromium were not locally installed; a temporary npm installation produced no output and was stopped after waiting. No new screenshots or visual review were obtained. Previous captures remain outdated. No native artifacts were rebuilt.

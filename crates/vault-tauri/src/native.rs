@@ -18,6 +18,27 @@ fn parse_request<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Re
 mod ipc_tests {
     use super::*;
     #[test]
+    fn catalog_wire_contract_round_trips_and_rejects_bad_values_safely() {
+        let input = serde_json::json!({"input":{"title":"A", "description":null, "release_date":null, "end_date":null, "release_state":"COMPLETE", "genres":[], "details":{"media_type":"FILM", "director":null, "duration":0, "box_office":"-1.005", "budget":null, "saga":null}}});
+        let parsed: CreateMediaRequest =
+            parse_request(input).unwrap_or_else(|_| panic!("valid request"));
+        let core: vault_core::catalog::MediaInput =
+            convert(parsed.input).unwrap_or_else(|_| panic!("compatible DTO"));
+        assert_eq!(
+            serde_json::to_value(core).unwrap()["details"]["box_office"],
+            "-1.005"
+        );
+        let invalid = serde_json::json!({"id":"PRIVATE_SENTINEL", "extra":"PRIVATE_SENTINEL"});
+        let err = match parse_request::<MediaIdRequest>(invalid) {
+            Ok(_) => panic!("unexpected request"),
+            Err(e) => e,
+        };
+        assert_eq!(
+            serde_json::to_string(&err).unwrap(),
+            r#"{"code":"invalid_request"}"#
+        );
+    }
+    #[test]
     fn invalid_arguments_do_not_expose_values() {
         let input =
             serde_json::json!({"profile_id":"id", "expected":null, "confirmed":"PRIVATE_SENTINEL"});
@@ -116,6 +137,95 @@ async fn delete_profile(
         )
         .await?
         .into())
+}
+
+use crate::contracts::{
+    CatalogPage, CreateMediaRequest, ListCatalogRequest, Media, MediaIdRequest, UpdateMediaRequest,
+};
+use vault_core::catalog::CatalogError;
+
+fn map_catalog_error(error: CatalogError) -> IpcError {
+    match error {
+        CatalogError::Storage(error) => error.into(),
+        CatalogError::InvalidField(field) => IpcError::InvalidField {
+            field: field.to_owned(),
+        },
+        CatalogError::MissingMedia => IpcError::MissingMedia,
+        CatalogError::DuplicateMedia => IpcError::DuplicateMedia,
+        CatalogError::ImmutableType => IpcError::ImmutableType,
+    }
+}
+fn convert<T: serde::de::DeserializeOwned>(value: impl serde::Serialize) -> Result<T, IpcError> {
+    serde_json::to_value(value)
+        .and_then(serde_json::from_value)
+        .map_err(|_| IpcError::Internal)
+}
+#[tauri::command]
+async fn list_catalog(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<CatalogPage, IpcError> {
+    let request: ListCatalogRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .list_catalog(convert(request.query)?)
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+#[tauri::command]
+async fn get_media(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Media, IpcError> {
+    let request: MediaIdRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .get_media(request.id)
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+#[tauri::command]
+async fn create_media(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Media, IpcError> {
+    let request: CreateMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .create_media(convert(request.input)?)
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+#[tauri::command]
+async fn update_media(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Media, IpcError> {
+    let request: UpdateMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .update_media(request.id, convert(request.input)?)
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+#[tauri::command]
+async fn delete_media(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<(), IpcError> {
+    let request: MediaIdRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    profiles
+        .delete_media(request.id)
+        .await
+        .map_err(map_catalog_error)
+}
+#[tauri::command]
+async fn list_genres(profiles: tauri::State<'_, Arc<Profiles>>) -> Result<Vec<String>, IpcError> {
+    profiles.list_genres().await.map_err(map_catalog_error)
 }
 
 use storage::{StartupStorage, StorageError};
@@ -275,7 +385,13 @@ pub fn run() {
             get_profile_state,
             create_profile,
             select_profile,
-            delete_profile
+            delete_profile,
+            list_catalog,
+            get_media,
+            create_media,
+            update_media,
+            delete_media,
+            list_genres
         ])
         .setup(|app| {
             if let Err(error) = initialize(app) {

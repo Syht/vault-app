@@ -1,0 +1,408 @@
+import { TestBed } from '@angular/core/testing';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  NavigationStart,
+  provideRouter,
+  Router,
+} from '@angular/router';
+import { BehaviorSubject, Subject } from 'rxjs';
+import { Catalog } from './catalog';
+import { CatalogClient } from './catalog-client';
+
+describe('catalog', () => {
+  const url = new BehaviorSubject([]);
+  const queryParamMap = new BehaviorSubject(convertToParamMap({}));
+  const route = {
+    url,
+    queryParamMap,
+    snapshot: {
+      routeConfig: { path: 'catalog' },
+      queryParamMap: convertToParamMap({}),
+      paramMap: convertToParamMap({}),
+    },
+  };
+  const client = {
+    genres: vi.fn(),
+    list: vi.fn(),
+    get: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+  };
+  beforeEach(() => {
+    vi.resetAllMocks();
+    client.genres.mockResolvedValue(['ACTION']);
+    client.list.mockResolvedValue({ items: [], total: 0 });
+    route.snapshot.routeConfig.path = 'catalog';
+    route.snapshot.queryParamMap = convertToParamMap({});
+    route.snapshot.paramMap = convertToParamMap({});
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: route },
+        { provide: CatalogClient, useValue: client },
+      ],
+    });
+  });
+  it('lists works and restores filters from the route', async () => {
+    route.snapshot.queryParamMap = convertToParamMap({
+      title: '100%',
+      page: '2',
+      media_type: 'FILM',
+    });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(client.list).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '100%', page: 2, media_type: 'FILM' }),
+    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No works found');
+    const selects = (fixture.nativeElement as HTMLElement).querySelectorAll('select');
+    expect(selects[0].value).toBe('FILM');
+  });
+  it('sends exact decimal input as text and no floating point conversion', async () => {
+    route.snapshot.routeConfig.path = 'catalog/new';
+    client.create.mockResolvedValue({ id: 'id', created_at: 'now', input: {} });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const type = root.querySelector('select')!;
+    type.value = 'FILM';
+    type.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const title = root.querySelector('input[required]') as HTMLInputElement;
+    title.value = 'Film';
+    title.dispatchEvent(new Event('input'));
+    const money = root.querySelector('input[inputmode=decimal]') as HTMLInputElement;
+    money.value = '1.005';
+    money.dispatchEvent(new Event('input'));
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+    expect(client.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: expect.objectContaining({ media_type: 'FILM', box_office: '1.005' }),
+      }),
+    );
+  });
+  it('restores a genre after its options arrive asynchronously', async () => {
+    let resolve!: (genres: string[]) => void;
+    client.genres.mockReturnValue(
+      new Promise<string[]>((done) => {
+        resolve = done;
+      }),
+    );
+    route.snapshot.queryParamMap = convertToParamMap({ genre: 'DRAMA' });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector(
+      'select[aria-label="Genre filter"]',
+    ) as HTMLSelectElement;
+    expect(select.value).toBe('');
+    resolve(['ACTION', 'DRAMA']);
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(select.value).toBe('DRAMA');
+  });
+  it('selects the persisted enum in the dynamically rendered edit form', async () => {
+    route.snapshot.routeConfig.path = 'catalog/:id/edit';
+    route.snapshot.paramMap = convertToParamMap({ id: 'a' });
+    client.get.mockResolvedValue({
+      id: 'a',
+      created_at: 'now',
+      input: {
+        title: 'Anime',
+        description: null,
+        release_date: null,
+        end_date: null,
+        release_state: 'COMPLETE',
+        genres: [],
+        details: { media_type: 'ANIME', studio: null, episodes_count: null, adapted_from: 'MANGA' },
+      },
+    });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector('#field-adapted_from') as HTMLSelectElement;
+    expect(select.value).toBe('MANGA');
+  });
+  it('does not expose a create form when loading an existing work fails', async () => {
+    route.snapshot.routeConfig.path = 'catalog/:id/edit';
+    route.snapshot.paramMap = convertToParamMap({ id: 'missing' });
+    client.get.mockRejectedValue({ code: 'missing_media' });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('This work is no longer available.');
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+    await (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
+    expect(client.create).not.toHaveBeenCalled();
+    expect(client.update).not.toHaveBeenCalled();
+  });
+  it('clears prior results when a changed filter fails to load', async () => {
+    client.list.mockResolvedValueOnce({
+      items: [
+        {
+          id: 'a',
+          input: {
+            title: 'Old work',
+            details: { media_type: 'BOOK' },
+            release_state: 'COMPLETE',
+            release_date: null,
+          },
+        },
+      ],
+      total: 1,
+    });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Old work');
+    client.list.mockRejectedValueOnce({ code: 'busy' });
+    route.snapshot.queryParamMap = convertToParamMap({ media_type: 'FILM' });
+    queryParamMap.next(route.snapshot.queryParamMap);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Old work');
+    expect(fixture.nativeElement.textContent).toContain('Vault is busy');
+  });
+  it('debounces title search while typing and resets the page', async () => {
+    vi.useFakeTimers();
+    try {
+      route.snapshot.queryParamMap = convertToParamMap({ page: '2' });
+      const fixture = TestBed.createComponent(Catalog);
+      fixture.detectChanges();
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const component = fixture.componentInstance as unknown as {
+        searchTitle(value: string): void;
+      };
+      component.searchTitle('A');
+      vi.advanceTimersByTime(200);
+      component.searchTitle('AB');
+      vi.advanceTimersByTime(299);
+      expect(navigate).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(['/catalog'], {
+        queryParams: expect.objectContaining({ title: 'AB', page: 0 }),
+        replaceUrl: true,
+      });
+      fixture.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('keeps current results when typing returns to the current title filter', async () => {
+    vi.useFakeTimers();
+    try {
+      route.snapshot.queryParamMap = convertToParamMap({ title: 'Book' });
+      client.list.mockResolvedValue({ items: [], total: 0 });
+      const fixture = TestBed.createComponent(Catalog);
+      fixture.detectChanges();
+      await Promise.resolve();
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.textContent).toContain('No works found');
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(false);
+      const search = root.querySelector<HTMLInputElement>('input[type=search]')!;
+      search.value = 'Books';
+      search.dispatchEvent(new Event('input'));
+      vi.advanceTimersByTime(200);
+      search.value = 'Book';
+      search.dispatchEvent(new Event('input'));
+      vi.advanceTimersByTime(300);
+      fixture.detectChanges();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(root.textContent).toContain('No works found');
+      fixture.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('cancels a pending title search when browser Back starts and restores the route title', () => {
+    vi.useFakeTimers();
+    try {
+      const router = TestBed.inject(Router);
+      const events = new Subject<NavigationStart>();
+      vi.spyOn(router, 'events', 'get').mockReturnValue(events);
+      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      route.snapshot.queryParamMap = convertToParamMap({ title: 'Book', page: '1' });
+      const fixture = TestBed.createComponent(Catalog);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const search = root.querySelector<HTMLInputElement>('input[type=search]')!;
+      search.value = 'Books';
+      search.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      events.next(new NavigationStart(2, '/catalog?title=Book&page=0', 'popstate'));
+      vi.advanceTimersByTime(300);
+      expect(navigate).not.toHaveBeenCalled();
+      route.snapshot.queryParamMap = convertToParamMap({ title: 'Book', page: '0' });
+      queryParamMap.next(route.snapshot.queryParamMap);
+      fixture.detectChanges();
+      expect(search.value).toBe('Book');
+      expect(client.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title: 'Book', page: 0 }),
+      );
+      fixture.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('restores film type and publication status after asynchronous edit load and preserves both on save', async () => {
+    route.snapshot.routeConfig.path = 'catalog/:id/edit';
+    route.snapshot.paramMap = convertToParamMap({ id: 'film-id' });
+    let resolve!: (value: unknown) => void;
+    client.get.mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const film = {
+      id: 'film-id',
+      created_at: 'now',
+      input: {
+        title: 'Film',
+        description: null,
+        release_date: null,
+        end_date: null,
+        release_state: 'COMPLETE',
+        genres: [],
+        details: {
+          media_type: 'FILM',
+          director: null,
+          duration: null,
+          box_office: '1.00',
+          budget: null,
+          saga: null,
+        },
+      },
+    };
+    client.update.mockResolvedValue(film);
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+    resolve(film);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+    expect(form.querySelector('[data-media-type=FILM]')?.textContent).toContain('Film');
+    expect(form.querySelectorAll('select')).toHaveLength(1);
+    expect(form.querySelector('select')?.value).toBe('COMPLETE');
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+    expect(client.create).not.toHaveBeenCalled();
+    expect(client.update).toHaveBeenCalledWith(
+      'film-id',
+      expect.objectContaining({
+        release_state: 'COMPLETE',
+        details: expect.objectContaining({ media_type: 'FILM', box_office: '1.00' }),
+      }),
+    );
+  });
+  it('clears secondary filters while preserving search and resetting pagination', async () => {
+    route.snapshot.queryParamMap = convertToParamMap({
+      title: 'Book',
+      page: '2',
+      media_type: 'BOOK',
+      genre: 'ACTION',
+    });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = root.querySelector<HTMLButtonElement>('.filter-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('2');
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    root.querySelector<HTMLButtonElement>('.clear-filters')!.click();
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith(['/catalog'], {
+      queryParams: expect.objectContaining({
+        title: 'Book',
+        page: 0,
+        media_type: null,
+        genre: null,
+      }),
+      replaceUrl: false,
+    });
+  });
+  it('searches and removes selected genres while retaining stable codes in the request', async () => {
+    route.snapshot.routeConfig.path = 'catalog/new';
+    client.genres.mockResolvedValue(['ACTION', 'SCI-FI', 'SLICE OF LIFE']);
+    client.create.mockResolvedValue({ id: 'id' });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const disclosure = root.querySelector<HTMLDetailsElement>('.genre-picker details')!;
+    expect(disclosure.open).toBe(false);
+    disclosure.open = true;
+    const search = disclosure.querySelector<HTMLInputElement>('input[type=search]')!;
+    const type = (value: string) => {
+      search.value = value;
+      search.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type('sci');
+    expect(disclosure.querySelectorAll('input[type=checkbox]')).toHaveLength(1);
+    disclosure.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    fixture.detectChanges();
+    const chip = root.querySelector<HTMLButtonElement>('button[aria-label="Remove Sci-Fi"]');
+    expect(chip).not.toBeNull();
+    type('slice of');
+    disclosure.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    fixture.detectChanges();
+    chip!.click();
+    const title = root.querySelector<HTMLInputElement>('input[required]')!;
+    title.value = 'Book';
+    title.dispatchEvent(new Event('input'));
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+    expect(client.create).toHaveBeenCalledWith(
+      expect.objectContaining({ genres: ['SLICE OF LIFE'] }),
+    );
+  });
+  it('shows only populated work details and formats money without losing digits', async () => {
+    route.snapshot.routeConfig.path = 'catalog/:id';
+    route.snapshot.paramMap = convertToParamMap({ id: 'film-id' });
+    client.get.mockResolvedValue({
+      id: 'film-id',
+      input: {
+        title: 'Film',
+        description: null,
+        release_date: '2024-04-04',
+        end_date: null,
+        release_state: 'COMPLETE',
+        genres: [],
+        details: {
+          media_type: 'FILM',
+          director: null,
+          duration: 0,
+          box_office: '-9999999999999.99',
+          budget: null,
+          saga: null,
+        },
+      },
+    });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const details = (fixture.nativeElement as HTMLElement).querySelector('dl')!;
+    expect(details.textContent).toContain('-9,999,999,999,999.99');
+    expect(details.textContent).toContain('0 minutes');
+    expect(details.querySelector('time')?.dateTime).toBe('2024-04-04');
+    expect(details.textContent).not.toContain('Budget');
+    expect(details.textContent).not.toContain('End date');
+  });
+});

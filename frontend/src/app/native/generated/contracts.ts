@@ -14,4 +14,32 @@ export type SelectProfileRequest = { profile_id: string, expected: ProfileContex
 
 export type DeleteProfileRequest = { profile_id: string, expected: ProfileContext | null, confirmed: boolean, };
 
-export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" };
+export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" } | { "code": "invalid_field", field: string, } | { "code": "missing_media" } | { "code": "duplicate_media" } | { "code": "immutable_type" };
+
+export type MediaType = "BOOK" | "FILM" | "SERIES" | "ANIME" | "MANGA" | "COMICS";
+
+export type ReleaseState = "UPCOMING" | "ONGOING" | "HIATUS" | "COMPLETE" | "CANCELED";
+
+export type EpisodeFormat = "VARIABLE_LENGTH" | "FIVE_MIN" | "TEN_MIN" | "TWENTY_MIN" | "THIRTY_MIN" | "FORTY_MIN" | "FIFTY_MIN";
+
+export type AdaptedFrom = "MANGA" | "LIGHT_NOVEL" | "VISUAL_NOVEL" | "VIDEO_GAME" | "WEBTOON" | "ANIME_ORIGINAL" | "DRAMA";
+
+export type Demographic = "SHONEN" | "SEINEN" | "SHOJO" | "JOSEI";
+
+export type MediaDetails = { "media_type": "BOOK", author: string | null, edition: string | null, page_count: number | null, } | { "media_type": "FILM", director: string | null, duration: number | null, box_office: string | null, budget: string | null, saga: string | null, } | { "media_type": "SERIES", seasons_count: number | null, episodes_count: number | null, showrunner: string | null, network: string | null, episode_format: EpisodeFormat | null, } | { "media_type": "ANIME", studio: string | null, episodes_count: number | null, adapted_from: AdaptedFrom | null, } | { "media_type": "MANGA", mangaka: string | null, illustrator: string | null, chapters_count: number | null, volume_count: number | null, demographic: Demographic | null, } | { "media_type": "COMICS", scenarist: string | null, volume_count: number | null, illustrator: string | null, colorist: string | null, publisher: string | null, };
+
+export type MediaInput = { title: string, description: string | null, release_date: string | null, end_date: string | null, release_state: ReleaseState, genres: Array<string>, details: MediaDetails, };
+
+export type CatalogQuery = { title: string | null, media_type: MediaType | null, release_state: ReleaseState | null, genre: string | null, page: number, size: number, };
+
+export type Media = { id: string, created_at: string, input: MediaInput, };
+
+export type CatalogPage = { items: Array<Media>, total: number, };
+
+export type ListCatalogRequest = { query: CatalogQuery, };
+
+export type MediaIdRequest = { id: string, };
+
+export type CreateMediaRequest = { input: MediaInput, };
+
+export type UpdateMediaRequest = { id: string, input: MediaInput, };

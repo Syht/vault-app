@@ -3,6 +3,20 @@
   "identifier": "main",
   "description": "Allow the local main webview to manage profiles.",
   "local": true,
-  "webviews": ["main"],
-  "permissions": ["allow-get-app-version", "allow-get-profile-state", "allow-create-profile", "allow-select-profile", "allow-delete-profile"]
+  "webviews": [
+    "main"
+  ],
+  "permissions": [
+    "allow-get-app-version",
+    "allow-get-profile-state",
+    "allow-create-profile",
+    "allow-select-profile",
+    "allow-delete-profile",
+    "allow-list-catalog",
+    "allow-get-media",
+    "allow-create-media",
+    "allow-update-media",
+    "allow-delete-media",
+    "allow-list-genres"
+  ]
 }
