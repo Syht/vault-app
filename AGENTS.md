@@ -105,7 +105,7 @@ when the task requires architectural decisions.
 - Keep components focused.
 - Use reactive forms where appropriate.
 - Add tests for relevant behavior.
-- For significant interface changes, capture representative screenshots of the implemented UI in both themes and relevant screen sizes. Keep validation captures in an ignored local directory and report their paths; distinguish native captures from browser simulations.
+- For significant interface changes, capture representative screenshots of the implemented UI in both themes and relevant screen sizes. Prefer the versioned Playwright capture tooling when direct native validation is unnecessary or unavailable. Keep captures in the ignored `.agent/screenshots/` directory and report their paths. Explicitly identify simulated IPC; browser simulations do not validate native runtime or SQLite.
 
 ## 8. Project commands
 

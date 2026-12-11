@@ -19,9 +19,6 @@ describe('application navigation', () => {
     activeProfile.set({ id: 'a', name: 'Alice', created_at: '' });
     fixture.detectChanges();
     expect(view.querySelector('.profile-link')?.textContent).toContain('Alice');
-    expect(view.querySelector('.theme-action')?.getAttribute('aria-label')).toMatch(
-      /Switch to (light|dark) theme/,
-    );
     const links = Array.from(view.querySelectorAll('.sidebar nav a')).map((link) =>
       link.textContent?.trim(),
     );
@@ -35,14 +32,60 @@ describe('application navigation', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
     await fixture.whenStable();
     expect(document.activeElement).toBe(view.querySelector('.sidebar nav a'));
-    view
-      .querySelector<HTMLElement>('.sidebar')!
-      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(view.querySelector('.mobile-header')?.hasAttribute('inert')).toBe(true);
+    const close = view.querySelector<HTMLButtonElement>('.sidebar-heading .menu-close')!;
+    expect(close.getAttribute('aria-label')).toBe('Close menu');
+    close.click();
     fixture.detectChanges();
     expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(view.querySelector('.mobile-header')?.hasAttribute('inert')).toBe(false);
     await fixture.whenStable();
     expect(focusSpy).toHaveBeenCalled();
     expect(document.activeElement).toBe(button);
+  });
+  it('switches the same global theme from the desktop and mobile headers', () => {
+    const root = document.documentElement;
+    const originalTheme = root.getAttribute('data-theme');
+    const originalChoice = localStorage.getItem('vault.theme');
+    root.dataset['theme'] = 'light';
+    try {
+      const activeProfile = signal({ id: 'a', name: 'Alice', created_at: '' });
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: NativeClient, useValue: { activeProfile, profilePending: signal(false) } },
+        ],
+      });
+      const fixture = TestBed.createComponent(Shell);
+      fixture.detectChanges();
+      const view = fixture.nativeElement as HTMLElement;
+      const desktop = view.querySelector<HTMLButtonElement>('.sidebar-heading .theme-action')!;
+      const mobile = view.querySelector<HTMLButtonElement>('.mobile-header .theme-action')!;
+      for (const control of [desktop, mobile]) {
+        expect(control.getAttribute('aria-label')).toBe('Switch to dark theme');
+        expect(control.title).toBe('Switch to dark theme');
+        expect(control.textContent?.trim()).toBe('');
+      }
+
+      desktop.click();
+      activeProfile.set({ id: 'b', name: 'Bob', created_at: '' });
+      fixture.detectChanges();
+      expect(root.dataset['theme']).toBe('dark');
+      expect(localStorage.getItem('vault.theme')).toBe('dark');
+      expect(mobile.getAttribute('aria-label')).toBe('Switch to light theme');
+      expect(mobile.title).toBe('Switch to light theme');
+
+      mobile.click();
+      fixture.detectChanges();
+      expect(root.dataset['theme']).toBe('light');
+      expect(localStorage.getItem('vault.theme')).toBe('light');
+      expect(desktop.getAttribute('aria-label')).toBe('Switch to dark theme');
+    } finally {
+      if (originalTheme === null) root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', originalTheme);
+      if (originalChoice === null) localStorage.removeItem('vault.theme');
+      else localStorage.setItem('vault.theme', originalChoice);
+    }
   });
   it('closes the drawer on desktop resize and on navigation', () => {
     let viewportChange!: (event: MediaQueryListEvent) => void;

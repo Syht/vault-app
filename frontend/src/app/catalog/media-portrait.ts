@@ -32,7 +32,8 @@ import type { MediaType } from '../native/generated/contracts';
           />
         }
         @case ('COMICS') {
-          <path d="M4 3v18M9 3v18m5-18v18m4-17 4 16" />
+          <rect x="3" y="3" width="18" height="18" rx="1.5" />
+          <path d="M3 13h18m-8 0v8M6 6h9v4h-5l-3 2v-2H6z" />
         }
       }
     </svg>

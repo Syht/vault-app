@@ -28,6 +28,12 @@
   width: 1.9rem;
   height: 1.9rem;
 }
+.sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 1.9rem;
+}
 .navigation-label {
   margin: 2rem 0 0.65rem;
   color: var(--muted);
@@ -40,8 +46,7 @@
   gap: 0.25rem;
 }
 .sidebar nav a,
-.profile-link,
-.theme-action {
+.profile-link {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -52,8 +57,7 @@
   text-decoration: none;
 }
 .sidebar nav a:hover,
-.profile-link:hover,
-.theme-action:hover {
+.profile-link:hover {
   background: var(--hover-surface);
   color: var(--text);
 }
@@ -62,8 +66,9 @@
   color: var(--accent);
   font-weight: 700;
 }
-.sidebar svg,
-.menu-toggle svg {
+.sidebar nav svg,
+.menu-toggle svg,
+.menu-close svg {
   width: 1.25rem;
   height: 1.25rem;
   stroke-width: 1.8;
@@ -101,13 +106,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.theme-action {
-  border: 0;
-  background: transparent;
-  font: inherit;
-  width: 100%;
-  text-align: left;
-  cursor: pointer;
+.theme-action,
+.menu-close {
+  color: var(--muted);
 }
 a:focus-visible,
 button:focus-visible {
@@ -115,7 +116,8 @@ button:focus-visible {
   outline-offset: 2px;
 }
 .mobile-header,
-.menu-backdrop {
+.menu-backdrop,
+.menu-close {
   display: none;
 }
 @media (max-width: 720px) {
@@ -141,6 +143,15 @@ button:focus-visible {
     background: transparent;
     color: var(--text);
     cursor: pointer;
+  }
+  .mobile-header .theme-action {
+    margin-inline-start: auto;
+  }
+  .sidebar-heading .theme-action {
+    display: none;
+  }
+  .menu-close {
+    display: inline-grid;
   }
   .sidebar {
     position: fixed;

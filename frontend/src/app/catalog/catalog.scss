@@ -242,6 +242,9 @@
   border-radius: var(--radius);
   background: var(--surface);
 }
+.catalog-detail {
+  max-width: 66rem;
+}
 .detail-hero {
   display: grid;
   grid-template-columns: clamp(5rem, 24%, 10rem) minmax(0, 1fr);
