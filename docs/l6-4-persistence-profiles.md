@@ -1,4 +1,4 @@
-# L6.4 â€” SQLite and local profiles
+# L6.4 — SQLite and local profiles
 
 Issue: #39. Architecture and functional rules remain in [L6.2a](l6-2a-target-architecture.md) and [L6.2b](l6-2b-porting-plan.md).
 
@@ -12,15 +12,17 @@ The SQLite owner uses a bounded queue of 16 pending jobs plus one running job. A
 
 ## Validation
 
-Automated checks on this revision: 11 Rust core tests; 6 Tauri tests (one subprocess fixture ignored when run directly); Clippy for both crates; Rust formatting; generated contract drift; 5 Angular tests, lint and build; and a Windows native debug build. Core tests cover real files, rollback, schema and integrity checks, locking, saturation, shutdown and stale contexts. The Windows build emitted Cargoâ€™s binary/library PDB filename collision warning. Native platform acceptance remains pending until explicitly recorded below. A successful build or an emulated UI test does not establish a native journey.
+Automated checks on the earlier implementation revision: 11 Rust core tests; 6 Tauri tests (one subprocess fixture ignored when run directly); Clippy for both crates; Rust formatting; generated contract drift; 5 Angular tests, lint and build; and a Windows native debug build. Core tests cover real files, rollback, schema and integrity checks, locking, saturation, shutdown and stale contexts. The Windows build emitted Cargo’s binary/library PDB filename collision warning. Final owner acceptance is recorded below. A successful build or an emulated UI test does not establish a native journey.
 
 | Platform | Manual creation, selection, deletion, restart and error display |
 | --- | --- |
-| Windows | Pending |
-| Linux | Pending |
-| Android | Pending; verify lifecycle, storage and dialog focus on device or emulator |
+| Windows | Passed by owner on final artifacts |
+| Linux | Passed by owner on final artifacts (WSLg) |
+| Android | Passed by owner on final artifacts |
 
-## Native validation and manual acceptance â€” 2026-12-11
+## Native validation and manual acceptance — 2026-12-11
+
+The following observations and pending statements are historical; final owner acceptance is recorded at the end of this document.
 
 - Windows x86-64: the custom-protocol debug executable built successfully using `cargo build --offline --locked -p vault-tauri --bin vault-tauri --features custom-protocol`. An independently configured executable with an isolated Tauri data-directory override created a real SQLite file (`user_version=1`, `integrity_check=ok`) and reopened it after a profile and selection were inserted into that isolated file. The profile and selection survived restart. An intentionally incompatible version was refused with exit 1 and a safe diagnostic; the isolated profile and version were retained. This validates native open/reopen and refusal, not creation through the UI.
 - Ubuntu 24.04.1 WSLg/X11 and WebKitGTK 2.52.6: `cargo test --offline --locked --workspace` passed (11 core, 6 Tauri, one subprocess fixture ignored directly). The release custom-protocol binary built offline. In isolated directories, native WebKit interaction verified empty startup, name rejection, profile creation and selection, last-profile protection, cancel focus and focus restoration, active-profile deletion and fallback, and persistence across two restarts. The main harness stopped later on an accessibility-label assertion; do not treat it as a complete acceptance run.
@@ -64,13 +66,13 @@ The owner confirmed empty-name rejection and Android background/resume. The prof
 
 ## Visual identity follow-up
 
-The approved visual board is in `docs/visual/l6-4-approved-visual-board.png`. Local SVG artwork and application icons interpret the approved references. Themes follow the system until explicitly changed and the selection is stored locally, independently of profiles. Profile avatars derive their colors from identifiers; a delayed indicator avoids flashing during short operations. Browser captures using simulated IPC are stored locally under `.agent/screenshots/l6-4/`.
+The approved visual board is in `docs/visual/l6-4-approved-visual-board.png`. The local SVG logo and application icons interpret the approved references; the final Welcome illustration is the approved PNG below. Themes follow the system until explicitly changed and the selection is stored locally, independently of profiles. Profile avatars derive their colors from identifiers; a delayed indicator avoids flashing during short operations. Browser captures using simulated IPC are stored locally under `.agent/screenshots/l6-4/`.
 
 The UI checks passed (10 Angular tests, lint, formatting and frontend build). Windows and Android builds were made before the final stale-context error correction and must be rebuilt; Linux build and final native acceptance remain pending. The independent review found a stale-context recovery issue, corrected after review, and a remaining assistive-technology announcement concern in the creation dialog. A targeted follow-up review is needed. After a clean Android initialization regenerate icons using `npm --prefix frontend run tauri -- icon ../../frontend/public/vault-logo.svg`.
 
 ## Visual review corrections
 
-Creation-entry buttons may display a plus icon; form submission buttons do not. Profile rows share one rounded container and separators. The actions panel is positioned near its trigger with viewport-aware placement. The creation form carries its busy state separately from its live status. The welcome SVG uses connected objects and foliage with a flat brown shelf.
+Creation-entry buttons may display a plus icon; form submission buttons do not. Profile rows share one rounded container and separators. The actions panel is positioned near its trigger with viewport-aware placement. The creation form carries its busy state separately from its live status. At this earlier review the welcome illustration was an SVG; the final approved PNG replaces it as recorded below.
 
 Validation: 12 Angular tests, lint, formatting and frontend build passed. Edge browser captures use simulated IPC; 14 theme/viewport captures and a large illustration rendering are in `.agent/screenshots/l6-4/`. An additional simulated browser pass covered one and multiple profiles, active-row positions, long names, menu placement and keyboard focus; virtual keyboard behavior requires native acceptance. Native artifacts are intentionally deferred until visual approval.
 
@@ -78,7 +80,7 @@ The targeted independent review approved the corrections and confirmed the previ
 
 ### Final visual refinements
 
-The dark-theme crescent and welcome SVG foliage, book contact and clapper hinge were refined without changing theme behavior or profile rules. Twelve Angular tests, lint, formatting, frontend build and diff check passed. Six relevant interface captures were refreshed using Edge with simulated IPC, together with a large SVG rendering. The targeted independent review approved after a disconnected plant stem was corrected. Native builds remain deferred pending visual approval.
+At this earlier stage the dark-theme crescent and then-current SVG foliage, book contact and clapper hinge were refined without changing theme behavior or profile rules. Twelve Angular tests, lint, formatting, frontend build and diff check passed. Six relevant interface captures were refreshed using Edge with simulated IPC, together with a large SVG rendering. The targeted independent review approved after a disconnected plant stem was corrected. Native builds remain deferred pending visual approval.
 
 ### Final Welcome artwork and native builds
 
@@ -87,3 +89,11 @@ The owner-approved `frontend/public/vault-welcome-final.png` replaces the earlie
 On this revision, 12 Angular tests, lint, formatting, frontend build and `git diff --check` passed. Windows debug custom-protocol, Ubuntu WSL release custom-protocol and Android ARM64 debug APK builds succeeded. Android symlink creation was denied and the tooling used its copy fallback. Native journeys on these new artifacts remain pending; earlier manual results apply only to the earlier revision.
 
 From the repository root in PowerShell, launch `./target/debug/vault-tauri.exe` on Windows or `wsl -d Ubuntu --exec /var/tmp/vault-l64-linux-WSIQd2Pm/target/release/vault-tauri` under WSLg. On an authorized ARM64 device use `& 'D:\Sdk\platform-tools\adb.exe' devices -l`, then `& 'D:\Sdk\platform-tools\adb.exe' install -r 'crates\vault-tauri\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk'` and `& 'D:\Sdk\platform-tools\adb.exe' shell monkey -p com.syht.vault -c android.intent.category.LAUNCHER 1`. Installation with `-r` keeps app data; never clear or uninstall it for this check. Follow the manual acceptance procedure above, including both themes and Android keyboard/back.
+
+### Final owner acceptance and CI
+
+The owner confirmed that the complete final manual acceptance passed on the newly built Windows, Linux/WSLg and Android artifacts, including the interface, logo, final Welcome illustration, themes and functional behavior. This is the owner’s reported acceptance, not evidence that a specific screen reader was exercised. Actual screen-reader announcement has not been separately established.
+
+The approved L6.4 criteria are covered by the real SQLite and executor tests recorded above (including restart, constraints, rollback, busy and A → B → A), IPC serialization and safe-error tests, Angular tests and the owner’s native journeys. Edge screenshots and interaction checks used simulated IPC; they are visual evidence, not native or SQLite tests. Earlier WSLg automated checks and Android device observations are identified above; they predate the final artwork.
+
+GitHub Actions Foundation validation [run 48797421116](https://github.com/Syht/vault-app/actions/runs/48797421116) succeeded on `f51db8e5c21149f9be55470d57f38adf0ec742fd`. Subsequent documentation-only changes require CI on their final revision before issue closure. WSLg does not qualify native Linux/Wayland; Android build fallback and Gradle warnings, the Windows PDB warning, and the untouched empty database mentioned above remain recorded limitations.

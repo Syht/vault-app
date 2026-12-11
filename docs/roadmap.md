@@ -18,7 +18,7 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.2c      | Completed                                   | Documentation, tracking and agent configuration consolidation.                                                                                   |
 | L6.3a      | Completed                                   | Retire legacy application and prototype, preserve evidence and reference.                                                                        |
 | L6.3b      | Completed                                   | Initialize fresh Rust/Tauri/Angular foundation after version approval.                                                                           |
-| L6.4       | Not started                                 | SQLite persistence and local profiles.                                                                                                           |
+| L6.4       | Awaiting closure approval                    | SQLite persistence and local profiles.                                                                                                           |
 | L6.5       | Not started                                 | Shared catalog and six media types.                                                                                                              |
 | L6.6       | Not started                                 | Personal libraries.                                                                                                                              |
 | L6.7       | Not started                                 | Personal tracking and ratings.                                                                                                                   |
