@@ -79,3 +79,11 @@ The targeted independent review approved the corrections and confirmed the previ
 ### Final visual refinements
 
 The dark-theme crescent and welcome SVG foliage, book contact and clapper hinge were refined without changing theme behavior or profile rules. Twelve Angular tests, lint, formatting, frontend build and diff check passed. Six relevant interface captures were refreshed using Edge with simulated IPC, together with a large SVG rendering. The targeted independent review approved after a disconnected plant stem was corrected. Native builds remain deferred pending visual approval.
+
+### Final Welcome artwork and native builds
+
+The owner-approved `frontend/public/vault-welcome-final.png` replaces the earlier SVG. Its SHA-256 matches the supplied original (`ef5c43dfa78f16dac462783d699dfcc5d3696e2b66475f134a6d9b601128e586`); it is 1973 × 797 RGBA. No image processing was applied. Four Welcome captures were refreshed in `.agent/screenshots/l6-4/` using Edge and simulated IPC.
+
+On this revision, 12 Angular tests, lint, formatting, frontend build and `git diff --check` passed. Windows debug custom-protocol, Ubuntu WSL release custom-protocol and Android ARM64 debug APK builds succeeded. Android symlink creation was denied and the tooling used its copy fallback. Native journeys on these new artifacts remain pending; earlier manual results apply only to the earlier revision.
+
+From the repository root in PowerShell, launch `./target/debug/vault-tauri.exe` on Windows or `wsl -d Ubuntu --exec /var/tmp/vault-l64-linux-WSIQd2Pm/target/release/vault-tauri` under WSLg. On an authorized ARM64 device use `& 'D:\Sdk\platform-tools\adb.exe' devices -l`, then `& 'D:\Sdk\platform-tools\adb.exe' install -r 'crates\vault-tauri\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk'` and `& 'D:\Sdk\platform-tools\adb.exe' shell monkey -p com.syht.vault -c android.intent.category.LAUNCHER 1`. Installation with `-r` keeps app data; never clear or uninstall it for this check. Follow the manual acceptance procedure above, including both themes and Android keyboard/back.
