@@ -50,3 +50,9 @@ A Windows intermediate custom-protocol debug build succeeded using `cargo build 
 ### Session resumption (2026-12-11)
 
 The approved anyComponentStyle budget is now 10 kB warning and 12 kB error. The frontend build passed with `npm run build -- --output-path ../.agent/l65-build-session`; the usual output directory was locked during a concurrent build. Node 24.22.1 and npm 11.19.1 responded. A standalone Edge headless instance with an isolated profile did not accept a DevTools connection on port 19333. Playwright and its Chromium were not locally installed; a temporary npm installation produced no output and was stopped after waiting. No new screenshots or visual review were obtained. Previous captures remain outdated. No native artifacts were rebuilt.
+
+### Playwright visual captures
+
+Chromium launched successfully through the existing external Playwright installation. The 19 browser captures in `.agent/screenshots/l6-5/` use the existing demonstration fixture and simulated Tauri IPC; they are not native or SQLite validation. The four views cover 1440 × 900 and 390 × 844 in both themes; three additional mobile captures show navigation, filters and the genre picker. The detail and form captures include the full page. Inspection found no visible horizontal overflow or major spacing or theme inconsistency; small secondary labels deserve review at native scale. Horizontal document width was checked for every capture.
+
+To reproduce locally with the current assets, run `node .agent/capture-l65.cjs`; its Playwright import points to the externally installed temporary package and the server uses `.agent/l65-build-session/browser`. Refresh those assets when the UI changes. For future increments, keep a separately maintained, version-pinned Playwright installation in a stable developer tools directory and parameterize the local script path; adding a project dependency or configuration requires separate approval.
