@@ -4,7 +4,7 @@ Status: **Approved design — L6.2a completed**, 2026-12-10. This document descr
 
 ## Decision status
 
-Already approved: Angular presentation; Rust business and infrastructure code; Tauri 2 IPC; SQLite with bundled rusqlite; ts-rs contracts; `vault-core` independent of Tauri; two Cargo packages; portable UUIDs; local profiles without authentication; feature-by-feature porting and eventual removal of Java. See [ADR 0001](adr/0001-local-first-product-direction.md), [ADR 0002](adr/0002-candidate-native-runtime.md) and [ADR 0003](adr/0003-candidate-embedded-persistence.md). The architecture and data model below were approved at L6.2a closure. Implementation details and verification items identified below remain to be resolved; approval does not authorize implementation.
+Already approved: Angular presentation; Rust business and infrastructure code; Tauri 2 IPC; SQLite with bundled rusqlite; ts-rs contracts; `vault-core` independent of Tauri; two Cargo packages; portable UUIDs; local profiles without authentication; feature-by-feature porting and eventual removal of Java. See [ADR 0001](adr/0001-local-first-product-direction.md), [ADR 0002](adr/0002-candidate-native-runtime.md) and [ADR 0003](adr/0003-candidate-embedded-persistence.md). The architecture and data model below were approved at L6.2a closure. This document records the approved target; L6.4 has since implemented and validated SQLite and local profiles. See [the L6.4 record](l6-4-persistence-profiles.md) for completed details and the roadmap for subsequent increments.
 
 ## Component boundaries
 

@@ -97,3 +97,7 @@ The owner confirmed that the complete final manual acceptance passed on the newl
 The approved L6.4 criteria are covered by the real SQLite and executor tests recorded above (including restart, constraints, rollback, busy and A → B → A), IPC serialization and safe-error tests, Angular tests and the owner’s native journeys. Edge screenshots and interaction checks used simulated IPC; they are visual evidence, not native or SQLite tests. Earlier WSLg automated checks and Android device observations are identified above; they predate the final artwork.
 
 GitHub Actions Foundation validation [run 48797421116](https://github.com/Syht/vault-app/actions/runs/48797421116) succeeded on `f51db8e5c21149f9be55470d57f38adf0ec742fd`. Subsequent documentation-only changes require CI on their final revision before issue closure. WSLg does not qualify native Linux/Wayland; Android build fallback and Gradle warnings, the Windows PDB warning, and the untouched empty database mentioned above remain recorded limitations.
+
+### Closure approval
+
+The owner approved L6.4 closure and accepted the documented residual limitations. The latest pushed commit `91f4d4827b0f1ace7b7a725c2a93ed26c05e2d14` passed [Foundation validation run 48803216869](https://github.com/Syht/vault-app/actions/runs/48803216869). This closure update is documentation-only and follows that checked revision. Issue #17 remains open for ongoing confidentiality checks.

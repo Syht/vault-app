@@ -4,7 +4,7 @@
 
 ## Baseline and target
 
-Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional heritage, preserved by `legacy-java-v0.1.0`. Their code was retired in L6.3a; it is not the target architecture. The Angular/Rust/Tauri 2 foundation is complete; SQLite and functional features have not yet been implemented. Reconstruction preserves functional guarantees with approved local profiles without authentication. No experimental Java data migration is planned.
+Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional heritage, preserved by `legacy-java-v0.1.0`. Their code was retired in L6.3a; it is not the target architecture. The Angular/Rust/Tauri 2 foundation, SQLite persistence and local profiles are complete; catalog and later functional features remain to be reconstructed. Reconstruction preserves functional guarantees with approved local profiles without authentication. No experimental Java data migration is planned.
 
 ## Delivery
 
@@ -18,7 +18,7 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.2c      | Completed                                   | Documentation, tracking and agent configuration consolidation.                                                                                   |
 | L6.3a      | Completed                                   | Retire legacy application and prototype, preserve evidence and reference.                                                                        |
 | L6.3b      | Completed                                   | Initialize fresh Rust/Tauri/Angular foundation after version approval.                                                                           |
-| L6.4       | Awaiting closure approval                    | SQLite persistence and local profiles.                                                                                                           |
+| L6.4       | Completed                                   | SQLite persistence and local profiles.                                                                                                           |
 | L6.5       | Not started                                 | Shared catalog and six media types.                                                                                                              |
 | L6.6       | Not started                                 | Personal libraries.                                                                                                                              |
 | L6.7       | Not started                                 | Personal tracking and ratings.                                                                                                                   |

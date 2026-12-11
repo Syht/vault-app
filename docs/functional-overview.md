@@ -1,6 +1,6 @@
 # Vault – Functional Overview
 
-> **Status:** Functional target. The Java implementation of Lots 1–5 was retired and remains available as a historical baseline; the Rust/Tauri foundation is complete, while functional reconstruction remains to be implemented. Local profiles below supersede Java account and authentication flows. See the [roadmap](roadmap.md) and [L6.2a](l6-2a-target-architecture.md).
+> **Status:** Functional target. The Java implementation of Lots 1–5 was retired and remains available as a historical baseline; the Rust/Tauri foundation, SQLite persistence and local profiles are complete, while later functional reconstruction remains to be implemented. Local profiles below supersede Java account and authentication flows. See the [roadmap](roadmap.md) and [L6.2a](l6-2a-target-architecture.md).
 
 ## 1. Product Vision
 
@@ -297,7 +297,7 @@ It must not depend on a remote application server or a permanently available ext
 
 Each application installation manages its own local data.
 
-The approved target uses embedded SQLite; its reconstruction is not yet implemented.
+The application uses embedded SQLite for local profiles; the remaining domain reconstruction is planned.
 
 ### 6.2. Local Data Persistence
 
@@ -352,7 +352,7 @@ The local catalog and personal libraries must remain independent of those servic
 
 ## 7. Target Platforms and Data Isolation
 
-The approved standalone target is Windows, Linux and Android. Lot 6 validates parity on all three platforms; Lot 8 covers further Android adaptations and delivery. Each installation owns its local data and supports offline core workflows. Profiles on an installation share the catalog but have independent personal libraries; they do not prevent another person using the installation from accessing those libraries. Separate installations do not synchronize automatically. Rust, Tauri and SQLite are approved target choices, not yet the implemented application.
+The approved standalone target is Windows, Linux and Android. Lot 6 validates parity on all three platforms; Lot 8 covers further Android adaptations and delivery. Each installation owns its local data and supports offline core workflows. Profiles on an installation share the catalog but have independent personal libraries; they do not prevent another person using the installation from accessing those libraries. Separate installations do not synchronize automatically. Rust, Tauri and SQLite are implemented for the foundation and local profiles; the remaining domain features are planned.
 
 ---
 
@@ -423,4 +423,4 @@ A user can remove a work from their library, which ends their personal tracking 
 
 ## 10. Current Project State
 
-Lots 1–5 delivered the Java/Spring Boot, Angular and PostgreSQL behavioral baseline, including catalog, libraries, covers, dashboard and external providers. That code was retired in L6.3a and remains available in the historical reference. The Rust/Tauri foundation is complete; the SQLite-backed application and its functional reconstruction are not yet implemented. L6.2a and L6.2b define the target and reconstruction plan; see the [roadmap](roadmap.md) for progress. Portable exchange, backup, restoration and synchronization are outside Lot 6.
+Lots 1–5 delivered the Java/Spring Boot, Angular and PostgreSQL behavioral baseline, including catalog, libraries, covers, dashboard and external providers. That code was retired in L6.3a and remains available in the historical reference. The Rust/Tauri foundation and SQLite-backed local profiles are complete; the remaining functional reconstruction is not yet implemented. L6.2a and L6.2b define the target and reconstruction plan; see the [roadmap](roadmap.md) for progress. Portable exchange, backup, restoration and synchronization are outside Lot 6.
