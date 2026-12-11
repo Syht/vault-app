@@ -1,15 +1,33 @@
-import { Component, inject, OnInit, PendingTasks, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  afterNextRender,
+  Component,
+  inject,
+  Injector,
+  OnInit,
+  PendingTasks,
+  signal,
+} from '@angular/core';
+import { PendingIndicator } from './pending-indicator';
+import { ThemePreference } from './theme-preference';
 import { NativeClient } from './native/native-client';
 import type { Profile, ProfileContext, ProfileState } from './native/generated/contracts';
 
 @Component({
   selector: 'app-root',
   templateUrl: './app.html',
+  imports: [NgTemplateOutlet, PendingIndicator],
+  host: { '(document:click)': 'dismissActions($event)' },
 })
 export class App implements OnInit {
   private readonly native = inject(NativeClient);
+  private readonly injector = inject(Injector);
   private readonly pendingTasks = inject(PendingTasks);
   private sequence = 0;
+  protected readonly theme = inject(ThemePreference);
+  protected readonly openActions = signal<string | null>(null);
+  protected readonly actionsOpenAbove = signal(false);
+  protected readonly creating = signal(false);
   protected readonly state = signal<ProfileState | null>(null);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -31,7 +49,24 @@ export class App implements OnInit {
     await this.run(() => this.native.getProfileState());
   }
 
-  protected async create(): Promise<void> {
+  protected openCreate(dialog: HTMLDialogElement): void {
+    this.name = '';
+    this.error.set(null);
+    this.creating.set(true);
+    dialog.showModal();
+    dialog.querySelector<HTMLInputElement>('input')?.focus();
+  }
+
+  protected closeCreate(): void {
+    this.creating.set(false);
+    if (!this.error()?.startsWith('The active profile changed')) this.error.set(null);
+  }
+
+  protected preventCreateCancellation(event: Event): void {
+    if (this.loading()) event.preventDefault();
+  }
+
+  protected async create(dialog?: HTMLDialogElement): Promise<void> {
     const name = this.name.trim();
     if (!name) {
       this.error.set('Enter a profile name.');
@@ -40,14 +75,83 @@ export class App implements OnInit {
     const success = await this.run(() =>
       this.native.createProfile(name, this.state()?.active ?? null),
     );
-    if (success) this.name = '';
+    if (!success) return;
+    this.name = '';
+    dialog?.close();
   }
 
   protected async select(profile: Profile): Promise<void> {
+    if (this.state()?.active?.profile_id === profile.id) return;
+    this.openActions.set(null);
     await this.run(() => this.native.selectProfile(profile.id, this.state()?.active ?? null));
   }
 
-  protected confirmDelete(profile: Profile, dialog: HTMLDialogElement): void {
+  protected avatarInitials(name: string): string {
+    return name
+      .trim()
+      .split(/\s+/u, 2)
+      .map((word) => Array.from(word)[0] ?? '')
+      .join('')
+      .toLocaleUpperCase();
+  }
+
+  protected avatarTone(id: string): number {
+    let hue = 0;
+    for (const character of id) hue = (Math.imul(hue, 31) + character.charCodeAt(0)) >>> 0;
+    return hue % 6;
+  }
+
+  protected toggleActions(profile: Profile, trigger: HTMLButtonElement, panel: HTMLElement): void {
+    const opening = this.openActions() !== profile.id;
+    this.openActions.set(opening ? profile.id : null);
+    this.actionsOpenAbove.set(false);
+    if (!opening) return;
+
+    afterNextRender(
+      () => {
+        if (this.openActions() !== profile.id) return;
+        const { top, bottom } = trigger.getBoundingClientRect();
+        const viewport = trigger.ownerDocument.defaultView?.visualViewport;
+        const viewportTop = viewport?.offsetTop ?? 0;
+        const viewportHeight =
+          viewport?.height ?? trigger.ownerDocument.documentElement.clientHeight;
+        const spaceAbove = top - viewportTop;
+        const spaceBelow = viewportTop + viewportHeight - bottom;
+        this.actionsOpenAbove.set(spaceBelow < panel.offsetHeight + 8 && spaceAbove > spaceBelow);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected dismissActions(event: MouseEvent): void {
+    if (event.target instanceof Element && !event.target.closest('.profile-actions')) {
+      this.openActions.set(null);
+    }
+  }
+
+  protected dismissActionsOnBlur(event: FocusEvent): void {
+    const container = event.currentTarget;
+    const destination = event.relatedTarget;
+    if (
+      container instanceof HTMLElement &&
+      !(destination instanceof Node && container.contains(destination))
+    ) {
+      this.openActions.set(null);
+    }
+  }
+
+  protected closeActions(trigger: HTMLButtonElement): void {
+    if (this.openActions() === null) return;
+    this.openActions.set(null);
+    trigger.focus();
+  }
+
+  protected confirmDelete(
+    profile: Profile,
+    dialog: HTMLDialogElement,
+    trigger: HTMLButtonElement,
+  ): void {
+    this.closeActions(trigger);
     const active = this.state()?.active ?? null;
     this.pendingDelete.set({ profile, expected: active ? { ...active } : null });
     dialog.showModal();

@@ -105,6 +105,7 @@ when the task requires architectural decisions.
 - Keep components focused.
 - Use reactive forms where appropriate.
 - Add tests for relevant behavior.
+- For significant interface changes, capture representative screenshots of the implemented UI in both themes and relevant screen sizes. Keep validation captures in an ignored local directory and report their paths; distinguish native captures from browser simulations.
 
 ## 8. Project commands
 

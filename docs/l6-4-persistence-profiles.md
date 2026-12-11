@@ -61,3 +61,21 @@ The owner connected a Samsung SM-S921B, Android 17, ARM64. The debug APK install
 ### Loading feedback and Android update
 
 The owner confirmed empty-name rejection and Android background/resume. The profile-switch loading text displaced content on the device; it was replaced with a fixed screen overlay. Five Angular tests, lint, formatting and build passed after this change. A new ARM64 debug APK was built and installed with data retained; SHA-256 `B1B72F40636CC2AF2AD718F253D648EE98B8B1114D4BA284E87B3B937300E7D9`. Owner confirmation of the overlay, system dark theme and Android back on the confirmation dialog is pending. The earlier Windows and Linux native binaries and graphical results predate this frontend change.
+
+## Visual identity follow-up
+
+The approved visual board is in `docs/visual/l6-4-approved-visual-board.png`. Local SVG artwork and application icons interpret the approved references. Themes follow the system until explicitly changed and the selection is stored locally, independently of profiles. Profile avatars derive their colors from identifiers; a delayed indicator avoids flashing during short operations. Browser captures using simulated IPC are stored locally under `.agent/screenshots/l6-4/`.
+
+The UI checks passed (10 Angular tests, lint, formatting and frontend build). Windows and Android builds were made before the final stale-context error correction and must be rebuilt; Linux build and final native acceptance remain pending. The independent review found a stale-context recovery issue, corrected after review, and a remaining assistive-technology announcement concern in the creation dialog. A targeted follow-up review is needed. After a clean Android initialization regenerate icons using `npm --prefix frontend run tauri -- icon ../../frontend/public/vault-logo.svg`.
+
+## Visual review corrections
+
+Creation-entry buttons may display a plus icon; form submission buttons do not. Profile rows share one rounded container and separators. The actions panel is positioned near its trigger with viewport-aware placement. The creation form carries its busy state separately from its live status. The welcome SVG uses connected objects and foliage with a flat brown shelf.
+
+Validation: 12 Angular tests, lint, formatting and frontend build passed. Edge browser captures use simulated IPC; 14 theme/viewport captures and a large illustration rendering are in `.agent/screenshots/l6-4/`. An additional simulated browser pass covered one and multiple profiles, active-row positions, long names, menu placement and keyboard focus; virtual keyboard behavior requires native acceptance. Native artifacts are intentionally deferred until visual approval.
+
+The targeted independent review approved the corrections and confirmed the previous aria-busy reservation is resolved in the DOM and tests. Actual screen-reader announcement and Android virtual-keyboard behavior remain for native acceptance.
+
+### Final visual refinements
+
+The dark-theme crescent and welcome SVG foliage, book contact and clapper hinge were refined without changing theme behavior or profile rules. Twelve Angular tests, lint, formatting, frontend build and diff check passed. Six relevant interface captures were refreshed using Edge with simulated IPC, together with a large SVG rendering. The targeted independent review approved after a disconnected plant stem was corrected. Native builds remain deferred pending visual approval.
