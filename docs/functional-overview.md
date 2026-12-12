@@ -1,6 +1,6 @@
 # Vault – Functional Overview
 
-> **Status:** Functional target. The Java implementation of Lots 1–5 was retired and remains available as a historical baseline; the Rust/Tauri foundation, SQLite persistence, local profiles and the shared catalog are implemented. The owner approved the L6.6 personal library behavior on Windows r3. Final ergonomics and multiplatform validation are pending. The following sections describe the functional target for subsequent increments as well. Local profiles below supersede Java account and authentication flows. See the [roadmap](roadmap.md) and [L6.2a](l6-2a-target-architecture.md).
+> **Status:** Functional target. The Java implementation of Lots 1–5 was retired and remains available as a historical baseline; the Rust/Tauri foundation, SQLite persistence, local profiles and the shared catalog are implemented. The owner approved the L6.6 Windows functional and visual acceptance on r3 and r4. The owner also approved Linux/WSLg and Android functional acceptance. The final Android date-field presentation is awaiting review. The following sections describe the functional target for subsequent increments as well. Local profiles below supersede Java account and authentication flows. See the [roadmap](roadmap.md) and [L6.2a](l6-2a-target-architecture.md).
 
 ## 1. Product Vision
 

@@ -44,6 +44,8 @@ L6.0 feasibility and L6.1 multiplatform POC are complete; L6.2a architecture and
 
 **Prerequisite:** L6.5. Introduce one entry per profile/work, add existing work, manual create-or-reuse and removal. Reuse catalog identity and transactional work resolution, active context and shared errors; do not overwrite reused work data. Reference: `LibraryResourceIT` and library/catalog UI.
 
+The final L6.6 navigation opens My library with the active profile. Active profile opens profile management, and Catalog and My library share one persisted grid/list preference. See the [L6.6 record](l6-6-personal-libraries.md) for the approved interaction and acceptance status.
+
 **Acceptance and validation:** two profiles share works but have separate entries; creating or adding is atomic, duplicates are rejected, library removal preserves the catalog and catalog deletion is blocked while any profile references it. Test real SQLite uniqueness, add/delete races, rollback and profile deletion, IPC and Angular flows; manually add, reuse, remove and switch profiles. Status/rating/progress controls are absent until L6.7, not simulated.
 
 ### L6.7 — Personal tracking and ratings
