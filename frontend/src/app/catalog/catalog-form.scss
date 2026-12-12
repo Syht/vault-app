@@ -15,6 +15,24 @@
 .catalog-form-grid .wide-field {
   grid-column: 1 / -1;
 }
+@media (forced-colors: none) {
+  .catalog-page.mobile-device input[type='date'] {
+    appearance: none;
+    padding-inline-end: 2rem;
+    background-image: url('/date-calendar-light.svg');
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center;
+    background-size: 1rem;
+  }
+  :host-context([data-theme='dark']) .catalog-page.mobile-device input[type='date'] {
+    background-image: url('/date-calendar-dark.svg');
+  }
+  @media (prefers-color-scheme: dark) {
+    :host-context(:root:not([data-theme])) .catalog-page.mobile-device input[type='date'] {
+      background-image: url('/date-calendar-dark.svg');
+    }
+  }
+}
 .readonly-field p {
   min-height: 2.75rem;
   padding: 0.6rem 0.65rem;
