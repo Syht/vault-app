@@ -88,3 +88,7 @@ Independent targeted review: approved after the browser harness was made to reje
 The owner confirmed the previous Windows native CSP rendering correction; full acceptance remains pending. Desktop theme icons now measure 16px with a 36px sidebar target and compact keyboard focus; mobile retains its larger target. The catalog uses the available width, the form is centered, and native selects have consistent field, hover and option colors where supported. Open menus remain platform-rendered. The CSP is unchanged.
 
 Production frontend build, 31 Vitest tests, lint and formatting passed. Versioned Playwright checks under simulated production CSP and simulated IPC passed at 360, 390, 1280, 1440, 1920, 2560 and 3840px, including catalog width, form centering, detail width and overflow. Representative captures are in `.agent/screenshots/l6-5/responsive-*.png`; these are not native validation. Windows debug custom-protocol was rebuilt; Linux and Android await owner validation. The known ts-rs serde warning remains.
+
+### Native select chevrons
+
+Catalog selects retain native HTML behavior with locally served themed SVG background chevrons and restored native appearance in forced-colors mode. The production CSP is unchanged. Frontend build, lint, formatting and Playwright screenshot suite under simulated CSP/IPC passed; native Windows debug was rebuilt. Verify native rendering and forced-colors behavior during owner acceptance.

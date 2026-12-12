@@ -69,8 +69,27 @@
   color: var(--muted);
 }
 .catalog-page select {
+  appearance: none;
   cursor: pointer;
   padding-inline-end: 2rem;
+  background-image: url('/select-chevron-light.svg');
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 1rem;
+}
+:host-context([data-theme='dark']) .catalog-page select {
+  background-image: url('/select-chevron-dark.svg');
+}
+@media (prefers-color-scheme: dark) {
+  :host-context(:root:not([data-theme])) .catalog-page select {
+    background-image: url('/select-chevron-dark.svg');
+  }
+}
+@media (forced-colors: active) {
+  .catalog-page select {
+    appearance: auto;
+    background-image: none;
+  }
 }
 .catalog-page select:hover {
   border-color: var(--accent);
