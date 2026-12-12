@@ -96,3 +96,13 @@ Catalog selects retain native HTML behavior with locally served themed SVG backg
 ### Final native acceptance restart
 
 The owner definitively approved the interface. Windows debug was retained; Linux WSL release and Android ARM64 debug APK were rebuilt with the approved frontend. The `main-6YPJQUZK.js` marker was verified in both desktop binaries and the APK ARM64 library. An isolated WSL launch created a SQLite file and remained running until the 12-second timeout; Mesa/EGL reported graphics initialization warnings. No visual journey or profile selection was verified in this run. Prior Windows owner confirmation and earlier isolated database checks remain as recorded above; browser captures use simulated IPC. Android symlink fallback and ts-rs warnings remain known. No user database was accessed.
+
+### Owner acceptance before ergonomic changes
+
+The owner reports that all 58 manual acceptance scenarios passed on Windows, Linux/WSLg and Android for the preceding L6.5 artifacts. Subsequent ergonomic changes require their own validation; the earlier acceptance does not validate the modified revision.
+
+### Ergonomic improvements after acceptance
+
+The new frontend routes startup according to profile state and offers another blank creation after a successful creation. Desktop catalog pagination estimates visible capacity from the main area and view mode, debounces resizing, keeps the prior offset when possible and caps requests at 100. Android and narrow screens retain ten items. Pagination controls and the wide list layout were adjusted. Earlier owner acceptance does not cover these changes.
+
+The frontend build, 38 tests, lint, formatting and targeted CSP-simulated Playwright captures passed. Captures `pagination-{desktop,wide,mobile}-{grid,list}.png` use 76 demonstration works and simulated IPC. Independent review approved after corrections. Windows debug custom-protocol was rebuilt; native owner acceptance of the new revision and subsequent Linux/Android rebuilds remain pending. The known ts-rs warning remains.

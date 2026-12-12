@@ -254,7 +254,29 @@
   color: var(--muted);
 }
 .pagination {
+  display: grid;
+  grid-template-columns: 6rem auto 6rem;
+  justify-content: center;
+  text-align: center;
   margin-top: 1rem;
+}
+@media (min-width: 1350px) {
+  .catalog-page:not(.mobile-device) .catalog-results:not(.grid):has(li) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+    max-width: 110rem;
+    border: 0;
+    background: transparent;
+  }
+  .catalog-page:not(.mobile-device) .catalog-results:not(.grid) li,
+  .catalog-page:not(.mobile-device) .catalog-results:not(.grid) li + li {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .catalog-results:not(.grid) .catalog-card:focus-visible {
+    outline-offset: -2px;
+  }
 }
 .catalog-empty {
   padding: 1.25rem 0;

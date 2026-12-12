@@ -3,6 +3,20 @@ import { CanActivateFn, Router, Routes } from '@angular/router';
 import { App } from './app';
 import { Catalog } from './catalog/catalog';
 import { NativeClient } from './native/native-client';
+export const initialDestination: CanActivateFn = async () => {
+  const native = inject(NativeClient);
+  const router = inject(Router);
+  if (!native.available) return router.parseUrl('/profiles');
+  try {
+    let state = await native.getProfileState();
+    if (!state.active && state.profiles.length === 1) {
+      state = await native.selectProfile(state.profiles[0].id, null);
+    }
+    return router.parseUrl(state.active ? '/catalog' : '/profiles');
+  } catch {
+    return router.parseUrl('/profiles');
+  }
+};
 const hasProfile: CanActivateFn = async () => {
   const native = inject(NativeClient);
   const router = inject(Router);
@@ -15,7 +29,7 @@ const hasProfile: CanActivateFn = async () => {
   }
 };
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'profiles' },
+  { path: '', pathMatch: 'full', component: App, canActivate: [initialDestination] },
   { path: 'profiles', component: App },
   { path: 'catalog', component: Catalog, canActivate: [hasProfile] },
   { path: 'catalog/new', component: Catalog, canActivate: [hasProfile] },

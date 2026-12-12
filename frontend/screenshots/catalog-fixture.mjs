@@ -140,6 +140,14 @@ export function initializeFixture() {
           : null,
     },
   }));
+  if (new URLSearchParams(location.search).has('many')) {
+    for (let index = 0; index < 70; index++) {
+      const work = structuredClone(works[index % works.length]);
+      work.id = `00000000-0000-4000-8000-${String(index + 1000).padStart(12, '0')}`;
+      work.input.title = `${work.input.title} ${index + 1}`;
+      works.push(work);
+    }
+  }
   const unexpected = [];
   globalThis.fixtureUnexpected = unexpected;
   globalThis.isTauri = true;

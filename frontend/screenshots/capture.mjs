@@ -23,7 +23,7 @@ if (
 const styleDirective = /(?:^|;\s*)style-src [^;]+/;
 if (!styleDirective.test(csp)) throw new Error('Production Tauri CSP must define style-src');
 const suite = process.argv[2] ?? 'all';
-if (!['all', 'catalog', 'profiles', 'responsive'].includes(suite))
+if (!['all', 'catalog', 'profiles', 'responsive', 'pagination'].includes(suite))
   throw new Error('Choose all, catalog, profiles or responsive');
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -71,7 +71,27 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'responsive') {
+  if (suite === 'pagination') {
+    for (const [label, width, height] of [
+      ['desktop', 1280, 900],
+      ['wide', 1920, 1080],
+      ['mobile', 390, 844],
+    ]) {
+      const page = await browser.newPage({ viewport: { width, height } });
+      try {
+        await page.addInitScript(catalogFixture);
+        await page.goto(base + 'catalog?many=1');
+        await page.locator('.catalog-card').first().waitFor();
+        await page.waitForTimeout(600);
+        await page.screenshot({ path: join(output, `pagination-${label}-grid.png`) });
+        await page.getByLabel('List view').click();
+        await page.waitForTimeout(700);
+        await page.screenshot({ path: join(output, `pagination-${label}-list.png`) });
+      } finally {
+        await page.close();
+      }
+    }
+  } else if (suite === 'responsive') {
     for (const width of [360, 390, 1280, 1440, 1920, 2560, 3840]) {
       const page = await browser.newPage({
         viewport: { width, height: 900 },

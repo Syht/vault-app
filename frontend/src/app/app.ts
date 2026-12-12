@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { Router } from '@angular/router';
 import {
   afterNextRender,
   Component,
@@ -21,6 +22,7 @@ import type { Profile, ProfileContext, ProfileState } from './native/generated/c
 })
 export class App implements OnInit {
   private readonly native = inject(NativeClient);
+  private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly pendingTasks = inject(PendingTasks);
   private sequence = 0;
@@ -72,12 +74,14 @@ export class App implements OnInit {
       this.error.set('Enter a profile name.');
       return;
     }
+    const firstProfile = this.state()?.profiles.length === 0;
     const success = await this.run(() =>
       this.native.createProfile(name, this.state()?.active ?? null),
     );
     if (!success) return;
     this.name = '';
     dialog?.close();
+    if (firstProfile && this.state()?.active) await this.router.navigate(['/catalog']);
   }
 
   protected async select(profile: Profile): Promise<void> {

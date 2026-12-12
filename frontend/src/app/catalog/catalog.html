@@ -1,4 +1,4 @@
-<main class="page catalog-page" [attr.aria-busy]="loading()">
+<main class="page catalog-page" [class.mobile-device]="mobileDevice" [attr.aria-busy]="loading()">
   @if (error()) {
     <p role="alert" class="notice">{{ error() }}</p>
   }
@@ -96,7 +96,7 @@
         <button
           type="button"
           class="icon-button"
-          (click)="grid = true"
+          (click)="setGrid(true)"
           [attr.aria-pressed]="grid"
           aria-label="Grid view"
           title="Grid view"
@@ -111,7 +111,7 @@
         <button
           type="button"
           class="icon-button"
-          (click)="grid = false"
+          (click)="setGrid(false)"
           [attr.aria-pressed]="!grid"
           aria-label="List view"
           title="List view"
@@ -163,26 +163,34 @@
           </li>
         }
       </ul>
-      @if (page.total > query.size || query.page > 0) {
-        <div class="pagination">
-          <button
-            type="button"
-            class="secondary"
-            [disabled]="query.page === 0 || loading()"
-            (click)="changePage(-1)"
-          >
-            Previous
-          </button>
-          <span>Page {{ query.page + 1 }}</span>
-          <button
-            type="button"
-            class="secondary"
-            [disabled]="(query.page + 1) * query.size >= page.total || loading()"
-            (click)="changePage(1)"
-          >
-            Next
-          </button>
-        </div>
+      @if (pageCount > 1) {
+        <nav class="pagination" aria-label="Catalog pages">
+          <span>
+            @if (query.page > 0) {
+              <button
+                type="button"
+                class="secondary"
+                [disabled]="loading()"
+                (click)="changePage(-1)"
+              >
+                Previous
+              </button>
+            }
+          </span>
+          <span aria-live="polite">Page {{ query.page + 1 }} of {{ pageCount }}</span>
+          <span>
+            @if (query.page + 1 < pageCount) {
+              <button
+                type="button"
+                class="secondary"
+                [disabled]="loading()"
+                (click)="changePage(1)"
+              >
+                Next
+              </button>
+            }
+          </span>
+        </nav>
       }
     }
   } @else if (view === 'detail') {
@@ -257,6 +265,11 @@
           </section>
         }
         <div class="dialog-actions work-actions">
+          @if (created) {
+            <a class="secondary" routerLink="/catalog/new" queryParamsHandling="preserve"
+              >Add another work</a
+            >
+          }
           <button type="button" class="danger" [disabled]="loading()" (click)="confirm.showModal()">
             Delete
           </button>

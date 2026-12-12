@@ -1,4 +1,4 @@
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { NativeClient } from './native/native-client';
@@ -65,6 +65,7 @@ describe('profile management', () => {
   it('creates the first profile directly from Welcome', async () => {
     native.getProfileState.mockResolvedValue({ profiles: [], active: null });
     native.createProfile.mockResolvedValue(initial);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const { fixture, view } = await render();
     expect(view.querySelector('h1')?.textContent).toContain('Welcome to Vault');
     expect(view.querySelector('.profile-list')).toBeNull();
@@ -75,6 +76,7 @@ describe('profile management', () => {
     fillAndSubmit(form, ' New ');
     await fixture.whenStable();
     expect(native.createProfile).toHaveBeenCalledWith('New', null);
+    expect(navigate).toHaveBeenCalledWith(['/catalog']);
     expect(view.querySelector('h1')?.textContent).toContain('Local profiles');
   });
 

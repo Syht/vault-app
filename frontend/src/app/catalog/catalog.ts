@@ -1,5 +1,5 @@
 import { combineLatest, Subscription } from 'rxjs';
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
 import type {
   CatalogPage,
@@ -104,6 +104,11 @@ const fields: Record<MediaType, Field[]> = {
 })
 export class Catalog implements OnInit, OnDestroy {
   private readonly client = inject(CatalogClient);
+  private readonly host = inject(ElementRef<HTMLElement>);
+  private observer?: ResizeObserver;
+  private resizeTimer?: ReturnType<typeof setTimeout>;
+  protected created = false;
+  protected readonly mobileDevice = /Android/i.test(navigator.userAgent);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly types = types;
@@ -139,14 +144,20 @@ export class Catalog implements OnInit, OnDestroy {
   private titleTimer?: ReturnType<typeof setTimeout>;
   private readonly subscriptions = new Subscription();
   ngOnInit(): void {
+    if (typeof ResizeObserver !== 'undefined') {
+      this.observer = new ResizeObserver(this.scheduleResize);
+      this.observer.observe(this.host.nativeElement);
+    }
+    window.addEventListener('resize', this.scheduleResize);
     void this.client
       .genres()
       .then((v) => this.genres.set(v))
       .catch(() => this.error.set('Could not load genres.'));
     this.subscriptions.add(
       this.router.events.subscribe((event) => {
-        if (event instanceof NavigationStart && event.navigationTrigger !== 'imperative') {
-          this.cancelTitleSearch();
+        if (event instanceof NavigationStart) {
+          clearTimeout(this.resizeTimer);
+          if (event.navigationTrigger !== 'imperative') this.cancelTitleSearch();
         }
       }),
     );
@@ -158,6 +169,9 @@ export class Catalog implements OnInit, OnDestroy {
   }
   ngOnDestroy(): void {
     this.sequence++;
+    this.observer?.disconnect();
+    window.removeEventListener('resize', this.scheduleResize);
+    clearTimeout(this.resizeTimer);
     this.cancelTitleSearch();
     this.subscriptions.unsubscribe();
   }
@@ -258,6 +272,40 @@ export class Catalog implements OnInit, OnDestroy {
     this.query = { ...this.query, [key]: filter, page: 0 };
     void this.navigateQuery(replaceUrl);
   }
+  protected get pageCount(): number {
+    return Math.max(1, Math.ceil((this.results()?.total ?? 0) / this.query.size));
+  }
+  protected setGrid(grid: boolean): void {
+    if (this.grid === grid) return;
+    this.grid = grid;
+    this.scheduleResize();
+  }
+  private readonly scheduleResize = (): void => {
+    clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => this.resizePage(), 180);
+  };
+  private resizePage(): void {
+    if (this.view !== 'list' || this.router.getCurrentNavigation()) return;
+    const hostWidth = this.host.nativeElement.getBoundingClientRect().width;
+    if (!hostWidth) return;
+    const width = Math.max(0, hostWidth - 48);
+    const height = Math.max(0, window.innerHeight - 300);
+    const size =
+      this.mobileDevice || window.innerWidth <= 768
+        ? 10
+        : this.grid
+          ? Math.max(1, Math.floor((width + 13) / 173)) * Math.max(1, Math.floor(height / 350))
+          : (window.innerWidth >= 1350 ? 2 : 1) * Math.max(1, Math.floor(height / 76));
+    const bounded = Math.min(100, Math.max(1, size));
+    if (bounded === this.query.size) return;
+    this.sequence++;
+    this.query = {
+      ...this.query,
+      page: Math.floor((this.query.page * this.query.size) / bounded),
+      size: bounded,
+    };
+    void this.navigateQuery(true);
+  }
   protected changePage(change: number): void {
     this.results.set(null);
     this.query = { ...this.query, page: Math.max(0, this.query.page + change) };
@@ -269,14 +317,23 @@ export class Catalog implements OnInit, OnDestroy {
   private readQuery(): void {
     const p = this.route.snapshot.queryParamMap;
     const raw = p.get('page');
+    const rawSize = Number(p.get('size'));
+    const size =
+      this.mobileDevice || window.innerWidth <= 768
+        ? 10
+        : Number.isInteger(rawSize) && rawSize >= 1 && rawSize <= 100
+          ? rawSize
+          : 10;
     const page = raw && /^\d+$/.test(raw) ? Number(raw) : 0;
+    const originalSize = Number.isInteger(rawSize) && rawSize >= 1 && rawSize <= 100 ? rawSize : 10;
+    const adjustedPage = Number.isSafeInteger(page) ? Math.floor((page * originalSize) / size) : 0;
     this.query = {
       title: p.get('title'),
       media_type: types.find((t) => t === p.get('media_type')) ?? null,
       release_state: states.find((s) => s === p.get('release_state')) ?? null,
       genre: p.get('genre'),
-      page: Number.isSafeInteger(page) ? page : 0,
-      size: 10,
+      page: Math.min(adjustedPage, Math.floor(2147483647 / size)),
+      size,
     };
     this.searchText.set(this.query.title ?? '');
   }
@@ -291,6 +348,8 @@ export class Catalog implements OnInit, OnDestroy {
             ? 'detail'
             : 'list';
     this.error.set('');
+    this.created =
+      this.view === 'detail' && this.router.getCurrentNavigation()?.extras.info === 'created';
     this.media.set(null);
     this.genreSearch = '';
     const seq = ++this.sequence;
@@ -304,7 +363,16 @@ export class Catalog implements OnInit, OnDestroy {
         this.results.set(null);
         this.readQuery();
         const result = await this.client.list(this.query);
-        if (seq === this.sequence) this.results.set(result);
+        if (seq === this.sequence) {
+          const lastPage = Math.max(0, Math.ceil(result.total / this.query.size) - 1);
+          if (this.query.page > lastPage) {
+            this.query = { ...this.query, page: lastPage };
+            void this.navigateQuery(true);
+          } else {
+            this.results.set(result);
+            this.scheduleResize();
+          }
+        }
       } else {
         const result = await this.client.get(this.route.snapshot.paramMap.get('id')!);
         if (seq === this.sequence) {
@@ -450,7 +518,10 @@ export class Catalog implements OnInit, OnDestroy {
         ? await this.client.update(id!, input)
         : await this.client.create(input);
       if (operation === this.sequence)
-        await this.router.navigate(['/catalog', result.id], { queryParamsHandling: 'preserve' });
+        await this.router.navigate(['/catalog', result.id], {
+          queryParamsHandling: 'preserve',
+          info: editing ? undefined : 'created',
+        });
     } catch (e: unknown) {
       if (operation === this.sequence) this.fail(e);
     } finally {

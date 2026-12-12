@@ -8,6 +8,7 @@ import {
 } from '@angular/router';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { Catalog } from './catalog';
+import type { CatalogQuery } from '../native/generated/contracts';
 import { CatalogClient } from './catalog-client';
 
 describe('catalog', () => {
@@ -44,8 +45,10 @@ describe('catalog', () => {
         { provide: CatalogClient, useValue: client },
       ],
     });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
   it('lists works and restores filters from the route', async () => {
+    client.list.mockResolvedValue({ items: [], total: 30 });
     route.snapshot.queryParamMap = convertToParamMap({
       title: '100%',
       page: '2',
@@ -306,6 +309,7 @@ describe('catalog', () => {
     );
   });
   it('clears secondary filters while preserving search and resetting pagination', async () => {
+    client.list.mockResolvedValue({ items: [], total: 30 });
     route.snapshot.queryParamMap = convertToParamMap({
       title: 'Book',
       page: '2',
@@ -404,5 +408,51 @@ describe('catalog', () => {
     expect(details.querySelector('time')?.dateTime).toBe('2024-04-04');
     expect(details.textContent).not.toContain('Budget');
     expect(details.textContent).not.toContain('End date');
+  });
+  it('resizes desktop pages while preserving the first visible item', async () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(Catalog);
+    vi.spyOn(fixture.nativeElement, 'getBoundingClientRect').mockReturnValue({
+      width: 1200,
+    } as DOMRect);
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1440);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1100);
+    fixture.detectChanges();
+    await Promise.resolve();
+    await Promise.resolve();
+    const component = fixture.componentInstance as unknown as {
+      query: CatalogQuery;
+      resizePage(): void;
+    };
+    component.query = { ...component.query, page: 2, size: 10 };
+    component.resizePage();
+    expect(component.query.size).toBe(12);
+    expect(component.query.page).toBe(1);
+    fixture.destroy();
+    vi.useRealTimers();
+  });
+  it('caps invalid pages and displays no unnecessary pagination', async () => {
+    route.snapshot.queryParamMap = convertToParamMap({ page: '9999999999', size: '10' });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(client.list).toHaveBeenCalledWith(expect.objectContaining({ page: 214748364 }));
+    expect((fixture.nativeElement as HTMLElement).querySelector('.pagination')).toBeNull();
+  });
+  it('marks successful creation as a transient navigation', async () => {
+    route.snapshot.routeConfig.path = 'catalog/new';
+    client.create.mockResolvedValue({ id: 'new-id' });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    const component = fixture.componentInstance as unknown as {
+      title: string;
+      save(): Promise<void>;
+    };
+    component.title = 'New work';
+    await component.save();
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
+      ['/catalog', 'new-id'],
+      expect.objectContaining({ info: 'created', queryParamsHandling: 'preserve' }),
+    );
   });
 });
