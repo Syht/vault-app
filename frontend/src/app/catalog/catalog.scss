@@ -3,7 +3,7 @@
   min-width: 0;
 }
 .catalog-page {
-  max-width: 76rem;
+  max-width: none;
   overflow-wrap: anywhere;
 }
 .catalog-page a {
@@ -67,6 +67,17 @@
 }
 .catalog-page input::placeholder {
   color: var(--muted);
+}
+.catalog-page select {
+  cursor: pointer;
+  padding-inline-end: 2rem;
+}
+.catalog-page select:hover {
+  border-color: var(--accent);
+}
+.catalog-page option {
+  background: var(--surface);
+  color: var(--text);
 }
 .catalog-page textarea {
   min-height: 6rem;
@@ -310,6 +321,7 @@
 }
 .catalog-form {
   max-width: 54rem;
+  margin-inline: auto;
 }
 .catalog-form form {
   display: grid;

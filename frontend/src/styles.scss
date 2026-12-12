@@ -182,8 +182,11 @@ button:disabled {
   height: 1.9rem;
 }
 .theme-toggle svg {
-  width: 1.4rem;
-  height: 1.4rem;
+  width: 1rem;
+  height: 1rem;
+}
+.theme-toggle:focus-visible {
+  outline-offset: 0;
 }
 :root[data-theme='dark'] .theme-toggle {
   color: var(--accent);

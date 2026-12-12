@@ -82,3 +82,9 @@ The packaged HTML now contains a style nonce marker. Tauri supplies a per-respon
 The corrected Windows custom-protocol debug executable was rebuilt at `target/debug/vault-tauri.exe` (SHA-256 `4FB03ECD52ADFD60A308270CEE5CDDCE8A00BD7E2EFC64B5E04A13462679ED07`). Native WebView automation remains blocked in this environment; the corrected native rendering and screenshots have not been verified. Linux and Android artifacts predate this fix. Before future owner acceptance, open the actual packaged app on isolated data, create/select a profile and check Welcome, sidebar, catalog, detail, form, theme and resizing; browser screenshots alone cannot replace this smoke test.
 
 Independent targeted review: approved after the browser harness was made to reject disabled Tauri style nonce injection. Native rendering remains a separate pending check.
+
+### Final native visual refinements
+
+The owner confirmed the previous Windows native CSP rendering correction; full acceptance remains pending. Desktop theme icons now measure 16px with a 36px sidebar target and compact keyboard focus; mobile retains its larger target. The catalog uses the available width, the form is centered, and native selects have consistent field, hover and option colors where supported. Open menus remain platform-rendered. The CSP is unchanged.
+
+Production frontend build, 31 Vitest tests, lint and formatting passed. Versioned Playwright checks under simulated production CSP and simulated IPC passed at 360, 390, 1280, 1440, 1920, 2560 and 3840px, including catalog width, form centering, detail width and overflow. Representative captures are in `.agent/screenshots/l6-5/responsive-*.png`; these are not native validation. Windows debug custom-protocol was rebuilt; Linux and Android await owner validation. The known ts-rs serde warning remains.
