@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Allow the local main webview to manage profiles.",
+  "description": "Allow the local main webview to manage profiles, catalog and personal libraries.",
   "local": true,
   "webviews": [
     "main"
@@ -17,6 +17,10 @@
     "allow-create-media",
     "allow-update-media",
     "allow-delete-media",
-    "allow-list-genres"
+    "allow-list-genres",
+    "allow-list-library",
+    "allow-add-to-library",
+    "allow-create-and-add-to-library",
+    "allow-remove-from-library"
   ]
 }

@@ -20,7 +20,7 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.3b      | Completed                                   | Initialize fresh Rust/Tauri/Angular foundation after version approval.                                                                           |
 | L6.4       | Completed                                   | SQLite persistence and local profiles.                                                                                                           |
 | L6.5       | Completed                                   | Shared catalog and six media types.                                                                                                              |
-| L6.6       | Not started                                 | Personal libraries.                                                                                                                              |
+| L6.6       | Windows acceptance pending                  | [Personal libraries](l6-6-personal-libraries.md).                                                                                                 |
 | L6.7       | Not started                                 | Personal tracking and ratings.                                                                                                                   |
 | L6.8       | Not started                                 | Shared and personal covers.                                                                                                                      |
 | L6.9       | Not started                                 | Dashboard.                                                                                                                                       |

@@ -1,15 +1,33 @@
 <main class="page catalog-page" [class.mobile-device]="mobileDevice" [attr.aria-busy]="loading()">
   @if (error()) {
-    <p role="alert" class="notice">{{ error() }}</p>
+    <p role="alert" class="notice" [class.list-message]="view === 'list'">{{ error() }}</p>
+  }
+  @if (feedback()) {
+    <p role="status" class="catalog-success" [class.list-message]="view === 'list'">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="m8 12 3 3 5-6" />
+      </svg>
+      {{ feedback() }}
+    </p>
   }
   @if (view === 'list') {
     <div class="catalog-heading">
-      <h1>Catalog</h1>
-      <a class="primary catalog-button" routerLink="/catalog/new" queryParamsHandling="preserve">
-        <span aria-hidden="true" class="plus">+</span> New work
+      <h1>{{ library ? 'My library' : 'Catalog' }}</h1>
+      <a
+        class="primary catalog-button"
+        [routerLink]="library ? '/library/new' : '/catalog/new'"
+        queryParamsHandling="preserve"
+      >
+        <span aria-hidden="true" class="plus">+</span>
+        {{ library ? 'Add a work' : 'New work' }}
       </a>
     </div>
-    <section class="catalog-filters" aria-label="Catalog filters">
+    <section
+      class="catalog-filters"
+      [class.library-filters]="library"
+      [attr.aria-label]="library ? 'Library filters' : 'Catalog filters'"
+    >
       <label class="search-field">
         <span class="visually-hidden">Search works</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -18,7 +36,7 @@
         </svg>
         <input
           type="search"
-          placeholder="Search works…"
+          [placeholder]="library ? 'Search my library…' : 'Search works…'"
           [value]="searchText()"
           (input)="searchTitle($any($event.target).value)"
         />
@@ -51,31 +69,33 @@
             }
           </select>
         </label>
-        <label>
-          Status
-          <select
-            [value]="query.release_state ?? ''"
-            (change)="setQuery('release_state', $any($event.target).value)"
-          >
-            <option value="" [selected]="!query.release_state">All statuses</option>
-            @for (s of states; track s) {
-              <option [value]="s" [selected]="query.release_state === s">{{ label(s) }}</option>
-            }
-          </select>
-        </label>
-        <label class="genre-filter">
-          Genre
-          <select
-            aria-label="Genre filter"
-            [value]="query.genre ?? ''"
-            (change)="setQuery('genre', $any($event.target).value)"
-          >
-            <option value="" [selected]="!query.genre">All genres</option>
-            @for (g of genres(); track g) {
-              <option [value]="g" [selected]="query.genre === g">{{ label(g) }}</option>
-            }
-          </select>
-        </label>
+        @if (!library) {
+          <label>
+            Status
+            <select
+              [value]="query.release_state ?? ''"
+              (change)="setQuery('release_state', $any($event.target).value)"
+            >
+              <option value="" [selected]="!query.release_state">All statuses</option>
+              @for (s of states; track s) {
+                <option [value]="s" [selected]="query.release_state === s">{{ label(s) }}</option>
+              }
+            </select>
+          </label>
+          <label class="genre-filter">
+            Genre
+            <select
+              aria-label="Genre filter"
+              [value]="query.genre ?? ''"
+              (change)="setQuery('genre', $any($event.target).value)"
+            >
+              <option value="" [selected]="!query.genre">All genres</option>
+              @for (g of genres(); track g) {
+                <option [value]="g" [selected]="query.genre === g">{{ label(g) }}</option>
+              }
+            </select>
+          </label>
+        }
         <button
           type="button"
           class="secondary clear-filters"
@@ -125,13 +145,24 @@
     </div>
     @if (results(); as page) {
       @if (page.items.length === 0 && !loading()) {
-        <p class="catalog-empty">No works found. Create a work or change your filters.</p>
+        @if (library && !query.title?.trim() && !query.media_type) {
+          <section class="library-empty" aria-labelledby="library-empty-heading">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <path d="M4 4h4v16H4zm5 0h4v16H9zm5 1 4-1 4 15-4 1z" />
+            </svg>
+            <h2 id="library-empty-heading">Your library is empty.</h2>
+            <p>Create a work or add an existing one from Catalog.</p>
+            <a class="primary" routerLink="/library/new">Add your first work</a>
+          </section>
+        } @else {
+          <p class="catalog-empty">No works found. Try changing your search or filters.</p>
+        }
       }
       <ul class="catalog-results" [class.grid]="grid">
         @for (item of page.items; track item.id) {
           <li>
             <a
-              [routerLink]="['/catalog', item.id]"
+              [routerLink]="[listPath, item.id]"
               queryParamsHandling="preserve"
               class="catalog-card"
             >
@@ -147,6 +178,15 @@
                 <span class="status-pill" [attr.data-status]="item.input.release_state">{{
                   label(item.input.release_state)
                 }}</span>
+                @if (!library && item.in_my_library) {
+                  <span class="membership">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="m8 12 3 3 5-6" />
+                    </svg>
+                    In my library
+                  </span>
+                }
               </div>
               @if (!grid) {
                 <svg
@@ -160,11 +200,27 @@
                 </svg>
               }
             </a>
+            @if (!library && !item.in_my_library) {
+              <button
+                type="button"
+                class="icon-button quick-add"
+                [attr.aria-label]="'Add ' + item.input.title + ' to my library'"
+                title="Add to my library"
+                [disabled]="pendingAdds().has(item.id)"
+                (click)="quickAdd(item)"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                  <path
+                    d="M12 19H5a2 2 0 0 1-2-2V5h7a2 2 0 0 1 2 2v12Zm0-12a2 2 0 0 1 2-2h7v7m-4 0v8m-4-4h8"
+                  />
+                </svg>
+              </button>
+            }
           </li>
         }
       </ul>
       @if (pageCount > 1) {
-        <nav class="pagination" aria-label="Catalog pages">
+        <nav class="pagination" aria-label="Result pages">
           <span>
             @if (query.page > 0) {
               <button
@@ -194,7 +250,9 @@
       }
     }
   } @else if (view === 'detail') {
-    <a routerLink="/catalog" queryParamsHandling="preserve" class="back-link">← Back to catalog</a>
+    <a [routerLink]="listPath" queryParamsHandling="preserve" class="back-link"
+      >← {{ library ? 'Back to my library' : 'Back to catalog' }}</a
+    >
     @if (media(); as item) {
       @let info = item.input;
       @let details = detailFields(info.details);
@@ -214,6 +272,15 @@
                 label(info.release_state)
               }}</span>
             </p>
+            @if (item.in_my_library) {
+              <p class="membership">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="m8 12 3 3 5-6" />
+                </svg>
+                In my library
+              </p>
+            }
             @if (primaryMetadata(info.details); as metadata) {
               <p class="primary-metadata">{{ metadata }}</p>
             }
@@ -264,23 +331,75 @@
             </dl>
           </section>
         }
-        <div class="dialog-actions work-actions">
-          @if (created) {
-            <a class="secondary" routerLink="/catalog/new" queryParamsHandling="preserve"
-              ><span aria-hidden="true" class="plus">+</span> New work</a
+        <section class="detail-section" aria-labelledby="personal-library-heading">
+          <h2 id="personal-library-heading">Personal library</h2>
+          @if (item.in_my_library) {
+            <button
+              type="button"
+              class="danger"
+              [disabled]="loading()"
+              (click)="removeEntry.showModal()"
             >
+              Remove from my library
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="primary"
+              [disabled]="loading()"
+              (click)="changeMembership()"
+            >
+              Add to my library
+            </button>
           }
-          <button type="button" class="danger" [disabled]="loading()" (click)="confirm.showModal()">
-            Delete
-          </button>
-          <a
-            class="primary"
-            [routerLink]="['/catalog', item.id, 'edit']"
-            queryParamsHandling="preserve"
-            >Edit work</a
-          >
-        </div>
+        </section>
+        <section class="detail-section" aria-labelledby="shared-catalog-heading">
+          <h2 id="shared-catalog-heading">Shared catalog</h2>
+          @if (item.referenced_by_library) {
+            <p id="delete-restriction">
+              This work cannot be deleted while referenced by a library.
+            </p>
+          }
+          <div class="dialog-actions work-actions">
+            @if (created) {
+              <a
+                class="secondary"
+                [routerLink]="library ? '/library/new' : '/catalog/new'"
+                queryParamsHandling="preserve"
+                ><span aria-hidden="true" class="plus">+</span>
+                {{ library ? 'Add a work' : 'New work' }}</a
+              >
+            }
+            <button
+              type="button"
+              class="danger"
+              [disabled]="loading() || item.referenced_by_library"
+              [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
+              (click)="confirm.showModal()"
+            >
+              Delete
+            </button>
+            <a
+              class="primary"
+              [routerLink]="[listPath, item.id, 'edit']"
+              queryParamsHandling="preserve"
+              >Edit work</a
+            >
+          </div>
+        </section>
       </article>
+      <dialog #removeEntry class="dialog" aria-labelledby="remove-entry-title">
+        <h2 id="remove-entry-title">Remove from my library?</h2>
+        <p>This work will remain in the shared catalog.</p>
+        <div class="dialog-actions">
+          <button type="button" class="secondary" autofocus (click)="removeEntry.close()">
+            Cancel
+          </button>
+          <button type="button" class="destructive" (click)="changeMembership(removeEntry)">
+            Remove work
+          </button>
+        </div>
+      </dialog>
       <dialog #confirm class="dialog" aria-labelledby="delete-work-title">
         <h2 id="delete-work-title">Delete this work?</h2>
         <p>This work will be permanently removed from the shared catalog.</p>
@@ -293,10 +412,17 @@
       </dialog>
     }
   } @else {
-    <a routerLink="/catalog" queryParamsHandling="preserve" class="back-link">← Back to catalog</a>
+    <a [routerLink]="formBackLink" queryParamsHandling="preserve" class="back-link"
+      >←
+      {{
+        library ? (view === 'edit' ? 'Back to work' : 'Back to my library') : 'Back to catalog'
+      }}</a
+    >
     @if (view === 'new' || (view === 'edit' && media())) {
       <section class="catalog-form">
-        <h1>{{ view === 'new' ? 'New work' : 'Edit work' }}</h1>
+        <h1>
+          {{ view === 'new' ? (library ? 'Create and add a work' : 'New work') : 'Edit work' }}
+        </h1>
         <form (submit)="$event.preventDefault(); save()" novalidate>
           <section class="form-section" aria-labelledby="general-heading">
             <h2 id="general-heading">General information</h2>
@@ -460,8 +586,12 @@
             </div>
           </section>
           <div class="dialog-actions">
-            <a class="secondary" routerLink="/catalog" queryParamsHandling="preserve">Cancel</a>
-            <button type="submit" class="primary" [disabled]="loading()">Save work</button>
+            <a class="secondary" [routerLink]="formBackLink" queryParamsHandling="preserve"
+              >Cancel</a
+            >
+            <button type="submit" class="primary" [disabled]="loading()">
+              {{ library && view === 'new' ? 'Create and add' : 'Save work' }}
+            </button>
           </div>
         </form>
       </section>

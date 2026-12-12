@@ -9,7 +9,11 @@ import { initializeFixture as profilesFixture } from './profiles-fixture.mjs';
 
 const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const assets = resolve(frontend, process.env.VAULT_SCREENSHOT_ASSETS ?? 'dist/vault-app/browser');
-const output = resolve(frontend, '../.agent/screenshots/l6-5');
+const suite = process.argv[2] ?? 'all';
+const output = resolve(
+  frontend,
+  suite === 'library' ? '../.agent/screenshots/l6-6/discovery' : '../.agent/screenshots/l6-5',
+);
 const {
   app: { security },
 } = JSON.parse(await readFile(resolve(frontend, '../crates/vault-tauri/tauri.conf.json'), 'utf8'));
@@ -22,9 +26,10 @@ if (
 }
 const styleDirective = /(?:^|;\s*)style-src [^;]+/;
 if (!styleDirective.test(csp)) throw new Error('Production Tauri CSP must define style-src');
-const suite = process.argv[2] ?? 'all';
-if (!['all', 'catalog', 'profiles', 'responsive', 'pagination', 'creation'].includes(suite))
-  throw new Error('Choose all, catalog, profiles, responsive, pagination or creation');
+if (
+  !['all', 'catalog', 'profiles', 'responsive', 'pagination', 'creation', 'library'].includes(suite)
+)
+  throw new Error('Choose all, catalog, profiles, responsive, pagination, creation or library');
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
 const types = {
@@ -71,7 +76,112 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'creation') {
+  if (suite === 'library') {
+    for (const theme of ['light', 'dark']) {
+      for (const viewport of [
+        { width: 1440, height: 1000 },
+        { width: 412, height: 850 },
+      ]) {
+        const page = await browser.newPage({
+          viewport,
+          colorScheme: theme,
+          reducedMotion: 'reduce',
+        });
+        try {
+          await page.addInitScript(catalogFixture);
+          await page.addInitScript((value) => localStorage.setItem('vault.theme', value), theme);
+          const capture = async (name) => {
+            const layout = await page.evaluate(async () => {
+              await document.fonts.ready;
+              return {
+                theme: document.documentElement.dataset.theme,
+                width: document.documentElement.scrollWidth,
+                unexpected: globalThis.fixtureUnexpected,
+              };
+            });
+            if (layout.width > viewport.width || layout.theme !== theme || layout.unexpected.length)
+              throw new Error(`Unexpected state for ${name}: ${JSON.stringify(layout)}`);
+            const filename = `${name}-${theme}-${viewport.width}.png`;
+            await page.screenshot({
+              path: join(output, filename),
+              fullPage: true,
+            });
+            console.log(filename);
+          };
+          const addWithoutNavigation = async (title) => {
+            const url = page.url();
+            const link = page.getByRole('link').filter({ hasText: title });
+            const add = page.getByRole('button', { name: `Add ${title} to my library` });
+            await add.click();
+            await link.getByText('In my library', { exact: true }).waitFor();
+            if (page.url() !== url || (await add.count()) !== 0)
+              throw new Error(`Quick add for ${title} must update the result without navigating`);
+          };
+          await page.goto(base + 'library?empty=1');
+          await page.getByText('Your library is empty.', { exact: false }).waitFor();
+          await capture('library-empty');
+          await page.getByRole('link', { name: 'Add your first work' }).click();
+          await page.waitForURL(base + 'library/new');
+          await page.goto(base + 'library');
+          await page.locator('.catalog-card').first().waitFor();
+          await capture('library-grid');
+          await page.getByRole('button', { name: 'List view' }).click();
+          await page.locator('.catalog-results:not(.grid)').waitFor();
+          await capture('library-list');
+          await page.getByRole('link', { name: 'Add a work' }).click();
+          await page.waitForURL(base + 'library/new');
+          await page.goto(base + 'library/new');
+          await page.getByRole('heading', { name: 'Create and add a work' }).waitFor();
+          await capture('library-create');
+          await page.getByLabel('Title').fill('New library book');
+          await page.getByRole('button', { name: 'Create and add', exact: true }).click();
+          await page.getByText('Work created and added to your library.').waitFor();
+          await page.getByRole('link', { name: /Back to my library/ }).click();
+          await page.getByRole('link').filter({ hasText: 'New library book' }).waitFor();
+
+          await page.goto(base + 'catalog/new');
+          await page.getByRole('heading', { name: 'New work' }).waitFor();
+          await capture('catalog-create');
+          await page.getByLabel('Title').fill('New catalog book');
+          await page.getByRole('button', { name: 'Save work' }).click();
+          await page.getByRole('heading', { name: 'New catalog book' }).waitFor();
+          await page.getByRole('button', { name: 'Add to my library', exact: true }).waitFor();
+
+          await page.goto(base + 'catalog');
+          await page.getByRole('button', { name: 'Add Archive of Tides to my library' }).waitFor();
+          await capture('catalog-quick-add-grid');
+          await addWithoutNavigation('Archive of Tides');
+          await page.getByRole('button', { name: 'List view' }).click();
+          await page.locator('.catalog-results:not(.grid)').waitFor();
+          await capture('catalog-quick-add-list');
+          await addWithoutNavigation('City of Lanterns');
+          const menu = page.locator('.menu-toggle');
+          if (await menu.isVisible()) await menu.click();
+          await page.getByRole('link', { name: 'My library', exact: true }).click();
+          await page.getByRole('link').filter({ hasText: 'City of Lanterns' }).waitFor();
+          await page.getByRole('link').filter({ hasText: 'Archive of Tides' }).click();
+          await page.getByRole('button', { name: 'Remove from my library' }).waitFor();
+          await capture('library-detail');
+          await page.getByRole('link', { name: 'Edit work' }).click();
+          await page.getByRole('heading', { name: 'Edit work' }).waitFor();
+          await page.getByRole('link', { name: 'Cancel' }).click();
+          await page.getByRole('link', { name: /Back to my library/ }).waitFor();
+          await page.getByRole('link', { name: 'Edit work' }).click();
+          await page.getByRole('button', { name: 'Save work' }).click();
+          await page.getByRole('link', { name: /Back to my library/ }).waitFor();
+          await page.getByRole('button', { name: 'Remove from my library' }).click();
+          await capture('library-removal');
+          await page.getByRole('button', { name: 'Remove work', exact: true }).click();
+          await page.getByText('Work removed from your library.').waitFor();
+          if (!(await page.getByRole('button', { name: 'Delete', exact: true }).isDisabled())) {
+            throw new Error('The other library must continue to protect the work from deletion');
+          }
+        } finally {
+          await page.close();
+        }
+      }
+    }
+  } else if (suite === 'creation') {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     try {
       await page.addInitScript(catalogFixture);

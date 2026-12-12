@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   ActivatedRoute,
@@ -8,10 +9,37 @@ import {
 } from '@angular/router';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { Catalog } from './catalog';
-import type { CatalogQuery } from '../native/generated/contracts';
+import type {
+  CatalogQuery,
+  LibraryAddResult,
+  Media,
+  ProfileContext,
+} from '../native/generated/contracts';
+import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
 
 describe('catalog', () => {
+  const profile: ProfileContext = { profile_id: 'profile-id', generation: '1' };
+  const activeContext = signal<ProfileContext | null>(null);
+  const work: Media = {
+    id: 'book-id',
+    created_at: '2026-12-01T10:00:00Z',
+    in_my_library: false,
+    referenced_by_library: false,
+    input: {
+      title: 'Book',
+      description: null,
+      release_date: null,
+      end_date: null,
+      release_state: 'COMPLETE',
+      genres: [],
+      details: { media_type: 'BOOK', author: null, edition: null, page_count: null },
+    },
+  };
+  const addedWork: LibraryAddResult = {
+    media: { ...work, in_my_library: true, referenced_by_library: true },
+    outcome: 'reused',
+  };
   const url = new BehaviorSubject([]);
   const queryParamMap = new BehaviorSubject(convertToParamMap({}));
   const route = {
@@ -30,11 +58,13 @@ describe('catalog', () => {
     create: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
+    add: vi.fn(),
   };
   beforeEach(() => {
     vi.resetAllMocks();
     client.genres.mockResolvedValue(['ACTION']);
     client.list.mockResolvedValue({ items: [], total: 0 });
+    activeContext.set(null);
     route.snapshot.routeConfig.path = 'catalog';
     route.snapshot.queryParamMap = convertToParamMap({});
     route.snapshot.paramMap = convertToParamMap({});
@@ -43,9 +73,84 @@ describe('catalog', () => {
         provideRouter([]),
         { provide: ActivatedRoute, useValue: route },
         { provide: CatalogClient, useValue: client },
+        { provide: NativeClient, useValue: { activeContext } },
       ],
     });
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  });
+  async function showWorkInCatalog() {
+    activeContext.set(profile);
+    client.list.mockResolvedValue({ items: [work], total: 1 });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const button = root.querySelector<HTMLButtonElement>('[aria-label="Add Book to my library"]')!;
+    return { fixture, root, button };
+  }
+
+  function deferAdd() {
+    let resolve!: (result: LibraryAddResult) => void;
+    client.add.mockReturnValue(
+      new Promise<LibraryAddResult>((done) => {
+        resolve = done;
+      }),
+    );
+    return resolve;
+  }
+
+  it('adds a catalog work once without leaving the filtered results', async () => {
+    route.snapshot.queryParamMap = convertToParamMap({ title: 'Book' });
+    const resolveAdd = deferAdd();
+    const { fixture, root, button } = await showWorkInCatalog();
+    const link = root.querySelector('.catalog-card');
+    expect(button.parentElement?.matches('li')).toBe(true);
+    expect(button.parentElement).toBe(link?.parentElement);
+
+    button.click();
+    fixture.detectChanges();
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(client.add).toHaveBeenCalledExactlyOnceWith(work.id, profile);
+
+    resolveAdd(addedWork);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.catalog-card')?.textContent).toContain('In my library');
+    expect(root.querySelector('[aria-label="Add Book to my library"]')).toBeNull();
+    expect(root.querySelector<HTMLInputElement>('input[type=search]')?.value).toBe('Book');
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['busy', 'Vault is busy. Please try again.'],
+    ['stale_context', 'The active profile changed. Open the work again to continue.'],
+  ])('restores the add action after an IPC error (%s)', async (code, message) => {
+    client.add.mockRejectedValue({ code });
+    const { fixture, root, button } = await showWorkInCatalog();
+    button.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.textContent).toContain(message);
+    expect(root.querySelector('.catalog-card')?.textContent).not.toContain('In my library');
+    expect(button.disabled).toBe(false);
+  });
+
+  it('ignores a pending add response after switching profiles', async () => {
+    const resolveAdd = deferAdd();
+    const { fixture, root, button } = await showWorkInCatalog();
+    button.click();
+    activeContext.set({ profile_id: 'other-profile-id', generation: '2' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    resolveAdd(addedWork);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.catalog-card')?.textContent).not.toContain('In my library');
+    expect(root.querySelector('[aria-label="Add Book to my library"]:enabled')).not.toBeNull();
   });
   it('lists works and restores filters from the route', async () => {
     client.list.mockResolvedValue({ items: [], total: 30 });

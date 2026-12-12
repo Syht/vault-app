@@ -1,0 +1,91 @@
+.catalog-form {
+  max-width: 54rem;
+  margin-inline: auto;
+}
+.catalog-form form {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+.catalog-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.catalog-form-grid .wide-field {
+  grid-column: 1 / -1;
+}
+.readonly-field p {
+  min-height: 2.75rem;
+  padding: 0.6rem 0.65rem;
+  border-radius: 0.48rem;
+  background: var(--background);
+  font-weight: 400;
+}
+.genre-picker {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.removable-tags {
+  padding: 0.55rem 0.65rem 0;
+}
+.removable-tags li {
+  padding: 0 0 0 0.55rem;
+}
+.removable-tags button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border-radius: 0.45rem;
+}
+.removable-tags button:hover {
+  background: var(--hover-surface);
+}
+.genre-picker summary {
+  min-height: 2.75rem;
+  padding: 0.65rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+.selected-count {
+  float: inline-end;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+.genre-options {
+  padding: 0.65rem;
+  border-top: 1px solid var(--border);
+}
+.genre-scroll {
+  max-height: min(14rem, 40dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-top: 0.45rem;
+}
+.catalog-form label.genre-option {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  padding-inline: 0.35rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+.genre-option:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.genre-option input {
+  margin: 0;
+  accent-color: var(--primary);
+}
+.no-genres {
+  color: var(--muted);
+  margin: 0.55rem 0;
+}
+@media (max-width: 36rem) {
+  .catalog-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

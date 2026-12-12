@@ -148,6 +148,22 @@ export function initializeFixture() {
       works.push(work);
     }
   }
+  const membership = new Set(
+    new URLSearchParams(location.search).has('empty') ? [] : [works[0].id],
+  );
+  const withLibrary = (work) => ({
+    ...work,
+    in_my_library: membership.has(work.id),
+    referenced_by_library: membership.has(work.id) || work.id === works[1].id,
+  });
+  const checkProfile = (expected) => {
+    if (
+      !state.active ||
+      expected?.profile_id !== state.active.profile_id ||
+      expected?.generation !== state.active.generation
+    )
+      throw { code: 'stale_context' };
+  };
   const unexpected = [];
   globalThis.fixtureUnexpected = unexpected;
   globalThis.isTauri = true;
@@ -160,39 +176,60 @@ export function initializeFixture() {
           if (new URLSearchParams(location.search).has('slowgenres'))
             await new Promise((resolve) => setTimeout(resolve, 750));
           return structuredClone(genres);
+        case 'list_library':
         case 'list_catalog': {
+          if (command === 'list_library') checkProfile(args.request.expected);
           const { title, media_type, release_state, genre, page, size } = args.request.query;
           const matches = works.filter(
-            ({ input }) =>
+            ({ id, input }) =>
+              (command !== 'list_library' || membership.has(id)) &&
               (!title || input.title.toLowerCase().includes(title.toLowerCase())) &&
               (!media_type || input.details.media_type === media_type) &&
               (!release_state || input.release_state === release_state) &&
               (!genre || input.genres.includes(genre)),
           );
           return structuredClone({
-            items: matches.slice(page * size, (page + 1) * size),
+            items: matches.slice(page * size, (page + 1) * size).map(withLibrary),
             total: matches.length,
           });
         }
         case 'get_media': {
           const work = works.find(({ id }) => id === args.request.id);
           if (!work) throw { code: 'missing_media' };
-          return structuredClone(work);
+          return structuredClone(withLibrary(work));
         }
+        case 'add_to_library': {
+          checkProfile(args.request.expected);
+          const work = works.find(({ id }) => id === args.request.id);
+          if (!work) throw { code: 'missing_media' };
+          const outcome = membership.has(work.id) ? 'already_present' : 'reused';
+          membership.add(work.id);
+          return structuredClone({ media: withLibrary(work), outcome });
+        }
+        case 'remove_from_library':
+          checkProfile(args.request.expected);
+          membership.delete(args.request.id);
+          return;
+        case 'create_and_add_to_library':
         case 'create_media': {
+          if (command === 'create_and_add_to_library') checkProfile(args.request.expected);
           const work = {
             id: '00000000-0000-4000-8000-000000000999',
             created_at: '2026-12-01T10:00:00Z',
             input: structuredClone(args.request.input),
           };
           works.push(work);
-          return structuredClone(work);
+          if (command === 'create_and_add_to_library') {
+            membership.add(work.id);
+            return structuredClone({ media: withLibrary(work), outcome: 'created' });
+          }
+          return structuredClone(withLibrary(work));
         }
         case 'update_media': {
           const work = works.find(({ id }) => id === args.request.id);
           if (!work) throw { code: 'missing_media' };
           work.input = structuredClone(args.request.input);
-          return structuredClone(work);
+          return structuredClone(withLibrary(work));
         }
         default:
           unexpected.push(command);

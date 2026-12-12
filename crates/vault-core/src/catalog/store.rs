@@ -1,11 +1,13 @@
-use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, named_params};
+use rusqlite::{
+    Connection, OptionalExtension, Row, Transaction, TransactionBehavior, named_params,
+};
 use uuid::Uuid;
 
 use crate::profiles::ProfileError;
 
 use super::{
     AdaptedFrom, CatalogError, CatalogPage, CatalogQuery, Demographic, EpisodeFormat, GENRES,
-    Media, MediaDetails, MediaInput, MediaType, ReleaseState,
+    LibraryAddOutcome, LibraryAddResult, Media, MediaDetails, MediaInput, MediaType, ReleaseState,
     titles::normalize_title,
     validation::{cents, format_cents, is_genre, media_id, title_key},
 };
@@ -14,11 +16,30 @@ const FILTER: &str = "FROM media m
     WHERE (:title IS NULL OR instr(m.normalized_title, :title) > 0)
       AND (:media_type IS NULL OR m.media_type = :media_type)
       AND (:release_state IS NULL OR m.release_state = :release_state)
-      AND (:genre IS NULL OR EXISTS (SELECT 1 FROM media_genre g WHERE g.media_id = m.id AND g.genre_code = :genre))";
+      AND (:genre IS NULL OR EXISTS (SELECT 1 FROM media_genre g WHERE g.media_id = m.id AND g.genre_code = :genre))
+      AND (:library_profile IS NULL OR EXISTS (
+          SELECT 1 FROM library_entry l WHERE l.profile_id = :library_profile AND l.media_id = m.id
+      ))";
+
+const MEDIA_FIELDS: &str = "m.*,
+    EXISTS (SELECT 1 FROM library_entry l WHERE l.media_id = m.id
+            AND l.profile_id = (SELECT profile_id FROM active_profile)) AS in_my_library,
+    EXISTS (SELECT 1 FROM library_entry l WHERE l.media_id = m.id) AS referenced_by_library";
 
 pub(crate) fn list(
     connection: &mut Connection,
     query: CatalogQuery,
+) -> Result<CatalogPage, CatalogError> {
+    let transaction = connection.transaction()?;
+    let result = list_filtered(&transaction, query, None)?;
+    transaction.commit()?;
+    Ok(result)
+}
+
+pub(crate) fn list_filtered(
+    connection: &Connection,
+    query: CatalogQuery,
+    library_profile: Option<Uuid>,
 ) -> Result<CatalogPage, CatalogError> {
     let offset = u64::from(query.page) * u64::from(query.size);
     if !(1..=100).contains(&query.size) || offset > i32::MAX as u64 {
@@ -35,27 +56,26 @@ pub(crate) fn list(
         .filter(|title| !title.is_empty());
     let media_type = query.media_type.map(MediaType::code);
     let release_state = query.release_state.map(ReleaseState::code);
-    let transaction = connection.transaction()?;
-    let total = transaction.query_row(
+    let library_profile = library_profile.as_ref().map(|id| id.as_bytes().as_slice());
+    let total = connection.query_row(
         &format!("SELECT count(*) {FILTER}"),
-        named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre},
+        named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile},
         |row| row.get::<_, i64>(0),
     )?;
     let total = u64::try_from(total).map_err(|_| ProfileError::Internal)?;
     let mut items = {
-        let mut statement = transaction.prepare(&format!(
-            "SELECT m.* {FILTER} ORDER BY m.normalized_title COLLATE BINARY, m.id LIMIT :size OFFSET :offset"
+        let mut statement = connection.prepare(&format!(
+            "SELECT {MEDIA_FIELDS} {FILTER} ORDER BY m.normalized_title COLLATE BINARY, m.id LIMIT :size OFFSET :offset"
         ))?;
         let rows = statement.query_map(
-            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":size": query.size, ":offset": offset},
+            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile, ":size": query.size, ":offset": offset},
             read_row,
         )?;
         rows.collect::<Result<Vec<_>, _>>()?
     };
     for (id, media) in &mut items {
-        media.input.genres = read_genres(&transaction, *id)?;
+        media.input.genres = read_genres(connection, *id)?;
     }
-    transaction.commit()?;
     Ok(CatalogPage {
         items: items.into_iter().map(|(_, item)| item).collect(),
         total,
@@ -96,7 +116,7 @@ pub(crate) fn save(
     } else {
         Uuid::new_v4()
     };
-    write_media(
+    save_work(
         &transaction,
         id,
         &input,
@@ -104,24 +124,44 @@ pub(crate) fn save(
         &details,
         updating,
     )?;
-    transaction.execute(
-        "DELETE FROM media_genre WHERE media_id = ?1",
-        [id.as_bytes().as_slice()],
-    )?;
-    for code in &input.genres {
-        transaction.execute(
-            "INSERT INTO media_genre (media_id, genre_code) VALUES (?1, ?2) ON CONFLICT(media_id, genre_code) DO NOTHING",
-            (id.as_bytes().as_slice(), code),
-        )?;
-    }
     let media = read_media(&transaction, id)?;
     transaction.commit()?;
     Ok(media)
 }
 
+fn save_work(
+    connection: &Connection,
+    id: Uuid,
+    input: &MediaInput,
+    normalized_title: &str,
+    details: &Columns<'_>,
+    updating: bool,
+) -> Result<(), CatalogError> {
+    write_media(connection, id, input, normalized_title, details, updating)?;
+    connection.execute(
+        "DELETE FROM media_genre WHERE media_id = ?1",
+        [id.as_bytes().as_slice()],
+    )?;
+    for code in &input.genres {
+        connection.execute(
+            "INSERT INTO media_genre (media_id, genre_code) VALUES (?1, ?2) ON CONFLICT(media_id, genre_code) DO NOTHING",
+            (id.as_bytes().as_slice(), code),
+        )?;
+    }
+    Ok(())
+}
+
 pub(crate) fn delete(connection: &mut Connection, id: &str) -> Result<(), CatalogError> {
     let id = media_id(id)?;
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let referenced = transaction.query_row(
+        "SELECT EXISTS(SELECT 1 FROM library_entry WHERE media_id = ?1)",
+        [id.as_bytes().as_slice()],
+        |row| row.get::<_, bool>(0),
+    )?;
+    if referenced {
+        return Err(CatalogError::MediaReferenced);
+    }
     if transaction.execute(
         "DELETE FROM media WHERE id = ?1",
         [id.as_bytes().as_slice()],
@@ -133,10 +173,85 @@ pub(crate) fn delete(connection: &mut Connection, id: &str) -> Result<(), Catalo
     Ok(())
 }
 
+pub(crate) fn add_to_library(
+    connection: &Transaction<'_>,
+    profile: Uuid,
+    id: &str,
+) -> Result<LibraryAddResult, CatalogError> {
+    let id = media_id(id)?;
+    let exists = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM media WHERE id = ?1)",
+        [id.as_bytes().as_slice()],
+        |row| row.get::<_, bool>(0),
+    )?;
+    if !exists {
+        return Err(CatalogError::MissingMedia);
+    }
+    attach_work(connection, profile, id, LibraryAddOutcome::Reused)
+}
+
+pub(crate) fn create_and_add_to_library(
+    connection: &Transaction<'_>,
+    profile: Uuid,
+    input: MediaInput,
+) -> Result<LibraryAddResult, CatalogError> {
+    let normalized_title = title_key(&input)?;
+    let details = Columns::from_details(&input.details)?;
+    let existing = connection.query_row(
+        "SELECT id FROM media WHERE media_type = ?1 AND normalized_title = ?2 AND release_date IS ?3",
+        (input.details.media_type().code(), normalized_title.as_str(), input.release_date.as_deref()),
+        |row| row.get(0).map(Uuid::from_bytes),
+    ).optional()?;
+    if let Some(id) = existing {
+        return attach_work(connection, profile, id, LibraryAddOutcome::Reused);
+    }
+    let id = Uuid::new_v4();
+    save_work(connection, id, &input, &normalized_title, &details, false)?;
+    attach_work(connection, profile, id, LibraryAddOutcome::Created)
+}
+
+fn attach_work(
+    connection: &Transaction<'_>,
+    profile: Uuid,
+    id: Uuid,
+    outcome: LibraryAddOutcome,
+) -> Result<LibraryAddResult, CatalogError> {
+    let changed = connection.execute(
+        "INSERT INTO library_entry (id, profile_id, media_id) VALUES (?1, ?2, ?3)
+         ON CONFLICT(profile_id, media_id) DO NOTHING",
+        (
+            Uuid::new_v4().as_bytes().as_slice(),
+            profile.as_bytes().as_slice(),
+            id.as_bytes().as_slice(),
+        ),
+    )?;
+    Ok(LibraryAddResult {
+        media: read_media(connection, id)?,
+        outcome: if changed == 0 {
+            LibraryAddOutcome::AlreadyPresent
+        } else {
+            outcome
+        },
+    })
+}
+
+pub(crate) fn remove_from_library(
+    connection: &Transaction<'_>,
+    profile: Uuid,
+    id: &str,
+) -> Result<(), CatalogError> {
+    let id = media_id(id)?;
+    connection.execute(
+        "DELETE FROM library_entry WHERE profile_id = ?1 AND media_id = ?2",
+        (profile.as_bytes().as_slice(), id.as_bytes().as_slice()),
+    )?;
+    Ok(())
+}
+
 fn read_media(connection: &Connection, id: Uuid) -> Result<Media, CatalogError> {
     let (_, mut media) = connection
         .query_row(
-            "SELECT * FROM media WHERE id = ?1",
+            &format!("SELECT {MEDIA_FIELDS} FROM media m WHERE m.id = ?1"),
             [id.as_bytes().as_slice()],
             read_row,
         )
@@ -224,6 +339,8 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<(Uuid, Media)> {
         Media {
             id: id.to_string(),
             created_at: row.get("created_at")?,
+            in_my_library: row.get("in_my_library")?,
+            referenced_by_library: row.get("referenced_by_library")?,
             input: MediaInput {
                 title: row.get("title")?,
                 description: row.get("description")?,

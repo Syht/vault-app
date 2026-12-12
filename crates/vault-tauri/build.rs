@@ -13,6 +13,10 @@ fn main() {
             "update_media",
             "delete_media",
             "list_genres",
+            "list_library",
+            "add_to_library",
+            "create_and_add_to_library",
+            "remove_from_library",
         ]),
     ))
     .expect("Tauri build configuration must be valid");

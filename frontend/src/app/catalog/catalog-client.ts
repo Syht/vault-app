@@ -1,6 +1,13 @@
 import { Injectable } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
-import type { CatalogPage, CatalogQuery, Media, MediaInput } from '../native/generated/contracts';
+import type {
+  CatalogPage,
+  CatalogQuery,
+  Media,
+  MediaInput,
+  ProfileContext,
+  LibraryAddResult,
+} from '../native/generated/contracts';
 @Injectable({ providedIn: 'root' })
 export class CatalogClient {
   list(query: CatalogQuery): Promise<CatalogPage> {
@@ -17,6 +24,21 @@ export class CatalogClient {
   }
   delete(id: string): Promise<void> {
     return invoke('delete_media', { request: { id } });
+  }
+  listLibrary(
+    query: Pick<CatalogQuery, 'title' | 'media_type' | 'page' | 'size'>,
+    expected: ProfileContext,
+  ): Promise<CatalogPage> {
+    return invoke('list_library', { request: { query, expected } });
+  }
+  add(id: string, expected: ProfileContext): Promise<LibraryAddResult> {
+    return invoke('add_to_library', { request: { id, expected } });
+  }
+  createAndAdd(input: MediaInput, expected: ProfileContext): Promise<LibraryAddResult> {
+    return invoke('create_and_add_to_library', { request: { input, expected } });
+  }
+  removeFromLibrary(id: string, expected: ProfileContext): Promise<void> {
+    return invoke('remove_from_library', { request: { id, expected } });
   }
   genres(): Promise<string[]> {
     return invoke('list_genres');

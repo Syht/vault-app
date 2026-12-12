@@ -14,7 +14,7 @@ export type SelectProfileRequest = { profile_id: string, expected: ProfileContex
 
 export type DeleteProfileRequest = { profile_id: string, expected: ProfileContext | null, confirmed: boolean, };
 
-export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" } | { "code": "invalid_field", field: string, } | { "code": "missing_media" } | { "code": "duplicate_media" } | { "code": "immutable_type" };
+export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" } | { "code": "invalid_field", field: string, } | { "code": "missing_media" } | { "code": "duplicate_media" } | { "code": "immutable_type" } | { "code": "media_referenced" };
 
 export type MediaType = "BOOK" | "FILM" | "SERIES" | "ANIME" | "MANGA" | "COMICS";
 
@@ -32,7 +32,7 @@ export type MediaInput = { title: string, description: string | null, release_da
 
 export type CatalogQuery = { title: string | null, media_type: MediaType | null, release_state: ReleaseState | null, genre: string | null, page: number, size: number, };
 
-export type Media = { id: string, created_at: string, input: MediaInput, };
+export type Media = { id: string, created_at: string, input: MediaInput, in_my_library: boolean, referenced_by_library: boolean, };
 
 export type CatalogPage = { items: Array<Media>, total: number, };
 
@@ -43,3 +43,15 @@ export type MediaIdRequest = { id: string, };
 export type CreateMediaRequest = { input: MediaInput, };
 
 export type UpdateMediaRequest = { id: string, input: MediaInput, };
+
+export type LibraryQuery = { title: string | null, media_type: MediaType | null, page: number, size: number, };
+
+export type ListLibraryRequest = { query: LibraryQuery, expected: ProfileContext, };
+
+export type LibraryMediaRequest = { id: string, expected: ProfileContext, };
+
+export type CreateLibraryMediaRequest = { input: MediaInput, expected: ProfileContext, };
+
+export type LibraryAddOutcome = "created" | "reused" | "already_present";
+
+export type LibraryAddResult = { media: Media, outcome: LibraryAddOutcome, };

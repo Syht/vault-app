@@ -91,6 +91,12 @@
         [attr.inert]="native.profilePending() ? '' : null"
         [attr.aria-busy]="native.profilePending()"
       >
+        <a routerLink="/library" routerLinkActive="active" ariaCurrentWhenActive="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <path d="M4 4h4v16H4zm5 0h4v16H9zm5 1 4-1 4 15-4 1z" />
+          </svg>
+          <span>My library</span>
+        </a>
         <a
           routerLink="/catalog"
           routerLinkActive="active"

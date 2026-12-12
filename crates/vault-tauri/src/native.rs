@@ -17,6 +17,64 @@ fn parse_request<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Re
 #[cfg(test)]
 mod ipc_tests {
     use super::*;
+
+    #[test]
+    fn library_add_outcomes_and_catalog_reference_flags_match_wire_contract() {
+        use vault_core::catalog::{LibraryAddOutcome, LibraryAddResult, Media as CoreMedia};
+
+        let media: CoreMedia = serde_json::from_value(serde_json::json!({
+            "id": "work",
+            "created_at": "2026-01-01T00:00:00.000Z",
+            "input": {
+                "title": "Dune",
+                "description": null,
+                "release_date": null,
+                "end_date": null,
+                "release_state": "COMPLETE",
+                "genres": [],
+                "details": { "media_type": "BOOK" }
+            },
+            "in_my_library": true,
+            "referenced_by_library": true
+        }))
+        .unwrap();
+        for (outcome, code) in [
+            (LibraryAddOutcome::Created, "created"),
+            (LibraryAddOutcome::Reused, "reused"),
+            (LibraryAddOutcome::AlreadyPresent, "already_present"),
+        ] {
+            let result: crate::contracts::LibraryAddResult = convert(LibraryAddResult {
+                media: media.clone(),
+                outcome,
+            })
+            .unwrap_or_else(|_| panic!("compatible library result"));
+            let json = serde_json::to_value(result).unwrap();
+            assert_eq!(json["outcome"], code);
+            assert_eq!(json["media"]["in_my_library"], true);
+            assert_eq!(json["media"]["referenced_by_library"], true);
+        }
+        let error = map_catalog_error(CatalogError::MediaReferenced);
+        assert_eq!(
+            serde_json::to_value(error).unwrap(),
+            serde_json::json!({"code": "media_referenced"})
+        );
+    }
+
+    #[test]
+    fn library_requests_require_an_active_context_and_exclude_a_target_profile() {
+        let valid = serde_json::json!({
+            "id": "work",
+            "expected": { "profile_id": "profile", "generation": "42" }
+        });
+        let request: LibraryMediaRequest =
+            parse_request(valid.clone()).unwrap_or_else(|_| panic!("valid context"));
+        assert_eq!(request.expected.generation, "42");
+        assert!(parse_request::<LibraryMediaRequest>(serde_json::json!({"id": "work"})).is_err());
+        let mut extra = valid;
+        extra["profile_id"] = serde_json::json!("another-profile");
+        assert!(parse_request::<LibraryMediaRequest>(extra).is_err());
+    }
+
     #[test]
     fn catalog_wire_contract_round_trips_and_rejects_bad_values_safely() {
         let input = serde_json::json!({"input":{"title":"A", "description":null, "release_date":null, "end_date":null, "release_state":"COMPLETE", "genres":[], "details":{"media_type":"FILM", "director":null, "duration":0, "box_office":"-1.005", "budget":null, "saga":null}}});
@@ -140,7 +198,9 @@ async fn delete_profile(
 }
 
 use crate::contracts::{
-    CatalogPage, CreateMediaRequest, ListCatalogRequest, Media, MediaIdRequest, UpdateMediaRequest,
+    CatalogPage, CreateLibraryMediaRequest, CreateMediaRequest, LibraryAddResult,
+    LibraryMediaRequest, ListCatalogRequest, ListLibraryRequest, Media, MediaIdRequest,
+    UpdateMediaRequest,
 };
 use vault_core::catalog::CatalogError;
 
@@ -153,6 +213,7 @@ fn map_catalog_error(error: CatalogError) -> IpcError {
         CatalogError::MissingMedia => IpcError::MissingMedia,
         CatalogError::DuplicateMedia => IpcError::DuplicateMedia,
         CatalogError::ImmutableType => IpcError::ImmutableType,
+        CatalogError::MediaReferenced => IpcError::MediaReferenced,
     }
 }
 fn convert<T: serde::de::DeserializeOwned>(value: impl serde::Serialize) -> Result<T, IpcError> {
@@ -226,6 +287,61 @@ async fn delete_media(
 #[tauri::command]
 async fn list_genres(profiles: tauri::State<'_, Arc<Profiles>>) -> Result<Vec<String>, IpcError> {
     profiles.list_genres().await.map_err(map_catalog_error)
+}
+
+#[tauri::command]
+async fn list_library(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<CatalogPage, IpcError> {
+    let request: ListLibraryRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .list_library(convert(request.query)?, request.expected.into())
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+
+#[tauri::command]
+async fn add_to_library(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<LibraryAddResult, IpcError> {
+    let request: LibraryMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .add_to_library(request.id, request.expected.into())
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+
+#[tauri::command]
+async fn create_and_add_to_library(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<LibraryAddResult, IpcError> {
+    let request: CreateLibraryMediaRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .create_and_add_to_library(convert(request.input)?, request.expected.into())
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+
+#[tauri::command]
+async fn remove_from_library(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<(), IpcError> {
+    let request: LibraryMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    profiles
+        .remove_from_library(request.id, request.expected.into())
+        .await
+        .map_err(map_catalog_error)
 }
 
 use storage::{StartupStorage, StorageError};
@@ -391,7 +507,11 @@ pub fn run() {
             create_media,
             update_media,
             delete_media,
-            list_genres
+            list_genres,
+            list_library,
+            add_to_library,
+            create_and_add_to_library,
+            remove_from_library
         ])
         .setup(|app| {
             if let Err(error) = initialize(app) {

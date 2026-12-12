@@ -1,7 +1,9 @@
 use std::path::Path;
 
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use uuid::{Uuid, Variant};
+
+use crate::catalog::CatalogError;
 
 use super::{Profile, ProfileContext, ProfileError, ProfileState, schema};
 
@@ -75,6 +77,22 @@ impl Store {
 
     pub(super) fn close(self) -> Result<(), ProfileError> {
         self.connection.close().map_err(|(_, error)| error.into())
+    }
+
+    pub(super) fn with_library_context<T>(
+        &mut self,
+        expected: &ProfileContext,
+        behavior: TransactionBehavior,
+        run: impl FnOnce(&Transaction<'_>, Uuid) -> Result<T, CatalogError>,
+    ) -> Result<T, CatalogError> {
+        let transaction = self.connection.transaction_with_behavior(behavior)?;
+        let active = active_profile(&transaction)?;
+        let profile = active
+            .filter(|_| context(active, self.generation).as_ref() == Some(expected))
+            .ok_or(ProfileError::StaleContext)?;
+        let result = run(&transaction, profile)?;
+        transaction.commit()?;
+        Ok(result)
     }
 }
 

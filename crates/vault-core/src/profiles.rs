@@ -14,9 +14,12 @@ use std::{
     thread::{self, JoinHandle},
 };
 
+use rusqlite::TransactionBehavior;
 use tokio::sync::oneshot;
 
-use crate::catalog::{CatalogError, CatalogPage, CatalogQuery, Media, MediaInput};
+use crate::catalog::{
+    CatalogError, CatalogPage, CatalogQuery, LibraryAddResult, LibraryQuery, Media, MediaInput,
+};
 
 use store::{Mutation, Store};
 
@@ -101,6 +104,14 @@ enum Job {
     SaveMedia(Option<String>, Box<MediaInput>, CatalogReply<Media>),
     DeleteMedia(String, CatalogReply<()>),
     ListGenres(CatalogReply<Vec<String>>),
+    ListLibrary(LibraryQuery, ProfileContext, CatalogReply<CatalogPage>),
+    AddToLibrary(String, ProfileContext, CatalogReply<LibraryAddResult>),
+    CreateAndAddToLibrary(
+        Box<MediaInput>,
+        ProfileContext,
+        CatalogReply<LibraryAddResult>,
+    ),
+    RemoveFromLibrary(String, ProfileContext, CatalogReply<()>),
 }
 
 type CatalogReply<T> = oneshot::Sender<Result<T, CatalogError>>;
@@ -138,6 +149,38 @@ impl Job {
             }
             Self::ListGenres(reply) => {
                 let _ = reply.send(Ok(catalog::genres()));
+            }
+            Self::ListLibrary(query, expected, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Deferred,
+                    |transaction, profile| {
+                        catalog::list_filtered(transaction, query.into(), Some(profile))
+                    },
+                ));
+            }
+            Self::AddToLibrary(id, expected, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| catalog::add_to_library(transaction, profile, &id),
+                ));
+            }
+            Self::CreateAndAddToLibrary(input, expected, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| {
+                        catalog::create_and_add_to_library(transaction, profile, *input)
+                    },
+                ));
+            }
+            Self::RemoveFromLibrary(id, expected, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| catalog::remove_from_library(transaction, profile, &id),
+                ));
             }
         }
     }
@@ -254,6 +297,42 @@ impl Profiles {
 
     pub async fn list_genres(&self) -> Result<Vec<String>, CatalogError> {
         self.catalog_request(Job::ListGenres).await
+    }
+
+    pub async fn list_library(
+        &self,
+        query: LibraryQuery,
+        expected: ProfileContext,
+    ) -> Result<CatalogPage, CatalogError> {
+        self.catalog_request(|reply| Job::ListLibrary(query, expected, reply))
+            .await
+    }
+
+    pub async fn add_to_library(
+        &self,
+        id: String,
+        expected: ProfileContext,
+    ) -> Result<LibraryAddResult, CatalogError> {
+        self.catalog_request(|reply| Job::AddToLibrary(id, expected, reply))
+            .await
+    }
+
+    pub async fn create_and_add_to_library(
+        &self,
+        input: MediaInput,
+        expected: ProfileContext,
+    ) -> Result<LibraryAddResult, CatalogError> {
+        self.catalog_request(|reply| Job::CreateAndAddToLibrary(Box::new(input), expected, reply))
+            .await
+    }
+
+    pub async fn remove_from_library(
+        &self,
+        id: String,
+        expected: ProfileContext,
+    ) -> Result<(), CatalogError> {
+        self.catalog_request(|reply| Job::RemoveFromLibrary(id, expected, reply))
+            .await
     }
 
     /// Closes admission and drains queued operations before joining the SQLite owner.

@@ -8,6 +8,7 @@ export class NativeClient {
   private profileRequest = 0;
   private readonly pendingProfiles = signal(0);
   readonly profilePending = computed(() => this.pendingProfiles() > 0);
+  readonly activeContext = computed(() => this.profileState()?.active ?? null);
   readonly activeProfile = computed(() => {
     const state = this.profileState();
     return state?.profiles.find((profile) => profile.id === state.active?.profile_id) ?? null;

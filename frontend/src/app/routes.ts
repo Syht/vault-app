@@ -31,6 +31,10 @@ const hasProfile: CanActivateFn = async () => {
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: App, canActivate: [initialDestination] },
   { path: 'profiles', component: App },
+  { path: 'library', component: Catalog, canActivate: [hasProfile] },
+  { path: 'library/new', component: Catalog, canActivate: [hasProfile] },
+  { path: 'library/:id/edit', component: Catalog, canActivate: [hasProfile] },
+  { path: 'library/:id', component: Catalog, canActivate: [hasProfile] },
   { path: 'catalog', component: Catalog, canActivate: [hasProfile] },
   { path: 'catalog/new', component: Catalog, canActivate: [hasProfile] },
   { path: 'catalog/:id/edit', component: Catalog, canActivate: [hasProfile] },

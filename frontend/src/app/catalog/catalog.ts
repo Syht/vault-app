@@ -1,8 +1,18 @@
 import { combineLatest, Subscription } from 'rxjs';
-import { Component, ElementRef, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
 import type {
   CatalogPage,
+  LibraryAddResult,
   CatalogQuery,
   Media,
   MediaDetails,
@@ -13,6 +23,7 @@ import type {
   AdaptedFrom,
   Demographic,
 } from '../native/generated/contracts';
+import { NativeClient } from '../native/native-client';
 import { PendingIndicator } from '../pending-indicator';
 import { MediaPortrait } from './media-portrait';
 import { CatalogClient } from './catalog-client';
@@ -100,9 +111,36 @@ const fields: Record<MediaType, Field[]> = {
   selector: 'app-catalog',
   imports: [RouterLink, PendingIndicator, MediaPortrait],
   templateUrl: './catalog.html',
-  styleUrl: './catalog.scss',
+  styleUrls: ['./catalog.scss', './catalog-form.scss'],
 })
 export class Catalog implements OnInit, OnDestroy {
+  private readonly native = inject(NativeClient);
+  private contextKey = '';
+  protected readonly feedback = signal('');
+  protected library = false;
+  protected readonly pendingAdds = signal(new Set<string>());
+  protected get listPath(): string {
+    return this.library ? '/library' : '/catalog';
+  }
+  protected get formBackLink(): string[] {
+    const id = this.route.snapshot.paramMap.get('id');
+    return this.library && this.view === 'edit' && id ? [this.listPath, id] : [this.listPath];
+  }
+  private currentContextKey(): string {
+    const context = this.native.activeContext();
+    return context ? JSON.stringify(context) : '';
+  }
+  constructor() {
+    effect(() => {
+      const current = this.currentContextKey();
+      if (current !== this.contextKey) {
+        this.contextKey = current;
+        this.pendingAdds.set(new Set());
+        this.cancelTitleSearch();
+        untracked(() => void this.loadRoute(false));
+      }
+    });
+  }
   private readonly client = inject(CatalogClient);
   private readonly host = inject(ElementRef<HTMLElement>);
   private observer?: ResizeObserver;
@@ -144,6 +182,7 @@ export class Catalog implements OnInit, OnDestroy {
   private titleTimer?: ReturnType<typeof setTimeout>;
   private readonly subscriptions = new Subscription();
   ngOnInit(): void {
+    this.contextKey = this.currentContextKey();
     if (typeof ResizeObserver !== 'undefined') {
       this.observer = new ResizeObserver(this.scheduleResize);
       this.observer.observe(this.host.nativeElement);
@@ -169,6 +208,7 @@ export class Catalog implements OnInit, OnDestroy {
   }
   ngOnDestroy(): void {
     this.sequence++;
+    this.pendingAdds.set(new Set());
     this.observer?.disconnect();
     window.removeEventListener('resize', this.scheduleResize);
     clearTimeout(this.resizeTimer);
@@ -312,7 +352,7 @@ export class Catalog implements OnInit, OnDestroy {
     void this.navigateQuery();
   }
   private navigateQuery(replaceUrl = false): Promise<boolean> {
-    return this.router.navigate(['/catalog'], { queryParams: { ...this.query }, replaceUrl });
+    return this.router.navigate([this.listPath], { queryParams: { ...this.query }, replaceUrl });
   }
   private readQuery(): void {
     const p = this.route.snapshot.queryParamMap;
@@ -330,31 +370,47 @@ export class Catalog implements OnInit, OnDestroy {
     this.query = {
       title: p.get('title'),
       media_type: types.find((t) => t === p.get('media_type')) ?? null,
-      release_state: states.find((s) => s === p.get('release_state')) ?? null,
-      genre: p.get('genre'),
+      release_state: this.library
+        ? null
+        : (states.find((s) => s === p.get('release_state')) ?? null),
+      genre: this.library ? null : p.get('genre'),
       page: Math.min(adjustedPage, Math.floor(2147483647 / size)),
       size,
     };
     this.searchText.set(this.query.title ?? '');
   }
-  private async loadRoute(): Promise<void> {
+  private async loadRoute(showFeedback = true): Promise<void> {
     const path = this.route.snapshot.routeConfig?.path;
+    this.library = path?.startsWith('library') ?? false;
+    const info = this.router.lastSuccessfulNavigation()?.extras.info;
+    this.feedback.set(
+      showFeedback && typeof info === 'string' && info.startsWith('library:')
+        ? this.addedMessage(info.slice(8))
+        : '',
+    );
     this.view =
-      path === 'catalog/new'
+      path === 'catalog/new' || path === 'library/new'
         ? 'new'
-        : path === 'catalog/:id/edit'
+        : path?.endsWith('/:id/edit')
           ? 'edit'
-          : path === 'catalog/:id'
+          : path === 'catalog/:id' || path === 'library/:id'
             ? 'detail'
             : 'list';
     this.error.set('');
     this.created =
-      this.view === 'detail' && this.router.lastSuccessfulNavigation()?.extras.info === 'created';
+      this.view === 'detail' &&
+      (info === 'created' ||
+        info === 'library:created' ||
+        info === 'library:reused' ||
+        info === 'library:already_present');
     this.media.set(null);
     this.genreSearch = '';
     const seq = ++this.sequence;
+    const context = this.currentContextKey();
+    const current = () => seq === this.sequence && context === this.currentContextKey();
     if (this.view === 'new') {
       this.reset();
+      this.loading.set(false);
       return;
     }
     this.loading.set(true);
@@ -362,8 +418,13 @@ export class Catalog implements OnInit, OnDestroy {
       if (this.view === 'list') {
         this.results.set(null);
         this.readQuery();
-        const result = await this.client.list(this.query);
-        if (seq === this.sequence) {
+        const { title, media_type, page, size } = this.query;
+        const expected = this.native.activeContext();
+        const result = this.library
+          ? expected && (await this.client.listLibrary({ title, media_type, page, size }, expected))
+          : await this.client.list(this.query);
+        if (!result) return;
+        if (current()) {
           const lastPage = Math.max(0, Math.ceil(result.total / this.query.size) - 1);
           if (this.query.page > lastPage) {
             this.query = { ...this.query, page: lastPage };
@@ -375,15 +436,15 @@ export class Catalog implements OnInit, OnDestroy {
         }
       } else {
         const result = await this.client.get(this.route.snapshot.paramMap.get('id')!);
-        if (seq === this.sequence) {
+        if (current()) {
           this.media.set(result);
           if (this.view === 'edit') this.fromMedia(result);
         }
       }
     } catch (e: unknown) {
-      if (seq === this.sequence) this.fail(e);
+      if (current()) this.fail(e);
     } finally {
-      if (seq === this.sequence) this.loading.set(false);
+      if (current()) this.loading.set(false);
     }
   }
   private reset(): void {
@@ -498,6 +559,7 @@ export class Catalog implements OnInit, OnDestroy {
     const id = this.media()?.id;
     if (editing && (!id || id !== this.route.snapshot.paramMap.get('id'))) return;
     const operation = this.sequence;
+    const context = this.currentContextKey();
     try {
       const input: MediaInput = {
         title: this.title,
@@ -514,11 +576,23 @@ export class Catalog implements OnInit, OnDestroy {
       }
       this.loading.set(true);
       this.error.set('');
+      if (this.library && !editing) {
+        const expected = this.native.activeContext();
+        if (!expected || context !== this.contextKey) return;
+        const result = await this.client.createAndAdd(input, expected);
+        if (operation === this.sequence && context === this.currentContextKey()) {
+          await this.router.navigate(['/library', result.media.id], {
+            info: `library:${result.outcome}`,
+            queryParamsHandling: 'preserve',
+          });
+        }
+        return;
+      }
       const result = editing
         ? await this.client.update(id!, input)
         : await this.client.create(input);
       if (operation === this.sequence)
-        await this.router.navigate(['/catalog', result.id], {
+        await this.router.navigate([this.listPath, result.id], {
           queryParamsHandling: 'preserve',
           info: editing ? undefined : 'created',
         });
@@ -537,25 +611,126 @@ export class Catalog implements OnInit, OnDestroy {
     try {
       await this.client.delete(id);
       if (operation === this.sequence)
-        await this.router.navigate(['/catalog'], { queryParamsHandling: 'preserve' });
+        await this.router.navigate([this.listPath], { queryParamsHandling: 'preserve' });
     } catch (e: unknown) {
       if (operation === this.sequence) this.fail(e);
     } finally {
       if (operation === this.sequence) this.loading.set(false);
     }
   }
+  private addedMessage(outcome: unknown): string {
+    switch (outcome) {
+      case 'created':
+        return 'Work created and added to your library.';
+      case 'reused':
+        return 'Existing work added to your library.';
+      case 'already_present':
+        return 'This work is already in your library.';
+      default:
+        return '';
+    }
+  }
+  protected async quickAdd(item: Media): Promise<void> {
+    const expected = this.native.activeContext();
+    const context = this.currentContextKey();
+    if (
+      !expected ||
+      context !== this.contextKey ||
+      this.pendingAdds().has(item.id) ||
+      item.in_my_library ||
+      this.library ||
+      this.view !== 'list'
+    )
+      return;
+
+    const pending = new Set(this.pendingAdds()).add(item.id);
+    this.pendingAdds.set(pending);
+    const operation = this.sequence;
+    const current = () =>
+      context === this.currentContextKey() &&
+      this.view === 'list' &&
+      !this.library &&
+      this.pendingAdds().has(item.id);
+    this.error.set('');
+    this.feedback.set('');
+    try {
+      const result = await this.client.add(item.id, expected);
+      if (current()) {
+        if (operation === this.sequence) {
+          this.results.update(
+            (page) =>
+              page && {
+                ...page,
+                items: page.items.map((row) => (row.id === item.id ? result.media : row)),
+              },
+          );
+        } else {
+          // A new filter or page may have read the catalog before the addition committed.
+          void this.loadRoute(false);
+        }
+        this.feedback.set(this.addedMessage(result.outcome));
+      }
+    } catch (error: unknown) {
+      if (current()) this.fail(error);
+    } finally {
+      if (context === this.currentContextKey()) {
+        this.pendingAdds.update((ids) => {
+          const remaining = new Set(ids);
+          remaining.delete(item.id);
+          return remaining;
+        });
+      }
+    }
+  }
+  protected async changeMembership(dialog?: HTMLDialogElement): Promise<void> {
+    const item = this.media();
+    const expected = this.native.activeContext();
+    const context = this.currentContextKey();
+    if (!item || !expected || this.loading() || context !== this.contextKey) return;
+    if (dialog) dialog.close();
+    const operation = this.sequence;
+    const current = () => operation === this.sequence && context === this.currentContextKey();
+    this.loading.set(true);
+    this.error.set('');
+    this.feedback.set('');
+    try {
+      const result: LibraryAddResult | undefined = dialog
+        ? await this.client.removeFromLibrary(item.id, expected).then(() => undefined)
+        : await this.client.add(item.id, expected);
+      if (!current()) return;
+      const media = await this.client.get(item.id);
+      if (current()) {
+        this.media.set(media);
+        this.feedback.set(
+          result ? this.addedMessage(result.outcome) : 'Work removed from your library.',
+        );
+      }
+    } catch (e: unknown) {
+      if (current()) this.fail(e);
+    } finally {
+      if (current()) this.loading.set(false);
+    }
+  }
   private fail(error: unknown): void {
     const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
+    const media = this.media();
+    if (code === 'media_referenced' && media) {
+      this.media.set({ ...media, referenced_by_library: true });
+    }
     this.error.set(
-      code === 'duplicate_media'
-        ? 'A work with this title, type and date already exists.'
-        : code === 'busy'
-          ? 'Vault is busy. Please try again.'
-          : code === 'missing_media'
-            ? 'This work is no longer available.'
-            : code === 'invalid_field'
-              ? 'Check the work information and try again.'
-              : 'Could not complete the request. Please try again.',
+      code === 'media_referenced'
+        ? 'This work cannot be deleted while referenced by a library.'
+        : code === 'stale_context'
+          ? 'The active profile changed. Open the work again to continue.'
+          : code === 'duplicate_media'
+            ? 'A work with this title, type and date already exists.'
+            : code === 'busy'
+              ? 'Vault is busy. Please try again.'
+              : code === 'missing_media'
+                ? 'This work is no longer available.'
+                : code === 'invalid_field'
+                  ? 'Check the work information and try again.'
+                  : 'Could not complete the request. Please try again.',
     );
   }
 }

@@ -92,3 +92,16 @@ CREATE TABLE media_genre (
 ) STRICT;
 
 CREATE INDEX media_genre_by_genre ON media_genre (genre_code, media_id);
+
+CREATE TABLE library_entry (
+    id BLOB NOT NULL PRIMARY KEY CHECK (
+        length(id) = 16
+        AND substr(hex(id), 13, 1) = '4'
+        AND substr(hex(id), 17, 1) IN ('8', '9', 'A', 'B')
+    ),
+    profile_id BLOB NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+    media_id BLOB NOT NULL REFERENCES media(id) ON DELETE RESTRICT,
+    UNIQUE (profile_id, media_id)
+) STRICT;
+
+CREATE INDEX library_entry_by_media ON library_entry (media_id);

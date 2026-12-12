@@ -141,6 +141,8 @@ pub struct Media {
     pub id: String,
     pub created_at: String,
     pub input: MediaInput,
+    pub in_my_library: bool,
+    pub referenced_by_library: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +162,42 @@ pub struct CatalogPage {
     pub total: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryQuery {
+    pub title: Option<String>,
+    pub media_type: Option<MediaType>,
+    pub page: u32,
+    pub size: u32,
+}
+
+impl From<LibraryQuery> for CatalogQuery {
+    fn from(query: LibraryQuery) -> Self {
+        Self {
+            title: query.title,
+            media_type: query.media_type,
+            release_state: None,
+            genre: None,
+            page: query.page,
+            size: query.size,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LibraryAddOutcome {
+    Created,
+    Reused,
+    AlreadyPresent,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryAddResult {
+    pub media: Media,
+    pub outcome: LibraryAddOutcome,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CatalogError {
     Storage(ProfileError),
@@ -167,6 +205,7 @@ pub enum CatalogError {
     MissingMedia,
     DuplicateMedia,
     ImmutableType,
+    MediaReferenced,
 }
 
 impl From<ProfileError> for CatalogError {

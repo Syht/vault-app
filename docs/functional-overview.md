@@ -1,6 +1,6 @@
 # Vault – Functional Overview
 
-> **Status:** Functional target. The Java implementation of Lots 1–5 was retired and remains available as a historical baseline; the Rust/Tauri foundation, SQLite persistence and local profiles are complete, while later functional reconstruction remains to be implemented. Local profiles below supersede Java account and authentication flows. See the [roadmap](roadmap.md) and [L6.2a](l6-2a-target-architecture.md).
+> **Status:** Functional target. The Java implementation of Lots 1–5 was retired and remains available as a historical baseline; the Rust/Tauri foundation, SQLite persistence, local profiles and the shared catalog are implemented. Personal libraries are implemented in L6.6 and await Windows acceptance. The following sections describe the functional target for subsequent increments as well. Local profiles below supersede Java account and authentication flows. See the [roadmap](roadmap.md) and [L6.2a](l6-2a-target-architecture.md).
 
 ## 1. Product Vision
 
@@ -111,13 +111,13 @@ Neither user's personal information should overwrite or affect the other's.
 
 ### Personal and shared covers
 
-The existing catalog has a shared cover. A personal cover belongs only to its library entry and is deleted with that entry; adding, replacing or deleting it never changes the shared cover. For the active profile, display personal cover first, then shared cover, then a placeholder. For manual creation, prefer a personal cover by default with an explicit shared-cover choice. A user may supply an image for lawful private use; shared manual images require appropriate rights. No provider image may be downloaded automatically when its rights are unknown, even for personal storage. Provider images in the shared catalog require verified sharing rights and preserved provenance, license and attribution. Personal covers were implemented in the Java baseline and are planned for reconstruction; verified-rights provider artwork import remains future work.
+Shared and personal covers were available in the Java baseline and are scheduled for reconstruction in L6.8. The target catalog supports a shared cover. A personal cover belongs only to its library entry and is deleted with that entry; adding, replacing or deleting it never changes the shared cover. For the active profile, display personal cover first, then shared cover, then a placeholder. For manual creation, prefer a personal cover by default with an explicit shared-cover choice. A user may supply an image for lawful private use; shared manual images require appropriate rights. No provider image may be downloaded automatically when its rights are unknown, even for personal storage. Provider images in the shared catalog require verified sharing rights and preserved provenance, license and attribution. Personal covers were implemented in the Java baseline and are planned for reconstruction; verified-rights provider artwork import remains future work.
 
 ## 3. Work Discovery and Addition
 
 **Java baseline and target discovery behavior:** External search is voluntary; local search remains independent. Results are transient until confirmation. Users can edit metadata before and after import, use imported works offline, and missing covers never block import. Existing works are not silently overwritten, metadata is not automatically refreshed, and external ratings do not enter Vault averages. External identifiers and provenance are preserved; a matching reference differs from a source actually used. Open Library supplies books, TVmaze supplies series, and Wikidata supplies anime, manga, comics and movies. See the [provider assessment](external-metadata-providers.md).
 
-Vault should make adding works to a personal library as simple as possible.
+In L6.6, **New work** in Catalog and **Add a work** in My library open the same manual form directly. Catalog remains the place to search for existing works, which can be added from its results or from work details. The same buttons will become entry points for shared provider discovery and preview. The entry point sets the destination: the shared catalog, or the shared catalog and the active personal library in a single transaction.
 
 The application should support both external discovery and manual creation.
 
@@ -143,7 +143,7 @@ The user should remain in control of the addition process.
 
 External search results should not automatically become permanent catalog entries.
 
-A result from an external source must not be stored in the local catalog automatically. A new catalog entry is created only when the user confirms adding the work to their personal library.
+A result from an external source is transient until the user confirms the selected destination. Catalog confirmation stores or reuses the shared work. Library confirmation also creates or reuses the association for the active profile in the same transaction.
 
 If the same work is already present in the local catalog, Vault should reuse the existing entry.
 
@@ -297,7 +297,7 @@ It must not depend on a remote application server or a permanently available ext
 
 Each application installation manages its own local data.
 
-The application uses embedded SQLite for local profiles; the remaining domain reconstruction is planned.
+The application stores local profiles and the shared catalog in embedded SQLite.
 
 ### 6.2. Local Data Persistence
 
@@ -401,11 +401,11 @@ These examples describe expected user-visible behavior without prescribing how V
 
 ### Adding a work from an external source
 
-When online, a user searches external sources and selects a result. The retrieved information can prefill the work description. The result is not saved automatically; when the user confirms adding it, Vault reuses a matching local catalog entry if one exists, or adds the new work to the shared catalog and the user's personal library.
+When online, a user searches external sources and selects a result. The retrieved information can prefill the work description. On confirmation, Vault creates or reuses the shared entry. When the search started in My library, confirmation also adds it to the active profile's library.
 
 ### Adding a work manually while offline
 
-Without an Internet connection, a user can enter the information needed to identify and describe a work, then add it to the shared catalog and their personal library.
+Without an Internet connection, a user can enter the information needed to identify and describe a work. Catalog saves the shared work, while My library saves the work and adds it to the active profile's library.
 
 ### Adding a work already in the catalog
 
