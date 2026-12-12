@@ -41,8 +41,10 @@ The preceding implementation passed 22 Rust core tests and 7 Tauri tests (one su
 
 The owner reports all 58 manual acceptance scenarios passed on Windows, Linux/WSLg and Android on the earlier L6.5 artifacts. The owner subsequently approved the ergonomic and graphical improvements, including consecutive creation and wide-list borders, in native Windows. The owner subsequently reports that all 16 complementary scenarios passed on Linux/WSLg and Android. The final Android system-bar and action-label changes require a targeted native check.
 
-Remaining Android checks are the system-bar insets and icon contrast in both themes, gesture and three-button navigation, rotation and keyboard, plus the compact detail actions. Preserve existing v2 data. WSLg is not native Linux/Wayland qualification.
+The owner confirmed the final Android action, system-bar rendering and application behavior. The complete L6.5 manual acceptance is approved. Preserve existing v2 data. WSLg is not native Linux/Wayland qualification.
 
 Known limitations: ts-rs warns that it ignores serde `deny_unknown_fields` while generating TypeScript; runtime serde enforces it. The Java 21 Unicode oracle covered a finite corpus, not all segmentation cases. Android builds have reported Gradle deprecations, Kotlin cross-drive fallback and symlink-to-copy fallback; WSLg has reported Mesa/EGL warnings. Actual native screen-reader and forced-colors behavior have not been independently established.
 
-Android targets edge-to-edge and applies system-bar and display-cutout insets to the native activity container, while retaining keyboard insets. System bars use a dark surface with light icons independent of the Vault theme. The customized MainActivity is versioned despite the generated Android tree being ignored; restore it before running Android initialization if the generated tree has been removed. Native device validation remains pending.
+Android targets edge-to-edge and applies system-bar and display-cutout insets to the native activity container, while retaining keyboard insets. System bars use a dark surface with light icons independent of the Vault theme. The customized MainActivity is versioned despite the generated Android tree being ignored; restore it before running Android initialization if the generated tree has been removed.
+
+Issue #40 remains open pending successful CI on the final revision.
