@@ -363,6 +363,11 @@
   padding-top: 0.85rem;
   margin-top: 1.4rem;
 }
+@media (max-width: 36rem) {
+  .work-actions :where(a, button) {
+    padding-inline: 0.55rem;
+  }
+}
 .catalog-form {
   max-width: 54rem;
   margin-inline: auto;

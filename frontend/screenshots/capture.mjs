@@ -24,7 +24,7 @@ const styleDirective = /(?:^|;\s*)style-src [^;]+/;
 if (!styleDirective.test(csp)) throw new Error('Production Tauri CSP must define style-src');
 const suite = process.argv[2] ?? 'all';
 if (!['all', 'catalog', 'profiles', 'responsive', 'pagination', 'creation'].includes(suite))
-  throw new Error('Choose all, catalog, profiles or responsive');
+  throw new Error('Choose all, catalog, profiles, responsive, pagination or creation');
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
 const types = {
@@ -105,27 +105,27 @@ try {
       await page.screenshot({ path: join(output, 'creation-list-wide.png') });
       await page.locator('.catalog-card').first().click();
       await page.locator('.catalog-detail').waitFor();
-      if (await page.getByRole('link', { name: 'Add another work' }).count())
+      if (await page.getByRole('link', { name: 'New work' }).count())
         throw new Error('Action shown during normal detail');
       await page.getByRole('link', { name: 'Edit work' }).click();
       await page.getByRole('button', { name: 'Save work' }).click();
       await page.locator('.catalog-detail').waitFor();
-      if (await page.getByRole('link', { name: 'Add another work' }).count())
+      if (await page.getByRole('link', { name: 'New work' }).count())
         throw new Error('Action shown after edit');
       await page.getByRole('link', { name: /Back to catalog/ }).click();
       await page.getByRole('link', { name: /New work/ }).click();
       await page.getByLabel('Title').fill('Test creation');
       await page.getByRole('button', { name: 'Save work' }).click();
       await page.locator('.catalog-detail').waitFor();
-      await page.getByRole('link', { name: 'Add another work' }).waitFor({ timeout: 5000 });
+      await page.getByRole('link', { name: 'New work' }).waitFor({ timeout: 5000 });
       await page.screenshot({ path: join(output, 'creation-success-detail.png') });
-      await page.getByRole('link', { name: 'Add another work' }).click();
+      await page.getByRole('link', { name: 'New work' }).click();
       await page.getByRole('heading', { name: 'New work' }).waitFor();
       if ((await page.getByLabel('Title').inputValue()) !== '')
         throw new Error('Form is not blank');
       await page.goBack();
       await page.locator('.catalog-detail').waitFor();
-      if (await page.getByRole('link', { name: 'Add another work' }).count())
+      if (await page.getByRole('link', { name: 'New work' }).count())
         throw new Error('Action persisted in history');
     } finally {
       await page.close();

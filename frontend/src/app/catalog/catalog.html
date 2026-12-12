@@ -267,7 +267,7 @@
         <div class="dialog-actions work-actions">
           @if (created) {
             <a class="secondary" routerLink="/catalog/new" queryParamsHandling="preserve"
-              >Add another work</a
+              ><span aria-hidden="true" class="plus">+</span> New work</a
             >
           }
           <button type="button" class="danger" [disabled]="loading()" (click)="confirm.showModal()">
