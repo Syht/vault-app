@@ -27,6 +27,8 @@ Typed Tauri commands use generated ts-rs contracts and the existing profile-cont
 
 At startup, no profiles opens Welcome; a known active profile opens the catalog; one inactive profile is selected before opening the catalog; several inactive profiles open profile selection. Creating the first profile opens the catalog. After a successful work creation, the detail view offers **New work**, leading to a blank form; ordinary detail views and edits do not show it.
 
+L6.6 supersedes the L6.5 startup destination with [My library as home](l6-6-personal-libraries.md).
+
 Desktop pagination estimates capacity from the main area and grid/list mode, debounces resizing, preserves the prior offset when possible and caps requests at 100. Android and narrow screens retain ten works per page. The wide list uses two columns in reading order; smaller screens retain the grouped single-column list. Pagination controls disappear when unnecessary. Theme selection is global. Native selects use local themed chevrons and revert to native appearance in forced colors.
 
 ## Playwright and CSP

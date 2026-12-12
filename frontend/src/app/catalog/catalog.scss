@@ -509,14 +509,20 @@
 .catalog-results li {
   position: relative;
 }
-.catalog-results:not(.grid) li:has(.quick-add) {
-  display: flex;
-  align-items: center;
-  padding-inline-end: 0.4rem;
+.catalog-results.quick-actions:not(.grid) .catalog-card {
+  grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem 1rem;
 }
-.catalog-results:not(.grid) li:has(.quick-add) .catalog-card {
-  flex: 1;
-  min-width: 0;
+.quick-actions:not(.grid) .card-chevron {
+  grid-column: 4;
+}
+.quick-actions:not(.grid) .quick-add {
+  position: absolute;
+  inset-inline-end: 2.45rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+}
+.work-actions button[aria-disabled='true'] {
+  color: var(--muted);
 }
 .quick-add {
   border: 1px solid var(--border);

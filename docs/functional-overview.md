@@ -1,6 +1,6 @@
 # Vault – Functional Overview
 
-> **Status:** Functional target. The Java implementation of Lots 1–5 was retired and remains available as a historical baseline; the Rust/Tauri foundation, SQLite persistence, local profiles and the shared catalog are implemented. Personal libraries are implemented in L6.6 and await Windows acceptance. The following sections describe the functional target for subsequent increments as well. Local profiles below supersede Java account and authentication flows. See the [roadmap](roadmap.md) and [L6.2a](l6-2a-target-architecture.md).
+> **Status:** Functional target. The Java implementation of Lots 1–5 was retired and remains available as a historical baseline; the Rust/Tauri foundation, SQLite persistence, local profiles and the shared catalog are implemented. The owner approved the L6.6 personal library behavior on Windows r3. Final ergonomics and multiplatform validation are pending. The following sections describe the functional target for subsequent increments as well. Local profiles below supersede Java account and authentication flows. See the [roadmap](roadmap.md) and [L6.2a](l6-2a-target-architecture.md).
 
 ## 1. Product Vision
 
@@ -84,6 +84,8 @@ Removing a work from a personal library does not remove it from the shared catal
 The application should therefore distinguish between information describing the work itself and information describing an individual user's relationship with that work.
 
 ### 2.2. Local profiles
+
+My library is the home destination when a profile is active. Creating the first profile, selecting a profile or activating the Vault logo opens My library. The Active profile area opens profile management on desktop and in the mobile menu. Catalog and My library share the device's saved grid or list preference.
 
 Multiple local profiles share one installation's catalog and have separate libraries. Profiles are organizational contexts, not authentication or security boundaries; they have no password or email confirmation, and users may switch freely. When no profile exists, offer creation; remember and reopen the last used profile. If it is unavailable, select the only remaining profile or offer a choice. Confirm deletion, prohibit deleting the last profile and atomically remove its personal data while preserving the shared catalog and other profiles. If the active profile is deleted, transition coherently to a remaining profile. Shared means reflect deleted ratings. See [L6.2a](l6-2a-target-architecture.md) for stale-context protection.
 

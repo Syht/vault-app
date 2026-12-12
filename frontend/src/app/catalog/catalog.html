@@ -2,16 +2,8 @@
   @if (error()) {
     <p role="alert" class="notice" [class.list-message]="view === 'list'">{{ error() }}</p>
   }
-  @if (feedback()) {
-    <p role="status" class="catalog-success" [class.list-message]="view === 'list'">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-        <path d="m8 12 3 3 5-6" />
-      </svg>
-      {{ feedback() }}
-    </p>
-  }
   @if (view === 'list') {
+    <p role="status" class="visually-hidden">{{ quickFeedback() }}</p>
     <div class="catalog-heading">
       <h1>{{ library ? 'My library' : 'Catalog' }}</h1>
       <a
@@ -158,7 +150,7 @@
           <p class="catalog-empty">No works found. Try changing your search or filters.</p>
         }
       }
-      <ul class="catalog-results" [class.grid]="grid">
+      <ul class="catalog-results" [class.grid]="grid" [class.quick-actions]="!library">
         @for (item of page.items; track item.id) {
           <li>
             <a
@@ -352,14 +344,26 @@
               Add to my library
             </button>
           }
+          @if (feedback()) {
+            <p role="status" class="catalog-success">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="m8 12 3 3 5-6" />
+              </svg>
+              {{ feedback() }}
+            </p>
+          }
         </section>
         <section class="detail-section" aria-labelledby="shared-catalog-heading">
           <h2 id="shared-catalog-heading">Shared catalog</h2>
-          @if (item.referenced_by_library) {
-            <p id="delete-restriction">
-              This work cannot be deleted while referenced by a library.
-            </p>
-          }
+          <p
+            #deleteRestriction
+            tabindex="-1"
+            id="delete-restriction"
+            [hidden]="!item.referenced_by_library"
+          >
+            This work cannot be deleted while referenced by a library.
+          </p>
           <div class="dialog-actions work-actions">
             @if (created) {
               <a
@@ -373,9 +377,10 @@
             <button
               type="button"
               class="danger"
-              [disabled]="loading() || item.referenced_by_library"
+              [disabled]="loading()"
+              [attr.aria-disabled]="item.referenced_by_library ? true : null"
               [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
-              (click)="confirm.showModal()"
+              (click)="requestDelete(confirm, deleteRestriction)"
             >
               Delete
             </button>

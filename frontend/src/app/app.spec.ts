@@ -33,6 +33,7 @@ describe('profile management', () => {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), { provide: NativeClient, useValue: native }],
     });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -65,7 +66,7 @@ describe('profile management', () => {
   it('creates the first profile directly from Welcome', async () => {
     native.getProfileState.mockResolvedValue({ profiles: [], active: null });
     native.createProfile.mockResolvedValue(initial);
-    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const navigate = TestBed.inject(Router).navigate;
     const { fixture, view } = await render();
     expect(view.querySelector('h1')?.textContent).toContain('Welcome to Vault');
     expect(view.querySelector('.profile-list')).toBeNull();
@@ -76,8 +77,50 @@ describe('profile management', () => {
     fillAndSubmit(form, ' New ');
     await fixture.whenStable();
     expect(native.createProfile).toHaveBeenCalledWith('New', null);
-    expect(navigate).toHaveBeenCalledWith(['/catalog']);
+    expect(navigate).toHaveBeenCalledWith(['/library']);
     expect(view.querySelector('h1')?.textContent).toContain('Local profiles');
+  });
+
+  it('opens the library only after the selected profile becomes active', async () => {
+    native.getProfileState.mockResolvedValue({ ...initial, active: null });
+    native.selectProfile
+      .mockRejectedValueOnce({ code: 'busy' })
+      .mockResolvedValueOnce({ ...initial, active: aliceContext });
+    const navigate = TestBed.inject(Router).navigate;
+    const { fixture, view } = await render();
+    const select = view.querySelector<HTMLButtonElement>('.profile-select')!;
+    select.click();
+    await fixture.whenStable();
+    expect(view.querySelector('[role="alert"]')?.textContent).toContain('Vault is busy');
+    expect(navigate).not.toHaveBeenCalled();
+
+    select.click();
+    await fixture.whenStable();
+    expect(native.selectProfile).toHaveBeenLastCalledWith('alice', null);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/library']);
+  });
+
+  it('returns to the library when selecting the already active profile', async () => {
+    const navigate = TestBed.inject(Router).navigate;
+    const { fixture, view } = await render();
+    view.querySelector<HTMLButtonElement>('.profile-select[aria-current="true"]')!.click();
+    await fixture.whenStable();
+    expect(native.selectProfile).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/library']);
+  });
+
+  it('does not redirect after leaving profile management during selection', async () => {
+    let resolve!: (state: ProfileState) => void;
+    native.selectProfile.mockReturnValue(new Promise<ProfileState>((done) => (resolve = done)));
+    const navigate = TestBed.inject(Router).navigate;
+    const { fixture, view } = await render();
+    view.querySelector<HTMLButtonElement>('.profile-row:last-child .profile-select')!.click();
+    expect(native.selectProfile).toHaveBeenCalledWith(bob.id, aliceContext);
+    fixture.destroy();
+    resolve({ ...initial, active: { profile_id: bob.id, generation: '2' } });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('creates an additional profile with the current context', async () => {

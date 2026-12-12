@@ -119,8 +119,20 @@ describe('catalog', () => {
     fixture.detectChanges();
     expect(root.querySelector('.catalog-card')?.textContent).toContain('In my library');
     expect(root.querySelector('[aria-label="Add Book to my library"]')).toBeNull();
+    expect(root.querySelector('[role="status"].visually-hidden')?.textContent).toContain(
+      'Existing work added to your library.',
+    );
     expect(root.querySelector<HTMLInputElement>('input[type=search]')?.value).toBe('Book');
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+
+    client.list.mockResolvedValue({ items: [addedWork.media], total: 1 });
+    route.snapshot.queryParamMap = convertToParamMap({ title: 'Book', size: '4' });
+    queryParamMap.next(route.snapshot.queryParamMap);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('[role="status"].visually-hidden')?.textContent).toContain(
+      'Existing work added to your library.',
+    );
   });
 
   it.each([
@@ -151,6 +163,27 @@ describe('catalog', () => {
     fixture.detectChanges();
     expect(root.querySelector('.catalog-card')?.textContent).not.toContain('In my library');
     expect(root.querySelector('[aria-label="Add Book to my library"]:enabled')).not.toBeNull();
+  });
+
+  it('keeps blocked deletion focusable and explains the restriction on activation', async () => {
+    route.snapshot.routeConfig.path = 'catalog/:id';
+    route.snapshot.paramMap = convertToParamMap({ id: work.id });
+    client.get.mockResolvedValue(addedWork.media);
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const button = root.querySelector<HTMLButtonElement>(
+      'button[aria-disabled="true"][aria-describedby="delete-restriction"]',
+    )!;
+    const explanation = root.querySelector('#delete-restriction');
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    button.click();
+    expect(document.activeElement).toBe(explanation);
+    expect(root.querySelector('dialog[open]')).toBeNull();
+    expect(client.delete).not.toHaveBeenCalled();
   });
   it('lists works and restores filters from the route', async () => {
     client.list.mockResolvedValue({ items: [], total: 30 });

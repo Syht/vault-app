@@ -262,11 +262,29 @@ async function checkWebview() {
 
   if (phase === 'restart') {
     await waitFor(
-      () => document.querySelector('main h1')?.textContent.trim() === 'Catalog',
-      null,
-      'Catalog was not the startup screen',
+      (title) =>
+        document.querySelector('main h1')?.textContent.trim() === 'My library' &&
+        [...document.querySelectorAll('main .catalog-results a')].some((link) =>
+          link.textContent.includes(title),
+        ),
+      ownTitle,
+      'My library did not render the persisted work on startup',
     );
-    const catalogUrl = await evaluate(() => location.href);
+    await evaluate(() => document.querySelector('button[aria-label="List view"]').click());
+    assert.equal(
+      await evaluate(() => localStorage.getItem('vault.catalog.layout')),
+      'list',
+      'The list preference was not stored',
+    );
+    await evaluate(() => document.querySelector('nav a[href$="/catalog"]').click());
+    await waitFor(
+      () =>
+        document.querySelector('main h1')?.textContent.trim() === 'Catalog' &&
+        document.querySelector('main .catalog-results:not(.grid)'),
+      null,
+      'Catalog did not share the selected list layout',
+    );
+    const catalogPath = await evaluate(() => location.pathname);
     await waitFor(
       (title) =>
         [...document.querySelectorAll('main button')].some(
@@ -290,7 +308,21 @@ async function checkWebview() {
       originalTitle,
       'Quick add did not refresh membership',
     );
-    assert.equal(await evaluate(() => location.href), catalogUrl, 'Quick add caused navigation');
+    assert.equal(
+      await evaluate(() => location.pathname),
+      catalogPath,
+      'Quick add left the catalog',
+    );
+    assert.ok(
+      await evaluate(() => {
+        const status = document.querySelector('main [role="status"]');
+        return (
+          status?.textContent.includes('Existing work added to your library.') &&
+          status.getBoundingClientRect().height <= 1
+        );
+      }),
+      'The quick add announcement was missing or occupied visible space',
+    );
     await evaluate(async (title) => {
       const invoke = (command, request) =>
         window.__TAURI_INTERNALS__.invoke(command, request === undefined ? {} : { request });
@@ -321,14 +353,27 @@ async function checkWebview() {
     );
     await waitFor(
       () =>
-        document.querySelector('button[aria-describedby="delete-restriction"]')?.disabled &&
+        document
+          .querySelector('button[aria-describedby="delete-restriction"]')
+          ?.matches('[aria-disabled="true"]:enabled') &&
         [...document.querySelectorAll('main button')].some(
           (button) => button.textContent.trim() === 'Remove from my library',
         ),
       null,
       'Personal removal or blocked shared delete was missing',
     );
-    console.log('Real Windows catalog startup, library view and blocked shared delete rendered');
+    const focusedRestriction = await evaluate(() => {
+      const deleteButton = document.querySelector('button[aria-describedby="delete-restriction"]');
+      deleteButton.focus();
+      if (document.activeElement !== deleteButton) return false;
+      deleteButton.click();
+      return (
+        document.activeElement?.id === 'delete-restriction' &&
+        !document.querySelector('main dialog[open]')
+      );
+    });
+    assert.ok(focusedRestriction, 'Blocked delete did not focus its explanation');
+    console.log('Real Windows library startup, shared list layout and blocked delete verified');
   }
   socket.close();
 }

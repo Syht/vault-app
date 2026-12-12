@@ -12,7 +12,7 @@ const assets = resolve(frontend, process.env.VAULT_SCREENSHOT_ASSETS ?? 'dist/va
 const suite = process.argv[2] ?? 'all';
 const output = resolve(
   frontend,
-  suite === 'library' ? '../.agent/screenshots/l6-6/discovery' : '../.agent/screenshots/l6-5',
+  suite === 'library' ? '../.agent/screenshots/l6-6/final' : '../.agent/screenshots/l6-5',
 );
 const {
   app: { security },
@@ -110,13 +110,43 @@ try {
           };
           const addWithoutNavigation = async (title) => {
             const url = page.url();
+            const heading = page.getByRole('heading', { name: 'Catalog' });
+            const top = await heading.evaluate((element) => element.offsetTop);
             const link = page.getByRole('link').filter({ hasText: title });
             const add = page.getByRole('button', { name: `Add ${title} to my library` });
             await add.click();
             await link.getByText('In my library', { exact: true }).waitFor();
             if (page.url() !== url || (await add.count()) !== 0)
               throw new Error(`Quick add for ${title} must update the result without navigating`);
+            const announcement = page
+              .getByRole('status')
+              .filter({ hasText: 'Existing work added' });
+            await announcement.waitFor({ state: 'attached' });
+            if (
+              (await announcement.evaluate((element) => element.offsetHeight)) > 1 ||
+              (await heading.evaluate((element) => element.offsetTop)) !== top
+            )
+              throw new Error('The quick add announcement must not shift the results');
           };
+          const menu = page.locator('.menu-toggle');
+          const switchSection = async (name) => {
+            if (await menu.isVisible()) await menu.click();
+            await page.getByRole('link', { name, exact: true }).click();
+          };
+          const listResults = page.locator('.catalog-results:not(.grid)');
+          const useList = async () => {
+            await page.getByRole('button', { name: 'List view' }).click();
+            await listResults.waitFor();
+          };
+          await page.goto(base);
+          await page.waitForURL(base + 'library');
+          await page.getByRole('heading', { name: 'My library' }).waitFor();
+          await page.locator('.catalog-results.grid .catalog-card').first().waitFor();
+          const mobile = await menu.isVisible();
+          if (mobile) await menu.click();
+          await page.getByRole('link', { name: /Active profile: Camille Martin/ }).waitFor();
+          await capture('active-profile');
+          if (mobile) await page.locator('.menu-close').click();
           await page.goto(base + 'library?empty=1');
           await page.getByText('Your library is empty.', { exact: false }).waitFor();
           await capture('library-empty');
@@ -125,8 +155,7 @@ try {
           await page.goto(base + 'library');
           await page.locator('.catalog-card').first().waitFor();
           await capture('library-grid');
-          await page.getByRole('button', { name: 'List view' }).click();
-          await page.locator('.catalog-results:not(.grid)').waitFor();
+          await useList();
           await capture('library-list');
           await page.getByRole('link', { name: 'Add a work' }).click();
           await page.waitForURL(base + 'library/new');
@@ -138,6 +167,8 @@ try {
           await page.getByText('Work created and added to your library.').waitFor();
           await page.getByRole('link', { name: /Back to my library/ }).click();
           await page.getByRole('link').filter({ hasText: 'New library book' }).waitFor();
+          await switchSection('Catalog');
+          await listResults.locator('.catalog-card').first().waitFor();
 
           await page.goto(base + 'catalog/new');
           await page.getByRole('heading', { name: 'New work' }).waitFor();
@@ -148,16 +179,38 @@ try {
           await page.getByRole('button', { name: 'Add to my library', exact: true }).waitFor();
 
           await page.goto(base + 'catalog');
+          await listResults.locator('.catalog-card').first().waitFor();
+          await page.getByRole('button', { name: 'Grid view' }).click();
+          await page.locator('.catalog-results.grid .catalog-card').first().waitFor();
           await page.getByRole('button', { name: 'Add Archive of Tides to my library' }).waitFor();
           await capture('catalog-quick-add-grid');
           await addWithoutNavigation('Archive of Tides');
-          await page.getByRole('button', { name: 'List view' }).click();
-          await page.locator('.catalog-results:not(.grid)').waitFor();
+          await useList();
+          const alignment = await listResults.locator('li').evaluateAll((rows) =>
+            rows.map((row) => {
+              const edge = row.getBoundingClientRect().right;
+              const chevron = row.querySelector('.card-chevron').getBoundingClientRect();
+              const add = row.querySelector('.quick-add')?.getBoundingClientRect();
+              return {
+                offset: edge - chevron.right,
+                width: chevron.width,
+                overlap: (add?.right ?? 0) > chevron.left,
+              };
+            }),
+          );
+          if (
+            alignment.some(
+              ({ offset, width, overlap }) =>
+                Math.abs(offset - alignment[0].offset) > 1 || !width || overlap,
+            )
+          )
+            throw new Error(
+              `List rows must reserve space for quick add and align chevrons: ${JSON.stringify(alignment)}`,
+            );
           await capture('catalog-quick-add-list');
           await addWithoutNavigation('City of Lanterns');
-          const menu = page.locator('.menu-toggle');
-          if (await menu.isVisible()) await menu.click();
-          await page.getByRole('link', { name: 'My library', exact: true }).click();
+          await switchSection('My library');
+          await listResults.locator('.catalog-card').first().waitFor();
           await page.getByRole('link').filter({ hasText: 'City of Lanterns' }).waitFor();
           await page.getByRole('link').filter({ hasText: 'Archive of Tides' }).click();
           await page.getByRole('button', { name: 'Remove from my library' }).waitFor();
@@ -173,9 +226,15 @@ try {
           await capture('library-removal');
           await page.getByRole('button', { name: 'Remove work', exact: true }).click();
           await page.getByText('Work removed from your library.').waitFor();
-          if (!(await page.getByRole('button', { name: 'Delete', exact: true }).isDisabled())) {
-            throw new Error('The other library must continue to protect the work from deletion');
-          }
+          const blockedDelete = page.locator(
+            'button[aria-disabled="true"][aria-describedby="delete-restriction"]:enabled',
+          );
+          await blockedDelete.focus();
+          await page.keyboard.press('Enter');
+          await page.locator('#delete-restriction:focus').waitFor();
+          if (await page.locator('main dialog[open]').count())
+            throw new Error('Blocked delete must focus its explanation without opening a dialog');
+          await capture('library-delete-blocked');
         } finally {
           await page.close();
         }

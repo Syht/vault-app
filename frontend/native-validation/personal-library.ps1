@@ -44,7 +44,7 @@ function Invoke-ValidationWindow([string] $Phase) {
     $port = $probe.LocalEndpoint.Port
     $probe.Stop()
     $stderr = Join-Path $logs.FullName "$Phase.stderr.txt"
-    $browserProfile = Join-Path $logs.FullName "webview-$Phase"
+    $browserProfile = Join-Path $logs.FullName 'webview'
     $browserOptions = @{
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=$port --no-proxy-server"
         WEBVIEW2_USER_DATA_FOLDER = $browserProfile

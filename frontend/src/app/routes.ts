@@ -12,7 +12,7 @@ export const initialDestination: CanActivateFn = async () => {
     if (!state.active && state.profiles.length === 1) {
       state = await native.selectProfile(state.profiles[0].id, null);
     }
-    return router.parseUrl(state.active ? '/catalog' : '/profiles');
+    return router.parseUrl(state.active ? '/library' : '/profiles');
   } catch {
     return router.parseUrl('/profiles');
   }

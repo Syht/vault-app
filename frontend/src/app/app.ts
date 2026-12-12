@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import {
   afterNextRender,
   Component,
+  DestroyRef,
   inject,
   Injector,
   OnInit,
@@ -22,6 +23,7 @@ import type { Profile, ProfileContext, ProfileState } from './native/generated/c
 })
 export class App implements OnInit {
   private readonly native = inject(NativeClient);
+  private readonly lifetime = inject(DestroyRef);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly pendingTasks = inject(PendingTasks);
@@ -81,13 +83,19 @@ export class App implements OnInit {
     if (!success) return;
     this.name = '';
     dialog?.close();
-    if (firstProfile && this.state()?.active) await this.router.navigate(['/catalog']);
+    if (firstProfile && this.state()?.active) await this.router.navigate(['/library']);
   }
 
   protected async select(profile: Profile): Promise<void> {
-    if (this.state()?.active?.profile_id === profile.id) return;
+    if (this.loading()) return;
     this.openActions.set(null);
-    await this.run(() => this.native.selectProfile(profile.id, this.state()?.active ?? null));
+    const active = this.state()?.active ?? null;
+    if (
+      active?.profile_id === profile.id ||
+      (await this.run(() => this.native.selectProfile(profile.id, active)))
+    ) {
+      await this.router.navigate(['/library']);
+    }
   }
 
   protected avatarInitials(name: string): string {
@@ -185,11 +193,11 @@ export class App implements OnInit {
     this.error.set(null);
     try {
       const state = await operation();
-      if (sequence !== this.sequence) return false;
+      if (this.lifetime.destroyed || sequence !== this.sequence) return false;
       this.state.set(state);
       return true;
     } catch (error: unknown) {
-      if (sequence !== this.sequence) return false;
+      if (this.lifetime.destroyed || sequence !== this.sequence) return false;
       const code =
         typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
       this.error.set(
@@ -209,7 +217,7 @@ export class App implements OnInit {
       );
       return false;
     } finally {
-      if (sequence === this.sequence) this.loading.set(false);
+      if (!this.lifetime.destroyed && sequence === this.sequence) this.loading.set(false);
     }
   }
 }

@@ -18,11 +18,18 @@ describe('application navigation', () => {
     expect(view.querySelector('.sidebar')).toBeNull();
     activeProfile.set({ id: 'a', name: 'Alice', created_at: '' });
     fixture.detectChanges();
-    expect(view.querySelector('.profile-link')?.textContent).toContain('Alice');
+    const profileLink = view.querySelector<HTMLAnchorElement>('.profile-link')!;
+    expect(profileLink.textContent).toContain('Alice');
+    expect(profileLink.getAttribute('aria-label')).toBe('Active profile: Alice. Manage profiles');
+    expect(profileLink.getAttribute('href')).toBe('/profiles');
+    expect(profileLink.querySelector('.profile-chevron')).toBeTruthy();
+    expect(
+      Array.from(view.querySelectorAll('.shell-brand'), (link) => link.getAttribute('href')),
+    ).toEqual(['/library', '/library']);
     const links = Array.from(view.querySelectorAll('.sidebar nav a')).map((link) =>
       link.textContent?.trim(),
     );
-    expect(links).toEqual(['My library', 'Catalog', 'Profiles']);
+    expect(links).toEqual(['My library', 'Catalog']);
     await fixture.whenStable();
     const button = view.querySelector<HTMLButtonElement>('.menu-toggle')!;
     button.closest('header')!.style.display = 'flex';
@@ -42,6 +49,15 @@ describe('application navigation', () => {
     await fixture.whenStable();
     expect(focusSpy).toHaveBeenCalled();
     expect(document.activeElement).toBe(button);
+
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    button.click();
+    fixture.detectChanges();
+    profileLink.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(navigate.mock.calls[0]?.[0].toString()).toBe('/profiles');
   });
   it('switches the same global theme from the desktop and mobile headers', () => {
     const root = document.documentElement;

@@ -40,7 +40,7 @@
         </svg>
       </button>
       <a
-        routerLink="/catalog"
+        routerLink="/library"
         [attr.inert]="native.profilePending() ? '' : null"
         class="shell-brand"
         (click)="closeMenu()"
@@ -66,7 +66,7 @@
     >
       <div class="sidebar-heading">
         <a
-          routerLink="/catalog"
+          routerLink="/library"
           [attr.inert]="native.profilePending() ? '' : null"
           class="shell-brand desktop-brand"
           (click)="closeMenu()"
@@ -91,7 +91,12 @@
         [attr.inert]="native.profilePending() ? '' : null"
         [attr.aria-busy]="native.profilePending()"
       >
-        <a routerLink="/library" routerLinkActive="active" ariaCurrentWhenActive="page">
+        <a
+          routerLink="/library"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          (click)="closeMenu()"
+        >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M4 4h4v16H4zm5 0h4v16H9zm5 1 4-1 4 15-4 1z" />
           </svg>
@@ -106,21 +111,14 @@
             <path d="M4 5h16v14H4zM8 5v14m4-14v14" /></svg
           ><span>Catalog</span></a
         >
-        <a
-          routerLink="/profiles"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          (click)="closeMenu()"
-          ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-            <circle cx="12" cy="8" r="3.5" />
-            <path d="M5 20v-1a7 7 0 0 1 14 0v1Z" /></svg
-          ><span>Profiles</span></a
-        >
       </nav>
       <div class="sidebar-bottom">
         <a
           routerLink="/profiles"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
           class="profile-link"
+          [attr.aria-label]="'Active profile: ' + profile.name + '. Manage profiles'"
           [attr.inert]="native.profilePending() ? '' : null"
           (click)="closeMenu()"
           ><span class="profile-avatar" aria-hidden="true">{{
@@ -128,8 +126,15 @@
           }}</span
           ><span class="profile-copy"
             ><small>Active profile</small><strong>{{ profile.name }}</strong></span
-          ></a
-        >
+          ><svg
+            class="profile-chevron"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            aria-hidden="true"
+          >
+            <path d="m9 6 6 6-6 6" /></svg
+        ></a>
       </div>
     </aside>
   }

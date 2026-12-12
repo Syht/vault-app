@@ -27,6 +27,7 @@ import { NativeClient } from '../native/native-client';
 import { PendingIndicator } from '../pending-indicator';
 import { MediaPortrait } from './media-portrait';
 import { CatalogClient } from './catalog-client';
+import { CatalogLayoutPreference } from './catalog-layout-preference';
 
 type Field = {
   key: string;
@@ -116,6 +117,8 @@ const fields: Record<MediaType, Field[]> = {
 export class Catalog implements OnInit, OnDestroy {
   private readonly native = inject(NativeClient);
   private contextKey = '';
+  private readonly layout = inject(CatalogLayoutPreference);
+  protected readonly quickFeedback = signal('');
   protected readonly feedback = signal('');
   protected library = false;
   protected readonly pendingAdds = signal(new Set<string>());
@@ -136,6 +139,7 @@ export class Catalog implements OnInit, OnDestroy {
       if (current !== this.contextKey) {
         this.contextKey = current;
         this.pendingAdds.set(new Set());
+        this.quickFeedback.set('');
         this.cancelTitleSearch();
         untracked(() => void this.loadRoute(false));
       }
@@ -158,7 +162,9 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly results = signal<CatalogPage | null>(null);
   protected readonly media = signal<Media | null>(null);
   protected view: 'list' | 'detail' | 'new' | 'edit' = 'list';
-  protected grid = true;
+  protected get grid(): boolean {
+    return this.layout.grid();
+  }
   protected filtersOpen = false;
   protected genreSearch = '';
   protected query: CatalogQuery = {
@@ -317,7 +323,7 @@ export class Catalog implements OnInit, OnDestroy {
   }
   protected setGrid(grid: boolean): void {
     if (this.grid === grid) return;
-    this.grid = grid;
+    this.layout.setGrid(grid);
     this.scheduleResize();
   }
   private readonly scheduleResize = (): void => {
@@ -602,9 +608,18 @@ export class Catalog implements OnInit, OnDestroy {
       if (operation === this.sequence) this.loading.set(false);
     }
   }
+  protected requestDelete(dialog: HTMLDialogElement, restriction: HTMLElement): void {
+    if (this.loading()) return;
+    if (this.media()?.referenced_by_library) {
+      restriction.focus();
+    } else {
+      dialog.showModal();
+    }
+  }
+
   protected async remove(dialog: HTMLDialogElement): Promise<void> {
     const id = this.media()?.id;
-    if (!id || this.loading()) return;
+    if (!id || this.loading() || this.media()?.referenced_by_library) return;
     const operation = this.sequence;
     dialog.close();
     this.loading.set(true);
@@ -652,7 +667,7 @@ export class Catalog implements OnInit, OnDestroy {
       !this.library &&
       this.pendingAdds().has(item.id);
     this.error.set('');
-    this.feedback.set('');
+    this.quickFeedback.set('');
     try {
       const result = await this.client.add(item.id, expected);
       if (current()) {
@@ -668,7 +683,7 @@ export class Catalog implements OnInit, OnDestroy {
           // A new filter or page may have read the catalog before the addition committed.
           void this.loadRoute(false);
         }
-        this.feedback.set(this.addedMessage(result.outcome));
+        this.quickFeedback.set(this.addedMessage(result.outcome));
       }
     } catch (error: unknown) {
       if (current()) this.fail(error);

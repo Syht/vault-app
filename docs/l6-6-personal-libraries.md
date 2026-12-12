@@ -1,12 +1,12 @@
 # L6.6 — Personal libraries
 
-L6.6 (#41) adds a separate local library for each profile. The shared catalog remains the startup screen. A work can belong to several libraries and appears at most once in each.
+L6.6 (#41) adds a separate local library for each profile. **My library** is the home screen after startup with an active profile, first profile creation, profile selection or activation of the Vault logo. Welcome and profile selection remain available when needed. Profile management is accessible from **Active profile** in the sidebar and the mobile menu. The home destination may be revisited in L6.9. A work can belong to several libraries and appears at most once in each.
 
 **New work** in Catalog and **Add a work** in My library open the same manual form directly. Catalog saves only the shared work. My library creates or reuses the work and adds it to the active profile in one transaction. These entry points will also open the shared discovery and preview flow once providers are available.
 
-To find an existing work, search Catalog. Each grid card and list row offers a quick add button that stays on the results page. After adding, the work displays **In my library** for the active profile. The detail also offers add and confirmed removal, separately from shared catalog actions. A work referenced by any library has a disabled catalog delete action and an explanation. Removing a work from a library leaves the shared work available.
+To find an existing work, search Catalog. Each grid card and list row offers a quick add button that stays on the results page. In list view the button sits before the chevron and its slot remains reserved after addition. The result displays **In my library** and is announced to assistive technology. Details offer add and confirmed removal, with feedback next to the personal action. When a library references a work, the catalog delete action remains keyboard focusable, announces the restriction and cannot open the confirmation or issue a delete command. Removing a work from a library leaves the shared work available.
 
-Adding returns one of three outcomes: created a work and added it, reused an existing work and added it, or found the association already present. The latter two preserve all shared metadata. Grid and list layouts, title search, type filtering and responsive pagination reuse the catalog presentation.
+Adding returns one of three outcomes: created a work and added it, reused an existing work and added it, or found the association already present. The latter two preserve all shared metadata. Catalog and My library share one grid/list preference that persists across restarts independently of the active profile. Title search, type filtering and responsive pagination reuse the catalog presentation.
 
 ## Persistence and context
 
@@ -22,10 +22,15 @@ The [Windows native regression runner](../frontend/native-validation/personal-li
 
 ## Windows acceptance
 
-1. Start Vault, create two profiles, and verify that Catalog is the startup destination after restart.
+The owner confirmed all 56 native Windows r3 checks and approved the L6.6 business behavior on 13 December 2026. The final ergonomics round has its own acceptance checks. Final multiplatform validation follows approval of that round.
+
+The r4 release build and isolated native smoke test passed on Windows. The smoke test verified My library at startup, the list preference after restart and in Catalog, quick add through the real IPC bridge, focus on the blocked delete explanation and SQLite integrity. The browser suite also exercised keyboard activation with Enter and verified that the list action keeps its reserved space.
+
+1. Start Vault, create two profiles, and verify that My library opens after first creation, profile selection and restart. Check the Vault logo and the Active profile link on both menu layouts.
 2. Create a work from **Catalog → New work** and check that it is absent from the library. Add it using the quick action in the grid, verify that the page stays open and check the membership marker and global delete restriction. Repeat with another work in list view.
 3. Use **My library → Add a work** to open the form directly. Create a work, then submit an identical identity with different metadata. Check the outcomes and confirm the original work remains intact.
 4. Switch profiles. Verify that membership changes and that the global delete restriction remains. Add the same work in the other library, remove it from the first, then delete the second profile and confirm the shared work remains.
 5. Check list and grid, type filtering, literal search, pagination, confirmations and both themes.
+6. Change the layout in Catalog and confirm it follows in My library and survives restart and profile selection. Add a work in list view and check that the chevron stays in place. Focus a blocked Delete button with the keyboard and activate it to read the explanation.
 
-Run the browser capture suite with `npm --prefix frontend run screenshots -- library` after building Angular. Captures are saved under `.agent/screenshots/l6-6/discovery/`. The suite simulates IPC and does not validate Tauri or SQLite. Final multiplatform validation follows Windows interface approval.
+Run the browser capture suite with `npm --prefix frontend run screenshots -- library` after building Angular. Captures are saved under `.agent/screenshots/l6-6/final/`. The suite simulates IPC and does not validate Tauri or SQLite.
