@@ -352,7 +352,7 @@ The local catalog and personal libraries must remain independent of those servic
 
 ## 7. Target Platforms and Data Isolation
 
-The approved standalone target is Windows, Linux and Android. Lot 6 validates parity on all three platforms; Lot 8 covers further Android adaptations and delivery. Each installation owns its local data and supports offline core workflows. Profiles on an installation share the catalog but have independent personal libraries; they do not prevent another person using the installation from accessing those libraries. Separate installations do not synchronize automatically. Rust, Tauri and SQLite are implemented for the foundation and local profiles; the remaining domain features are planned.
+The approved standalone target is Windows, Linux and Android. Lot 6 validates parity on all three platforms; Lot 8 covers further Android adaptations and delivery. Each installation owns its local data and supports offline core workflows. Profiles on an installation share the catalog but have independent personal libraries; they do not prevent another person using the installation from accessing those libraries. Separate installations do not synchronize automatically. Rust, Tauri and SQLite implement the foundation, local profiles and shared six-type catalog; personal libraries and later domain features remain planned.
 
 ---
 
@@ -423,4 +423,4 @@ A user can remove a work from their library, which ends their personal tracking 
 
 ## 10. Current Project State
 
-Lots 1–5 delivered the Java/Spring Boot, Angular and PostgreSQL behavioral baseline, including catalog, libraries, covers, dashboard and external providers. That code was retired in L6.3a and remains available in the historical reference. The Rust/Tauri foundation and SQLite-backed local profiles are complete; the remaining functional reconstruction is not yet implemented. L6.2a and L6.2b define the target and reconstruction plan; see the [roadmap](roadmap.md) for progress. Portable exchange, backup, restoration and synchronization are outside Lot 6.
+Lots 1–5 delivered the Java/Spring Boot, Angular and PostgreSQL behavioral baseline, including catalog, libraries, covers, dashboard and external providers. That code was retired in L6.3a and remains available in the historical reference. The Rust/Tauri foundation, SQLite-backed local profiles and shared six-type catalog are complete; personal libraries and later functional reconstruction are not yet implemented. L6.2a and L6.2b define the target and reconstruction plan; see the [roadmap](roadmap.md) for progress. Portable exchange, backup, restoration and synchronization are outside Lot 6.

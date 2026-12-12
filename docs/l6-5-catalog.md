@@ -39,7 +39,7 @@ The fixtures simulate IPC and use demonstration data; browser results do not val
 
 The preceding implementation passed 22 Rust core tests and 7 Tauri tests (one subprocess helper ignored directly and invoked by its parent), workspace Clippy, rustfmt and generated contract drift checks. The final frontend corrections passed the production build, 38 Vitest tests, lint, formatting and the targeted Playwright creation journey with simulated IPC and CSP. That journey covers creation, the subsequent blank form, and absence of the action on ordinary viewing, editing and history return. Responsive browser checks and independent targeted reviews passed. These results are reused from their respective tested revisions; Rust code was unchanged by the later frontend work.
 
-The owner reports all 58 manual acceptance scenarios passed on Windows, Linux/WSLg and Android on the earlier L6.5 artifacts. The owner subsequently approved the ergonomic and graphical improvements, including consecutive creation and wide-list borders, in native Windows. The owner subsequently reports that all 16 complementary scenarios passed on Linux/WSLg and Android. The final Android system-bar and action-label changes require a targeted native check.
+The owner reports all 58 manual acceptance scenarios passed on Windows, Linux/WSLg and Android on the earlier L6.5 artifacts. The owner subsequently approved the ergonomic and graphical improvements, including consecutive creation and wide-list borders, in native Windows. The owner subsequently reports that all 16 complementary scenarios passed on Linux/WSLg and Android.
 
 The owner confirmed the final Android action, system-bar rendering and application behavior. The complete L6.5 manual acceptance is approved. Preserve existing v2 data. WSLg is not native Linux/Wayland qualification.
 
@@ -47,4 +47,4 @@ Known limitations: ts-rs warns that it ignores serde `deny_unknown_fields` while
 
 Android targets edge-to-edge and applies system-bar and display-cutout insets to the native activity container, while retaining keyboard insets. System bars use a dark surface with light icons independent of the Vault theme. The customized MainActivity is versioned despite the generated Android tree being ignored; restore it before running Android initialization if the generated tree has been removed.
 
-Issue #40 remains open pending successful CI on the final revision.
+L6.5 is complete. Foundation validation [run 48981609156](https://github.com/Syht/vault-app/actions/runs/48981609156) passed on application revision `0844c159ffbf29c56e1760e669aefaaffe1b85cc`. The subsequent closure edits are documentation-only.
