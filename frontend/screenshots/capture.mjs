@@ -23,7 +23,7 @@ if (
 const styleDirective = /(?:^|;\s*)style-src [^;]+/;
 if (!styleDirective.test(csp)) throw new Error('Production Tauri CSP must define style-src');
 const suite = process.argv[2] ?? 'all';
-if (!['all', 'catalog', 'profiles', 'responsive', 'pagination'].includes(suite))
+if (!['all', 'catalog', 'profiles', 'responsive', 'pagination', 'creation'].includes(suite))
   throw new Error('Choose all, catalog, profiles or responsive');
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -71,7 +71,66 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'pagination') {
+  if (suite === 'creation') {
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    try {
+      await page.addInitScript(catalogFixture);
+      await page.goto(base + 'catalog?many=1');
+      await page.locator('.catalog-card').first().waitFor();
+      await page.getByLabel('List view').click();
+      await page.waitForTimeout(700);
+      const bordersValid = await page.locator('.catalog-results:not(.grid) li').evaluateAll(
+        (rows) =>
+          rows.length > 1 &&
+          rows.every((row) => {
+            const style = getComputedStyle(row);
+            const link = getComputedStyle(row.querySelector('.catalog-card'));
+            return (
+              [
+                style.borderTopWidth,
+                style.borderRightWidth,
+                style.borderBottomWidth,
+                style.borderLeftWidth,
+              ].every((width) => width === '1px') &&
+              [
+                link.borderTopLeftRadius,
+                link.borderTopRightRadius,
+                link.borderBottomRightRadius,
+                link.borderBottomLeftRadius,
+              ].every((radius) => parseFloat(radius) > 0)
+            );
+          }),
+      );
+      if (!bordersValid) throw new Error('List rows must have complete borders and rounded links');
+      await page.screenshot({ path: join(output, 'creation-list-wide.png') });
+      await page.locator('.catalog-card').first().click();
+      await page.locator('.catalog-detail').waitFor();
+      if (await page.getByRole('link', { name: 'Add another work' }).count())
+        throw new Error('Action shown during normal detail');
+      await page.getByRole('link', { name: 'Edit work' }).click();
+      await page.getByRole('button', { name: 'Save work' }).click();
+      await page.locator('.catalog-detail').waitFor();
+      if (await page.getByRole('link', { name: 'Add another work' }).count())
+        throw new Error('Action shown after edit');
+      await page.getByRole('link', { name: /Back to catalog/ }).click();
+      await page.getByRole('link', { name: /New work/ }).click();
+      await page.getByLabel('Title').fill('Test creation');
+      await page.getByRole('button', { name: 'Save work' }).click();
+      await page.locator('.catalog-detail').waitFor();
+      await page.getByRole('link', { name: 'Add another work' }).waitFor({ timeout: 5000 });
+      await page.screenshot({ path: join(output, 'creation-success-detail.png') });
+      await page.getByRole('link', { name: 'Add another work' }).click();
+      await page.getByRole('heading', { name: 'New work' }).waitFor();
+      if ((await page.getByLabel('Title').inputValue()) !== '')
+        throw new Error('Form is not blank');
+      await page.goBack();
+      await page.locator('.catalog-detail').waitFor();
+      if (await page.getByRole('link', { name: 'Add another work' }).count())
+        throw new Error('Action persisted in history');
+    } finally {
+      await page.close();
+    }
+  } else if (suite === 'pagination') {
     for (const [label, width, height] of [
       ['desktop', 1280, 900],
       ['wide', 1920, 1080],

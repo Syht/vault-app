@@ -179,6 +179,21 @@ export function initializeFixture() {
           if (!work) throw { code: 'missing_media' };
           return structuredClone(work);
         }
+        case 'create_media': {
+          const work = {
+            id: '00000000-0000-4000-8000-000000000999',
+            created_at: '2026-12-01T10:00:00Z',
+            input: structuredClone(args.request.input),
+          };
+          works.push(work);
+          return structuredClone(work);
+        }
+        case 'update_media': {
+          const work = works.find(({ id }) => id === args.request.id);
+          if (!work) throw { code: 'missing_media' };
+          work.input = structuredClone(args.request.input);
+          return structuredClone(work);
+        }
         default:
           unexpected.push(command);
           throw new Error('Unexpected mock IPC call: ' + command);

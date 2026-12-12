@@ -349,7 +349,7 @@ export class Catalog implements OnInit, OnDestroy {
             : 'list';
     this.error.set('');
     this.created =
-      this.view === 'detail' && this.router.getCurrentNavigation()?.extras.info === 'created';
+      this.view === 'detail' && this.router.lastSuccessfulNavigation()?.extras.info === 'created';
     this.media.set(null);
     this.genreSearch = '';
     const seq = ++this.sequence;

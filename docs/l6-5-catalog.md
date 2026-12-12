@@ -106,3 +106,9 @@ The owner reports that all 58 manual acceptance scenarios passed on Windows, Lin
 The new frontend routes startup according to profile state and offers another blank creation after a successful creation. Desktop catalog pagination estimates visible capacity from the main area and view mode, debounces resizing, keeps the prior offset when possible and caps requests at 100. Android and narrow screens retain ten items. Pagination controls and the wide list layout were adjusted. Earlier owner acceptance does not cover these changes.
 
 The frontend build, 38 tests, lint, formatting and targeted CSP-simulated Playwright captures passed. Captures `pagination-{desktop,wide,mobile}-{grid,list}.png` use 76 demonstration works and simulated IPC. Independent review approved after corrections. Windows debug custom-protocol was rebuilt; native owner acceptance of the new revision and subsequent Linux/Android rebuilds remain pending. The known ts-rs warning remains.
+
+### Final ergonomic corrections
+
+The owner approved the ergonomic changes after Windows review, except for consecutive creation and wide-list borders. The detail component previously read `getCurrentNavigation()` after navigation had completed and received null; it now reads transient information from the last successful navigation. The wide list gives each card four rounded corners while retaining grouped single-column styling.
+
+The production frontend build, 38 tests, lint, formatting and targeted Playwright creation journey passed. The browser test uses simulated IPC and CSP; it checks normal viewing, editing, creation, a blank subsequent form and history navigation. Two-column border assertions passed. Captures are `.agent/screenshots/l6-5/creation-success-detail.png` and `creation-list-wide.png`. Windows debug was rebuilt; native owner verification is pending, and Linux/Android remain on earlier artifacts.

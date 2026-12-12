@@ -274,6 +274,9 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
+  .catalog-page:not(.mobile-device) .catalog-results:not(.grid) .catalog-card {
+    border-radius: var(--radius);
+  }
   .catalog-results:not(.grid) .catalog-card:focus-visible {
     outline-offset: -2px;
   }
