@@ -92,3 +92,7 @@ Production frontend build, 31 Vitest tests, lint and formatting passed. Versione
 ### Native select chevrons
 
 Catalog selects retain native HTML behavior with locally served themed SVG background chevrons and restored native appearance in forced-colors mode. The production CSP is unchanged. Frontend build, lint, formatting and Playwright screenshot suite under simulated CSP/IPC passed; native Windows debug was rebuilt. Verify native rendering and forced-colors behavior during owner acceptance.
+
+### Final native acceptance restart
+
+The owner definitively approved the interface. Windows debug was retained; Linux WSL release and Android ARM64 debug APK were rebuilt with the approved frontend. The `main-6YPJQUZK.js` marker was verified in both desktop binaries and the APK ARM64 library. An isolated WSL launch created a SQLite file and remained running until the 12-second timeout; Mesa/EGL reported graphics initialization warnings. No visual journey or profile selection was verified in this run. Prior Windows owner confirmation and earlier isolated database checks remain as recorded above; browser captures use simulated IPC. Android symlink fallback and ts-rs warnings remain known. No user database was accessed.
