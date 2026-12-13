@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   CatalogPage,
   CatalogQuery,
+  LibraryQuery,
+  TrackingChange,
   Media,
   MediaInput,
   ProfileContext,
@@ -25,10 +27,7 @@ export class CatalogClient {
   delete(id: string): Promise<void> {
     return invoke('delete_media', { request: { id } });
   }
-  listLibrary(
-    query: Pick<CatalogQuery, 'title' | 'media_type' | 'page' | 'size'>,
-    expected: ProfileContext,
-  ): Promise<CatalogPage> {
+  listLibrary(query: LibraryQuery, expected: ProfileContext): Promise<CatalogPage> {
     return invoke('list_library', { request: { query, expected } });
   }
   add(id: string, expected: ProfileContext): Promise<LibraryAddResult> {
@@ -39,6 +38,13 @@ export class CatalogClient {
   }
   removeFromLibrary(id: string, expected: ProfileContext): Promise<void> {
     return invoke('remove_from_library', { request: { id, expected } });
+  }
+  updateTracking(
+    entry_id: string,
+    expected: ProfileContext,
+    change: TrackingChange,
+  ): Promise<Media> {
+    return invoke('update_library_tracking', { request: { entry_id, expected, change } });
   }
   genres(): Promise<string[]> {
     return invoke('list_genres');

@@ -4,7 +4,10 @@ use rusqlite::Connection;
 use uuid::Uuid;
 
 use super::*;
-use crate::catalog::{LibraryAddOutcome, MediaDetails, MediaType, ReleaseState, store as catalog};
+use crate::catalog::{
+    ConsumptionStatus, LibraryAddOutcome, MediaDetails, MediaType, ReleaseState, TrackingProgress,
+    store as catalog,
+};
 
 struct TestDatabase {
     directory: PathBuf,
@@ -145,9 +148,346 @@ fn library_query() -> LibraryQuery {
     LibraryQuery {
         title: None,
         media_type: None,
+        status: None,
         page: 0,
         size: 10,
     }
+}
+
+fn create_entry(profiles: &Profiles, context: &ProfileContext, input: MediaInput) -> Media {
+    catalog_job(profiles, |reply| {
+        Job::CreateAndAddToLibrary(Box::new(input), context.clone(), reply)
+    })
+    .unwrap()
+    .media
+}
+
+fn track(
+    profiles: &Profiles,
+    context: &ProfileContext,
+    entry: &Media,
+    change: TrackingChange,
+) -> Result<Media, CatalogError> {
+    catalog_job(profiles, |reply| {
+        Job::UpdateLibraryTracking(
+            entry.my_tracking.as_ref().unwrap().entry_id.clone(),
+            context.clone(),
+            change,
+            reply,
+        )
+    })
+}
+
+#[test]
+fn tracking_uses_type_specific_positions_and_keeps_fields_independent() {
+    use ConsumptionStatus::{Dropped, Finished, InProgress, ToConsume};
+    use TrackingProgress::{Chapter, Episode, Page, Volume};
+
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let context = create(&profiles, "Owner", None).unwrap().active.unwrap();
+    for (kind, position, invalid) in [
+        ("BOOK", Some(Page { page: i32::MAX }), Page { page: 0 }),
+        ("COMICS", Some(Volume { volume: 2 }), Page { page: 1 }),
+        (
+            "MANGA",
+            Some(Chapter { chapter: 10 }),
+            Chapter { chapter: -1 },
+        ),
+        (
+            "ANIME",
+            Some(Episode {
+                season: 2,
+                episode: 17,
+            }),
+            Episode {
+                season: 0,
+                episode: 17,
+            },
+        ),
+        (
+            "SERIES",
+            Some(Episode {
+                season: 1,
+                episode: 3,
+            }),
+            Episode {
+                season: 1,
+                episode: 0,
+            },
+        ),
+        ("FILM", None, Volume { volume: 1 }),
+    ] {
+        let mut input = work(kind, kind);
+        if let MediaDetails::Book { page_count, .. } = &mut input.details {
+            *page_count = Some(3);
+        }
+        let entry = create_entry(&profiles, &context, input);
+        let initial = entry.my_tracking.as_ref().unwrap();
+        assert_eq!(initial.status, ToConsume);
+        assert!(initial.progress.is_none() && initial.rating_half_points.is_none());
+        assert_eq!(entry.average_rating_hundredths, None);
+
+        assert_eq!(
+            track(
+                &profiles,
+                &context,
+                &entry,
+                TrackingChange::Rating {
+                    rating_half_points: Some(21)
+                }
+            ),
+            Err(CatalogError::InvalidField("rating_half_points"))
+        );
+        let rated = track(
+            &profiles,
+            &context,
+            &entry,
+            TrackingChange::Rating {
+                rating_half_points: Some(17),
+            },
+        )
+        .unwrap();
+        assert_eq!(rated.average_rating_hundredths, Some(850));
+        let positioned = track(
+            &profiles,
+            &context,
+            &entry,
+            TrackingChange::Progress { progress: position },
+        )
+        .unwrap();
+        let personal = positioned.my_tracking.unwrap();
+        assert_eq!(personal.progress, position);
+        assert_eq!(personal.rating_half_points, Some(17));
+        assert_eq!(
+            track(
+                &profiles,
+                &context,
+                &entry,
+                TrackingChange::Progress {
+                    progress: Some(invalid)
+                }
+            ),
+            Err(CatalogError::InvalidField("progress"))
+        );
+        for status in [Finished, Dropped, InProgress, ToConsume, Finished] {
+            let updated = track(
+                &profiles,
+                &context,
+                &entry,
+                TrackingChange::Status { status },
+            )
+            .unwrap();
+            let personal = updated.my_tracking.unwrap();
+            assert_eq!(personal.status, status);
+            assert_eq!(personal.progress, position);
+            assert_eq!(personal.rating_half_points, Some(17));
+        }
+        let repeated = catalog_job(&profiles, |reply| {
+            Job::AddToLibrary(entry.id.clone(), context.clone(), reply)
+        })
+        .unwrap();
+        assert_eq!(repeated.outcome, LibraryAddOutcome::AlreadyPresent);
+        assert_eq!(
+            repeated.media.my_tracking.as_ref().unwrap().entry_id,
+            initial.entry_id
+        );
+        assert_eq!(
+            repeated.media.my_tracking.as_ref().unwrap().progress,
+            position
+        );
+
+        let cleared = track(
+            &profiles,
+            &context,
+            &entry,
+            TrackingChange::Progress { progress: None },
+        )
+        .unwrap();
+        let personal = cleared.my_tracking.unwrap();
+        assert_eq!(personal.progress, None);
+        assert_eq!(personal.status, Finished);
+        assert_eq!(personal.rating_half_points, Some(17));
+    }
+    profiles.shutdown().unwrap();
+}
+
+#[test]
+fn aggregate_is_shared_but_tracking_is_bound_to_profile_and_entry_lifetime() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let a = create(&profiles, "A", None).unwrap().active.unwrap();
+    let entry = create_entry(&profiles, &a, work("Dune", "BOOK"));
+    let get = || catalog_job(&profiles, |reply| Job::GetMedia(entry.id.clone(), reply)).unwrap();
+    let add = |context: &ProfileContext| {
+        catalog_job(&profiles, |reply| {
+            Job::AddToLibrary(entry.id.clone(), context.clone(), reply)
+        })
+        .unwrap()
+        .media
+    };
+    let rate = |context: &ProfileContext, media: &Media, rating_half_points| {
+        track(
+            &profiles,
+            context,
+            media,
+            TrackingChange::Rating { rating_half_points },
+        )
+    };
+
+    rate(&a, &entry, Some(10)).unwrap();
+    let mut previous = a.clone();
+    for (name, rating) in [("B", 10), ("C", 10), ("D", 11)] {
+        let context = create(&profiles, name, Some(previous))
+            .unwrap()
+            .active
+            .unwrap();
+        let own = add(&context);
+        assert_eq!(own.my_tracking.as_ref().unwrap().rating_half_points, None);
+        rate(&context, &own, Some(rating)).unwrap();
+        previous = context;
+    }
+    let d = previous;
+    assert_eq!(get().average_rating_hundredths, Some(513));
+    let e = create(&profiles, "E", Some(d.clone()))
+        .unwrap()
+        .active
+        .unwrap();
+    let own = add(&e);
+    assert_eq!(own.average_rating_hundredths, Some(513));
+    assert_eq!(
+        rate(&e, &entry, Some(20)),
+        Err(CatalogError::MissingLibraryEntry)
+    );
+    let a_again = select(&profiles, &a, Some(e.clone()))
+        .unwrap()
+        .active
+        .unwrap();
+    assert_eq!(
+        rate(&a, &entry, Some(20)),
+        Err(CatalogError::Storage(ProfileError::StaleContext))
+    );
+    assert_eq!(get().my_tracking.unwrap().rating_half_points, Some(10));
+
+    assert_eq!(
+        rate(&a_again, &entry, None)
+            .unwrap()
+            .average_rating_hundredths,
+        Some(517)
+    );
+    rate(&a_again, &entry, Some(10)).unwrap();
+    catalog_job(&profiles, |reply| {
+        Job::RemoveFromLibrary(entry.id.clone(), a_again.clone(), reply)
+    })
+    .unwrap();
+    assert_eq!(get().average_rating_hundredths, Some(517));
+    let fresh = add(&a_again);
+    assert_ne!(fresh.my_tracking, entry.my_tracking);
+    assert_eq!(fresh.my_tracking.unwrap().rating_half_points, None);
+    assert_eq!(
+        rate(&a_again, &entry, Some(20)),
+        Err(CatalogError::MissingLibraryEntry)
+    );
+    delete(&profiles, &d, Some(a_again), true).unwrap();
+    assert_eq!(get().average_rating_hundredths, Some(500));
+
+    profiles.shutdown().unwrap();
+    let reopened = database.start().unwrap();
+    let current = catalog_job(&reopened, |reply| Job::GetMedia(entry.id, reply)).unwrap();
+    assert_eq!(current.average_rating_hundredths, Some(500));
+    assert_eq!(current.my_tracking.unwrap().rating_half_points, None);
+    reopened.shutdown().unwrap();
+}
+
+#[test]
+fn queued_updates_keep_distinct_fields_and_status_filtered_pages_project_related_data() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let context = create(&profiles, "A", None).unwrap().active.unwrap();
+    let entry = create_entry(&profiles, &context, work("Beta %_ title", "BOOK"));
+    let second = create_entry(
+        &profiles,
+        &context,
+        MediaInput {
+            genres: vec!["SCI-FI".into(), "ACTION".into()],
+            ..work("Alpha %_ title", "BOOK")
+        },
+    );
+    create_entry(&profiles, &context, work("Gamma %_ title", "BOOK"));
+    let status_change = TrackingChange::Status {
+        status: ConsumptionStatus::InProgress,
+    };
+    track(&profiles, &context, &second, status_change).unwrap();
+
+    let (entered, entered_rx) = mpsc::channel();
+    let (resume, resume_rx) = mpsc::channel();
+    let paused = profiles
+        .submit(Request::Pause {
+            entered,
+            resume: resume_rx,
+        })
+        .unwrap();
+    entered_rx.recv().unwrap();
+    let mut pending = Vec::new();
+    for change in [
+        status_change,
+        TrackingChange::Progress {
+            progress: Some(TrackingProgress::Page { page: 245 }),
+        },
+        TrackingChange::Rating {
+            rating_half_points: Some(19),
+        },
+    ] {
+        let (reply, result) = oneshot::channel();
+        profiles
+            .admit(Job::UpdateLibraryTracking(
+                entry.my_tracking.as_ref().unwrap().entry_id.clone(),
+                context.clone(),
+                change,
+                reply,
+            ))
+            .unwrap();
+        pending.push(result);
+    }
+    resume.send(()).unwrap();
+    paused.blocking_recv().unwrap().unwrap();
+    for result in pending {
+        result.blocking_recv().unwrap().unwrap();
+    }
+    let page = |page, size| {
+        catalog_job(&profiles, |reply| {
+            Job::ListLibrary(
+                LibraryQuery {
+                    title: Some("%_".into()),
+                    media_type: Some(MediaType::Book),
+                    status: Some(ConsumptionStatus::InProgress),
+                    page,
+                    size,
+                },
+                context.clone(),
+                reply,
+            )
+        })
+        .unwrap()
+    };
+    let library = page(0, 10);
+    assert_eq!(library.total, 2);
+    assert_eq!(library.items[0].id, second.id);
+    assert_eq!(library.items[0].input.genres, ["ACTION", "SCI-FI"]);
+    assert_eq!(library.items[0].average_rating_hundredths, None);
+    assert_eq!(library.items[1].id, entry.id);
+    assert_eq!(library.items[1].input.genres, ["SCI-FI"]);
+    assert_eq!(library.items[1].average_rating_hundredths, Some(950));
+    let tracking = library.items[1].my_tracking.as_ref().unwrap();
+    assert_eq!(tracking.status, ConsumptionStatus::InProgress);
+    assert_eq!(
+        tracking.progress,
+        Some(TrackingProgress::Page { page: 245 })
+    );
+    assert_eq!(tracking.rating_half_points, Some(19));
+    assert_eq!(page(1, 1).items, library.items[1..]);
+    assert!(page(2, 1).items.is_empty());
+    profiles.shutdown().unwrap();
 }
 
 #[test]
@@ -189,7 +529,14 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
         changed.genres.clear();
         let result = add(changed, &b);
         assert_eq!(result.outcome, LibraryAddOutcome::Reused);
-        assert_eq!(&result.media, original);
+        assert_ne!(result.media.my_tracking, original.my_tracking);
+        assert_eq!(
+            result.media,
+            Media {
+                my_tracking: result.media.my_tracking.clone(),
+                ..original.clone()
+            }
+        );
     }
     let dated = add(
         MediaInput {
@@ -206,6 +553,7 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
         let query = LibraryQuery {
             title: Some("%_".into()),
             media_type: Some(MediaType::Film),
+            status: None,
             page,
             size: 1,
         };
@@ -662,7 +1010,7 @@ fn refuses_version_schema_and_empty_file_mismatches_without_reset() {
     let v2_before = fs::read(&database.path).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(fs::read(&database.path).unwrap(), v2_before);
-    connection.pragma_update(None, "user_version", 3).unwrap();
+    connection.pragma_update(None, "user_version", 4).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(
         connection
@@ -671,6 +1019,66 @@ fn refuses_version_schema_and_empty_file_mismatches_without_reset() {
             .unwrap(),
         "Preserved"
     );
+}
+
+#[test]
+fn v3_library_entries_are_refused_without_modifying_the_file() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let context = create(&profiles, "Preserved", None)
+        .unwrap()
+        .active
+        .unwrap();
+    create_entry(&profiles, &context, work("Preserved work", "BOOK"));
+    profiles.shutdown().unwrap();
+    let connection = database.inspect();
+    connection
+        .execute_batch(
+            "ALTER TABLE library_entry RENAME TO v4_entry;
+             CREATE TABLE library_entry (
+                 id BLOB NOT NULL PRIMARY KEY CHECK (
+                     length(id) = 16
+                     AND substr(hex(id), 13, 1) = '4'
+                     AND substr(hex(id), 17, 1) IN ('8', '9', 'A', 'B')
+                 ),
+                 profile_id BLOB NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+                 media_id BLOB NOT NULL REFERENCES media(id) ON DELETE RESTRICT,
+                 UNIQUE (profile_id, media_id)
+             ) STRICT;
+             INSERT INTO library_entry (id, profile_id, media_id)
+                 SELECT id, profile_id, media_id FROM v4_entry;
+             DROP TABLE v4_entry;
+             CREATE INDEX library_entry_by_media ON library_entry (media_id);
+             PRAGMA user_version=3;",
+        )
+        .unwrap();
+    drop(connection);
+    let before = fs::read(&database.path).unwrap();
+    assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
+    assert_eq!(fs::read(&database.path).unwrap(), before);
+}
+
+#[test]
+fn sqlite_enforces_tracking_status_rating_and_position_constraints() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let context = create(&profiles, "Owner", None).unwrap().active.unwrap();
+    create_entry(&profiles, &context, work("Work", "BOOK"));
+    profiles.shutdown().unwrap();
+    let connection = database.inspect();
+    for sql in [
+        "UPDATE library_entry SET status = 'UNKNOWN'",
+        "UPDATE library_entry SET rating_half_points = 1",
+        "UPDATE library_entry SET rating_half_points = 21",
+        "UPDATE library_entry SET rating_half_points = 5.5",
+        "UPDATE library_entry SET page = 0",
+        "UPDATE library_entry SET page = 2147483648",
+        "UPDATE library_entry SET season = 1",
+        "UPDATE library_entry SET episode = 1",
+        "UPDATE library_entry SET volume = 1, page = 1",
+    ] {
+        assert!(connection.execute_batch(sql).is_err(), "{sql}");
+    }
 }
 
 #[test]

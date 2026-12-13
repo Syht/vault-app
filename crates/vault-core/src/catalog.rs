@@ -4,11 +4,13 @@ pub(crate) mod store;
 #[cfg(test)]
 mod tests;
 mod titles;
+mod tracking;
 mod validation;
 
 use serde::{Deserialize, Serialize};
 
 use crate::profiles::ProfileError;
+pub use tracking::{Tracking, TrackingChange, TrackingProgress};
 
 macro_rules! catalog_enum {
     ($name:ident { $($variant:ident => $code:literal),+ $(,)? }) => {
@@ -29,6 +31,7 @@ catalog_enum!(ReleaseState { Upcoming => "UPCOMING", Ongoing => "ONGOING", Hiatu
 catalog_enum!(EpisodeFormat { VariableLength => "VARIABLE_LENGTH", FiveMin => "FIVE_MIN", TenMin => "TEN_MIN", TwentyMin => "TWENTY_MIN", ThirtyMin => "THIRTY_MIN", FortyMin => "FORTY_MIN", FiftyMin => "FIFTY_MIN" });
 catalog_enum!(AdaptedFrom { Manga => "MANGA", LightNovel => "LIGHT_NOVEL", VisualNovel => "VISUAL_NOVEL", VideoGame => "VIDEO_GAME", Webtoon => "WEBTOON", AnimeOriginal => "ANIME_ORIGINAL", Drama => "DRAMA" });
 catalog_enum!(Demographic { Shonen => "SHONEN", Seinen => "SEINEN", Shojo => "SHOJO", Josei => "JOSEI" });
+catalog_enum!(ConsumptionStatus { ToConsume => "TO_CONSUME", InProgress => "IN_PROGRESS", Finished => "FINISHED", Dropped => "DROPPED" });
 
 pub(crate) const GENRES: &[&str] = &[
     "ACTION",
@@ -143,6 +146,8 @@ pub struct Media {
     pub input: MediaInput,
     pub in_my_library: bool,
     pub referenced_by_library: bool,
+    pub average_rating_hundredths: Option<u16>,
+    pub my_tracking: Option<Tracking>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,6 +172,7 @@ pub struct CatalogPage {
 pub struct LibraryQuery {
     pub title: Option<String>,
     pub media_type: Option<MediaType>,
+    pub status: Option<ConsumptionStatus>,
     pub page: u32,
     pub size: u32,
 }
@@ -203,6 +209,7 @@ pub enum CatalogError {
     Storage(ProfileError),
     InvalidField(&'static str),
     MissingMedia,
+    MissingLibraryEntry,
     DuplicateMedia,
     ImmutableType,
     MediaReferenced,

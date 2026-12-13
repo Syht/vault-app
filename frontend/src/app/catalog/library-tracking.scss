@@ -1,0 +1,91 @@
+:host {
+  display: block;
+}
+.tracking {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(0.8rem, 3vw, 1.25rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+h2,
+h3,
+p {
+  margin: 0;
+}
+.tracking-field {
+  display: grid;
+  gap: 0.3rem;
+  max-width: 24rem;
+}
+label,
+legend {
+  font-weight: 600;
+}
+:where(select, input) {
+  min-height: 2.75rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.48rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  max-width: 24rem;
+}
+legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+}
+.progress-fields {
+  display: grid;
+  gap: 0.3rem;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.45rem;
+}
+.stepper + label {
+  margin-top: 0.45rem;
+}
+.stepper input {
+  appearance: textfield;
+}
+.stepper input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.tracking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.tracking-rating {
+  max-width: 24rem;
+}
+.rating-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.rating-heading span,
+.tracking-message {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.tracking-message:empty {
+  position: absolute;
+}
+[role='alert'] {
+  color: var(--danger-text);
+}

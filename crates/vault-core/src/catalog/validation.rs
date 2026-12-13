@@ -5,6 +5,10 @@ use super::{CatalogError, GENRES, MediaDetails, MediaInput, titles::normalize_ti
 pub(super) const MAX_CENTS: i64 = 999_999_999_999_999;
 
 pub(super) fn media_id(value: &str) -> Result<Uuid, CatalogError> {
+    entity_id(value, "id")
+}
+
+pub(super) fn entity_id(value: &str, field: &'static str) -> Result<Uuid, CatalogError> {
     Uuid::parse_str(value)
         .ok()
         .filter(|id| {
@@ -12,7 +16,7 @@ pub(super) fn media_id(value: &str) -> Result<Uuid, CatalogError> {
                 && id.get_variant() == Variant::RFC4122
                 && id.to_string() == value
         })
-        .ok_or(CatalogError::InvalidField("id"))
+        .ok_or(CatalogError::InvalidField(field))
 }
 
 pub(super) fn title_key(input: &MediaInput) -> Result<String, CatalogError> {

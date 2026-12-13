@@ -7,18 +7,18 @@ param(
     [string] $DataPath,
 
     [Parameter(Mandatory)]
-    [ValidatePattern('^com\.syht\.vault\.l66\.smoke\.[a-f0-9]{8}$')]
+    [ValidatePattern('^com\.syht\.vault\.l67\.smoke\.[a-f0-9]{8}$')]
     [string] $Identifier
 )
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
-$validationRoot = Join-Path $repositoryRoot '.agent/l66-native-validation'
+$validationRoot = Join-Path $repositoryRoot '.agent/l67-native-validation'
 $validationExe = (Resolve-Path -LiteralPath $Executable).Path
 $validationData = [IO.Path]::GetFullPath($DataPath)
 $validationDataParent = [IO.Path]::GetDirectoryName($validationData)
 if ($validationDataParent -ine $validationRoot -or (Test-Path -LiteralPath $validationData)) {
-    throw 'The smoke data path must be a fresh direct child of .agent/l66-native-validation.'
+    throw 'The smoke data path must be a fresh direct child of .agent/l67-native-validation.'
 }
 foreach ($directory in @((Join-Path $repositoryRoot '.agent'), $validationRoot)) {
     if (Test-Path -LiteralPath $directory) {

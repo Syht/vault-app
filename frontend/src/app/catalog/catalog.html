@@ -63,7 +63,7 @@
         </label>
         @if (!library) {
           <label>
-            Status
+            Publication status
             <select
               [value]="query.release_state ?? ''"
               (change)="setQuery('release_state', $any($event.target).value)"
@@ -84,6 +84,21 @@
               <option value="" [selected]="!query.genre">All genres</option>
               @for (g of genres(); track g) {
                 <option [value]="g" [selected]="query.genre === g">{{ label(g) }}</option>
+              }
+            </select>
+          </label>
+        } @else {
+          <label>
+            Consumption status
+            <select
+              [value]="query.status ?? ''"
+              (change)="setQuery('status', $any($event.target).value)"
+            >
+              <option value="" [selected]="!query.status">All statuses</option>
+              @for (status of consumptionStatuses; track status) {
+                <option [value]="status" [selected]="query.status === status">
+                  {{ consumptionLabels[status] }}
+                </option>
               }
             </select>
           </label>
@@ -137,7 +152,7 @@
     </div>
     @if (results(); as page) {
       @if (page.items.length === 0 && !loading()) {
-        @if (library && !query.title?.trim() && !query.media_type) {
+        @if (library && !query.title?.trim() && !query.media_type && !query.status) {
           <section class="library-empty" aria-labelledby="library-empty-heading">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
               <path d="M4 4h4v16H4zm5 0h4v16H9zm5 1 4-1 4 15-4 1z" />
@@ -167,9 +182,28 @@
                   }
                 </p>
                 <strong class="card-title">{{ item.input.title }}</strong>
-                <span class="status-pill" [attr.data-status]="item.input.release_state">{{
-                  label(item.input.release_state)
-                }}</span>
+                @if (library && item.my_tracking; as tracking) {
+                  <span class="status-pill" [attr.data-status]="tracking.status">{{
+                    consumptionLabels[tracking.status]
+                  }}</span>
+                  @if (tracking.progress; as progress) {
+                    <span class="tracking-summary">{{ progressLabel(progress) }}</span>
+                  }
+                  @if (tracking.rating_half_points; as rating) {
+                    <span class="tracking-summary"
+                      ><strong>{{ personalRating(rating) }}</strong> My rating</span
+                    >
+                  }
+                } @else {
+                  <span class="status-pill" [attr.data-status]="item.input.release_state">{{
+                    label(item.input.release_state)
+                  }}</span>
+                  @if (!library && item.average_rating_hundredths; as average) {
+                    <span class="tracking-summary"
+                      ><strong>{{ sharedRating(average) }}</strong> Average</span
+                    >
+                  }
+                }
                 @if (!library && item.in_my_library) {
                   <span class="membership">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -264,6 +298,11 @@
                 label(info.release_state)
               }}</span>
             </p>
+            @if (item.average_rating_hundredths; as average) {
+              <p class="tracking-summary">
+                <strong>{{ sharedRating(average) }} / 10</strong> Shared average
+              </p>
+            }
             @if (item.in_my_library) {
               <p class="membership">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -322,6 +361,15 @@
               }
             </dl>
           </section>
+        }
+        @if (item.my_tracking; as tracking) {
+          <app-library-tracking
+            class="detail-section"
+            [tracking]="tracking"
+            [mediaType]="info.details.media_type"
+            [unavailable]="loading()"
+            [save]="saveTracking"
+          />
         }
         <section class="detail-section" aria-labelledby="personal-library-heading">
           <h2 id="personal-library-heading">Personal library</h2>

@@ -35,7 +35,14 @@ mod ipc_tests {
                 "details": { "media_type": "BOOK" }
             },
             "in_my_library": true,
-            "referenced_by_library": true
+            "referenced_by_library": true,
+            "average_rating_hundredths": 875,
+            "my_tracking": {
+                "entry_id": "entry",
+                "status": "IN_PROGRESS",
+                "progress": {"kind":"page","page":245},
+                "rating_half_points": 17
+            }
         }))
         .unwrap();
         for (outcome, code) in [
@@ -52,6 +59,16 @@ mod ipc_tests {
             assert_eq!(json["outcome"], code);
             assert_eq!(json["media"]["in_my_library"], true);
             assert_eq!(json["media"]["referenced_by_library"], true);
+            assert_eq!(json["media"]["average_rating_hundredths"], 875);
+            assert_eq!(
+                json["media"]["my_tracking"],
+                serde_json::json!({
+                    "entry_id": "entry",
+                    "status": "IN_PROGRESS",
+                    "progress": {"kind":"page","page":245},
+                    "rating_half_points": 17
+                })
+            );
         }
         let error = map_catalog_error(CatalogError::MediaReferenced);
         assert_eq!(
@@ -73,6 +90,47 @@ mod ipc_tests {
         let mut extra = valid;
         extra["profile_id"] = serde_json::json!("another-profile");
         assert!(parse_request::<LibraryMediaRequest>(extra).is_err());
+    }
+
+    #[test]
+    fn tracking_mutation_wire_contract_requires_explicit_changes() {
+        use serde_json::json;
+        use vault_core::catalog::{TrackingChange as CoreChange, TrackingProgress};
+
+        let parse = |change| {
+            parse_request::<UpdateLibraryTrackingRequest>(json!({
+                "entry_id": "entry",
+                "expected": { "profile_id": "profile", "generation": "42" },
+                "change": change
+            }))
+        };
+        let valid = parse(json!({
+            "kind": "progress",
+            "progress": { "kind": "episode", "season": 2, "episode": 5 }
+        }))
+        .unwrap_or_else(|_| panic!("valid episode progression"));
+        let change: CoreChange = convert(valid.change).unwrap_or_else(|_| panic!("valid core DTO"));
+        assert_eq!(
+            change,
+            CoreChange::Progress {
+                progress: Some(TrackingProgress::Episode {
+                    season: 2,
+                    episode: 5
+                })
+            }
+        );
+        assert!(parse(json!({ "kind": "rating", "rating_half_points": null })).is_ok());
+        assert!(parse(json!({ "kind": "progress", "progress": null })).is_ok());
+        for invalid in [
+            json!({ "kind": "rating" }),
+            json!({ "kind": "progress" }),
+            json!({ "kind": "rating", "rating_half_points": 2.5 }),
+            json!({ "kind": "status", "status": "FINISHED", "rating_half_points": null }),
+            json!({ "kind": "progress", "progress": { "kind": "episode", "season": 2 } }),
+            json!({ "kind": "progress", "progress": { "kind": "page", "page": 2147483648i64 } }),
+        ] {
+            assert!(parse(invalid.clone()).is_err(), "{invalid}");
+        }
     }
 
     #[test]
@@ -200,7 +258,7 @@ async fn delete_profile(
 use crate::contracts::{
     CatalogPage, CreateLibraryMediaRequest, CreateMediaRequest, LibraryAddResult,
     LibraryMediaRequest, ListCatalogRequest, ListLibraryRequest, Media, MediaIdRequest,
-    UpdateMediaRequest,
+    UpdateLibraryTrackingRequest, UpdateMediaRequest,
 };
 use vault_core::catalog::CatalogError;
 
@@ -211,6 +269,7 @@ fn map_catalog_error(error: CatalogError) -> IpcError {
             field: field.to_owned(),
         },
         CatalogError::MissingMedia => IpcError::MissingMedia,
+        CatalogError::MissingLibraryEntry => IpcError::MissingLibraryEntry,
         CatalogError::DuplicateMedia => IpcError::DuplicateMedia,
         CatalogError::ImmutableType => IpcError::ImmutableType,
         CatalogError::MediaReferenced => IpcError::MediaReferenced,
@@ -342,6 +401,25 @@ async fn remove_from_library(
         .remove_from_library(request.id, request.expected.into())
         .await
         .map_err(map_catalog_error)
+}
+
+#[tauri::command]
+async fn update_library_tracking(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Media, IpcError> {
+    let request: UpdateLibraryTrackingRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .update_library_tracking(
+                request.entry_id,
+                request.expected.into(),
+                convert(request.change)?,
+            )
+            .await
+            .map_err(map_catalog_error)?,
+    )
 }
 
 use storage::{StartupStorage, StorageError};
@@ -511,7 +589,8 @@ pub fn run() {
             list_library,
             add_to_library,
             create_and_add_to_library,
-            remove_from_library
+            remove_from_library,
+            update_library_tracking
         ])
         .setup(|app| {
             if let Err(error) = initialize(app) {

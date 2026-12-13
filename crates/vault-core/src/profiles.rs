@@ -19,6 +19,7 @@ use tokio::sync::oneshot;
 
 use crate::catalog::{
     CatalogError, CatalogPage, CatalogQuery, LibraryAddResult, LibraryQuery, Media, MediaInput,
+    TrackingChange,
 };
 
 use store::{Mutation, Store};
@@ -112,6 +113,7 @@ enum Job {
         CatalogReply<LibraryAddResult>,
     ),
     RemoveFromLibrary(String, ProfileContext, CatalogReply<()>),
+    UpdateLibraryTracking(String, ProfileContext, TrackingChange, CatalogReply<Media>),
 }
 
 type CatalogReply<T> = oneshot::Sender<Result<T, CatalogError>>;
@@ -154,9 +156,7 @@ impl Job {
                 let _ = reply.send(store.with_library_context(
                     &expected,
                     TransactionBehavior::Deferred,
-                    |transaction, profile| {
-                        catalog::list_filtered(transaction, query.into(), Some(profile))
-                    },
+                    |transaction, profile| catalog::list_library(transaction, query, profile),
                 ));
             }
             Self::AddToLibrary(id, expected, reply) => {
@@ -180,6 +180,15 @@ impl Job {
                     &expected,
                     TransactionBehavior::Immediate,
                     |transaction, profile| catalog::remove_from_library(transaction, profile, &id),
+                ));
+            }
+            Self::UpdateLibraryTracking(id, expected, change, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| {
+                        catalog::update_library_tracking(transaction, profile, &id, change)
+                    },
                 ));
             }
         }
@@ -332,6 +341,16 @@ impl Profiles {
         expected: ProfileContext,
     ) -> Result<(), CatalogError> {
         self.catalog_request(|reply| Job::RemoveFromLibrary(id, expected, reply))
+            .await
+    }
+
+    pub async fn update_library_tracking(
+        &self,
+        entry_id: String,
+        expected: ProfileContext,
+        change: TrackingChange,
+    ) -> Result<Media, CatalogError> {
+        self.catalog_request(|reply| Job::UpdateLibraryTracking(entry_id, expected, change, reply))
             .await
     }
 

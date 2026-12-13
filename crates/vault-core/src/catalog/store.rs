@@ -1,45 +1,61 @@
+use std::collections::HashMap;
+
 use rusqlite::{
     Connection, OptionalExtension, Row, Transaction, TransactionBehavior, named_params,
+    params_from_iter,
 };
 use uuid::Uuid;
 
 use crate::profiles::ProfileError;
 
 use super::{
-    AdaptedFrom, CatalogError, CatalogPage, CatalogQuery, Demographic, EpisodeFormat, GENRES,
-    LibraryAddOutcome, LibraryAddResult, Media, MediaDetails, MediaInput, MediaType, ReleaseState,
+    AdaptedFrom, CatalogError, CatalogPage, CatalogQuery, ConsumptionStatus, Demographic,
+    EpisodeFormat, GENRES, LibraryAddOutcome, LibraryAddResult, LibraryQuery, Media, MediaDetails,
+    MediaInput, MediaType, ReleaseState, Tracking, TrackingChange, TrackingProgress,
     titles::normalize_title,
-    validation::{cents, format_cents, is_genre, media_id, title_key},
+    tracking::{average_rating_hundredths, validate_rating},
+    validation::{cents, entity_id, format_cents, is_genre, media_id, title_key},
 };
 
-const FILTER: &str = "FROM media m
-    WHERE (:title IS NULL OR instr(m.normalized_title, :title) > 0)
+const MEDIA_SOURCE: &str = "FROM media m
+    LEFT JOIN library_entry mine ON mine.media_id = m.id
+        AND mine.profile_id = (SELECT profile_id FROM active_profile)";
+
+const FILTER: &str = "WHERE (:title IS NULL OR instr(m.normalized_title, :title) > 0)
       AND (:media_type IS NULL OR m.media_type = :media_type)
       AND (:release_state IS NULL OR m.release_state = :release_state)
       AND (:genre IS NULL OR EXISTS (SELECT 1 FROM media_genre g WHERE g.media_id = m.id AND g.genre_code = :genre))
-      AND (:library_profile IS NULL OR EXISTS (
-          SELECT 1 FROM library_entry l WHERE l.profile_id = :library_profile AND l.media_id = m.id
-      ))";
+      AND (:library_profile IS NULL OR mine.profile_id = :library_profile)
+      AND (:status IS NULL OR mine.status = :status)";
 
 const MEDIA_FIELDS: &str = "m.*,
-    EXISTS (SELECT 1 FROM library_entry l WHERE l.media_id = m.id
-            AND l.profile_id = (SELECT profile_id FROM active_profile)) AS in_my_library,
-    EXISTS (SELECT 1 FROM library_entry l WHERE l.media_id = m.id) AS referenced_by_library";
+    mine.id AS entry_id, mine.status, mine.rating_half_points,
+    mine.page, mine.volume, mine.chapter, mine.season, mine.episode";
 
 pub(crate) fn list(
     connection: &mut Connection,
     query: CatalogQuery,
 ) -> Result<CatalogPage, CatalogError> {
     let transaction = connection.transaction()?;
-    let result = list_filtered(&transaction, query, None)?;
+    let result = list_filtered(&transaction, query, None, None)?;
     transaction.commit()?;
     Ok(result)
 }
 
-pub(crate) fn list_filtered(
+pub(crate) fn list_library(
+    connection: &Transaction<'_>,
+    query: LibraryQuery,
+    profile: Uuid,
+) -> Result<CatalogPage, CatalogError> {
+    let status = query.status;
+    list_filtered(connection, query.into(), Some(profile), status)
+}
+
+fn list_filtered(
     connection: &Connection,
     query: CatalogQuery,
     library_profile: Option<Uuid>,
+    status: Option<ConsumptionStatus>,
 ) -> Result<CatalogPage, CatalogError> {
     let offset = u64::from(query.page) * u64::from(query.size);
     if !(1..=100).contains(&query.size) || offset > i32::MAX as u64 {
@@ -57,25 +73,24 @@ pub(crate) fn list_filtered(
     let media_type = query.media_type.map(MediaType::code);
     let release_state = query.release_state.map(ReleaseState::code);
     let library_profile = library_profile.as_ref().map(|id| id.as_bytes().as_slice());
+    let status = status.map(ConsumptionStatus::code);
     let total = connection.query_row(
-        &format!("SELECT count(*) {FILTER}"),
-        named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile},
+        &format!("SELECT count(*) {MEDIA_SOURCE} {FILTER}"),
+        named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status},
         |row| row.get::<_, i64>(0),
     )?;
     let total = u64::try_from(total).map_err(|_| ProfileError::Internal)?;
     let mut items = {
         let mut statement = connection.prepare(&format!(
-            "SELECT {MEDIA_FIELDS} {FILTER} ORDER BY m.normalized_title COLLATE BINARY, m.id LIMIT :size OFFSET :offset"
+            "SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {FILTER} ORDER BY m.normalized_title COLLATE BINARY, m.id LIMIT :size OFFSET :offset"
         ))?;
         let rows = statement.query_map(
-            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile, ":size": query.size, ":offset": offset},
+            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status, ":size": query.size, ":offset": offset},
             read_row,
         )?;
         rows.collect::<Result<Vec<_>, _>>()?
     };
-    for (id, media) in &mut items {
-        media.input.genres = read_genres(connection, *id)?;
-    }
+    read_related_media(connection, &mut items)?;
     Ok(CatalogPage {
         items: items.into_iter().map(|(_, item)| item).collect(),
         total,
@@ -248,25 +263,125 @@ pub(crate) fn remove_from_library(
     Ok(())
 }
 
-fn read_media(connection: &Connection, id: Uuid) -> Result<Media, CatalogError> {
-    let (_, mut media) = connection
+pub(crate) fn update_library_tracking(
+    connection: &Transaction<'_>,
+    profile: Uuid,
+    entry_id: &str,
+    change: TrackingChange,
+) -> Result<Media, CatalogError> {
+    let id = entity_id(entry_id, "entry_id")?;
+    let id = id.as_bytes().as_slice();
+    let profile = profile.as_bytes().as_slice();
+    let (media_id, media_type) = connection
         .query_row(
-            &format!("SELECT {MEDIA_FIELDS} FROM media m WHERE m.id = ?1"),
+            "SELECT m.id, m.media_type FROM library_entry l JOIN media m ON m.id = l.media_id
+             WHERE l.id = ?1 AND l.profile_id = ?2",
+            (id, profile),
+            |row| {
+                Ok((
+                    Uuid::from_bytes(row.get(0)?),
+                    read_code(row, "media_type", MediaType::from_code)?,
+                ))
+            },
+        )
+        .optional()?
+        .ok_or(CatalogError::MissingLibraryEntry)?;
+
+    match change {
+        TrackingChange::Status { status } => connection.execute(
+            "UPDATE library_entry SET status = ?3 WHERE id = ?1 AND profile_id = ?2",
+            (id, profile, status.code()),
+        )?,
+        TrackingChange::Rating { rating_half_points } => {
+            validate_rating(rating_half_points)?;
+            connection.execute(
+                "UPDATE library_entry SET rating_half_points = ?3 WHERE id = ?1 AND profile_id = ?2",
+                (id, profile, rating_half_points),
+            )?
+        }
+        TrackingChange::Progress { progress } => {
+            let mut fields = ProgressColumns::default();
+            if let Some(position) = progress {
+                position.validate(media_type)?;
+                match position {
+                    TrackingProgress::Page { page } => fields.page = Some(page),
+                    TrackingProgress::Volume { volume } => fields.volume = Some(volume),
+                    TrackingProgress::Chapter { chapter } => fields.chapter = Some(chapter),
+                    TrackingProgress::Episode { season, episode } => {
+                        fields.season = Some(season);
+                        fields.episode = Some(episode);
+                    }
+                }
+            }
+            connection.execute(
+                "UPDATE library_entry SET page = ?3, volume = ?4, chapter = ?5, season = ?6,
+                 episode = ?7 WHERE id = ?1 AND profile_id = ?2",
+                (
+                    id,
+                    profile,
+                    fields.page,
+                    fields.volume,
+                    fields.chapter,
+                    fields.season,
+                    fields.episode,
+                ),
+            )?
+        }
+    };
+    read_media(connection, media_id)
+}
+
+fn read_media(connection: &Connection, id: Uuid) -> Result<Media, CatalogError> {
+    let mut item = connection
+        .query_row(
+            &format!("SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} WHERE m.id = ?1"),
             [id.as_bytes().as_slice()],
             read_row,
         )
         .optional()?
         .ok_or(CatalogError::MissingMedia)?;
-    media.input.genres = read_genres(connection, id)?;
-    Ok(media)
+    read_related_media(connection, std::slice::from_mut(&mut item))?;
+    Ok(item.1)
 }
 
-fn read_genres(connection: &Connection, id: Uuid) -> Result<Vec<String>, CatalogError> {
-    let mut statement = connection.prepare_cached(
-        "SELECT genre_code FROM media_genre WHERE media_id = ?1 ORDER BY genre_code",
-    )?;
-    let rows = statement.query_map([id.as_bytes().as_slice()], |row| row.get(0))?;
-    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+fn read_related_media(
+    connection: &Connection,
+    items: &mut [(Uuid, Media)],
+) -> Result<(), CatalogError> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let placeholders = std::iter::repeat_n("?", items.len())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut by_id: HashMap<_, _> = items.iter_mut().map(|(id, media)| (*id, media)).collect();
+    let mut genres = connection.prepare_cached(&format!(
+        "SELECT media_id, genre_code FROM media_genre
+         WHERE media_id IN ({placeholders}) ORDER BY media_id, genre_code"
+    ))?;
+    let mut rows = genres.query(params_from_iter(
+        by_id.keys().map(|id| id.as_bytes().as_slice()),
+    ))?;
+    while let Some(row) = rows.next()? {
+        let id = Uuid::from_bytes(row.get(0)?);
+        let media = by_id.get_mut(&id).ok_or(ProfileError::Internal)?;
+        media.input.genres.push(row.get(1)?);
+    }
+
+    let mut averages = connection.prepare_cached(&format!(
+        "SELECT media_id, COALESCE(SUM(rating_half_points), 0), COUNT(rating_half_points)
+         FROM library_entry WHERE media_id IN ({placeholders}) GROUP BY media_id"
+    ))?;
+    let mut rows = averages.query(params_from_iter(
+        by_id.keys().map(|id| id.as_bytes().as_slice()),
+    ))?;
+    while let Some(row) = rows.next()? {
+        let id = Uuid::from_bytes(row.get(0)?);
+        let media = by_id.get_mut(&id).ok_or(ProfileError::Internal)?;
+        media.referenced_by_library = true;
+        media.average_rating_hundredths = average_rating_hundredths(row.get(1)?, row.get(2)?);
+    }
+    Ok(())
 }
 
 pub(crate) fn genres() -> Vec<String> {
@@ -294,7 +409,8 @@ fn read_optional_code<T>(
 
 fn read_row(row: &Row<'_>) -> rusqlite::Result<(Uuid, Media)> {
     let id = Uuid::from_bytes(row.get("id")?);
-    let details = match read_code(row, "media_type", MediaType::from_code)? {
+    let media_type = read_code(row, "media_type", MediaType::from_code)?;
+    let details = match media_type {
         MediaType::Book => MediaDetails::Book {
             author: row.get("author")?,
             edition: row.get("edition")?,
@@ -334,13 +450,16 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<(Uuid, Media)> {
             publisher: row.get("publisher")?,
         },
     };
+    let my_tracking = read_tracking(row, media_type)?;
     Ok((
         id,
         Media {
             id: id.to_string(),
             created_at: row.get("created_at")?,
-            in_my_library: row.get("in_my_library")?,
-            referenced_by_library: row.get("referenced_by_library")?,
+            in_my_library: my_tracking.is_some(),
+            referenced_by_library: false,
+            average_rating_hundredths: None,
+            my_tracking,
             input: MediaInput {
                 title: row.get("title")?,
                 description: row.get("description")?,
@@ -352,6 +471,48 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<(Uuid, Media)> {
             },
         },
     ))
+}
+
+#[derive(Default)]
+struct ProgressColumns {
+    page: Option<i32>,
+    volume: Option<i32>,
+    chapter: Option<i32>,
+    season: Option<i32>,
+    episode: Option<i32>,
+}
+
+fn read_tracking(row: &Row<'_>, media_type: MediaType) -> rusqlite::Result<Option<Tracking>> {
+    let Some(entry_id) = row.get::<_, Option<[u8; 16]>>("entry_id")? else {
+        return Ok(None);
+    };
+    let progress = match (
+        row.get("page")?,
+        row.get("volume")?,
+        row.get("chapter")?,
+        row.get("season")?,
+        row.get("episode")?,
+    ) {
+        (None, None, None, None, None) => None,
+        (Some(page), None, None, None, None) => Some(TrackingProgress::Page { page }),
+        (None, Some(volume), None, None, None) => Some(TrackingProgress::Volume { volume }),
+        (None, None, Some(chapter), None, None) => Some(TrackingProgress::Chapter { chapter }),
+        (None, None, None, Some(season), Some(episode)) => {
+            Some(TrackingProgress::Episode { season, episode })
+        }
+        _ => return Err(rusqlite::Error::InvalidQuery),
+    };
+    if let Some(position) = progress {
+        position
+            .validate(media_type)
+            .map_err(|_| rusqlite::Error::InvalidQuery)?;
+    }
+    Ok(Some(Tracking {
+        entry_id: Uuid::from_bytes(entry_id).to_string(),
+        status: read_code(row, "status", ConsumptionStatus::from_code)?,
+        progress,
+        rating_half_points: row.get("rating_half_points")?,
+    }))
 }
 
 #[derive(Default)]

@@ -6,14 +6,16 @@ import { extname, resolve, relative, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeFixture as catalogFixture } from './catalog-fixture.mjs';
 import { initializeFixture as profilesFixture } from './profiles-fixture.mjs';
+import { captureTracking } from './tracking.mjs';
 
 const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const assets = resolve(frontend, process.env.VAULT_SCREENSHOT_ASSETS ?? 'dist/vault-app/browser');
 const suite = process.argv[2] ?? 'all';
-const output = resolve(
-  frontend,
-  suite === 'library' ? '../.agent/screenshots/l6-6/final' : '../.agent/screenshots/l6-5',
-);
+const screenshotPaths = {
+  library: '../.agent/screenshots/l6-6/final',
+  tracking: '../.agent/screenshots/l6-7',
+};
+const output = resolve(frontend, screenshotPaths[suite] ?? '../.agent/screenshots/l6-5');
 const {
   app: { security },
 } = JSON.parse(await readFile(resolve(frontend, '../crates/vault-tauri/tauri.conf.json'), 'utf8'));
@@ -27,9 +29,20 @@ if (
 const styleDirective = /(?:^|;\s*)style-src [^;]+/;
 if (!styleDirective.test(csp)) throw new Error('Production Tauri CSP must define style-src');
 if (
-  !['all', 'catalog', 'profiles', 'responsive', 'pagination', 'creation', 'library'].includes(suite)
+  ![
+    'all',
+    'catalog',
+    'profiles',
+    'responsive',
+    'pagination',
+    'creation',
+    'library',
+    'tracking',
+  ].includes(suite)
 )
-  throw new Error('Choose all, catalog, profiles, responsive, pagination, creation or library');
+  throw new Error(
+    'Choose all, catalog, profiles, responsive, pagination, creation, library or tracking',
+  );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
 const types = {
@@ -76,7 +89,9 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'library') {
+  if (suite === 'tracking') {
+    await captureTracking(browser, base, output);
+  } else if (suite === 'library') {
     for (const theme of ['light', 'dark']) {
       for (const viewport of [
         { width: 1440, height: 1000 },

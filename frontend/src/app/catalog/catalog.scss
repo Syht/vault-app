@@ -541,3 +541,23 @@
   inset-block-start: 0.4rem;
   inset-inline-end: 0.4rem;
 }
+
+.tracking-summary {
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+.tracking-summary strong {
+  color: var(--text);
+}
+.status-pill[data-status='FINISHED'] {
+  --status-tone: #62af92;
+}
+.status-pill[data-status='IN_PROGRESS'] {
+  --status-tone: var(--accent);
+}
+.status-pill[data-status='DROPPED'] {
+  --status-tone: #c77988;
+}
+.library-filters .secondary-filters {
+  flex-wrap: wrap;
+}

@@ -17,6 +17,7 @@ fn main() {
             "add_to_library",
             "create_and_add_to_library",
             "remove_from_library",
+            "update_library_tracking",
         ]),
     ))
     .expect("Tauri build configuration must be valid");

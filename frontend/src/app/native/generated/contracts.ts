@@ -14,7 +14,7 @@ export type SelectProfileRequest = { profile_id: string, expected: ProfileContex
 
 export type DeleteProfileRequest = { profile_id: string, expected: ProfileContext | null, confirmed: boolean, };
 
-export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" } | { "code": "invalid_field", field: string, } | { "code": "missing_media" } | { "code": "duplicate_media" } | { "code": "immutable_type" } | { "code": "media_referenced" };
+export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" } | { "code": "invalid_field", field: string, } | { "code": "missing_media" } | { "code": "missing_library_entry" } | { "code": "duplicate_media" } | { "code": "immutable_type" } | { "code": "media_referenced" };
 
 export type MediaType = "BOOK" | "FILM" | "SERIES" | "ANIME" | "MANGA" | "COMICS";
 
@@ -32,7 +32,13 @@ export type MediaInput = { title: string, description: string | null, release_da
 
 export type CatalogQuery = { title: string | null, media_type: MediaType | null, release_state: ReleaseState | null, genre: string | null, page: number, size: number, };
 
-export type Media = { id: string, created_at: string, input: MediaInput, in_my_library: boolean, referenced_by_library: boolean, };
+export type ConsumptionStatus = "TO_CONSUME" | "IN_PROGRESS" | "FINISHED" | "DROPPED";
+
+export type TrackingProgress = { "kind": "page", page: number, } | { "kind": "volume", volume: number, } | { "kind": "chapter", chapter: number, } | { "kind": "episode", season: number, episode: number, };
+
+export type Tracking = { entry_id: string, status: ConsumptionStatus, progress: TrackingProgress | null, rating_half_points: number | null, };
+
+export type Media = { id: string, created_at: string, input: MediaInput, in_my_library: boolean, referenced_by_library: boolean, average_rating_hundredths: number | null, my_tracking: Tracking | null, };
 
 export type CatalogPage = { items: Array<Media>, total: number, };
 
@@ -44,7 +50,7 @@ export type CreateMediaRequest = { input: MediaInput, };
 
 export type UpdateMediaRequest = { id: string, input: MediaInput, };
 
-export type LibraryQuery = { title: string | null, media_type: MediaType | null, page: number, size: number, };
+export type LibraryQuery = { title: string | null, media_type: MediaType | null, status: ConsumptionStatus | null, page: number, size: number, };
 
 export type ListLibraryRequest = { query: LibraryQuery, expected: ProfileContext, };
 
@@ -55,3 +61,7 @@ export type CreateLibraryMediaRequest = { input: MediaInput, expected: ProfileCo
 export type LibraryAddOutcome = "created" | "reused" | "already_present";
 
 export type LibraryAddResult = { media: Media, outcome: LibraryAddOutcome, };
+
+export type TrackingChange = { "kind": "status", status: ConsumptionStatus, } | { "kind": "progress", progress: TrackingProgress | null, } | { "kind": "rating", rating_half_points: number | null, };
+
+export type UpdateLibraryTrackingRequest = { entry_id: string, expected: ProfileContext, change: TrackingChange, };

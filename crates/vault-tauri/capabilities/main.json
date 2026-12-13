@@ -21,6 +21,7 @@
     "allow-list-library",
     "allow-add-to-library",
     "allow-create-and-add-to-library",
-    "allow-remove-from-library"
+    "allow-remove-from-library",
+    "allow-update-library-tracking"
   ]
 }

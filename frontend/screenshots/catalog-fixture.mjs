@@ -1,4 +1,4 @@
-export function initializeFixture() {
+export function initializeFixture({ tracking = false } = {}) {
   const profiles = ['Camille Martin', 'Alex Morgan'].map((name, index) => ({
     name,
     id: '00000000-0000-4000-8000-00000000000' + (index + 1),
@@ -148,14 +148,50 @@ export function initializeFixture() {
       works.push(work);
     }
   }
-  const membership = new Set(
-    new URLSearchParams(location.search).has('empty') ? [] : [works[0].id],
-  );
+  const membership = new Map();
+  let nextMembership = 1;
+  const addMembership = (id, values = {}) => {
+    membership.set(id, {
+      entry_id: `00000000-0000-4000-8000-${String(nextMembership++).padStart(12, '0')}`,
+      status: 'TO_CONSUME',
+      progress: null,
+      rating_half_points: null,
+      ...values,
+    });
+  };
+  if (!new URLSearchParams(location.search).has('empty')) addMembership(works[0].id);
+  const otherRatings = new Map();
+  if (tracking) {
+    addMembership(works[0].id, {
+      status: 'IN_PROGRESS',
+      progress: { kind: 'page', page: 126 },
+      rating_half_points: 17,
+    });
+    addMembership(works[1].id);
+    addMembership(works[2].id, {
+      status: 'IN_PROGRESS',
+      progress: { kind: 'episode', season: 2, episode: 4 },
+    });
+    addMembership(works[3].id, { status: 'FINISHED', rating_half_points: 19 });
+    addMembership(works[4].id, { status: 'DROPPED', progress: { kind: 'chapter', chapter: 8 } });
+    otherRatings.set(works[0].id, 16);
+    otherRatings.set(works[1].id, 18);
+  }
   const withLibrary = (work) => ({
     ...work,
     in_my_library: membership.has(work.id),
     referenced_by_library: membership.has(work.id) || work.id === works[1].id,
+    my_tracking: membership.get(work.id) ?? null,
+    average_rating_hundredths: averageRating(work.id),
   });
+  const averageRating = (id) => {
+    const votes = [membership.get(id)?.rating_half_points, otherRatings.get(id)].filter(
+      (vote) => vote != null,
+    );
+    return votes.length
+      ? Math.round((50 * votes.reduce((sum, vote) => sum + vote, 0)) / votes.length)
+      : null;
+  };
   const checkProfile = (expected) => {
     if (
       !state.active ||
@@ -179,14 +215,16 @@ export function initializeFixture() {
         case 'list_library':
         case 'list_catalog': {
           if (command === 'list_library') checkProfile(args.request.expected);
-          const { title, media_type, release_state, genre, page, size } = args.request.query;
+          const { title, media_type, release_state, genre, status, page, size } =
+            args.request.query;
           const matches = works.filter(
             ({ id, input }) =>
               (command !== 'list_library' || membership.has(id)) &&
               (!title || input.title.toLowerCase().includes(title.toLowerCase())) &&
               (!media_type || input.details.media_type === media_type) &&
               (!release_state || input.release_state === release_state) &&
-              (!genre || input.genres.includes(genre)),
+              (!genre || input.genres.includes(genre)) &&
+              (!status || membership.get(id)?.status === status),
           );
           return structuredClone({
             items: matches.slice(page * size, (page + 1) * size).map(withLibrary),
@@ -203,13 +241,34 @@ export function initializeFixture() {
           const work = works.find(({ id }) => id === args.request.id);
           if (!work) throw { code: 'missing_media' };
           const outcome = membership.has(work.id) ? 'already_present' : 'reused';
-          membership.add(work.id);
+          if (outcome === 'reused') addMembership(work.id);
           return structuredClone({ media: withLibrary(work), outcome });
         }
         case 'remove_from_library':
           checkProfile(args.request.expected);
           membership.delete(args.request.id);
           return;
+        case 'update_library_tracking': {
+          const { expected, entry_id, change } = args.request;
+          checkProfile(expected);
+          const work = works.find(({ id }) => membership.get(id)?.entry_id === entry_id);
+          if (!work) throw { code: 'missing_library_entry' };
+          const entry = membership.get(work.id);
+          switch (change.kind) {
+            case 'status':
+              entry.status = change.status;
+              break;
+            case 'progress':
+              entry.progress = change.progress;
+              break;
+            case 'rating':
+              entry.rating_half_points = change.rating_half_points;
+              break;
+            default:
+              throw new Error('Unexpected tracking change: ' + change.kind);
+          }
+          return structuredClone(withLibrary(work));
+        }
         case 'create_and_add_to_library':
         case 'create_media': {
           if (command === 'create_and_add_to_library') checkProfile(args.request.expected);
@@ -220,7 +279,7 @@ export function initializeFixture() {
           };
           works.push(work);
           if (command === 'create_and_add_to_library') {
-            membership.add(work.id);
+            addMembership(work.id);
             return structuredClone({ media: withLibrary(work), outcome: 'created' });
           }
           return structuredClone(withLibrary(work));

@@ -23,6 +23,8 @@ describe('catalog', () => {
   const activeContext = signal<ProfileContext | null>(null);
   const work: Media = {
     id: 'book-id',
+    average_rating_hundredths: null,
+    my_tracking: null,
     created_at: '2026-12-01T10:00:00Z',
     in_my_library: false,
     referenced_by_library: false,

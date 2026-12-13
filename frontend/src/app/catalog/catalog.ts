@@ -14,6 +14,8 @@ import type {
   CatalogPage,
   LibraryAddResult,
   CatalogQuery,
+  ConsumptionStatus,
+  TrackingChange,
   Media,
   MediaDetails,
   MediaInput,
@@ -27,6 +29,14 @@ import { NativeClient } from '../native/native-client';
 import { PendingIndicator } from '../pending-indicator';
 import { MediaPortrait } from './media-portrait';
 import { CatalogClient } from './catalog-client';
+import { LibraryTracking } from './library-tracking';
+import {
+  consumptionLabels,
+  consumptionStatuses,
+  personalRating,
+  progressLabel,
+  sharedRating,
+} from './tracking-display';
 import { CatalogLayoutPreference } from './catalog-layout-preference';
 
 type Field = {
@@ -110,7 +120,7 @@ const fields: Record<MediaType, Field[]> = {
 };
 @Component({
   selector: 'app-catalog',
-  imports: [RouterLink, PendingIndicator, MediaPortrait],
+  imports: [RouterLink, PendingIndicator, MediaPortrait, LibraryTracking],
   templateUrl: './catalog.html',
   styleUrls: ['./catalog.scss', './catalog-form.scss'],
 })
@@ -167,7 +177,13 @@ export class Catalog implements OnInit, OnDestroy {
   }
   protected filtersOpen = false;
   protected genreSearch = '';
-  protected query: CatalogQuery = {
+  protected readonly consumptionStatuses = consumptionStatuses;
+  protected readonly consumptionLabels = consumptionLabels;
+  protected readonly personalRating = personalRating;
+  protected readonly sharedRating = sharedRating;
+  protected readonly progressLabel = progressLabel;
+  protected query: CatalogQuery & { status: ConsumptionStatus | null } = {
+    status: null,
     title: null,
     media_type: null,
     release_state: null,
@@ -229,13 +245,24 @@ export class Catalog implements OnInit, OnDestroy {
       .replace(/(^|[ -])[a-z]/g, (start) => start.toUpperCase());
   }
   protected get filterCount(): number {
-    return [this.query.media_type, this.query.release_state, this.query.genre].filter(Boolean)
-      .length;
+    return [
+      this.query.media_type,
+      this.query.release_state,
+      this.query.genre,
+      this.query.status,
+    ].filter(Boolean).length;
   }
   protected clearFilters(): void {
     if (this.filterCount === 0) return;
     this.results.set(null);
-    this.query = { ...this.query, media_type: null, release_state: null, genre: null, page: 0 };
+    this.query = {
+      ...this.query,
+      media_type: null,
+      release_state: null,
+      genre: null,
+      status: null,
+      page: 0,
+    };
     void this.navigateQuery();
   }
   protected get filteredGenres(): string[] {
@@ -308,7 +335,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.titleTimer = undefined;
   }
   protected setQuery(
-    key: 'title' | 'media_type' | 'release_state' | 'genre',
+    key: 'title' | 'media_type' | 'release_state' | 'genre' | 'status',
     value: string,
     replaceUrl = false,
   ): void {
@@ -375,6 +402,9 @@ export class Catalog implements OnInit, OnDestroy {
     const adjustedPage = Number.isSafeInteger(page) ? Math.floor((page * originalSize) / size) : 0;
     this.query = {
       title: p.get('title'),
+      status: this.library
+        ? (consumptionStatuses.find((status) => status === p.get('status')) ?? null)
+        : null,
       media_type: types.find((t) => t === p.get('media_type')) ?? null,
       release_state: this.library
         ? null
@@ -424,11 +454,13 @@ export class Catalog implements OnInit, OnDestroy {
       if (this.view === 'list') {
         this.results.set(null);
         this.readQuery();
-        const { title, media_type, page, size } = this.query;
+        const { status, ...query } = this.query;
+        const { title, media_type, page, size } = query;
         const expected = this.native.activeContext();
         const result = this.library
-          ? expected && (await this.client.listLibrary({ title, media_type, page, size }, expected))
-          : await this.client.list(this.query);
+          ? expected &&
+            (await this.client.listLibrary({ title, media_type, page, size, status }, expected))
+          : await this.client.list(query);
         if (!result) return;
         if (current()) {
           const lastPage = Math.max(0, Math.ceil(result.total / this.query.size) - 1);
@@ -697,6 +729,25 @@ export class Catalog implements OnInit, OnDestroy {
       }
     }
   }
+  protected readonly saveTracking = async (
+    entryId: string,
+    change: TrackingChange,
+  ): Promise<boolean> => {
+    const expected = this.native.activeContext();
+    const context = this.currentContextKey();
+    const operation = this.sequence;
+    const current = () =>
+      operation === this.sequence &&
+      context === this.currentContextKey() &&
+      this.media()?.my_tracking?.entry_id === entryId;
+    if (!expected || context !== this.contextKey || !current()) return false;
+    if (this.loading()) throw new Error('Membership operation in progress');
+    const work = await this.client.updateTracking(entryId, expected, change);
+    if (!current()) return false;
+    this.media.set(work);
+    return true;
+  };
+
   protected async changeMembership(dialog?: HTMLDialogElement): Promise<void> {
     const item = this.media();
     const expected = this.native.activeContext();

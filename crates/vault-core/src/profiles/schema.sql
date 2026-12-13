@@ -101,7 +101,18 @@ CREATE TABLE library_entry (
     ),
     profile_id BLOB NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
     media_id BLOB NOT NULL REFERENCES media(id) ON DELETE RESTRICT,
+    status TEXT NOT NULL DEFAULT 'TO_CONSUME'
+        CHECK (status IN ('TO_CONSUME', 'IN_PROGRESS', 'FINISHED', 'DROPPED')),
+    rating_half_points INTEGER CHECK (rating_half_points BETWEEN 2 AND 20),
+    page INTEGER CHECK (page BETWEEN 1 AND 2147483647),
+    volume INTEGER CHECK (volume BETWEEN 1 AND 2147483647),
+    chapter INTEGER CHECK (chapter BETWEEN 1 AND 2147483647),
+    season INTEGER CHECK (season BETWEEN 1 AND 2147483647),
+    episode INTEGER CHECK (episode BETWEEN 1 AND 2147483647),
+    CHECK ((season IS NULL) = (episode IS NULL)),
+    CHECK ((page IS NOT NULL) + (volume IS NOT NULL) + (chapter IS NOT NULL) + (season IS NOT NULL) <= 1),
     UNIQUE (profile_id, media_id)
 ) STRICT;
 
 CREATE INDEX library_entry_by_media ON library_entry (media_id);
+CREATE INDEX library_entry_by_profile_status ON library_entry (profile_id, status);
