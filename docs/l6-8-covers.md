@@ -1,6 +1,6 @@
 # L6.8 — Shared and personal covers
 
-Status: implementation for review and acceptance. Tracking issue [#43](https://github.com/Syht/vault-app/issues/43).
+Status: completed. Final functional and graphical acceptance approved on Windows, Linux/WSLg and Android. Tracking issue [#43](https://github.com/Syht/vault-app/issues/43).
 
 ## Behavior
 
@@ -49,7 +49,13 @@ On wide forms, General information keeps the fields and description together bes
 
 All 74 Angular tests passed. Eight new tests cover immediate replacement and removal, repeat clicks during a write, picker cancellation, invalid files, a failed write and stale picker and write responses. The browser scenarios verified that opening the menu leaves the work header in place, and exercised keyboard dismissal, immediate removal and replacement. The 36 captures cover both themes on desktop and mobile and use simulated IPC. Independent review, frontend lint and formatting passed.
 
-## Windows acceptance
+## Final multiplatform acceptance
+
+On 2026-12-13, the owner approved the final functional behavior and visual rendering on Windows, Linux/WSLg and Android. This follows the earlier Windows r2 approval and the targeted r3 automated checks recorded above. The final application revision is `4130697c14b8ff061de7a803432e6b9fe0ac7c38`.
+
+The first [Foundation CI run for that revision](https://github.com/Syht/vault-app/actions/runs/49165227488) passed on Windows and failed on two Ubuntu frontend tests for the cover cache. The test-only follow-up `741daa187d31018c261fe3d2afc2b80c65ae7b3e` stubs the native IPC boundary directly. The targeted cache tests passed on Windows and the ten targeted cover tests passed on Ubuntu/WSL. The accepted application code is identical on both commits. [Foundation CI for the follow-up](https://github.com/Syht/vault-app/actions/runs/49166526636) passed both Ubuntu and Windows jobs. Issue #43 was closed as completed.
+
+## Windows acceptance reference
 
 Launch `.agent/artifacts/Vault-L6.8-Windows-r3.exe`. It uses `%LOCALAPPDATA%/com.syht.vault.l68.acceptance/vault.sqlite3`, a dedicated v6 database.
 

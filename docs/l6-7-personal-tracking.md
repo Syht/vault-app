@@ -72,4 +72,4 @@ The 64 Angular and 44 Rust tests passed (one existing subprocess fixture ignored
 - Numeric validation and schema v5 (`c1b397a65e892e32c88dfa78409eafec0122ab5e`): owner-approved final Windows, Linux/WSLg and Android acceptance. The r4 automated and native regression results are recorded above.
 - [Foundation validation run 49101533211](https://github.com/Syht/vault-app/actions/runs/49101533211) passed on Windows and Ubuntu for the exact final application SHA. Closure changes only documentation. Existing validations were reused.
 
-The first reconstruction integration point is reached. The integration review and Pull Request into `main` are separate from increment closure. L6.8 has not started.
+The first reconstruction integration point was completed with [PR #49](https://github.com/Syht/vault-app/pull/49). The next delivery group covers L6.8 and L6.9.

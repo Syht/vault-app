@@ -4,7 +4,7 @@ Vault is a local-first application for a shared catalog of anime, books, comics,
 
 ## Current state
 
-L6.3a retired the Lots 1–5 Java application and feasibility prototype. The `legacy-java-v0.1.0` tag preserves the historical application and tests. The reconstruction is complete through L6.7. Angular and Rust/Tauri provide local profiles, the shared catalog, personal libraries, progress and ratings persisted in SQLite. Manual covers are awaiting L6.8 acceptance. Dashboard and external discovery remain future increments.
+L6.3a retired the Lots 1–5 Java application and feasibility prototype. The `legacy-java-v0.1.0` tag preserves the historical application and tests. The reconstruction is complete through L6.8, with functional and graphical acceptance on Windows, Linux/WSLg and Android. Angular and Rust/Tauri provide local profiles, the shared catalog, personal libraries, progress, ratings and manually selected shared and personal covers persisted in SQLite. Dashboard and external discovery remain future increments.
 
 The target retains Angular and uses Rust, Tauri 2, SQLite with rusqlite and ts-rs contracts. Local profiles share the catalog and retain separate libraries, without authentication. See the [functional overview](docs/functional-overview.md), [target architecture](docs/l6-2a-target-architecture.md), [reconstruction plan](docs/l6-2b-porting-plan.md) and [roadmap](docs/roadmap.md).
 
