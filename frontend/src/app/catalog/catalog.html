@@ -571,11 +571,25 @@
                     <input
                       [id]="'field-' + f.key"
                       [type]="f.kind === 'integer' ? 'number' : 'text'"
-                      [attr.inputmode]="f.kind === 'decimal' ? 'decimal' : null"
+                      [attr.inputmode]="
+                        f.kind === 'decimal' ? 'decimal' : f.kind === 'integer' ? 'numeric' : null
+                      "
+                      [attr.min]="f.kind === 'integer' ? 0 : null"
+                      [attr.max]="f.kind === 'integer' ? 2147483647 : null"
+                      [attr.step]="f.kind === 'integer' ? 1 : null"
+                      [attr.aria-invalid]="numericErrors()[f.key] ? true : null"
+                      [attr.aria-describedby]="
+                        numericErrors()[f.key] ? 'numeric-error-' + f.key : null
+                      "
                       [value]="values[f.key] ?? ''"
                       [disabled]="loading()"
                       (input)="setValue(f.key, $event)"
                     />
+                    @if (numericErrors()[f.key]; as message) {
+                      <span class="numeric-error" [id]="'numeric-error-' + f.key" role="alert">{{
+                        message
+                      }}</span>
+                    }
                   }
                 </label>
               }

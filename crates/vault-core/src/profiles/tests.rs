@@ -1010,7 +1010,7 @@ fn refuses_version_schema_and_empty_file_mismatches_without_reset() {
     let v2_before = fs::read(&database.path).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(fs::read(&database.path).unwrap(), v2_before);
-    connection.pragma_update(None, "user_version", 4).unwrap();
+    connection.pragma_update(None, "user_version", 5).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(
         connection
@@ -1050,6 +1050,39 @@ fn v3_library_entries_are_refused_without_modifying_the_file() {
              DROP TABLE v4_entry;
              CREATE INDEX library_entry_by_media ON library_entry (media_id);
              PRAGMA user_version=3;",
+        )
+        .unwrap();
+    drop(connection);
+    let before = fs::read(&database.path).unwrap();
+    assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
+    assert_eq!(fs::read(&database.path).unwrap(), before);
+}
+
+#[test]
+fn v4_library_and_catalog_are_preserved_byte_for_byte() {
+    let database = TestDatabase::new();
+    let connection = database.inspect();
+    let v4_schema = include_str!("schema.sql")
+        .replace(
+            "BETWEEN 0 AND 2147483647",
+            "BETWEEN -2147483648 AND 2147483647",
+        )
+        .replace(
+            "BETWEEN 0 AND 999999999999999",
+            "BETWEEN -999999999999999 AND 999999999999999",
+        );
+    connection.execute_batch(&v4_schema).unwrap();
+    connection
+        .execute_batch(
+            "PRAGMA foreign_keys = ON;
+             PRAGMA user_version = 4;
+             INSERT INTO profile (id, name)
+                 VALUES (x'00000000000040008000000000000001', 'Preserved profile');
+             INSERT INTO media (id, title, normalized_title, media_type, release_state, duration, budget)
+                 VALUES (x'00000000000040008000000000000002', 'Preserved work', 'preserved work', 'FILM', 'COMPLETE', -10, -100);
+             INSERT INTO library_entry (id, profile_id, media_id, status, rating_half_points)
+                 VALUES (x'00000000000040008000000000000003', x'00000000000040008000000000000001',
+                         x'00000000000040008000000000000002', 'FINISHED', 15);",
         )
         .unwrap();
     drop(connection);

@@ -69,14 +69,14 @@ fn round_trips_full_metadata_for_all_six_types_after_reopening() {
         book(),
         MediaDetails::Film {
             director: text("Director"),
-            duration: Some(i32::MIN),
-            box_office: text("-1.005"),
-            budget: text("0"),
+            duration: Some(i32::MAX),
+            box_office: text("1.005"),
+            budget: text("-0.00"),
             saga: text("Saga"),
         },
         MediaDetails::Series {
             seasons_count: Some(0),
-            episodes_count: Some(-1),
+            episodes_count: Some(i32::MAX),
             showrunner: text("Showrunner"),
             network: text("Network"),
             episode_format: Some(EpisodeFormat::VariableLength),
@@ -112,7 +112,7 @@ fn round_trips_full_metadata_for_all_six_types_after_reopening() {
             box_office, budget, ..
         } = &mut data.details
         {
-            *box_office = text("-1.01");
+            *box_office = text("1.01");
             *budget = text("0.00");
         }
         assert_eq!(media.input, data);
@@ -142,6 +142,124 @@ fn round_trips_full_metadata_for_all_six_types_after_reopening() {
             .unwrap(),
         30
     );
+}
+
+#[test]
+fn rejects_negative_metadata_by_field_without_changing_existing_works() {
+    let db = Database::new();
+    let mut conn = db.open();
+    let film = |duration, box_office, budget| MediaDetails::Film {
+        director: None,
+        duration,
+        box_office,
+        budget,
+        saga: None,
+    };
+    let series = |seasons_count, episodes_count| MediaDetails::Series {
+        seasons_count,
+        episodes_count,
+        showrunner: None,
+        network: None,
+        episode_format: None,
+    };
+    let manga = |chapters_count, volume_count| MediaDetails::Manga {
+        mangaka: None,
+        illustrator: None,
+        chapters_count,
+        volume_count,
+        demographic: None,
+    };
+    for (field, valid, invalid) in [
+        (
+            "page_count",
+            book(),
+            MediaDetails::Book {
+                author: None,
+                edition: None,
+                page_count: Some(-1),
+            },
+        ),
+        (
+            "duration",
+            film(Some(0), None, None),
+            film(Some(i32::MIN), None, None),
+        ),
+        (
+            "box_office",
+            film(None, text("9999999999999.994"), None),
+            film(None, text("-0.0001"), None),
+        ),
+        (
+            "budget",
+            film(None, None, text("0")),
+            film(None, None, text("-1.005")),
+        ),
+        (
+            "seasons_count",
+            series(Some(0), None),
+            series(Some(-1), None),
+        ),
+        (
+            "episodes_count",
+            series(None, Some(0)),
+            series(None, Some(-1)),
+        ),
+        (
+            "episodes_count",
+            MediaDetails::Anime {
+                studio: None,
+                episodes_count: Some(0),
+                adapted_from: None,
+            },
+            MediaDetails::Anime {
+                studio: None,
+                episodes_count: Some(-1),
+                adapted_from: None,
+            },
+        ),
+        (
+            "chapters_count",
+            manga(Some(0), None),
+            manga(Some(-1), None),
+        ),
+        ("volume_count", manga(None, Some(0)), manga(None, Some(-1))),
+        (
+            "volume_count",
+            MediaDetails::Comics {
+                scenarist: None,
+                volume_count: Some(0),
+                illustrator: None,
+                colorist: None,
+                publisher: None,
+            },
+            MediaDetails::Comics {
+                scenarist: None,
+                volume_count: Some(-1),
+                illustrator: None,
+                colorist: None,
+                publisher: None,
+            },
+        ),
+    ] {
+        let valid = store::save(&mut conn, None, input("Fixture", valid)).unwrap();
+        let invalid = input("Invalid", invalid);
+        assert_eq!(
+            store::save(&mut conn, None, invalid.clone()),
+            Err(CatalogError::InvalidField(field)),
+        );
+        assert_eq!(
+            store::save(&mut conn, Some(&valid.id), invalid),
+            Err(CatalogError::InvalidField(field)),
+        );
+        assert!(
+            conn.execute_batch(&format!("UPDATE media SET {field} = -1"))
+                .is_err(),
+            "{field} accepted a negative value in SQLite"
+        );
+        assert_eq!(store::get(&mut conn, &valid.id).unwrap(), valid);
+        assert_eq!(store::list(&mut conn, query()).unwrap().total, 1);
+        store::delete(&mut conn, &valid.id).unwrap();
+    }
 }
 
 #[test]

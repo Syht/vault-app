@@ -230,6 +230,52 @@ describe('catalog', () => {
       }),
     );
   });
+  it.each([
+    ['BOOK', 'page_count'],
+    ['FILM', 'duration'],
+    ['FILM', 'budget'],
+    ['FILM', 'box_office'],
+    ['SERIES', 'seasons_count'],
+    ['SERIES', 'episodes_count'],
+    ['ANIME', 'episodes_count'],
+    ['MANGA', 'chapters_count'],
+    ['MANGA', 'volume_count'],
+    ['COMICS', 'volume_count'],
+  ])('rejects a negative catalog value in %s.%s and accepts zero', async (mediaType, field) => {
+    route.snapshot.routeConfig.path = 'catalog/new';
+    client.create.mockResolvedValue({ id: 'id' });
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const type = root.querySelector('select')!;
+    type.value = mediaType;
+    type.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const set = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    const submit = () =>
+      root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    set(root.querySelector<HTMLInputElement>('input[required]')!, 'Valid title');
+    const input = root.querySelector<HTMLInputElement>('#field-' + field)!;
+    set(input, '-1');
+    submit();
+    fixture.detectChanges();
+    expect(client.create).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('#numeric-error-' + field)?.textContent).toContain('must be');
+    set(input, '0');
+    submit();
+    await fixture.whenStable();
+    expect(client.create).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        details: expect.objectContaining({ [field]: input.type === 'number' ? 0 : '0' }),
+      }),
+    );
+  });
+
   it('restores a genre after its options arrive asynchronously', async () => {
     let resolve!: (genres: string[]) => void;
     client.genres.mockReturnValue(

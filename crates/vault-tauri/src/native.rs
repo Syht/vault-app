@@ -135,14 +135,14 @@ mod ipc_tests {
 
     #[test]
     fn catalog_wire_contract_round_trips_and_rejects_bad_values_safely() {
-        let input = serde_json::json!({"input":{"title":"A", "description":null, "release_date":null, "end_date":null, "release_state":"COMPLETE", "genres":[], "details":{"media_type":"FILM", "director":null, "duration":0, "box_office":"-1.005", "budget":null, "saga":null}}});
+        let input = serde_json::json!({"input":{"title":"A", "description":null, "release_date":null, "end_date":null, "release_state":"COMPLETE", "genres":[], "details":{"media_type":"FILM", "director":null, "duration":0, "box_office":"1.005", "budget":null, "saga":null}}});
         let parsed: CreateMediaRequest =
             parse_request(input).unwrap_or_else(|_| panic!("valid request"));
         let core: vault_core::catalog::MediaInput =
             convert(parsed.input).unwrap_or_else(|_| panic!("compatible DTO"));
         assert_eq!(
             serde_json::to_value(core).unwrap()["details"]["box_office"],
-            "-1.005"
+            "1.005"
         );
         let invalid = serde_json::json!({"id":"PRIVATE_SENTINEL", "extra":"PRIVATE_SENTINEL"});
         let err = match parse_request::<MediaIdRequest>(invalid) {

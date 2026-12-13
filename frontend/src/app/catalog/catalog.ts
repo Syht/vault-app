@@ -194,6 +194,8 @@ export class Catalog implements OnInit, OnDestroy {
   protected type: MediaType = 'BOOK';
   protected selectedGenres: string[] = [];
   protected values: Record<string, string> = {};
+  protected readonly numericErrors = signal<Record<string, string>>({});
+  private readonly badNumericInputs = new Set<string>();
   private sequence = 0;
   private titleTimer?: ReturnType<typeof setTimeout>;
   private readonly subscriptions = new Subscription();
@@ -488,6 +490,8 @@ export class Catalog implements OnInit, OnDestroy {
     this.type = 'BOOK';
     this.selectedGenres = [];
     this.values = {};
+    this.badNumericInputs.clear();
+    this.numericErrors.set({});
   }
   private fromMedia(m: Media): void {
     const v = m.input;
@@ -499,6 +503,8 @@ export class Catalog implements OnInit, OnDestroy {
     this.type = v.details.media_type;
     this.selectedGenres = [...v.genres];
     this.values = {};
+    this.badNumericInputs.clear();
+    this.numericErrors.set({});
     for (const f of fields[this.type]) {
       const val = (v.details as unknown as Record<string, unknown>)[f.key];
       this.values[f.key] = val === null || val === undefined ? '' : String(val);
@@ -508,10 +514,58 @@ export class Catalog implements OnInit, OnDestroy {
     if (this.view === 'new' && types.includes(v as MediaType)) {
       this.type = v as MediaType;
       this.values = {};
+      this.badNumericInputs.clear();
+      this.numericErrors.set({});
     }
   }
   protected setValue(key: string, event: Event): void {
-    this.values[key] = (event.target as HTMLInputElement).value;
+    const control = event.target as HTMLInputElement | HTMLSelectElement;
+    this.values[key] = control.value;
+    if (control.validity.badInput) this.badNumericInputs.add(key);
+    else this.badNumericInputs.delete(key);
+    if (this.numericErrors()[key]) {
+      this.numericErrors.update((errors) => {
+        const remaining = { ...errors };
+        delete remaining[key];
+        return remaining;
+      });
+    }
+  }
+
+  private numericMessage(field: Field): string {
+    return field.kind === 'integer'
+      ? `${field.label} must be a whole number from 0 to 2,147,483,647.`
+      : `${field.label} must be a non-negative decimal amount, up to 9,999,999,999,999.99 after rounding.`;
+  }
+
+  private validateNumericFields(): boolean {
+    const errors: Record<string, string> = {};
+    for (const field of fields[this.type]) {
+      if (field.kind !== 'integer' && field.kind !== 'decimal') continue;
+      const value = this.values[field.key]?.trim() ?? '';
+      if (
+        this.badNumericInputs.has(field.key) ||
+        (value && !this.validNumericValue(field, value))
+      ) {
+        errors[field.key] = this.numericMessage(field);
+      }
+    }
+    this.numericErrors.set(errors);
+    return Object.keys(errors).length === 0;
+  }
+
+  private validNumericValue(field: Field, value: string): boolean {
+    if (field.kind === 'integer') {
+      return /^-?\d+$/.test(value) && Number(value) >= 0 && Number(value) <= 2147483647;
+    }
+    const match = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(value);
+    if (!match) return false;
+    const [, sign, whole, fraction = ''] = match;
+    if ((!whole && !fraction) || (sign === '-' && /[1-9]/.test(whole + fraction))) return false;
+    const digits = whole.replace(/^0+/, '');
+    if (digits.length > 13) return false;
+    const cents = BigInt(digits || '0') * 100n + BigInt(fraction.padEnd(2, '0').slice(0, 2));
+    return cents + (Number(fraction[2] ?? '0') >= 5 ? 1n : 0n) <= 999999999999999n;
   }
   protected updateGenre(genre: string, selected: boolean): void {
     if (selected === this.selectedGenres.includes(genre) || this.loading()) return;
@@ -522,11 +576,7 @@ export class Catalog implements OnInit, OnDestroy {
   private number(key: string): number | null {
     const v = this.values[key]?.trim();
     if (!v) return null;
-    if (!/^-?\d+$/.test(v)) throw new Error('Invalid integer');
-    const n = Number(v);
-    if (!Number.isInteger(n) || n < -2147483648 || n > 2147483647)
-      throw new Error('Invalid integer');
-    return n;
+    return Number(v);
   }
   private text(key: string): string | null {
     return this.values[key]?.trim() || null;
@@ -587,6 +637,7 @@ export class Catalog implements OnInit, OnDestroy {
   }
   protected async save(): Promise<void> {
     if (this.loading() || (this.view !== 'new' && this.view !== 'edit')) return;
+    if (!this.validateNumericFields()) return;
     const editing = this.view === 'edit';
     const id = this.media()?.id;
     if (editing && (!id || id !== this.route.snapshot.paramMap.get('id'))) return;
@@ -780,6 +831,20 @@ export class Catalog implements OnInit, OnDestroy {
   }
   private fail(error: unknown): void {
     const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
+    if (
+      code === 'invalid_field' &&
+      typeof error === 'object' &&
+      error !== null &&
+      'field' in error
+    ) {
+      const field = fields[this.type].find(
+        (item) => item.key === error.field && (item.kind === 'integer' || item.kind === 'decimal'),
+      );
+      if (field) {
+        this.numericErrors.set({ [field.key]: this.numericMessage(field) });
+        return;
+      }
+    }
     const media = this.media();
     if (code === 'media_referenced' && media) {
       this.media.set({ ...media, referenced_by_library: true });

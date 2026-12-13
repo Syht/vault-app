@@ -9,7 +9,7 @@ const ownTitle = 'Native personal library book';
 function checkDatabase() {
   const database = new DatabaseSync(databasePath, { readOnly: true });
   try {
-    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 4);
+    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 5);
     assert.equal(database.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
     assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
     assert.deepEqual(
@@ -26,7 +26,7 @@ function checkDatabase() {
   } finally {
     database.close();
   }
-  console.log('SQLite schema v4, integrity, foreign keys and persisted tracking verified');
+  console.log('SQLite schema v5, integrity, foreign keys and persisted tracking verified');
 }
 
 async function checkWebview() {
@@ -179,7 +179,34 @@ async function checkWebview() {
           saga: null,
         },
       };
+      await rejects(
+        'create_media',
+        { input: { ...input, details: { ...input.details, duration: -1 } } },
+        'invalid_field',
+      );
+      await rejects(
+        'create_and_add_to_library',
+        {
+          input: { ...input, details: { ...input.details, budget: '-0.001' } },
+          expected: a,
+        },
+        'invalid_field',
+      );
+      check((await catalog()).total === 0, 'Invalid numeric input created a catalog work');
       const { id } = await invoke('create_media', { input });
+      await rejects(
+        'update_media',
+        {
+          id,
+          input: { ...input, details: { ...input.details, box_office: '-1' } },
+        },
+        'invalid_field',
+      );
+      const validated = await invoke('get_media', { id });
+      check(
+        validated.input.details.duration === 0 && validated.input.details.box_office === null,
+        'Numeric validation did not preserve zero and absence',
+      );
       const add = (expected) => invoke('add_to_library', { id, expected });
       const createAndAdd = (newInput, expected) =>
         invoke('create_and_add_to_library', { input: newInput, expected });

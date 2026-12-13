@@ -299,7 +299,7 @@ It must not depend on a remote application server or a permanently available ext
 
 Each application installation manages its own local data.
 
-The application stores local profiles, the shared catalog and personal library associations in embedded SQLite (schema v3 as of L6.6).
+The application stores local profiles, the shared catalog and personal library associations in embedded SQLite (schema v3 as of L6.6). Catalog counts and durations are optional non-negative integers. Film budget and box-office amounts are optional non-negative decimals, stored as exact cents with the established rounding and bounds. Zero remains distinct from an absent value. These catalog fields are separate from personal progress, which uses strictly positive positions.
 
 ### 6.2. Local Data Persistence
 

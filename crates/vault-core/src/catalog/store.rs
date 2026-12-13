@@ -14,7 +14,10 @@ use super::{
     MediaInput, MediaType, ReleaseState, Tracking, TrackingChange, TrackingProgress,
     titles::normalize_title,
     tracking::{average_rating_hundredths, validate_rating},
-    validation::{cents, entity_id, format_cents, is_genre, media_id, title_key},
+    validation::{
+        entity_id, format_cents, is_genre, media_id, nonnegative_cents, nonnegative_integer,
+        title_key,
+    },
 };
 
 const MEDIA_SOURCE: &str = "FROM media m
@@ -547,7 +550,7 @@ impl<'a> Columns<'a> {
         let amount = |value: &Option<String>, field| {
             value
                 .as_deref()
-                .map(|value| cents(value).ok_or(CatalogError::InvalidField(field)))
+                .map(|value| nonnegative_cents(value).ok_or(CatalogError::InvalidField(field)))
                 .transpose()
         };
         Ok(match details {
@@ -558,7 +561,7 @@ impl<'a> Columns<'a> {
             } => Self {
                 author: author.as_deref(),
                 edition: edition.as_deref(),
-                page_count: *page_count,
+                page_count: nonnegative_integer(*page_count, "page_count")?,
                 ..Self::default()
             },
             MediaDetails::Film {
@@ -569,7 +572,7 @@ impl<'a> Columns<'a> {
                 saga,
             } => Self {
                 director: director.as_deref(),
-                duration: *duration,
+                duration: nonnegative_integer(*duration, "duration")?,
                 box_office: amount(box_office, "box_office")?,
                 budget: amount(budget, "budget")?,
                 saga: saga.as_deref(),
@@ -582,8 +585,8 @@ impl<'a> Columns<'a> {
                 network,
                 episode_format,
             } => Self {
-                seasons_count: *seasons_count,
-                episodes_count: *episodes_count,
+                seasons_count: nonnegative_integer(*seasons_count, "seasons_count")?,
+                episodes_count: nonnegative_integer(*episodes_count, "episodes_count")?,
                 showrunner: showrunner.as_deref(),
                 network: network.as_deref(),
                 episode_format: episode_format.map(EpisodeFormat::code),
@@ -595,7 +598,7 @@ impl<'a> Columns<'a> {
                 adapted_from,
             } => Self {
                 studio: studio.as_deref(),
-                episodes_count: *episodes_count,
+                episodes_count: nonnegative_integer(*episodes_count, "episodes_count")?,
                 adapted_from: adapted_from.map(AdaptedFrom::code),
                 ..Self::default()
             },
@@ -608,8 +611,8 @@ impl<'a> Columns<'a> {
             } => Self {
                 mangaka: mangaka.as_deref(),
                 illustrator: illustrator.as_deref(),
-                chapters_count: *chapters_count,
-                volume_count: *volume_count,
+                chapters_count: nonnegative_integer(*chapters_count, "chapters_count")?,
+                volume_count: nonnegative_integer(*volume_count, "volume_count")?,
                 demographic: demographic.map(Demographic::code),
                 ..Self::default()
             },
@@ -621,7 +624,7 @@ impl<'a> Columns<'a> {
                 publisher,
             } => Self {
                 scenarist: scenarist.as_deref(),
-                volume_count: *volume_count,
+                volume_count: nonnegative_integer(*volume_count, "volume_count")?,
                 illustrator: illustrator.as_deref(),
                 colorist: colorist.as_deref(),
                 publisher: publisher.as_deref(),

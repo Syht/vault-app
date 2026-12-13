@@ -50,3 +50,17 @@ The r2 Angular suite passed 51 tests, including ordered step writes, incomplete 
 The owner approved all nine Windows r2 checks. Run `.agent/artifacts/Vault-L6.7-Windows-r3.exe` with the same acceptance identifier and existing v4 data. Verify initialization, the three manual auto-save triggers, navigation, Clear progress and the shared select chevron. Browser captures are under `.agent/screenshots/l6-7/r3/`.
 
 The r3 Windows build, 54 Angular tests, lint, independent review and Playwright tracking suite passed. The browser run used simulated IPC and produced 38 captures. The Rust, SQLite and IPC code is unchanged. The r3 executable has SHA-256 `fac2555a86a9c65605e169f2d0b35b114411b7097484f2b03b9ec7e12e31e54a`.
+
+### Catalog numeric validation (r4)
+
+The owner approved the r3 Windows changes. The next focused acceptance covers numeric metadata in both creation paths and work editing. Optional counts and durations accept whole numbers from zero through 2,147,483,647. Film budgets and box office accept non-negative exact decimal amounts, rounded HALF_UP to cents with the previous maximum of 9,999,999,999,999.99 after rounding. A negative amount is rejected even if it would round to zero. A blank field remains absent and zero remains a value. Personal tracking and rating rules are unchanged.
+
+The audit covers book pages, comic volumes, manga chapters and volumes, anime episodes, series seasons and episodes, and film duration, budget and box office. Both creation paths and editing share the same Angular form rules. Rust checks these values before writing, and SQLite enforces the stored ranges independently.
+
+The new constraints change the schema fingerprint and the preproduction baseline advances from v4 to v5. All v4 databases are incompatible with this baseline, even if they contain no negative values. Opening an incompatible database leaves its contents intact. Values are neither clamped nor converted to null, and no existing database is scanned or migrated automatically. A decision about recovering data, including how negative values should be treated, would be necessary only if a migration is requested.
+
+Run `.agent/artifacts/Vault-L6.7-Windows-r4.exe` for the targeted Windows review. Its separate identifier `com.syht.vault.l67.numeric.acceptance` opens an independent v5 database. The previous executable retains the v4 acceptance environment.
+
+The r4 executable has SHA-256 `f40d462b6760964b3fb31dabe933d6d46e9b9fa30863ac6d910dd44358dd526e`.
+
+The 64 Angular and 44 Rust tests passed (one existing subprocess fixture ignored). Angular covers negative and zero values for each affected media type and field. Clippy, the generated contract check, independent review, lint, formatting and Windows release build passed. The WebView2 regression rejected negative values through all three native write paths, then checked restart, schema v5 and SQLite integrity. A Rust integration test confirmed that rejecting a v4 file with negative metadata leaves it unchanged byte for byte.

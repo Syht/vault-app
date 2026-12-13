@@ -123,7 +123,18 @@ fn is_date(value: &str) -> bool {
     year > 0 && (1..=max_day).contains(&day)
 }
 
-pub(super) fn cents(value: &str) -> Option<i64> {
+pub(super) fn nonnegative_integer(
+    value: Option<i32>,
+    field: &'static str,
+) -> Result<Option<i32>, CatalogError> {
+    if value.is_some_and(|number| number < 0) {
+        Err(CatalogError::InvalidField(field))
+    } else {
+        Ok(value)
+    }
+}
+
+pub(super) fn nonnegative_cents(value: &str) -> Option<i64> {
     let (negative, digits) = if let Some(rest) = value.strip_prefix('-') {
         (true, rest)
     } else {
@@ -132,6 +143,15 @@ pub(super) fn cents(value: &str) -> Option<i64> {
     let (whole, fractional) = digits.split_once('.').unwrap_or((digits, ""));
     if (whole.is_empty() && fractional.is_empty())
         || !fractional.bytes().all(|digit| digit.is_ascii_digit())
+    {
+        return None;
+    }
+    // Reject negative amounts even if rounding would turn them into zero.
+    if negative
+        && whole
+            .bytes()
+            .chain(fractional.bytes())
+            .any(|digit| digit != b'0')
     {
         return None;
     }
@@ -146,7 +166,7 @@ pub(super) fn cents(value: &str) -> Option<i64> {
     let magnitude = whole
         .checked_mul(100)?
         .checked_add(tens * 10 + units + i64::from(rounding >= 5))?;
-    (magnitude <= MAX_CENTS).then_some(if negative { -magnitude } else { magnitude })
+    (magnitude <= MAX_CENTS).then_some(magnitude)
 }
 
 pub(super) fn format_cents(cents: i64) -> String {
@@ -184,21 +204,26 @@ mod tests {
     fn rounds_and_checks_exact_decimal_amounts() {
         for (decimal, expected) in [
             ("1.005", 101),
-            ("-1.005", -101),
             ("1.004999", 100),
-            ("-0.005", -1),
+            ("0.004999", 0),
+            ("0.005", 1),
             ("0", 0),
             ("-0.00", 0),
             ("+.5", 50),
             ("1.", 100),
             ("9999999999999.994", MAX_CENTS),
-            ("-9999999999999.99", -MAX_CENTS),
         ] {
-            assert_eq!(cents(decimal), Some(expected), "{decimal}");
-            assert_eq!(cents(&format_cents(expected)), Some(expected));
+            assert_eq!(nonnegative_cents(decimal), Some(expected), "{decimal}");
+            assert_eq!(nonnegative_cents(&format_cents(expected)), Some(expected));
         }
         for decimal in [
             "9999999999999.995",
+            "-1",
+            "-1.005",
+            "-0.005",
+            "-0.0000000001",
+            "-.0001",
+            "-9999999999999.99",
             "-9999999999999.995",
             "10000000000000",
             "99999999999999999999999",
@@ -211,7 +236,7 @@ mod tests {
             "1.2.3",
             " 1",
         ] {
-            assert_eq!(cents(decimal), None, "{decimal}");
+            assert_eq!(nonnegative_cents(decimal), None, "{decimal}");
         }
     }
 }

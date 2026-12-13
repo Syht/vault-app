@@ -107,3 +107,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.numeric-error {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--danger-text);
+}
