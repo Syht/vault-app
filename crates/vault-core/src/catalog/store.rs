@@ -12,9 +12,10 @@ use crate::{
 };
 
 use super::{
-    AdaptedFrom, CatalogError, CatalogPage, CatalogQuery, ConsumptionStatus, Demographic,
-    EpisodeFormat, GENRES, LibraryAddOutcome, LibraryAddResult, LibraryQuery, Media, MediaDetails,
-    MediaInput, MediaType, ReleaseState, Tracking, TrackingChange, TrackingProgress,
+    AdaptedFrom, CatalogError, CatalogPage, CatalogQuery, ConsumptionStatus,
+    DashboardMediaTypeCount, DashboardStatusCount, DashboardSummary, Demographic, EpisodeFormat,
+    GENRES, LibraryAddOutcome, LibraryAddResult, LibraryQuery, Media, MediaDetails, MediaInput,
+    MediaType, ReleaseState, Tracking, TrackingChange, TrackingProgress,
     titles::normalize_title,
     tracking::{average_rating_hundredths, validate_rating},
     validation::{
@@ -48,7 +49,7 @@ pub(crate) fn list(
     query: CatalogQuery,
 ) -> Result<CatalogPage, CatalogError> {
     let transaction = connection.transaction()?;
-    let result = list_filtered(&transaction, query, None, None)?;
+    let result = list_filtered(&transaction, query, None, None, None)?;
     transaction.commit()?;
     Ok(result)
 }
@@ -59,7 +60,80 @@ pub(crate) fn list_library(
     profile: Uuid,
 ) -> Result<CatalogPage, CatalogError> {
     let status = query.status;
-    list_filtered(connection, query.into(), Some(profile), status)
+    list_filtered(connection, query.into(), Some(profile), status, None)
+}
+
+pub(crate) fn dashboard(
+    transaction: &Transaction<'_>,
+    profile: Uuid,
+) -> Result<DashboardSummary, CatalogError> {
+    let mut by_status = [
+        ConsumptionStatus::ToConsume,
+        ConsumptionStatus::InProgress,
+        ConsumptionStatus::Finished,
+        ConsumptionStatus::Dropped,
+    ]
+    .map(|status| DashboardStatusCount { status, count: 0 });
+    let mut by_media_type = [
+        MediaType::Book,
+        MediaType::Film,
+        MediaType::Series,
+        MediaType::Anime,
+        MediaType::Manga,
+        MediaType::Comics,
+    ]
+    .map(|media_type| DashboardMediaTypeCount {
+        media_type,
+        count: 0,
+    });
+    let mut total = 0;
+    let mut statement = transaction.prepare(
+        "SELECT entry.status, m.media_type, count(*)
+         FROM library_entry entry JOIN media m ON m.id = entry.media_id
+         WHERE entry.profile_id = ?1 GROUP BY entry.status, m.media_type",
+    )?;
+    let mut rows = statement.query([profile.as_bytes().as_slice()])?;
+    while let Some(row) = rows.next()? {
+        let status: String = row.get(0)?;
+        let media_type: String = row.get(1)?;
+        let count = u64::try_from(row.get::<_, i64>(2)?).map_err(|_| ProfileError::Internal)?;
+        by_status
+            .iter_mut()
+            .find(|item| item.status.code() == status)
+            .ok_or(ProfileError::Internal)?
+            .count += count;
+        by_media_type
+            .iter_mut()
+            .find(|item| item.media_type.code() == media_type)
+            .ok_or(ProfileError::Internal)?
+            .count += count;
+        total += count;
+    }
+    let in_progress_count = by_status
+        .iter()
+        .find(|item| item.status == ConsumptionStatus::InProgress)
+        .map_or(0, |item| item.count);
+    let in_progress = list_filtered(
+        transaction,
+        CatalogQuery {
+            title: None,
+            media_type: None,
+            release_state: None,
+            genre: None,
+            page: 0,
+            size: 3,
+        },
+        Some(profile),
+        Some(ConsumptionStatus::InProgress),
+        Some(in_progress_count),
+    )?
+    .items;
+    Ok(DashboardSummary {
+        total,
+        by_status: by_status.into(),
+        by_media_type: by_media_type.into(),
+        in_progress,
+    })
 }
 
 fn list_filtered(
@@ -67,6 +141,7 @@ fn list_filtered(
     query: CatalogQuery,
     library_profile: Option<Uuid>,
     status: Option<ConsumptionStatus>,
+    known_total: Option<u64>,
 ) -> Result<CatalogPage, CatalogError> {
     let offset = u64::from(query.page) * u64::from(query.size);
     if !(1..=100).contains(&query.size) || offset > i32::MAX as u64 {
@@ -85,12 +160,14 @@ fn list_filtered(
     let release_state = query.release_state.map(ReleaseState::code);
     let library_profile = library_profile.as_ref().map(|id| id.as_bytes().as_slice());
     let status = status.map(ConsumptionStatus::code);
-    let total = connection.query_row(
-        &format!("SELECT count(*) {MEDIA_SOURCE} {FILTER}"),
-        named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status},
-        |row| row.get::<_, i64>(0),
-    )?;
-    let total = u64::try_from(total).map_err(|_| ProfileError::Internal)?;
+    let total = match known_total {
+        Some(total) => total,
+        None => u64::try_from(connection.query_row(
+            &format!("SELECT count(*) {MEDIA_SOURCE} {FILTER}"),
+            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status},
+            |row| row.get::<_, i64>(0),
+        )?).map_err(|_| ProfileError::Internal)?,
+    };
     let mut items = {
         let mut statement = connection.prepare(&format!(
             "SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} {FILTER} ORDER BY m.normalized_title COLLATE BINARY, m.id LIMIT :size OFFSET :offset"

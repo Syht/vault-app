@@ -25,11 +25,11 @@ describe('application navigation', () => {
     expect(profileLink.querySelector('.profile-chevron')).toBeTruthy();
     expect(
       Array.from(view.querySelectorAll('.shell-brand'), (link) => link.getAttribute('href')),
-    ).toEqual(['/library', '/library']);
+    ).toEqual(['/dashboard', '/dashboard']);
     const links = Array.from(view.querySelectorAll('.sidebar nav a')).map((link) =>
       link.textContent?.trim(),
     );
-    expect(links).toEqual(['My library', 'Catalog']);
+    expect(links).toEqual(['Dashboard', 'My library', 'Catalog']);
     await fixture.whenStable();
     const button = view.querySelector<HTMLButtonElement>('.menu-toggle')!;
     button.closest('header')!.style.display = 'flex';

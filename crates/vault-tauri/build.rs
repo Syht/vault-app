@@ -14,6 +14,7 @@ fn main() {
             "delete_media",
             "list_genres",
             "list_library",
+            "get_dashboard",
             "add_to_library",
             "create_and_add_to_library",
             "remove_from_library",

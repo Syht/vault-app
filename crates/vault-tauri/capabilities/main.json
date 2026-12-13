@@ -19,6 +19,7 @@
     "allow-delete-media",
     "allow-list-genres",
     "allow-list-library",
+    "allow-get-dashboard",
     "allow-add-to-library",
     "allow-create-and-add-to-library",
     "allow-remove-from-library",

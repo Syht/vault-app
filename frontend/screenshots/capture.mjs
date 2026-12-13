@@ -6,6 +6,7 @@ import { extname, resolve, relative, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeFixture as catalogFixture } from './catalog-fixture.mjs';
 import { initializeFixture as profilesFixture } from './profiles-fixture.mjs';
+import { captureDashboard } from './dashboard.mjs';
 import { captureCovers } from './covers.mjs';
 import { captureTracking } from './tracking.mjs';
 
@@ -16,6 +17,7 @@ const screenshotPaths = {
   library: '../.agent/screenshots/l6-6/final',
   tracking: '../.agent/screenshots/l6-7/r3',
   covers: '../.agent/screenshots/l6-8/r3',
+  dashboard: '../.agent/screenshots/l6-9',
 };
 const output = resolve(frontend, screenshotPaths[suite] ?? '../.agent/screenshots/l6-5');
 const {
@@ -41,10 +43,11 @@ if (
     'library',
     'tracking',
     'covers',
+    'dashboard',
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking or covers',
+    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers or dashboard',
   );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -92,7 +95,9 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'covers') {
+  if (suite === 'dashboard') {
+    await captureDashboard(browser, base, output);
+  } else if (suite === 'covers') {
     await captureCovers(browser, base, output);
   } else if (suite === 'tracking') {
     await captureTracking(browser, base, output);
@@ -159,7 +164,9 @@ try {
             await listResults.waitFor();
           };
           await page.goto(base);
-          await page.waitForURL(base + 'library');
+          await page.waitForURL(base + 'dashboard');
+          await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+          await switchSection('My library');
           await page.getByRole('heading', { name: 'My library' }).waitFor();
           await page.locator('.catalog-results.grid .catalog-card').first().waitFor();
           const mobile = await menu.isVisible();

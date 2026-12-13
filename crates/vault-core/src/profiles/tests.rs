@@ -1321,3 +1321,120 @@ fn version_one_database_is_preserved_byte_for_byte() {
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(fs::read(&database.path).unwrap(), before);
 }
+
+#[test]
+fn dashboard_summarizes_only_the_active_profile_and_reuses_library_order() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let a = create(&profiles, "Dashboard A", None)
+        .unwrap()
+        .active
+        .unwrap();
+    let dashboard = |context: &ProfileContext| {
+        catalog_job(&profiles, |reply| Job::Dashboard(context.clone(), reply))
+    };
+    let empty = dashboard(&a).unwrap();
+    assert_eq!(empty.total, 0);
+    assert_eq!(empty.by_status.len(), 4);
+    assert_eq!(empty.by_media_type.len(), 6);
+    assert!(empty.by_status.iter().all(|count| count.count == 0));
+    assert!(empty.by_media_type.iter().all(|count| count.count == 0));
+    assert!(empty.in_progress.is_empty());
+
+    for title in ["Zulu", "Beta", "alpha", "Gamma"] {
+        let media = create_entry(&profiles, &a, work(title, "BOOK"));
+        catalog_job(&profiles, |reply| {
+            Job::UpdateLibraryTracking(
+                media.my_tracking.unwrap().entry_id,
+                a.clone(),
+                TrackingChange::Status {
+                    status: ConsumptionStatus::InProgress,
+                },
+                reply,
+            )
+        })
+        .unwrap();
+    }
+    let finished_later = create_entry(&profiles, &a, work("Actually a film", "FILM"));
+    let ahead = dashboard(&a).unwrap();
+    assert_eq!(ahead.total, 5);
+    assert_eq!(
+        ahead
+            .by_status
+            .iter()
+            .map(|count| count.count)
+            .collect::<Vec<_>>(),
+        [1, 4, 0, 0]
+    );
+    assert_eq!(
+        ahead
+            .by_media_type
+            .iter()
+            .map(|count| count.count)
+            .collect::<Vec<_>>(),
+        [4, 1, 0, 0, 0, 0]
+    );
+    assert_eq!(
+        ahead
+            .in_progress
+            .iter()
+            .map(|media| media.input.title.as_str())
+            .collect::<Vec<_>>(),
+        ["alpha", "Beta", "Gamma"]
+    );
+
+    catalog_job(&profiles, |reply| {
+        Job::UpdateLibraryTracking(
+            finished_later.my_tracking.unwrap().entry_id,
+            a.clone(),
+            TrackingChange::Status {
+                status: ConsumptionStatus::Finished,
+            },
+            reply,
+        )
+    })
+    .unwrap();
+    assert_eq!(dashboard(&a).unwrap().by_status[2].count, 1);
+
+    let b = create(&profiles, "Dashboard B", Some(a.clone()))
+        .unwrap()
+        .active
+        .unwrap();
+    assert!(matches!(
+        dashboard(&a),
+        Err(CatalogError::Storage(ProfileError::StaleContext))
+    ));
+    assert_eq!(dashboard(&b).unwrap(), empty);
+    let restored = select(&profiles, &a, Some(b)).unwrap().active.unwrap();
+    assert_eq!(dashboard(&a), Err(ProfileError::StaleContext.into()));
+    let first = &ahead.in_progress[0];
+    catalog_job(&profiles, |reply| {
+        Job::UpdateLibraryTracking(
+            first.my_tracking.as_ref().unwrap().entry_id.clone(),
+            restored.clone(),
+            TrackingChange::Progress {
+                progress: Some(TrackingProgress::Page { page: 42 }),
+            },
+            reply,
+        )
+    })
+    .unwrap();
+    let changed = dashboard(&restored).unwrap();
+    assert_eq!(changed.in_progress[0].id, first.id);
+    assert_eq!(
+        changed.in_progress[0]
+            .my_tracking
+            .as_ref()
+            .unwrap()
+            .progress,
+        Some(TrackingProgress::Page { page: 42 })
+    );
+    catalog_job(&profiles, |reply| {
+        Job::RemoveFromLibrary(first.id.clone(), restored.clone(), reply)
+    })
+    .unwrap();
+    let removed = dashboard(&restored).unwrap();
+    assert_eq!(removed.total, 4);
+    assert_eq!(removed.in_progress[2].input.title, "Zulu");
+    profiles.shutdown().unwrap();
+}

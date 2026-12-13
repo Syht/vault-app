@@ -64,6 +64,14 @@ export type Media = { id: string, created_at: string, input: MediaInput, in_my_l
 
 export type CatalogPage = { items: Array<Media>, total: number, };
 
+export type DashboardStatusCount = { status: ConsumptionStatus, count: number, };
+
+export type DashboardMediaTypeCount = { media_type: MediaType, count: number, };
+
+export type DashboardSummary = { total: number, by_status: Array<DashboardStatusCount>, by_media_type: Array<DashboardMediaTypeCount>, in_progress: Array<Media>, };
+
+export type GetDashboardRequest = { expected: ProfileContext, };
+
 export type ListCatalogRequest = { query: CatalogQuery, };
 
 export type MediaIdRequest = { id: string, };

@@ -18,8 +18,8 @@ use rusqlite::TransactionBehavior;
 use tokio::sync::oneshot;
 
 use crate::catalog::{
-    CatalogError, CatalogPage, CatalogQuery, LibraryAddResult, LibraryQuery, Media, MediaInput,
-    TrackingChange,
+    CatalogError, CatalogPage, CatalogQuery, DashboardSummary, LibraryAddResult, LibraryQuery,
+    Media, MediaInput, TrackingChange,
 };
 use crate::covers::{CoverChange, CoverScope, PreparedCover};
 
@@ -112,6 +112,7 @@ enum Job {
     ),
     DeleteMedia(String, CatalogReply<()>),
     ListGenres(CatalogReply<Vec<String>>),
+    Dashboard(ProfileContext, CatalogReply<DashboardSummary>),
     ListLibrary(LibraryQuery, ProfileContext, CatalogReply<CatalogPage>),
     AddToLibrary(String, ProfileContext, CatalogReply<LibraryAddResult>),
     CreateAndAddToLibrary(
@@ -174,6 +175,13 @@ impl Job {
             }
             Self::ListGenres(reply) => {
                 let _ = reply.send(Ok(catalog::genres()));
+            }
+            Self::Dashboard(expected, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Deferred,
+                    catalog::dashboard,
+                ));
             }
             Self::ListLibrary(query, expected, reply) => {
                 let _ = reply.send(store.with_library_context(
@@ -374,6 +382,14 @@ impl Profiles {
 
     pub async fn list_genres(&self) -> Result<Vec<String>, CatalogError> {
         self.catalog_request(Job::ListGenres).await
+    }
+
+    pub async fn dashboard(
+        &self,
+        expected: ProfileContext,
+    ) -> Result<DashboardSummary, CatalogError> {
+        self.catalog_request(|reply| Job::Dashboard(expected, reply))
+            .await
     }
 
     pub async fn list_library(

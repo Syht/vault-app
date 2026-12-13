@@ -170,6 +170,26 @@ pub struct CatalogPage {
     pub total: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DashboardSummary {
+    pub total: u64,
+    pub by_status: Vec<DashboardStatusCount>,
+    pub by_media_type: Vec<DashboardMediaTypeCount>,
+    pub in_progress: Vec<Media>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DashboardStatusCount {
+    pub status: ConsumptionStatus,
+    pub count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DashboardMediaTypeCount {
+    pub media_type: MediaType,
+    pub count: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryQuery {

@@ -42,3 +42,11 @@ The WebView debugging endpoint binds to loopback for the lifetime of each launch
 Use the same build procedure with `l68` in the smoke identifier, `.agent/l68-native-validation` as the root, and `-Suite covers` on the runner. Run on an interactive Windows desktop with UI Automation available. The runner operates the Vault file picker and uses generated PNG fixtures. It checks cancellation, invalid files, raw JPEG responses over real WebView2 IPC, one-use prepared-image handles, profile isolation, and persisted shared and personal images. SQLite v6 integrity, foreign keys and personal-image cleanup are verified after restart.
 
 Use `-Suite covers-ipc` when the desktop cannot expose the picker to UI Automation. This variant seeds JPEG fixtures into the disposable database, checks the cover replacement request shapes and both scopes over native binary IPC, and checks restart persistence and removal. The picker and file import still require the interactive suite.
+
+## Windows dashboard regression
+
+Use the same isolated build procedure with the `l69` smoke identifier, the
+`.agent/l69-native-validation` root and `-Suite dashboard`. The suite checks
+the real WebView2 IPC command, zero-filled summaries, the stable first three
+works, exact progress, profile isolation, stale generations, dashboard startup
+after restarting, and SQLite v6 integrity.

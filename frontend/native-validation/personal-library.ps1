@@ -9,13 +9,13 @@ param(
     [Parameter(Mandatory)]
     [string] $Identifier,
 
-    [ValidateSet('library', 'covers', 'covers-ipc')]
+    [ValidateSet('library', 'covers', 'covers-ipc', 'dashboard')]
     [string] $Suite = 'library'
 )
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
-$validationIncrement = if ($Suite -ne 'library') { 'l68' } else { 'l67' }
+$validationIncrement = if ($Suite -eq 'dashboard') { 'l69' } elseif ($Suite -ne 'library') { 'l68' } else { 'l67' }
 if ($Identifier -cnotmatch "^com\.syht\.vault\.$validationIncrement\.smoke\.[a-f0-9]{8}$") {
     throw "The smoke identifier must use the $validationIncrement smoke namespace."
 }

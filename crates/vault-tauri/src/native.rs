@@ -21,6 +21,26 @@ mod ipc_tests {
     use super::*;
 
     #[test]
+    fn dashboard_request_requires_a_profile_context() {
+        use crate::contracts::GetDashboardRequest;
+        let expected = serde_json::json!({"profile_id": "profile", "generation": "1"});
+        let valid =
+            parse_request::<GetDashboardRequest>(serde_json::json!({"expected": expected.clone()}))
+                .unwrap_or_else(|_| panic!("valid dashboard context"));
+        assert_eq!(valid.expected.profile_id, "profile");
+        for invalid in [
+            serde_json::json!({}),
+            serde_json::json!({"expected": null}),
+            serde_json::json!({"expected": expected, "profile_id": "other"}),
+        ] {
+            assert!(matches!(
+                parse_request::<GetDashboardRequest>(invalid),
+                Err(IpcError::InvalidRequest)
+            ));
+        }
+    }
+
+    #[test]
     fn library_add_outcomes_and_catalog_reference_flags_match_wire_contract() {
         use vault_core::catalog::{LibraryAddOutcome, LibraryAddResult, Media as CoreMedia};
 
@@ -427,6 +447,21 @@ async fn list_genres(profiles: tauri::State<'_, Arc<Profiles>>) -> Result<Vec<St
 }
 
 #[tauri::command]
+async fn get_dashboard(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<crate::contracts::DashboardSummary, IpcError> {
+    let request: crate::contracts::GetDashboardRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .dashboard(request.expected.into())
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+
+#[tauri::command]
 async fn list_library(
     profiles: tauri::State<'_, Arc<Profiles>>,
     request: Option<serde_json::Value>,
@@ -684,6 +719,7 @@ pub fn run() {
             delete_media,
             list_genres,
             list_library,
+            get_dashboard,
             add_to_library,
             create_and_add_to_library,
             remove_from_library,

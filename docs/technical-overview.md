@@ -8,4 +8,6 @@ The target uses Angular presentation, a Tauri 2 native boundary, Rust domain and
 
 [L6.8](l6-8-covers.md) introduces schema v6, with a normalized JPEG per cover owner and scoped binary IPC for lazy cover reads. Earlier databases remain intact and use separate application data directories.
 
+[L6.9](l6-9-dashboard.md) adds a profile-scoped dashboard snapshot via native IPC and keeps the v6 schema.
+
 Experimental Java/PostgreSQL data will not be migrated. Lot 6 reconstructs functional parity and validates Windows, Linux and Android; it does not implement portable exchange, backup, restoration or synchronization. Lot 7 covers new local features and a desktop beta; Lot 8 covers Android adaptations and delivery. Connected operation remains future work and requires its own approved design.

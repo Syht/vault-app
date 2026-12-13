@@ -23,7 +23,7 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.6       | Completed                                   | [Personal libraries](l6-6-personal-libraries.md).                                                                                                |
 | L6.7       | Completed                                   | [Personal tracking and ratings](l6-7-personal-tracking.md) ([#42](https://github.com/Syht/vault-app/issues/42)).                                 |
 | L6.8       | Completed                                   | [Shared and personal covers](l6-8-covers.md) ([#43](https://github.com/Syht/vault-app/issues/43)).                                               |
-| L6.9       | Not started                                 | Dashboard.                                                                                                                                       |
+| L6.9       | In progress                                 | [Dashboard](l6-9-dashboard.md) ([#44](https://github.com/Syht/vault-app/issues/44)). |
 | L6.10      | Not started                                 | Network diagnostics, shared discovery and Open Library.                                                                                          |
 | L6.11      | Not started                                 | TVmaze integration.                                                                                                                              |
 | L6.12      | Not started                                 | Wikidata integration.                                                                                                                            |

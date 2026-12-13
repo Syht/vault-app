@@ -1,0 +1,139 @@
+.dashboard {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 72rem;
+  width: 100%;
+  margin-inline: auto;
+}
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+h2 {
+  font-size: 1.15rem;
+}
+h3 {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.journey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.journey li {
+  flex: 0 1 calc((100% - 1.5rem) / 3);
+  max-width: 15rem;
+  min-width: 0;
+}
+.work,
+.panel,
+.empty {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.dashboard a {
+  text-decoration: none;
+}
+.heading a:not(.primary),
+.count[href] {
+  color: var(--accent);
+}
+.heading a:not(.primary):hover,
+.count[href]:hover {
+  text-decoration: underline;
+}
+.work {
+  height: 100%;
+  display: grid;
+  overflow: hidden;
+  color: var(--text);
+  text-decoration: none;
+}
+.work:hover {
+  background: var(--hover-surface);
+}
+.work-info {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.65rem;
+  overflow-wrap: anywhere;
+}
+.work-info span {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.work-info .position {
+  color: var(--accent);
+}
+.collection {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.panel {
+  padding: 0.75rem;
+}
+.total {
+  display: block;
+  font-size: 1.6rem;
+  margin-block: 0.2rem;
+}
+.count {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.2rem;
+}
+.bar {
+  height: 0.2rem;
+  border-radius: 1rem;
+  background: var(--border);
+  overflow: hidden;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.type + .type {
+  margin-top: 0.3rem;
+}
+.empty {
+  padding: 1.25rem;
+  text-align: center;
+  margin-top: 0.75rem;
+}
+.empty p {
+  margin-top: 0.4rem;
+}
+.browse {
+  border: 1px solid var(--border);
+  text-align: center;
+}
+@media (max-width: 48rem) {
+  .journey {
+    display: grid;
+  }
+  .journey li {
+    max-width: none;
+  }
+  .work {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+    align-items: center;
+  }
+  .collection {
+    grid-template-columns: 1fr;
+  }
+}

@@ -462,3 +462,58 @@ fn v5_data_is_rejected_without_writing_to_the_database() {
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(fs::read(&database.path).unwrap(), before);
 }
+
+#[test]
+fn dashboard_reads_the_current_personal_and_shared_cover_references() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let active = create(&profiles, "Dashboard", None)
+        .unwrap()
+        .active
+        .unwrap();
+    let media = create_and_add(
+        &profiles,
+        work("Illustrated", "BOOK"),
+        &active,
+        CoverScope::Shared,
+        cover([12, 114, 55]),
+    )
+    .unwrap()
+    .media;
+    catalog_job(&profiles, |reply| {
+        Job::UpdateLibraryTracking(
+            media.my_tracking.as_ref().unwrap().entry_id.clone(),
+            active.clone(),
+            TrackingChange::Status {
+                status: ConsumptionStatus::InProgress,
+            },
+            reply,
+        )
+    })
+    .unwrap();
+    let dashboard_cover = || {
+        catalog_job(&profiles, |reply| Job::Dashboard(active.clone(), reply))
+            .unwrap()
+            .in_progress
+            .into_iter()
+            .next()
+            .unwrap()
+    };
+    let initial = dashboard_cover();
+    assert!(initial.shared_cover.is_some());
+    assert!(initial.personal_cover.is_none());
+    let updated = set_personal(
+        &profiles,
+        &media,
+        &active,
+        CoverChange::Replace(cover([28, 57, 178])),
+    )
+    .unwrap();
+    let personal = dashboard_cover();
+    assert!(personal.personal_cover.is_some());
+    assert_eq!(personal.personal_cover, updated.personal_cover);
+    assert_eq!(personal.shared_cover, initial.shared_cover);
+    set_personal(&profiles, &media, &active, CoverChange::Remove).unwrap();
+    assert_eq!(dashboard_cover(), initial);
+    profiles.shutdown().unwrap();
+}

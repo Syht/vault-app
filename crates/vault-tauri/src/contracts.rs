@@ -263,6 +263,31 @@ pub struct CatalogPage {
     #[ts(type = "number")]
     pub total: u64,
 }
+#[derive(Serialize, Deserialize, TS)]
+pub struct DashboardStatusCount {
+    pub status: ConsumptionStatus,
+    #[ts(type = "number")]
+    pub count: u64,
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct DashboardMediaTypeCount {
+    pub media_type: MediaType,
+    #[ts(type = "number")]
+    pub count: u64,
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct DashboardSummary {
+    #[ts(type = "number")]
+    pub total: u64,
+    pub by_status: Vec<DashboardStatusCount>,
+    pub by_media_type: Vec<DashboardMediaTypeCount>,
+    pub in_progress: Vec<Media>,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct GetDashboardRequest {
+    pub expected: ProfileContext,
+}
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct ListCatalogRequest {
@@ -418,6 +443,10 @@ pub fn typescript_contract() -> String {
         UpdatePersonalCoverRequest::decl(&c),
         Media::decl(&c),
         CatalogPage::decl(&c),
+        DashboardStatusCount::decl(&c),
+        DashboardMediaTypeCount::decl(&c),
+        DashboardSummary::decl(&c),
+        GetDashboardRequest::decl(&c),
         ListCatalogRequest::decl(&c),
         MediaIdRequest::decl(&c),
         CreateMediaRequest::decl(&c),

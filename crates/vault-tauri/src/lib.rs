@@ -7,7 +7,8 @@ mod native;
 pub use contracts::{
     AdaptedFrom, AppVersion, CatalogPage, CatalogQuery, ConsumptionStatus, CoverEdit, CoverRef,
     CoverReplacement, CoverScope, CoverTarget, CreateLibraryMediaRequest, CreateMediaRequest,
-    CreateProfileRequest, DeleteProfileRequest, Demographic, EpisodeFormat, IpcError,
+    CreateProfileRequest, DashboardMediaTypeCount, DashboardStatusCount, DashboardSummary,
+    DeleteProfileRequest, Demographic, EpisodeFormat, GetDashboardRequest, IpcError,
     LibraryAddOutcome, LibraryAddResult, LibraryCreationCover, LibraryMediaRequest, LibraryQuery,
     ListCatalogRequest, ListLibraryRequest, Media, MediaDetails, MediaIdRequest, MediaInput,
     MediaType, PrepareCoverRequest, PreparedCover, PreparedCoverRequest, Profile, ProfileContext,

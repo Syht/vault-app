@@ -1,4 +1,4 @@
-export function initializeFixture({ tracking = false, covers = [] } = {}) {
+export function initializeFixture({ tracking = false, covers = [], dashboard = null } = {}) {
   const profiles = ['Camille Martin', 'Alex Morgan'].map((name, index) => ({
     name,
     id: '00000000-0000-4000-8000-00000000000' + (index + 1),
@@ -177,6 +177,17 @@ export function initializeFixture({ tracking = false, covers = [] } = {}) {
     otherRatings.set(works[0].id, 16);
     otherRatings.set(works[1].id, 18);
   }
+  if (dashboard === 'empty') membership.clear();
+  if (dashboard === 'inactive') {
+    for (const entry of membership.values()) {
+      if (entry.status === 'IN_PROGRESS') entry.status = 'FINISHED';
+    }
+  }
+  if (dashboard === 'populated')
+    addMembership(works[4].id, {
+      status: 'IN_PROGRESS',
+      progress: { kind: 'chapter', chapter: 42 },
+    });
   const withLibrary = (work) => ({
     ...work,
     shared_cover:
@@ -238,6 +249,30 @@ export function initializeFixture({ tracking = false, covers = [] } = {}) {
           if (new URLSearchParams(location.search).has('slowgenres'))
             await new Promise((resolve) => setTimeout(resolve, 750));
           return structuredClone(genres);
+        case 'get_dashboard': {
+          checkProfile(args.request.expected);
+          const entries = works.filter(({ id }) => membership.has(id));
+          const statuses = ['TO_CONSUME', 'IN_PROGRESS', 'FINISHED', 'DROPPED'];
+          const types = ['ANIME', 'BOOK', 'COMICS', 'MANGA', 'FILM', 'SERIES'];
+          return structuredClone({
+            total: entries.length,
+            by_status: statuses.map((status) => ({
+              status,
+              count: entries.filter(({ id }) => membership.get(id).status === status).length,
+            })),
+            by_media_type: types.map((media_type) => ({
+              media_type,
+              count: entries.filter(({ input }) => input.details.media_type === media_type).length,
+            })),
+            in_progress: entries
+              .filter(({ id }) => membership.get(id).status === 'IN_PROGRESS')
+              .sort(
+                (a, b) => a.input.title.localeCompare(b.input.title) || a.id.localeCompare(b.id),
+              )
+              .slice(0, 3)
+              .map(withLibrary),
+          });
+        }
         case 'list_library':
         case 'list_catalog': {
           if (command === 'list_library') checkProfile(args.request.expected);

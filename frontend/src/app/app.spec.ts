@@ -77,7 +77,7 @@ describe('profile management', () => {
     fillAndSubmit(form, ' New ');
     await fixture.whenStable();
     expect(native.createProfile).toHaveBeenCalledWith('New', null);
-    expect(navigate).toHaveBeenCalledWith(['/library']);
+    expect(navigate).toHaveBeenCalledWith(['/dashboard']);
     expect(view.querySelector('h1')?.textContent).toContain('Local profiles');
   });
 
@@ -97,7 +97,7 @@ describe('profile management', () => {
     select.click();
     await fixture.whenStable();
     expect(native.selectProfile).toHaveBeenLastCalledWith('alice', null);
-    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/library']);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/dashboard']);
   });
 
   it('returns to the library when selecting the already active profile', async () => {
@@ -106,7 +106,7 @@ describe('profile management', () => {
     view.querySelector<HTMLButtonElement>('.profile-select[aria-current="true"]')!.click();
     await fixture.whenStable();
     expect(native.selectProfile).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/library']);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/dashboard']);
   });
 
   it('does not redirect after leaving profile management during selection', async () => {

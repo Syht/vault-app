@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { initializeFixture } from './catalog-fixture.mjs';
 
-async function makeCovers(browser) {
+export async function makeCovers(browser, includeDashboardCover = false) {
   const page = await browser.newPage();
   const scenes = [
     [1, 'shared', 240, 360, '#183044', '#f3b66b', '#396074', '#142635'],
@@ -11,6 +11,8 @@ async function makeCovers(browser) {
     [4, 'shared', 240, 360, '#742d45', '#ffca95', '#a7626f', '#451f3b'],
     [1, 'personal', 360, 220, '#243848', '#ffe8ad', '#567e69', '#203f40'],
   ];
+  if (includeDashboardCover)
+    scenes.push([5, 'shared', 240, 360, '#263f38', '#fdf1af', '#758b57', '#253f49']);
   try {
     const covers = [];
     for (const [id, scope, width, height, sky, sun, ridge, shore] of scenes) {

@@ -83,7 +83,7 @@ export class App implements OnInit {
     if (!success) return;
     this.name = '';
     dialog?.close();
-    if (firstProfile && this.state()?.active) await this.router.navigate(['/library']);
+    if (firstProfile && this.state()?.active) await this.router.navigate(['/dashboard']);
   }
 
   protected async select(profile: Profile): Promise<void> {
@@ -94,7 +94,7 @@ export class App implements OnInit {
       active?.profile_id === profile.id ||
       (await this.run(() => this.native.selectProfile(profile.id, active)))
     ) {
-      await this.router.navigate(['/library']);
+      await this.router.navigate(['/dashboard']);
     }
   }
 

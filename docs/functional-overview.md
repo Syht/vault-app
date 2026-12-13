@@ -1,6 +1,6 @@
 # Vault – Functional Overview
 
-> **Status:** Functional overview through [L6.8](l6-8-covers.md), accepted on Windows, Linux/WSLg and Android. Vault provides local profiles, a shared catalog, personal libraries with progress and ratings, and manually selected shared and personal covers. Dashboard and external provider discovery remain future behavior. See the [roadmap](roadmap.md) and [target architecture](l6-2a-target-architecture.md).
+> **Status:** Functional overview through [L6.8](l6-8-covers.md), accepted on Windows, Linux/WSLg and Android. Vault provides local profiles, a shared catalog, personal libraries with progress and ratings, and manually selected shared and personal covers. The [dashboard](l6-9-dashboard.md) is in Windows acceptance. External provider discovery remains future behavior. See the [roadmap](roadmap.md) and [target architecture](l6-2a-target-architecture.md).
 
 ## 1. Product Vision
 
