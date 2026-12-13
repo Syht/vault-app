@@ -37,6 +37,19 @@ L6.3a and L6.3b are separate commits; the first is deliberately not buildable an
 
 Portable exchange, backup, restoration and synchronization are excluded from Lot 6. Profiles are not authentication or a security boundary. Existing documented rules for shared catalog, personal tracking, provenance and covers remain applicable except for explicitly approved adaptations. Separate installations do not synchronize automatically. No destructive data or volume reset is automatic.
 
+## Planned integration points
+
+| Branch | Scope | Target integration into `main` |
+| --- | --- | --- |
+| `feature/distribution-and-hardening` | Existing reconstruction through L6.7 | After L6.7 multiplatform acceptance and closure |
+| `feature/covers-and-dashboard` | L6.8 and L6.9 | After covers and dashboard acceptance |
+| `feature/external-discovery` | L6.10, L6.11 and L6.12 | After acceptance of the shared discovery flow and all three provider increments |
+| `feature/multiplatform-integration` | L6.13 and L6.14 | After integrated parity validation and port closure |
+
+Each group is planned as one integration Pull Request. The next branch starts from updated `main`. The grouping may be revised with the owner if the actual work calls for it. The coordinator explicitly signals each merge point when reached, following [the Git workflow](../AGENTS.md#4-git-workflow).
+
+The first integration replaces the Java application on `main` with the native reconstruction. The historical tag remains the reference for the Java baseline. The candidate must include the L6.7 closure record and pass the project review and CI gates. Linux and Android manual acceptance remain separate from the desktop CI matrix. This integration is a source milestone and does not authorize release or distribution.
+
 ## Tracking
 
 GitHub issues are operational tracking; this roadmap and referenced functional and technical documents remain sources of truth. Preserve closed Lots 1–5 milestones and history. Update statuses only when acceptance, validation and review have actually been completed. Significant roadmap and architectural changes require human approval.

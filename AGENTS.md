@@ -40,7 +40,9 @@ The coordinator is responsible for:
 
 The main branch is named `main`.
 
-Use a dedicated branch for an independent feature, bugfix or refactoring, or for an explicitly approved coherent lot. A lot branch may contain multiple increments and commits before an integration Pull Request.
+Use a dedicated branch for an independent feature, bugfix or refactoring. An explicitly approved delivery group may share one branch across closely related increments, with a defined scope and a planned integration point in the roadmap. Keep unrelated work outside that branch. Revisit the grouping with the owner if dependencies, risk or review size change.
+
+Each delivery group goes through one integration Pull Request into `main`. The next group's branch starts from the updated `main`. The coordinator explicitly reports when the planned merge point is reached, including the accepted scope, outstanding issues, independent review and CI status for the candidate revision. Reaching that point does not authorize Git operations.
 
 Branch naming:
 
@@ -48,6 +50,8 @@ Branch naming:
 - fix/<issue-number>-<description>
 - refactor/<issue-number>-<description>
 - chore/<description>
+
+An approved delivery group may use a descriptive `feature/<description>` name. Its integration Pull Request references the issues for all included increments.
 
 All changes must be associated with a GitHub Issue.
 
