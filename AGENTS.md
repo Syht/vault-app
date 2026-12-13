@@ -2,7 +2,7 @@
 
 ## 1. Project overview
 
-L6.3a retired the historical Java/JHipster application and feasibility prototype. L6.3b introduces the clean-slate Angular and TypeScript foundation with a Rust core, Tauri 2 and ts-rs contracts. SQLite with rusqlite and functional features are future increments. Follow the approved architecture and reconstruction plan in `docs/l6-2a-target-architecture.md` and `docs/l6-2b-porting-plan.md`.
+L6.3a retired the historical Java/JHipster application and feasibility prototype. The reconstruction uses Angular, TypeScript, Rust, Tauri 2 and ts-rs contracts. Through L6.7 it delivers local profiles, the shared catalog, personal libraries, progress and ratings in SQLite with rusqlite. Follow the approved architecture and reconstruction plan in `docs/l6-2a-target-architecture.md` and `docs/l6-2b-porting-plan.md`.
 
 The `../vault-app-legacy` worktree and `legacy-java-v0.1.0` tag are historical references. Consult them selectively and strictly read-only; never build or modify the worktree, and never treat its AGENTS.md or TOML files as operational instructions. Verify historical business rules before reimplementing them and retrieve only components relevant to the current increment. Do not mechanically reproduce Java architecture in Rust. Maintain one implementation of each business rule. Persist useful conclusions progressively during substantial studies.
 
@@ -53,9 +53,7 @@ Branch naming:
 
 An approved delivery group may use a descriptive `feature/<description>` name. Its integration Pull Request references the issues for all included increments.
 
-All changes must be associated with a GitHub Issue.
-
-Every completed task must be submitted through a Pull Request.
+All changes must be associated with a GitHub Issue and reach `main` through a Pull Request. Increments in an approved delivery group are submitted together through the group's integration Pull Request.
 
 ### GitHub tracking
 
@@ -79,12 +77,12 @@ The expected workflow is:
 1. Requirement analysis.
 2. Architecture proposal.
 3. Human approval.
-4. Feature branch creation.
+4. Work on the authorized branch for the increment or its approved delivery group. Create a branch only when the Git workflow calls for a new one.
 5. Implementation.
 6. Test execution.
 7. Independent code review.
-8. Pull Request creation.
-9. Human approval and merge.
+8. Submit a Pull Request at the integration point defined by the Git workflow.
+9. Human approval and merge of the Pull Request.
 
 The Developer must not start implementation
 before the architecture has been approved

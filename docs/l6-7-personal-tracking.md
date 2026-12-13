@@ -1,6 +1,6 @@
 # L6.7 — Personal tracking and ratings
 
-L6.7 is tracked in [#42](https://github.com/Syht/vault-app/issues/42). The owner approved all 71 native Windows checks on the initial L6.7 build and accepted its business behavior. The follow-up Windows review covers the presentation and interactions changed in r2. Definitive multiplatform validation follows that review.
+L6.7 is tracked in [#42](https://github.com/Syht/vault-app/issues/42). The owner approved all 71 native Windows checks on the initial L6.7 build and accepted its business behavior. The owner accepted the subsequent Windows refinements and the final L6.7 version on Windows, Linux/WSLg and Android. L6.7 is closed.
 
 ## Behavior
 
@@ -14,19 +14,19 @@ My library shows personal status, optional progress and optional personal rating
 
 ## Persistence and native IPC
 
-SQLite v4 stores tracking on the existing association and retains the profile cascade and catalog deletion restriction. Startup checks the version and fingerprint. Existing v3 files are preserved and rejected as incompatible. There is no automatic migration or reset. The Windows acceptance build uses its own identifier, `com.syht.vault.l67.acceptance`.
+The initial SQLite v4 baseline introduced tracking on the existing association and retains the profile cascade and catalog deletion restriction. Startup checks the version and fingerprint. Existing v3 files are preserved and rejected as incompatible. There is no automatic migration or reset. The original Windows v4 acceptance build uses its own identifier, `com.syht.vault.l67.acceptance`.
 
 Rating is stored in integer half-points from 2 to 20 or NULL. The shared average uses only non-null votes, including votes from profiles other than the active one. Rust rounds the integer ratio to hundredths using HALF_UP. The DTO transports hundredths and the UI formats two decimal places. An unrated work has no average. Changing, clearing or removing ratings affects the next read, without an aggregate cache. Page reads collect tracking, ratings and genres in batches bounded by the page.
 
 `update_library_tracking` receives the entry UUID, expected active context and one typed change. A write validates the position against the media type inside its transaction and updates only the relevant fields. The entry UUID protects a new membership from a delayed request on an earlier one. The profile generation rejects stale operations after switching away and back. The UI also discards results from an outdated view or context.
 
-The handler, Tauri manifest and main webview permission declare the new command. The isolated [WebView2 runner](../frontend/native-validation/README.md) exercises the real IPC boundary against SQLite v4. Browser captures use simulated IPC and cannot validate Tauri authorization.
+The handler, Tauri manifest and main webview permission declare the new command. The isolated [WebView2 runner](../frontend/native-validation/README.md) exercises the real IPC boundary. It was first run against SQLite v4 and subsequently against v5. Browser captures use simulated IPC and cannot validate Tauri authorization.
 
 ## Validation record
 
 The Rust workspace passed 42 tests with one existing subprocess fixture ignored. The tests cover the six media types, independent updates, exact rounding, multi-profile aggregates, status filtering and preservation of incompatible v3 bytes. Clippy, rustfmt and the generated contract check passed. The Angular suite passed 48 tests, including no write while dragging the stars and cancellation without saving. Lint and formatting checks passed. Independent review approved the implementation after corrections to live announcements and feedback when a concurrent membership action blocks saving.
 
-The Windows WebView2 smoke test passed on a fresh isolated database and after restart. It exercised the packaged command for status, progress and rating, cross-profile averages, stale context, removal and re-addition with a new UUID, and a keyboard half-point change from the detail view. A read-only SQLite check verified schema v4, integrity, foreign keys and persisted tracking. The browser suite produced 28 captures across light and dark themes at mobile and desktop widths, including book, series and film details. Physical touch and final cross-platform acceptance remain manual checks.
+The Windows WebView2 smoke test passed on a fresh isolated database and after restart. It exercised the packaged command for status, progress and rating, cross-profile averages, stale context, removal and re-addition with a new UUID, and a keyboard half-point change from the detail view. A read-only SQLite check verified schema v4, integrity, foreign keys and persisted tracking. The browser suite produced 28 captures across light and dark themes at mobile and desktop widths, including book, series and film details. These automated checks do not substitute for the owner’s platform acceptance.
 
 ## Windows acceptance
 
@@ -64,3 +64,12 @@ Run `.agent/artifacts/Vault-L6.7-Windows-r4.exe` for the targeted Windows review
 The r4 executable has SHA-256 `f40d462b6760964b3fb31dabe933d6d46e9b9fa30863ac6d910dd44358dd526e`.
 
 The 64 Angular and 44 Rust tests passed (one existing subprocess fixture ignored). Angular covers negative and zero values for each affected media type and field. Clippy, the generated contract check, independent review, lint, formatting and Windows release build passed. The WebView2 regression rejected negative values through all three native write paths, then checked restart, schema v5 and SQLite integrity. A Rust integration test confirmed that rejecting a v4 file with negative metadata leaves it unchanged byte for byte.
+
+### Final acceptance and closure
+
+- Initial implementation (`8c0ebc3`): 71 owner-approved native Windows checks, with separate browser and WebView2 regression evidence above.
+- Interaction refinements (`6cd081a`): nine owner-approved Windows r2 checks and approval of the r3 auto-save and navigation refinements.
+- Numeric validation and schema v5 (`c1b397a65e892e32c88dfa78409eafec0122ab5e`): owner-approved final Windows, Linux/WSLg and Android acceptance. The r4 automated and native regression results are recorded above.
+- [Foundation validation run 49101533211](https://github.com/Syht/vault-app/actions/runs/49101533211) passed on Windows and Ubuntu for the exact final application SHA. Closure changes only documentation. Existing validations were reused.
+
+The first reconstruction integration point is reached. The integration review and Pull Request into `main` are separate from increment closure. L6.8 has not started.
