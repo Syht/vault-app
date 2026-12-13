@@ -1,14 +1,14 @@
-import { invoke } from '@tauri-apps/api/core';
 import { CoverClient } from './cover-client';
-
-vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
 describe('cover image cache', () => {
   const ref = { revision: 'cover-v1', width: 64, height: 96 };
   const expected = { profile_id: 'camille', generation: '1' };
 
+  const invoke = vi.fn();
+
   beforeEach(() => {
-    vi.mocked(invoke).mockReset();
+    invoke.mockReset();
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
     vi.stubGlobal('URL', {
       createObjectURL: vi.fn(() => 'blob:cover'),
       revokeObjectURL: vi.fn(),
@@ -18,7 +18,7 @@ describe('cover image cache', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('coalesces reads and revokes a personal image when the final reader leaves', async () => {
-    vi.mocked(invoke).mockResolvedValue(new ArrayBuffer(4));
+    invoke.mockResolvedValue(new ArrayBuffer(4));
     const cache = new CoverClient();
     const first = cache.acquire('media', 'personal', ref, expected);
     const second = cache.acquire('media', 'personal', ref, expected);
@@ -37,15 +37,14 @@ describe('cover image cache', () => {
 
   it('limits concurrent reads and skips work whose reader leaves the viewport', async () => {
     const complete: Array<() => void> = [];
-    vi.mocked(invoke).mockImplementation(
+    invoke.mockImplementation(
       () => new Promise((resolve) => complete.push(() => resolve(new ArrayBuffer(4)))),
     );
     const cache = new CoverClient();
     const images = Array.from({ length: 6 }, (_, index) =>
       cache.acquire(String(index), 'shared', ref, null),
     );
-    await Promise.resolve();
-    expect(invoke).toHaveBeenCalledTimes(4);
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(4));
     images[4].release();
     complete[0]();
     expect(await images[4].ready).toBeNull();
