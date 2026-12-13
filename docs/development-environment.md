@@ -1,5 +1,21 @@
 # Development environment
 
+## Native foundation
+
+The L6.3b workspace uses Node.js 26.15.0, npm 12.2.3 and Rust 1.100.1 with rustfmt and Clippy. Angular 22.3.3 uses CLI/build 22.3.1 and TypeScript 6.0.3. Tauri and its CLI/API use 2.13.0; see the manifests and lockfiles for the complete resolved versions. Install the platform prerequisites documented by [Tauri](https://v2.tauri.app/start/prerequisites/). Windows needs MSVC and WebView2; Linux needs WebKitGTK development packages; Android additionally needs its SDK, NDK, JDK and Rust targets.
+
+From the repository root, install locked frontend dependencies with `npm --prefix frontend ci`. Use `npm --prefix frontend run tauri:dev` for development and `npm --prefix frontend run tauri -- build --no-bundle` for a native build. The development identifier `com.syht.vault.dev` is separate from the distribution identifier `com.syht.vault`. The current application initializes an embedded SQLite database in its application data directory. Keep acceptance builds in separate data directories or use dedicated application identifiers when switching between incompatible preproduction schemas.
+
+On Windows, ensure the intended Node executable is first in `PATH`: an IDE may prepend its own runtime. Android scaffolding is generated on demand with `npm --prefix frontend run tauri -- android init`; use `npm --prefix frontend run tauri -- android dev` or `npm --prefix frontend run tauri -- android build --debug --apk` after configuring the SDK, NDK and JDK. Device execution is a separate validation.
+
+On a clean checkout, run `npm --prefix frontend run build` before native-feature Cargo checks: Tauri embeds the frontend distribution. Checks from the root: `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`, `cargo run --locked -p vault-tauri --no-default-features --bin export-contracts -- --check`, and `npm --prefix frontend run lint`, `format:check`, `test -- --watch=false` or `build`. The GitHub workflow executes these checks and native builds on Windows and Linux; device startup remains a separate manual validation.
+
+When adding or renaming a Tauri command, verify the handler registration, application manifest and intended webview capability together. Exercise the new or changed commands through an actual packaged webview and isolated data directory. A successful build, Rust tests and browser IPC fixtures do not prove that the packaged webview can invoke a command. See the [L6.6 native IPC regression record](l6-6-personal-libraries.md#windows-ipc-regression) for the failure and the Windows regression runner.
+
+## Historical Java environment
+
+> **Historical reference:** The Java application and its tooling have been retired. All commands below apply only to the historical checkout and do not describe the future workspace.
+
 ## Prerequisites
 
 - JDK 21; Git; Docker Engine with Docker Compose and access to PostgreSQL image `postgres:16.4` and Mailpit image `axllent/mailpit:latest`.
@@ -64,7 +80,7 @@ The Compose project `vault-dev` uses the persistent volume `vault-dev_postgresql
 
 ### Pre-production schema changes
 
-L5.2 adds personal cover storage directly to the original domain schema changeset. A development database initialized from an older revision may therefore fail Liquibase checksum validation. Reinitialize a disposable database only after an explicit decision; never automatically remove or reset an existing volume. See `AGENTS.md` for the pre-production schema policy.
+L5.2 adds personal cover storage directly to the original domain schema changeset. A development database initialized from an older revision may therefore fail Liquibase checksum validation. Reinitialize a disposable database only after an explicit decision; never automatically remove or reset an existing volume. The historical pre-production policy is available in `AGENTS.md` at the read-only `legacy-java-v0.1.0` tag; the current SQLite target policy is in [L6.2a](l6-2a-target-architecture.md).
 
 ## JWT and account email
 
@@ -119,4 +135,4 @@ $vaultWrapperMaven = Get-ChildItem -LiteralPath (Join-Path ([Environment]::GetFo
 & $vaultWrapperMaven -ntp --batch-mode -Pdev '-Dskip.installnodenpm' '-Dskip.npm' spring-boot:run
 ```
 
-For npm scripts that expand shell variables, configure npm to use Git Bash as its script shell on Windows. The backend validation command and offline options are documented in [AGENTS.md](../AGENTS.md).
+For npm scripts that expand shell variables, configure npm to use Git Bash as its script shell on Windows. The historical backend validation command and offline options are documented in `AGENTS.md` at the read-only `legacy-java-v0.1.0` tag.

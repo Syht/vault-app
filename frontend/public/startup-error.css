@@ -1,0 +1,16 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  margin: 1.25rem;
+}
+
+h1 {
+  font-size: 1.25rem;
+}
+
+.reason:not(:target) {
+  display: none;
+}

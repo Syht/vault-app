@@ -1,0 +1,634 @@
+mod storage;
+
+use std::{io::Write, sync::Arc};
+
+use tauri::{Manager, WebviewWindowBuilder};
+
+use crate::contracts::{
+    AppVersion, CreateProfileRequest, DeleteProfileRequest, IpcError, Profile, ProfileContext,
+    ProfileState, SelectProfileRequest,
+};
+use vault_core::profiles::{ProfileError, Profiles};
+
+fn parse_request<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result<T, IpcError> {
+    serde_json::from_value(value).map_err(|_| IpcError::InvalidRequest)
+}
+
+#[cfg(test)]
+mod ipc_tests {
+    use super::*;
+
+    #[test]
+    fn library_add_outcomes_and_catalog_reference_flags_match_wire_contract() {
+        use vault_core::catalog::{LibraryAddOutcome, LibraryAddResult, Media as CoreMedia};
+
+        let media: CoreMedia = serde_json::from_value(serde_json::json!({
+            "id": "work",
+            "created_at": "2026-01-01T00:00:00.000Z",
+            "input": {
+                "title": "Dune",
+                "description": null,
+                "release_date": null,
+                "end_date": null,
+                "release_state": "COMPLETE",
+                "genres": [],
+                "details": { "media_type": "BOOK" }
+            },
+            "in_my_library": true,
+            "referenced_by_library": true,
+            "average_rating_hundredths": 875,
+            "my_tracking": {
+                "entry_id": "entry",
+                "status": "IN_PROGRESS",
+                "progress": {"kind":"page","page":245},
+                "rating_half_points": 17
+            }
+        }))
+        .unwrap();
+        for (outcome, code) in [
+            (LibraryAddOutcome::Created, "created"),
+            (LibraryAddOutcome::Reused, "reused"),
+            (LibraryAddOutcome::AlreadyPresent, "already_present"),
+        ] {
+            let result: crate::contracts::LibraryAddResult = convert(LibraryAddResult {
+                media: media.clone(),
+                outcome,
+            })
+            .unwrap_or_else(|_| panic!("compatible library result"));
+            let json = serde_json::to_value(result).unwrap();
+            assert_eq!(json["outcome"], code);
+            assert_eq!(json["media"]["in_my_library"], true);
+            assert_eq!(json["media"]["referenced_by_library"], true);
+            assert_eq!(json["media"]["average_rating_hundredths"], 875);
+            assert_eq!(
+                json["media"]["my_tracking"],
+                serde_json::json!({
+                    "entry_id": "entry",
+                    "status": "IN_PROGRESS",
+                    "progress": {"kind":"page","page":245},
+                    "rating_half_points": 17
+                })
+            );
+        }
+        let error = map_catalog_error(CatalogError::MediaReferenced);
+        assert_eq!(
+            serde_json::to_value(error).unwrap(),
+            serde_json::json!({"code": "media_referenced"})
+        );
+    }
+
+    #[test]
+    fn library_requests_require_an_active_context_and_exclude_a_target_profile() {
+        let valid = serde_json::json!({
+            "id": "work",
+            "expected": { "profile_id": "profile", "generation": "42" }
+        });
+        let request: LibraryMediaRequest =
+            parse_request(valid.clone()).unwrap_or_else(|_| panic!("valid context"));
+        assert_eq!(request.expected.generation, "42");
+        assert!(parse_request::<LibraryMediaRequest>(serde_json::json!({"id": "work"})).is_err());
+        let mut extra = valid;
+        extra["profile_id"] = serde_json::json!("another-profile");
+        assert!(parse_request::<LibraryMediaRequest>(extra).is_err());
+    }
+
+    #[test]
+    fn tracking_mutation_wire_contract_requires_explicit_changes() {
+        use serde_json::json;
+        use vault_core::catalog::{TrackingChange as CoreChange, TrackingProgress};
+
+        let parse = |change| {
+            parse_request::<UpdateLibraryTrackingRequest>(json!({
+                "entry_id": "entry",
+                "expected": { "profile_id": "profile", "generation": "42" },
+                "change": change
+            }))
+        };
+        let valid = parse(json!({
+            "kind": "progress",
+            "progress": { "kind": "episode", "season": 2, "episode": 5 }
+        }))
+        .unwrap_or_else(|_| panic!("valid episode progression"));
+        let change: CoreChange = convert(valid.change).unwrap_or_else(|_| panic!("valid core DTO"));
+        assert_eq!(
+            change,
+            CoreChange::Progress {
+                progress: Some(TrackingProgress::Episode {
+                    season: 2,
+                    episode: 5
+                })
+            }
+        );
+        assert!(parse(json!({ "kind": "rating", "rating_half_points": null })).is_ok());
+        assert!(parse(json!({ "kind": "progress", "progress": null })).is_ok());
+        for invalid in [
+            json!({ "kind": "rating" }),
+            json!({ "kind": "progress" }),
+            json!({ "kind": "rating", "rating_half_points": 2.5 }),
+            json!({ "kind": "status", "status": "FINISHED", "rating_half_points": null }),
+            json!({ "kind": "progress", "progress": { "kind": "episode", "season": 2 } }),
+            json!({ "kind": "progress", "progress": { "kind": "page", "page": 2147483648i64 } }),
+        ] {
+            assert!(parse(invalid.clone()).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn catalog_wire_contract_round_trips_and_rejects_bad_values_safely() {
+        let input = serde_json::json!({"input":{"title":"A", "description":null, "release_date":null, "end_date":null, "release_state":"COMPLETE", "genres":[], "details":{"media_type":"FILM", "director":null, "duration":0, "box_office":"1.005", "budget":null, "saga":null}}});
+        let parsed: CreateMediaRequest =
+            parse_request(input).unwrap_or_else(|_| panic!("valid request"));
+        let core: vault_core::catalog::MediaInput =
+            convert(parsed.input).unwrap_or_else(|_| panic!("compatible DTO"));
+        assert_eq!(
+            serde_json::to_value(core).unwrap()["details"]["box_office"],
+            "1.005"
+        );
+        let invalid = serde_json::json!({"id":"PRIVATE_SENTINEL", "extra":"PRIVATE_SENTINEL"});
+        let err = match parse_request::<MediaIdRequest>(invalid) {
+            Ok(_) => panic!("unexpected request"),
+            Err(e) => e,
+        };
+        assert_eq!(
+            serde_json::to_string(&err).unwrap(),
+            r#"{"code":"invalid_request"}"#
+        );
+    }
+    #[test]
+    fn invalid_arguments_do_not_expose_values() {
+        let input =
+            serde_json::json!({"profile_id":"id", "expected":null, "confirmed":"PRIVATE_SENTINEL"});
+        let error = match parse_request::<DeleteProfileRequest>(input) {
+            Ok(_) => panic!("expected invalid request"),
+            Err(error) => error,
+        };
+        let serialized = serde_json::to_string(&error).unwrap();
+        assert_eq!(serialized, r#"{"code":"invalid_request"}"#);
+    }
+}
+
+impl From<ProfileError> for IpcError {
+    fn from(error: ProfileError) -> Self {
+        match error {
+            ProfileError::Busy => Self::Busy,
+            ProfileError::Unavailable => Self::Unavailable,
+            ProfileError::Incompatible => Self::Incompatible,
+            ProfileError::Corrupt => Self::Corrupt,
+            ProfileError::InvalidName => Self::InvalidName,
+            ProfileError::InvalidProfileId => Self::InvalidProfileId,
+            ProfileError::MissingProfile => Self::MissingProfile,
+            ProfileError::LastProfile => Self::LastProfile,
+            ProfileError::ConfirmationRequired => Self::ConfirmationRequired,
+            ProfileError::StaleContext => Self::StaleContext,
+            ProfileError::Internal => Self::Internal,
+        }
+    }
+}
+impl From<ProfileContext> for vault_core::profiles::ProfileContext {
+    fn from(c: ProfileContext) -> Self {
+        Self {
+            profile_id: c.profile_id,
+            generation: c.generation,
+        }
+    }
+}
+impl From<vault_core::profiles::ProfileState> for ProfileState {
+    fn from(s: vault_core::profiles::ProfileState) -> Self {
+        Self {
+            profiles: s
+                .profiles
+                .into_iter()
+                .map(|p| Profile {
+                    id: p.id,
+                    name: p.name,
+                    created_at: p.created_at,
+                })
+                .collect(),
+            active: s.active.map(|c| ProfileContext {
+                profile_id: c.profile_id,
+                generation: c.generation,
+            }),
+        }
+    }
+}
+#[tauri::command]
+async fn get_profile_state(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+) -> Result<ProfileState, IpcError> {
+    Ok(profiles.get().await?.into())
+}
+#[tauri::command]
+async fn create_profile(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<ProfileState, IpcError> {
+    let request: CreateProfileRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    Ok(profiles
+        .create(request.name, request.expected.map(Into::into))
+        .await?
+        .into())
+}
+#[tauri::command]
+async fn select_profile(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<ProfileState, IpcError> {
+    let request: SelectProfileRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    Ok(profiles
+        .select(request.profile_id, request.expected.map(Into::into))
+        .await?
+        .into())
+}
+#[tauri::command]
+async fn delete_profile(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<ProfileState, IpcError> {
+    let request: DeleteProfileRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    Ok(profiles
+        .delete(
+            request.profile_id,
+            request.expected.map(Into::into),
+            request.confirmed,
+        )
+        .await?
+        .into())
+}
+
+use crate::contracts::{
+    CatalogPage, CreateLibraryMediaRequest, CreateMediaRequest, LibraryAddResult,
+    LibraryMediaRequest, ListCatalogRequest, ListLibraryRequest, Media, MediaIdRequest,
+    UpdateLibraryTrackingRequest, UpdateMediaRequest,
+};
+use vault_core::catalog::CatalogError;
+
+fn map_catalog_error(error: CatalogError) -> IpcError {
+    match error {
+        CatalogError::Storage(error) => error.into(),
+        CatalogError::InvalidField(field) => IpcError::InvalidField {
+            field: field.to_owned(),
+        },
+        CatalogError::MissingMedia => IpcError::MissingMedia,
+        CatalogError::MissingLibraryEntry => IpcError::MissingLibraryEntry,
+        CatalogError::DuplicateMedia => IpcError::DuplicateMedia,
+        CatalogError::ImmutableType => IpcError::ImmutableType,
+        CatalogError::MediaReferenced => IpcError::MediaReferenced,
+    }
+}
+fn convert<T: serde::de::DeserializeOwned>(value: impl serde::Serialize) -> Result<T, IpcError> {
+    serde_json::to_value(value)
+        .and_then(serde_json::from_value)
+        .map_err(|_| IpcError::Internal)
+}
+#[tauri::command]
+async fn list_catalog(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<CatalogPage, IpcError> {
+    let request: ListCatalogRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .list_catalog(convert(request.query)?)
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+#[tauri::command]
+async fn get_media(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Media, IpcError> {
+    let request: MediaIdRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .get_media(request.id)
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+#[tauri::command]
+async fn create_media(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Media, IpcError> {
+    let request: CreateMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .create_media(convert(request.input)?)
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+#[tauri::command]
+async fn update_media(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Media, IpcError> {
+    let request: UpdateMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .update_media(request.id, convert(request.input)?)
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+#[tauri::command]
+async fn delete_media(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<(), IpcError> {
+    let request: MediaIdRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    profiles
+        .delete_media(request.id)
+        .await
+        .map_err(map_catalog_error)
+}
+#[tauri::command]
+async fn list_genres(profiles: tauri::State<'_, Arc<Profiles>>) -> Result<Vec<String>, IpcError> {
+    profiles.list_genres().await.map_err(map_catalog_error)
+}
+
+#[tauri::command]
+async fn list_library(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<CatalogPage, IpcError> {
+    let request: ListLibraryRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .list_library(convert(request.query)?, request.expected.into())
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+
+#[tauri::command]
+async fn add_to_library(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<LibraryAddResult, IpcError> {
+    let request: LibraryMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .add_to_library(request.id, request.expected.into())
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+
+#[tauri::command]
+async fn create_and_add_to_library(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<LibraryAddResult, IpcError> {
+    let request: CreateLibraryMediaRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .create_and_add_to_library(convert(request.input)?, request.expected.into())
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+
+#[tauri::command]
+async fn remove_from_library(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<(), IpcError> {
+    let request: LibraryMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    profiles
+        .remove_from_library(request.id, request.expected.into())
+        .await
+        .map_err(map_catalog_error)
+}
+
+#[tauri::command]
+async fn update_library_tracking(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Media, IpcError> {
+    let request: UpdateLibraryTrackingRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .update_library_tracking(
+                request.entry_id,
+                request.expected.into(),
+                convert(request.change)?,
+            )
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+
+use storage::{StartupStorage, StorageError};
+
+#[tauri::command]
+fn get_app_version(app: tauri::AppHandle) -> Result<AppVersion, IpcError> {
+    if app.try_state::<StartupStorage>().is_none() {
+        return Err(IpcError::Internal);
+    }
+    Ok(AppVersion {
+        version: vault_core::app_version().to_owned(),
+    })
+}
+
+fn initialize(app: &mut tauri::App) -> Result<(), StartupError> {
+    let path = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| StorageError::Unavailable)?;
+    let storage_path = path.clone();
+    let storage = tauri::async_runtime::block_on(tauri::async_runtime::spawn_blocking(move || {
+        StartupStorage::prepare(&storage_path)
+    }))
+    .map_err(|_| StartupError::Runtime)??;
+    app.manage(storage);
+    let db_path = path.join("vault.sqlite3");
+    let profiles =
+        tauri::async_runtime::block_on(tauri::async_runtime::spawn_blocking(move || {
+            Profiles::start(db_path)
+        }))
+        .map_err(|_| StartupError::Runtime)?
+        .map_err(StartupError::Profiles)?;
+    app.manage(Arc::new(profiles));
+
+    let main = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .ok_or(StartupError::Runtime)?;
+    WebviewWindowBuilder::from_config(app, main)
+        .and_then(WebviewWindowBuilder::build)
+        .map_err(|_| StartupError::Runtime)?;
+    Ok(())
+}
+
+enum StartupError {
+    Storage(StorageError),
+    Runtime,
+    Profiles(ProfileError),
+}
+
+#[cfg(desktop)]
+struct StartupExitCode(i32);
+
+impl From<StorageError> for StartupError {
+    fn from(error: StorageError) -> Self {
+        Self::Storage(error)
+    }
+}
+
+impl StartupError {
+    fn details(self) -> (&'static str, &'static str, i32) {
+        match self {
+            #[cfg(desktop)]
+            Self::Storage(StorageError::AlreadyRunning) => (
+                "Vault is already running for this data directory.",
+                "already-running",
+                2,
+            ),
+            Self::Storage(StorageError::Unavailable) => (
+                "Vault could not open its local data directory.",
+                "storage-unavailable",
+                1,
+            ),
+            Self::Profiles(ProfileError::Incompatible) => (
+                "Vault cannot open an incompatible database.",
+                "database-incompatible",
+                1,
+            ),
+            Self::Profiles(ProfileError::Corrupt) => (
+                "Vault cannot open a damaged database.",
+                "database-corrupt",
+                1,
+            ),
+            Self::Profiles(_) => (
+                "Vault could not open its local database.",
+                "storage-unavailable",
+                1,
+            ),
+            Self::Runtime => (
+                "Vault could not start its native runtime.",
+                "runtime-error",
+                1,
+            ),
+        }
+    }
+}
+
+fn report_startup_error(app: &tauri::AppHandle, error: StartupError) {
+    let (message, page, code) = error.details();
+    let _ = writeln!(std::io::stderr(), "{message}");
+
+    #[cfg(desktop)]
+    {
+        app.manage(StartupExitCode(code));
+        if show_startup_error_window(app, message, page).is_ok() {
+            return;
+        }
+    }
+
+    #[cfg(not(desktop))]
+    if WebviewWindowBuilder::new(
+        app,
+        "startup-error",
+        tauri::WebviewUrl::App(format!("startup-error.html#{page}").into()),
+    )
+    .build()
+    .is_ok()
+    {
+        return;
+    }
+    app.exit(code);
+}
+
+#[cfg(desktop)]
+fn show_startup_error_window(
+    app: &tauri::AppHandle,
+    message: &str,
+    page: &str,
+) -> tauri::Result<()> {
+    // WebView2 opens its profile before applying private mode.
+    let profile = app
+        .path()
+        .cache_dir()?
+        .join(format!("{}.startup-error", app.config().identifier));
+    let url = tauri::WebviewUrl::App(format!("startup-error.html#{page}").into());
+    WebviewWindowBuilder::new(app, "startup-error", url)
+        .title(message)
+        .inner_size(460.0, 170.0)
+        .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
+        .data_directory(profile)
+        .incognito(true)
+        .center()
+        .build()?;
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let result = tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            get_app_version,
+            get_profile_state,
+            create_profile,
+            select_profile,
+            delete_profile,
+            list_catalog,
+            get_media,
+            create_media,
+            update_media,
+            delete_media,
+            list_genres,
+            list_library,
+            add_to_library,
+            create_and_add_to_library,
+            remove_from_library,
+            update_library_tracking
+        ])
+        .setup(|app| {
+            if let Err(error) = initialize(app) {
+                report_startup_error(app.handle(), error);
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!());
+
+    let Ok(app) = result else {
+        let (message, _, code) = StartupError::Runtime.details();
+        let _ = writeln!(std::io::stderr(), "{message}");
+        std::process::exit(code);
+    };
+
+    #[cfg(desktop)]
+    {
+        let handle = app.handle().clone();
+        let runtime_code = app.run_return(|_, _| {});
+        if let Some(profiles) = handle.try_state::<Arc<Profiles>>() {
+            let profiles = Arc::clone(profiles.inner());
+            let _ = std::thread::spawn(move || profiles.shutdown()).join();
+        }
+        let exit_code = handle
+            .try_state::<StartupExitCode>()
+            .map_or(runtime_code, |status| status.0);
+        std::process::exit(exit_code);
+    }
+
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.handle().clone();
+        app.run_return(|_, _| {});
+        if let Some(profiles) = handle.try_state::<Arc<Profiles>>() {
+            let profiles = Arc::clone(profiles.inner());
+            let _ = std::thread::spawn(move || profiles.shutdown()).join();
+        }
+    }
+    #[cfg(all(not(desktop), not(target_os = "android")))]
+    app.run(|_, _| {});
+}

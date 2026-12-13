@@ -1,0 +1,368 @@
+use serde::{Deserialize, Serialize};
+use ts_rs::{Config, TS};
+
+#[derive(Serialize, TS)]
+pub struct AppVersion {
+    pub version: String,
+}
+#[derive(Clone, Serialize, Deserialize, TS)]
+pub struct ProfileContext {
+    pub profile_id: String,
+    pub generation: String,
+}
+#[derive(Serialize, TS)]
+pub struct Profile {
+    pub id: String,
+    pub name: String,
+    pub created_at: String,
+}
+#[derive(Serialize, TS)]
+pub struct ProfileState {
+    pub profiles: Vec<Profile>,
+    pub active: Option<ProfileContext>,
+}
+#[derive(Deserialize, TS)]
+pub struct CreateProfileRequest {
+    pub name: String,
+    pub expected: Option<ProfileContext>,
+}
+#[derive(Deserialize, TS)]
+pub struct SelectProfileRequest {
+    pub profile_id: String,
+    pub expected: Option<ProfileContext>,
+}
+#[derive(Deserialize, TS)]
+pub struct DeleteProfileRequest {
+    pub profile_id: String,
+    pub expected: Option<ProfileContext>,
+    pub confirmed: bool,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum MediaType {
+    Book,
+    Film,
+    Series,
+    Anime,
+    Manga,
+    Comics,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ReleaseState {
+    Upcoming,
+    Ongoing,
+    Hiatus,
+    Complete,
+    Canceled,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum EpisodeFormat {
+    VariableLength,
+    FiveMin,
+    TenMin,
+    TwentyMin,
+    ThirtyMin,
+    FortyMin,
+    FiftyMin,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AdaptedFrom {
+    Manga,
+    LightNovel,
+    VisualNovel,
+    VideoGame,
+    Webtoon,
+    AnimeOriginal,
+    Drama,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Demographic {
+    Shonen,
+    Seinen,
+    Shojo,
+    Josei,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(
+    tag = "media_type",
+    rename_all = "SCREAMING_SNAKE_CASE",
+    deny_unknown_fields
+)]
+pub enum MediaDetails {
+    Book {
+        author: Option<String>,
+        edition: Option<String>,
+        page_count: Option<i32>,
+    },
+    Film {
+        director: Option<String>,
+        duration: Option<i32>,
+        box_office: Option<String>,
+        budget: Option<String>,
+        saga: Option<String>,
+    },
+    Series {
+        seasons_count: Option<i32>,
+        episodes_count: Option<i32>,
+        showrunner: Option<String>,
+        network: Option<String>,
+        episode_format: Option<EpisodeFormat>,
+    },
+    Anime {
+        studio: Option<String>,
+        episodes_count: Option<i32>,
+        adapted_from: Option<AdaptedFrom>,
+    },
+    Manga {
+        mangaka: Option<String>,
+        illustrator: Option<String>,
+        chapters_count: Option<i32>,
+        volume_count: Option<i32>,
+        demographic: Option<Demographic>,
+    },
+    Comics {
+        scenarist: Option<String>,
+        volume_count: Option<i32>,
+        illustrator: Option<String>,
+        colorist: Option<String>,
+        publisher: Option<String>,
+    },
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct MediaInput {
+    pub title: String,
+    pub description: Option<String>,
+    pub release_date: Option<String>,
+    pub end_date: Option<String>,
+    pub release_state: ReleaseState,
+    pub genres: Vec<String>,
+    pub details: MediaDetails,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogQuery {
+    pub title: Option<String>,
+    pub media_type: Option<MediaType>,
+    pub release_state: Option<ReleaseState>,
+    pub genre: Option<String>,
+    pub page: u32,
+    pub size: u32,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ConsumptionStatus {
+    ToConsume,
+    InProgress,
+    Finished,
+    Dropped,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TrackingProgress {
+    Page { page: i32 },
+    Volume { volume: i32 },
+    Chapter { chapter: i32 },
+    Episode { season: i32, episode: i32 },
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct Tracking {
+    pub entry_id: String,
+    pub status: ConsumptionStatus,
+    pub progress: Option<TrackingProgress>,
+    pub rating_half_points: Option<u8>,
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct Media {
+    pub id: String,
+    pub created_at: String,
+    pub input: MediaInput,
+    pub in_my_library: bool,
+    pub referenced_by_library: bool,
+    pub average_rating_hundredths: Option<u16>,
+    pub my_tracking: Option<Tracking>,
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct CatalogPage {
+    pub items: Vec<Media>,
+    #[ts(type = "number")]
+    pub total: u64,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ListCatalogRequest {
+    pub query: CatalogQuery,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct MediaIdRequest {
+    pub id: String,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct CreateMediaRequest {
+    pub input: MediaInput,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateMediaRequest {
+    pub id: String,
+    pub input: MediaInput,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryQuery {
+    pub title: Option<String>,
+    pub media_type: Option<MediaType>,
+    pub status: Option<ConsumptionStatus>,
+    pub page: u32,
+    pub size: u32,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ListLibraryRequest {
+    pub query: LibraryQuery,
+    pub expected: ProfileContext,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryMediaRequest {
+    pub id: String,
+    pub expected: ProfileContext,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct CreateLibraryMediaRequest {
+    pub input: MediaInput,
+    pub expected: ProfileContext,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum LibraryAddOutcome {
+    Created,
+    Reused,
+    AlreadyPresent,
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct LibraryAddResult {
+    pub media: Media,
+    pub outcome: LibraryAddOutcome,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TrackingChange {
+    Status {
+        status: ConsumptionStatus,
+    },
+    Progress {
+        #[serde(deserialize_with = "Deserialize::deserialize")]
+        progress: Option<TrackingProgress>,
+    },
+    Rating {
+        #[serde(deserialize_with = "Deserialize::deserialize")]
+        rating_half_points: Option<u8>,
+    },
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateLibraryTrackingRequest {
+    pub entry_id: String,
+    pub expected: ProfileContext,
+    pub change: TrackingChange,
+}
+#[derive(Serialize, TS)]
+#[serde(tag = "code", rename_all = "snake_case")]
+pub enum IpcError {
+    Internal,
+    InvalidRequest,
+    Busy,
+    Unavailable,
+    Incompatible,
+    Corrupt,
+    InvalidName,
+    InvalidProfileId,
+    MissingProfile,
+    LastProfile,
+    ConfirmationRequired,
+    StaleContext,
+    InvalidField { field: String },
+    MissingMedia,
+    MissingLibraryEntry,
+    DuplicateMedia,
+    ImmutableType,
+    MediaReferenced,
+}
+
+pub fn typescript_contract() -> String {
+    let c = Config::default();
+    let declarations = [
+        AppVersion::decl(&c),
+        ProfileContext::decl(&c),
+        Profile::decl(&c),
+        ProfileState::decl(&c),
+        CreateProfileRequest::decl(&c),
+        SelectProfileRequest::decl(&c),
+        DeleteProfileRequest::decl(&c),
+        IpcError::decl(&c),
+        MediaType::decl(&c),
+        ReleaseState::decl(&c),
+        EpisodeFormat::decl(&c),
+        AdaptedFrom::decl(&c),
+        Demographic::decl(&c),
+        MediaDetails::decl(&c),
+        MediaInput::decl(&c),
+        CatalogQuery::decl(&c),
+        ConsumptionStatus::decl(&c),
+        TrackingProgress::decl(&c),
+        Tracking::decl(&c),
+        Media::decl(&c),
+        CatalogPage::decl(&c),
+        ListCatalogRequest::decl(&c),
+        MediaIdRequest::decl(&c),
+        CreateMediaRequest::decl(&c),
+        UpdateMediaRequest::decl(&c),
+        LibraryQuery::decl(&c),
+        ListLibraryRequest::decl(&c),
+        LibraryMediaRequest::decl(&c),
+        CreateLibraryMediaRequest::decl(&c),
+        LibraryAddOutcome::decl(&c),
+        LibraryAddResult::decl(&c),
+        TrackingChange::decl(&c),
+        UpdateLibraryTrackingRequest::decl(&c),
+    ];
+    format!(
+        "// Generated by ts-rs. Do not edit.\n\nexport {}\n",
+        declarations.join("\n\nexport ")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, to_value};
+    #[test]
+    fn error_contains_only_its_code() {
+        assert_eq!(
+            to_value(IpcError::Internal).unwrap(),
+            json!({"code":"internal"})
+        );
+    }
+    #[test]
+    fn profile_state_serializes_wire_contract() {
+        let state = ProfileState {
+            profiles: vec![],
+            active: Some(ProfileContext {
+                profile_id: "id".into(),
+                generation: "3".into(),
+            }),
+        };
+        assert_eq!(
+            to_value(state).unwrap(),
+            json!({"profiles":[],"active":{"profile_id":"id","generation":"3"}})
+        );
+    }
+}

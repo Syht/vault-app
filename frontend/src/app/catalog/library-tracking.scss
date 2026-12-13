@@ -1,0 +1,126 @@
+:host {
+  display: block;
+  container-type: inline-size;
+}
+.tracking {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(0.8rem, 3vw, 1.25rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+h2,
+h3,
+p {
+  margin: 0;
+}
+.tracking-columns,
+.tracking-position {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+@container (min-width: 43rem) {
+  .tracking-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+.tracking-field {
+  display: grid;
+  gap: 0.3rem;
+}
+label,
+legend {
+  font-weight: 600;
+}
+:where(select, input) {
+  min-height: 2.75rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.48rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+select {
+  appearance: none;
+  cursor: pointer;
+  padding-inline-end: 2rem;
+  background-image: url('/select-chevron-light.svg');
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 1rem;
+}
+:host-context([data-theme='dark']) select {
+  background-image: url('/select-chevron-dark.svg');
+}
+@media (prefers-color-scheme: dark) {
+  :host-context(:root:not([data-theme])) select {
+    background-image: url('/select-chevron-dark.svg');
+  }
+}
+@media (forced-colors: active) {
+  select {
+    appearance: auto;
+    background-image: none;
+  }
+}
+legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+}
+.progress-fields {
+  display: grid;
+  gap: 0.3rem;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.45rem;
+}
+.stepper button {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 1.15rem;
+}
+.stepper button:hover:enabled {
+  background: var(--active-surface);
+}
+.stepper + label {
+  margin-top: 0.45rem;
+}
+.stepper input {
+  appearance: textfield;
+}
+.stepper input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.tracking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.rating-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.rating-heading span {
+  color: var(--rating-gold);
+}
+[role='alert'] {
+  color: var(--danger-text);
+}

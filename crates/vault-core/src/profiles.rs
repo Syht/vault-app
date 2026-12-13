@@ -1,0 +1,406 @@
+//! SQLite connection owner for local profiles and the shared catalog.
+
+pub(crate) mod schema;
+mod store;
+#[cfg(test)]
+mod tests;
+
+use std::{
+    path::PathBuf,
+    sync::{
+        Mutex, TryLockError,
+        mpsc::{self, SyncSender, TrySendError},
+    },
+    thread::{self, JoinHandle},
+};
+
+use rusqlite::TransactionBehavior;
+use tokio::sync::oneshot;
+
+use crate::catalog::{
+    CatalogError, CatalogPage, CatalogQuery, LibraryAddResult, LibraryQuery, Media, MediaInput,
+    TrackingChange,
+};
+
+use store::{Mutation, Store};
+
+// Keep short bursts useful while bounding wait time and memory under contention.
+const QUEUE_CAPACITY: usize = 16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileError {
+    Busy,
+    Unavailable,
+    Incompatible,
+    Corrupt,
+    InvalidName,
+    InvalidProfileId,
+    MissingProfile,
+    LastProfile,
+    ConfirmationRequired,
+    StaleContext,
+    Internal,
+}
+
+impl From<rusqlite::Error> for ProfileError {
+    fn from(error: rusqlite::Error) -> Self {
+        use rusqlite::ErrorCode;
+        match error.sqlite_error_code() {
+            Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Self::Busy,
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => Self::Corrupt,
+            Some(
+                ErrorCode::CannotOpen
+                | ErrorCode::ReadOnly
+                | ErrorCode::PermissionDenied
+                | ErrorCode::SystemIoFailure
+                | ErrorCode::DiskFull,
+            ) => Self::Unavailable,
+            _ => Self::Internal,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub id: String,
+    pub name: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileContext {
+    pub profile_id: String,
+    pub generation: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileState {
+    pub profiles: Vec<Profile>,
+    pub active: Option<ProfileContext>,
+}
+
+type Reply = Result<ProfileState, ProfileError>;
+type Worker = JoinHandle<Result<(), ProfileError>>;
+
+enum Request {
+    Get,
+    Mutate {
+        expected: Option<ProfileContext>,
+        mutation: Mutation,
+    },
+    #[cfg(test)]
+    Pause {
+        entered: mpsc::Sender<()>,
+        resume: mpsc::Receiver<()>,
+    },
+}
+
+enum Job {
+    Profile {
+        request: Request,
+        reply: oneshot::Sender<Reply>,
+    },
+    ListCatalog(CatalogQuery, CatalogReply<CatalogPage>),
+    GetMedia(String, CatalogReply<Media>),
+    SaveMedia(Option<String>, Box<MediaInput>, CatalogReply<Media>),
+    DeleteMedia(String, CatalogReply<()>),
+    ListGenres(CatalogReply<Vec<String>>),
+    ListLibrary(LibraryQuery, ProfileContext, CatalogReply<CatalogPage>),
+    AddToLibrary(String, ProfileContext, CatalogReply<LibraryAddResult>),
+    CreateAndAddToLibrary(
+        Box<MediaInput>,
+        ProfileContext,
+        CatalogReply<LibraryAddResult>,
+    ),
+    RemoveFromLibrary(String, ProfileContext, CatalogReply<()>),
+    UpdateLibraryTracking(String, ProfileContext, TrackingChange, CatalogReply<Media>),
+}
+
+type CatalogReply<T> = oneshot::Sender<Result<T, CatalogError>>;
+
+impl Job {
+    fn execute(self, store: &mut Store) {
+        use crate::catalog::store as catalog;
+        match self {
+            Self::Profile { request, reply } => {
+                let result = match request {
+                    Request::Get => store.get(),
+                    Request::Mutate { expected, mutation } => {
+                        store.mutate(expected.as_ref(), mutation)
+                    }
+                    #[cfg(test)]
+                    Request::Pause { entered, resume } => {
+                        let _ = entered.send(());
+                        let _ = resume.recv();
+                        store.get()
+                    }
+                };
+                let _ = reply.send(result);
+            }
+            Self::ListCatalog(query, reply) => {
+                let _ = reply.send(catalog::list(&mut store.connection, query));
+            }
+            Self::GetMedia(id, reply) => {
+                let _ = reply.send(catalog::get(&mut store.connection, &id));
+            }
+            Self::SaveMedia(id, input, reply) => {
+                let _ = reply.send(catalog::save(&mut store.connection, id.as_deref(), *input));
+            }
+            Self::DeleteMedia(id, reply) => {
+                let _ = reply.send(catalog::delete(&mut store.connection, &id));
+            }
+            Self::ListGenres(reply) => {
+                let _ = reply.send(Ok(catalog::genres()));
+            }
+            Self::ListLibrary(query, expected, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Deferred,
+                    |transaction, profile| catalog::list_library(transaction, query, profile),
+                ));
+            }
+            Self::AddToLibrary(id, expected, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| catalog::add_to_library(transaction, profile, &id),
+                ));
+            }
+            Self::CreateAndAddToLibrary(input, expected, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| {
+                        catalog::create_and_add_to_library(transaction, profile, *input)
+                    },
+                ));
+            }
+            Self::RemoveFromLibrary(id, expected, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| catalog::remove_from_library(transaction, profile, &id),
+                ));
+            }
+            Self::UpdateLibraryTracking(id, expected, change, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| {
+                        catalog::update_library_tracking(transaction, profile, &id, change)
+                    },
+                ));
+            }
+        }
+    }
+}
+
+pub struct Profiles {
+    sender: Mutex<Option<SyncSender<Job>>>,
+    worker: Mutex<Option<Worker>>,
+}
+
+impl Profiles {
+    /// Starts the SQLite owner and waits for schema validation. Call from a blocking context.
+    pub fn start(path: PathBuf) -> Result<Self, ProfileError> {
+        let (sender, jobs) = mpsc::sync_channel::<Job>(QUEUE_CAPACITY);
+        let (ready, startup) = mpsc::sync_channel(0);
+        let worker = thread::Builder::new()
+            .name("vault-sqlite".into())
+            .spawn(move || {
+                let mut store = match Store::open(&path) {
+                    Ok(store) => store,
+                    Err(error) => {
+                        let _ = ready.send(Err(error));
+                        return Err(error);
+                    }
+                };
+                if ready.send(Ok(())).is_ok() {
+                    for job in jobs {
+                        job.execute(&mut store);
+                    }
+                }
+                store.close()
+            })
+            .map_err(|_| ProfileError::Unavailable)?;
+
+        match startup.recv().unwrap_or(Err(ProfileError::Internal)) {
+            Ok(()) => Ok(Self {
+                sender: Mutex::new(Some(sender)),
+                worker: Mutex::new(Some(worker)),
+            }),
+            Err(error) => {
+                let _ = worker.join();
+                Err(error)
+            }
+        }
+    }
+
+    pub async fn get(&self) -> Result<ProfileState, ProfileError> {
+        self.request(Request::Get).await
+    }
+
+    pub async fn create(
+        &self,
+        name: String,
+        expected: Option<ProfileContext>,
+    ) -> Result<ProfileState, ProfileError> {
+        self.request(Request::Mutate {
+            expected,
+            mutation: Mutation::Create(name),
+        })
+        .await
+    }
+
+    pub async fn select(
+        &self,
+        profile_id: String,
+        expected: Option<ProfileContext>,
+    ) -> Result<ProfileState, ProfileError> {
+        self.request(Request::Mutate {
+            expected,
+            mutation: Mutation::Select(profile_id),
+        })
+        .await
+    }
+
+    pub async fn delete(
+        &self,
+        profile_id: String,
+        expected: Option<ProfileContext>,
+        confirmed: bool,
+    ) -> Result<ProfileState, ProfileError> {
+        self.request(Request::Mutate {
+            expected,
+            mutation: Mutation::Delete {
+                profile_id,
+                confirmed,
+            },
+        })
+        .await
+    }
+
+    pub async fn list_catalog(&self, query: CatalogQuery) -> Result<CatalogPage, CatalogError> {
+        self.catalog_request(|reply| Job::ListCatalog(query, reply))
+            .await
+    }
+
+    pub async fn get_media(&self, id: String) -> Result<Media, CatalogError> {
+        self.catalog_request(|reply| Job::GetMedia(id, reply)).await
+    }
+
+    pub async fn create_media(&self, input: MediaInput) -> Result<Media, CatalogError> {
+        self.catalog_request(|reply| Job::SaveMedia(None, Box::new(input), reply))
+            .await
+    }
+
+    pub async fn update_media(&self, id: String, input: MediaInput) -> Result<Media, CatalogError> {
+        self.catalog_request(|reply| Job::SaveMedia(Some(id), Box::new(input), reply))
+            .await
+    }
+
+    pub async fn delete_media(&self, id: String) -> Result<(), CatalogError> {
+        self.catalog_request(|reply| Job::DeleteMedia(id, reply))
+            .await
+    }
+
+    pub async fn list_genres(&self) -> Result<Vec<String>, CatalogError> {
+        self.catalog_request(Job::ListGenres).await
+    }
+
+    pub async fn list_library(
+        &self,
+        query: LibraryQuery,
+        expected: ProfileContext,
+    ) -> Result<CatalogPage, CatalogError> {
+        self.catalog_request(|reply| Job::ListLibrary(query, expected, reply))
+            .await
+    }
+
+    pub async fn add_to_library(
+        &self,
+        id: String,
+        expected: ProfileContext,
+    ) -> Result<LibraryAddResult, CatalogError> {
+        self.catalog_request(|reply| Job::AddToLibrary(id, expected, reply))
+            .await
+    }
+
+    pub async fn create_and_add_to_library(
+        &self,
+        input: MediaInput,
+        expected: ProfileContext,
+    ) -> Result<LibraryAddResult, CatalogError> {
+        self.catalog_request(|reply| Job::CreateAndAddToLibrary(Box::new(input), expected, reply))
+            .await
+    }
+
+    pub async fn remove_from_library(
+        &self,
+        id: String,
+        expected: ProfileContext,
+    ) -> Result<(), CatalogError> {
+        self.catalog_request(|reply| Job::RemoveFromLibrary(id, expected, reply))
+            .await
+    }
+
+    pub async fn update_library_tracking(
+        &self,
+        entry_id: String,
+        expected: ProfileContext,
+        change: TrackingChange,
+    ) -> Result<Media, CatalogError> {
+        self.catalog_request(|reply| Job::UpdateLibraryTracking(entry_id, expected, change, reply))
+            .await
+    }
+
+    /// Closes admission and drains queued operations before joining the SQLite owner.
+    /// Call from a blocking context.
+    pub fn shutdown(&self) -> Result<(), ProfileError> {
+        let mut worker = self.worker.lock().map_err(|_| ProfileError::Internal)?;
+        {
+            let mut sender = self.sender.lock().map_err(|_| ProfileError::Internal)?;
+            sender.take();
+        }
+        if let Some(worker) = worker.take() {
+            worker.join().map_err(|_| ProfileError::Internal)??;
+        }
+        Ok(())
+    }
+
+    async fn request(&self, request: Request) -> Reply {
+        self.submit(request)?
+            .await
+            .map_err(|_| ProfileError::Internal)?
+    }
+
+    fn submit(&self, request: Request) -> Result<oneshot::Receiver<Reply>, ProfileError> {
+        let (reply, result) = oneshot::channel();
+        self.admit(Job::Profile { request, reply })?;
+        Ok(result)
+    }
+
+    async fn catalog_request<T>(
+        &self,
+        build_job: impl FnOnce(CatalogReply<T>) -> Job,
+    ) -> Result<T, CatalogError> {
+        let (reply, result) = oneshot::channel();
+        self.admit(build_job(reply))?;
+        result.await.map_err(|_| ProfileError::Internal)?
+    }
+
+    fn admit(&self, job: Job) -> Result<(), ProfileError> {
+        let sender = self.sender.try_lock().map_err(|error| match error {
+            TryLockError::WouldBlock => ProfileError::Busy,
+            TryLockError::Poisoned(_) => ProfileError::Internal,
+        })?;
+        sender
+            .as_ref()
+            .ok_or(ProfileError::Unavailable)?
+            .try_send(job)
+            .map_err(|error| match error {
+                TrySendError::Full(_) => ProfileError::Busy,
+                TrySendError::Disconnected(_) => ProfileError::Unavailable,
+            })
+    }
+}
