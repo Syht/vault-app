@@ -28,7 +28,7 @@ export function progressLabel(progress: TrackingProgress): string {
 }
 
 export function personalRating(halfPoints: number): string {
-  return `${Math.floor(halfPoints / 2)}${halfPoints % 2 ? '.5' : ''}`;
+  return `${Math.floor(halfPoints / 2)}.${halfPoints % 2 ? '5' : '0'}`;
 }
 
 export function sharedRating(hundredths: number): string {

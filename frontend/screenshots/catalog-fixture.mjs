@@ -172,7 +172,7 @@ export function initializeFixture({ tracking = false } = {}) {
       status: 'IN_PROGRESS',
       progress: { kind: 'episode', season: 2, episode: 4 },
     });
-    addMembership(works[3].id, { status: 'FINISHED', rating_half_points: 19 });
+    addMembership(works[3].id, { status: 'FINISHED', rating_half_points: 16 });
     addMembership(works[4].id, { status: 'DROPPED', progress: { kind: 'chapter', chapter: 8 } });
     otherRatings.set(works[0].id, 16);
     otherRatings.set(works[1].id, 18);

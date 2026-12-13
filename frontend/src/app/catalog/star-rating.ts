@@ -45,7 +45,7 @@ import { personalRating } from './tracking-display';
       max-width: 24rem;
       min-height: 2.75rem;
       align-items: center;
-      color: var(--accent);
+      color: var(--rating-gold);
       cursor: pointer;
       touch-action: pan-y;
       user-select: none;

@@ -43,26 +43,33 @@ export class LibraryTracking {
   protected readonly ratingLabel = personalRating;
   protected readonly maxPosition = maxPosition;
   protected readonly draft = signal(emptyDraft());
-  protected readonly invalid = signal(false);
-  protected readonly pendingProgress = signal(false);
+  protected readonly pendingProgress = signal(0);
   protected readonly pendingStatus = signal(false);
   protected readonly ratingIntent = signal<number | null | undefined>(undefined);
   protected readonly errors = signal<Partial<Record<TrackingChange['kind'], string>>>({});
   protected readonly message = signal('');
+  protected readonly clearFailed = signal(false);
+  protected readonly invalidField = signal<Unit | null>(null);
   protected get units(): readonly Unit[] {
     return unitsByType[this.mediaType()];
   }
 
-  private lastProgress = '';
+  private draftEntryId: string | null = null;
+  private timer?: ReturnType<typeof setTimeout>;
+  private savedProgress: TrackingProgress | null = null;
+  private latestProgress?: { key: string; done: Promise<boolean> };
   private ratingRevision = 0;
   private queue = Promise.resolve();
 
   constructor() {
+    this.lifetime.onDestroy(() => this.cancelTimer());
     effect(() => {
       const entry = this.tracking();
-      const key = JSON.stringify([entry.entry_id, entry.progress]);
-      if (key !== this.lastProgress) {
-        this.lastProgress = key;
+      if (entry.entry_id !== this.draftEntryId) {
+        this.cancelTimer();
+        this.latestProgress = undefined;
+        this.savedProgress = entry.progress;
+        this.draftEntryId = entry.entry_id;
         this.syncDraft(entry.progress);
       }
     });
@@ -83,53 +90,131 @@ export class LibraryTracking {
   }
 
   protected edit(unit: Unit, value: string): void {
-    this.draft.update((draft) => ({ ...draft, [unit]: value }));
-    this.invalid.set(false);
+    this.cancelTimer();
+    this.setDraft(unit, value);
+    if (this.readProgress()) {
+      const entryId = this.tracking().entry_id;
+      this.timer = setTimeout(() => {
+        if (this.tracking().entry_id === entryId) void this.flushProgress();
+      }, 500);
+    }
+  }
+
+  private setDraft(unit: Unit, value: string): void {
+    this.clearFailed.set(false);
+    this.invalidField.set(null);
+    this.draft.update((draft) => {
+      const next = { ...draft, [unit]: value };
+      const other = unit === 'season' ? 'episode' : unit === 'episode' ? 'season' : null;
+      if (other && !draft[other] && this.validPosition(value)) next[other] = '1';
+      return next;
+    });
   }
 
   protected step(unit: Unit, delta: number): void {
-    const value = Number(this.draft()[unit]);
-    const next = Number.isFinite(value) ? Math.trunc(value) + delta : 1;
-    this.edit(unit, String(Math.max(1, Math.min(maxPosition, next))));
+    if (this.unavailable()) return;
+    const draft = this.draft()[unit];
+    if (draft && !this.validPosition(draft)) return;
+    const value = Number(draft);
+    const next = Math.max(1, Math.min(maxPosition, value + delta));
+    if (next !== value) this.setDraft(unit, String(next));
+    void this.flushProgress();
   }
 
-  protected saveProgress(): void {
-    const { page, volume, chapter, season, episode } = this.draft();
-    const first = this.units[0];
-    if (!first || this.unavailable() || this.pendingProgress()) return;
-    const valid = this.units.every((unit) => {
-      const value = this.draft()[unit];
-      const position = Number(value);
-      return /^\d+$/.test(value) && position >= 1 && position <= maxPosition;
-    });
-    this.invalid.set(!valid);
-    if (!valid) return;
-    const progress: TrackingProgress =
-      first === 'season'
-        ? { kind: 'episode', season: Number(season), episode: Number(episode) }
-        : first === 'page'
-          ? { kind: 'page', page: Number(page) }
-          : first === 'volume'
-            ? { kind: 'volume', volume: Number(volume) }
-            : { kind: 'chapter', chapter: Number(chapter) };
-    this.commitProgress(progress);
+  private validPosition(value: string): boolean {
+    const position = Number(value);
+    return /^\d+$/.test(value) && position >= 1 && position <= maxPosition;
+  }
+
+  private readProgress(): TrackingProgress | null {
+    const draft = this.draft();
+    if (!this.units.length || !this.units.every((unit) => this.validPosition(draft[unit]))) {
+      return null;
+    }
+    switch (this.units[0]) {
+      case 'season':
+        return { kind: 'episode', season: Number(draft.season), episode: Number(draft.episode) };
+      case 'page':
+        return { kind: 'page', page: Number(draft.page) };
+      case 'volume':
+        return { kind: 'volume', volume: Number(draft.volume) };
+      default:
+        return { kind: 'chapter', chapter: Number(draft.chapter) };
+    }
+  }
+
+  private cancelTimer(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  protected onBlur(unit: Unit, event: FocusEvent): void {
+    if ((event.relatedTarget as HTMLElement | null)?.closest('[data-progress-action]')) return;
+    this.confirmField(unit, event.target as HTMLInputElement);
+  }
+
+  protected confirmField(unit: Unit, input: HTMLInputElement): void {
+    if (input.validity.badInput || (input.value && !this.validPosition(input.value))) {
+      this.invalidField.set(unit);
+      return;
+    }
+    void this.flushProgress();
+  }
+
+  async flushProgress(): Promise<boolean> {
+    this.cancelTimer();
+    const progress = this.readProgress();
+    if (!progress) return this.latestProgress?.done ?? true;
+    if (this.unavailable()) {
+      return (
+        this.latestProgress?.done ?? JSON.stringify(progress) === JSON.stringify(this.savedProgress)
+      );
+    }
+    return this.commitProgress(progress);
+  }
+
+  async flushBeforeLeaving(): Promise<boolean> {
+    let draft: ReturnType<typeof emptyDraft>;
+    do {
+      draft = this.draft();
+      if (!(await this.flushProgress())) return false;
+    } while (!this.lifetime.destroyed && draft !== this.draft());
+    return true;
   }
 
   protected clearProgress(): void {
-    if (!this.unavailable() && !this.pendingProgress()) this.commitProgress(null);
+    if (this.unavailable()) return;
+    this.cancelTimer();
+    this.clearFailed.set(false);
+    this.syncDraft(null);
+    const clearedDraft = this.draft();
+    void this.commitProgress(null).then((ok) => {
+      if (!ok && !this.lifetime.destroyed && this.draft() === clearedDraft) {
+        this.syncDraft(this.savedProgress);
+        this.clearFailed.set(true);
+      }
+    });
   }
 
-  private commitProgress(progress: TrackingProgress | null): void {
-    this.invalid.set(false);
-    this.pendingProgress.set(true);
-    this.enqueue(
+  private commitProgress(progress: TrackingProgress | null): Promise<boolean> {
+    const key = JSON.stringify(progress);
+    if (this.latestProgress?.key === key) return this.latestProgress.done;
+    if (!this.latestProgress && key === JSON.stringify(this.savedProgress)) {
+      this.errors.update((errors) => ({ ...errors, progress: undefined }));
+      return Promise.resolve(true);
+    }
+    this.pendingProgress.update((count) => count + 1);
+    const done = this.enqueue(
       { kind: 'progress', progress },
       progress ? 'Progress saved.' : 'Progress cleared.',
       (ok) => {
-        if (ok) this.syncDraft(this.tracking().progress);
-        this.pendingProgress.set(false);
+        if (ok) this.savedProgress = progress;
+        this.pendingProgress.update((count) => count - 1);
+        if (this.latestProgress?.done === done) this.latestProgress = undefined;
       },
     );
+    this.latestProgress = { key, done };
+    return done;
   }
 
   protected changeRating(value: number | null): void {
@@ -151,6 +236,7 @@ export class LibraryTracking {
   }
 
   private syncDraft(progress: TrackingProgress | null): void {
+    this.invalidField.set(null);
     const draft = emptyDraft();
     switch (progress?.kind) {
       case 'page':
@@ -168,15 +254,18 @@ export class LibraryTracking {
         break;
     }
     this.draft.set(draft);
-    this.invalid.set(false);
   }
 
-  private enqueue(change: TrackingChange, success: string, settled: (ok: boolean) => void): void {
+  private enqueue(
+    change: TrackingChange,
+    success: string,
+    settled: (ok: boolean) => void,
+  ): Promise<boolean> {
     const entryId = this.tracking().entry_id;
     this.errors.update((errors) => ({ ...errors, [change.kind]: undefined }));
     this.message.set('');
-    this.queue = this.queue.then(async () => {
-      if (this.lifetime.destroyed || this.tracking().entry_id !== entryId) return;
+    const done = this.queue.then(async () => {
+      if (this.lifetime.destroyed || this.tracking().entry_id !== entryId) return false;
       let ok = false;
       try {
         ok = await this.save()(entryId, change);
@@ -186,6 +275,7 @@ export class LibraryTracking {
         }
       } catch {
         if (!this.lifetime.destroyed) {
+          this.message.set('');
           this.errors.update((errors) => ({
             ...errors,
             [change.kind]: 'Could not save this change. Please try again.',
@@ -194,6 +284,9 @@ export class LibraryTracking {
       } finally {
         if (!this.lifetime.destroyed) settled(ok);
       }
+      return ok;
     });
+    this.queue = done.then(() => undefined);
+    return done;
   }
 }

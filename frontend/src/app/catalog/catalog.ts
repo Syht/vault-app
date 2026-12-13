@@ -8,6 +8,7 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
 import type {
@@ -30,13 +31,8 @@ import { PendingIndicator } from '../pending-indicator';
 import { MediaPortrait } from './media-portrait';
 import { CatalogClient } from './catalog-client';
 import { LibraryTracking } from './library-tracking';
-import {
-  consumptionLabels,
-  consumptionStatuses,
-  personalRating,
-  progressLabel,
-  sharedRating,
-} from './tracking-display';
+import { RatingSummary } from './rating-summary';
+import { consumptionLabels, consumptionStatuses, progressLabel } from './tracking-display';
 import { CatalogLayoutPreference } from './catalog-layout-preference';
 
 type Field = {
@@ -120,7 +116,7 @@ const fields: Record<MediaType, Field[]> = {
 };
 @Component({
   selector: 'app-catalog',
-  imports: [RouterLink, PendingIndicator, MediaPortrait, LibraryTracking],
+  imports: [RouterLink, PendingIndicator, MediaPortrait, LibraryTracking, RatingSummary],
   templateUrl: './catalog.html',
   styleUrls: ['./catalog.scss', './catalog-form.scss'],
 })
@@ -179,8 +175,6 @@ export class Catalog implements OnInit, OnDestroy {
   protected genreSearch = '';
   protected readonly consumptionStatuses = consumptionStatuses;
   protected readonly consumptionLabels = consumptionLabels;
-  protected readonly personalRating = personalRating;
-  protected readonly sharedRating = sharedRating;
   protected readonly progressLabel = progressLabel;
   protected query: CatalogQuery & { status: ConsumptionStatus | null } = {
     status: null,
@@ -729,6 +723,13 @@ export class Catalog implements OnInit, OnDestroy {
       }
     }
   }
+  private readonly trackingPanel = viewChild(LibraryTracking);
+
+  canLeaveTracking(): Promise<boolean> | boolean {
+    if (this.contextKey !== this.currentContextKey()) return true;
+    return this.trackingPanel()?.flushBeforeLeaving() ?? true;
+  }
+
   protected readonly saveTracking = async (
     entryId: string,
     change: TrackingChange,

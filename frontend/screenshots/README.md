@@ -16,6 +16,6 @@ npm run screenshots -- tracking
 
 The `library` suite writes to `.agent/screenshots/l6-6/final/`. It exercises library startup, the active profile link, both creation forms, the shared layout preference, quick add in the grid and list, and personal removal with shared deletion protection. Captures cover desktop and mobile widths in both themes.
 
-The `tracking` suite writes to `.agent/screenshots/l6-7/`. It captures the Catalog and My library in grid and list layouts, plus book, series and film tracking details, at desktop and mobile widths in both themes. It also exercises keyboard rating, status changes and filtering, and saving and clearing progress.
+The `tracking` suite writes to `.agent/screenshots/l6-7/r3/`. It captures the Catalog and My library in grid and list layouts, plus book, series and film tracking details, at desktop and mobile widths in both themes. The suite also captures the open and closed mobile filter panels and the tracking panel in mobile landscape. It exercises keyboard rating, status changes and filtering, and automatic progress saves through typing and the stepper.
 
 The fixtures deliberately simulate Tauri IPC and supply demonstration data. These browser screenshots do not validate native runtime, SQLite, or actual IPC serialization. No browser binaries or screenshots belong in version control. Vitest remains the frontend unit and component test runner.

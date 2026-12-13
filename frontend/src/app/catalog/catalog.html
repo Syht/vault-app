@@ -182,37 +182,35 @@
                   }
                 </p>
                 <strong class="card-title">{{ item.input.title }}</strong>
-                @if (library && item.my_tracking; as tracking) {
-                  <span class="status-pill" [attr.data-status]="tracking.status">{{
-                    consumptionLabels[tracking.status]
-                  }}</span>
-                  @if (tracking.progress; as progress) {
-                    <span class="tracking-summary">{{ progressLabel(progress) }}</span>
+                <div class="card-state">
+                  @if (library && item.my_tracking; as tracking) {
+                    <span class="status-pill" [attr.data-status]="tracking.status">{{
+                      consumptionLabels[tracking.status]
+                    }}</span>
+                    @if (tracking.progress; as progress) {
+                      <span class="tracking-summary">{{ progressLabel(progress) }}</span>
+                    }
+                    @if (tracking.rating_half_points; as rating) {
+                      <app-rating-summary kind="personal" [value]="rating" />
+                    }
+                  } @else {
+                    <span class="status-pill" [attr.data-status]="item.input.release_state">{{
+                      label(item.input.release_state)
+                    }}</span>
+                    @if (!library && item.average_rating_hundredths; as average) {
+                      <app-rating-summary kind="shared" [value]="average" />
+                    }
                   }
-                  @if (tracking.rating_half_points; as rating) {
-                    <span class="tracking-summary"
-                      ><strong>{{ personalRating(rating) }}</strong> My rating</span
-                    >
+                  @if (!library && item.in_my_library) {
+                    <span class="membership">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="m8 12 3 3 5-6" />
+                      </svg>
+                      In my library
+                    </span>
                   }
-                } @else {
-                  <span class="status-pill" [attr.data-status]="item.input.release_state">{{
-                    label(item.input.release_state)
-                  }}</span>
-                  @if (!library && item.average_rating_hundredths; as average) {
-                    <span class="tracking-summary"
-                      ><strong>{{ sharedRating(average) }}</strong> Average</span
-                    >
-                  }
-                }
-                @if (!library && item.in_my_library) {
-                  <span class="membership">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="m8 12 3 3 5-6" />
-                    </svg>
-                    In my library
-                  </span>
-                }
+                </div>
               </div>
               @if (!grid) {
                 <svg
@@ -299,9 +297,7 @@
               }}</span>
             </p>
             @if (item.average_rating_hundredths; as average) {
-              <p class="tracking-summary">
-                <strong>{{ sharedRating(average) }} / 10</strong> Shared average
-              </p>
+              <app-rating-summary kind="shared" [value]="average" [detailed]="true" />
             }
             @if (item.in_my_library) {
               <p class="membership">
@@ -317,6 +313,15 @@
             }
           </div>
         </header>
+        @if (item.my_tracking; as tracking) {
+          <app-library-tracking
+            class="detail-section"
+            [tracking]="tracking"
+            [mediaType]="info.details.media_type"
+            [unavailable]="loading()"
+            [save]="saveTracking"
+          />
+        }
         @if (info.description) {
           <section class="detail-section">
             <h2>Description</h2>
@@ -361,15 +366,6 @@
               }
             </dl>
           </section>
-        }
-        @if (item.my_tracking; as tracking) {
-          <app-library-tracking
-            class="detail-section"
-            [tracking]="tracking"
-            [mediaType]="info.details.media_type"
-            [unavailable]="loading()"
-            [save]="saveTracking"
-          />
         }
         <section class="detail-section" aria-labelledby="personal-library-heading">
           <h2 id="personal-library-heading">Personal library</h2>

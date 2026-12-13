@@ -13,7 +13,7 @@ const assets = resolve(frontend, process.env.VAULT_SCREENSHOT_ASSETS ?? 'dist/va
 const suite = process.argv[2] ?? 'all';
 const screenshotPaths = {
   library: '../.agent/screenshots/l6-6/final',
-  tracking: '../.agent/screenshots/l6-7',
+  tracking: '../.agent/screenshots/l6-7/r3',
 };
 const output = resolve(frontend, screenshotPaths[suite] ?? '../.agent/screenshots/l6-5');
 const {

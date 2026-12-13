@@ -34,10 +34,20 @@ export const routes: Routes = [
   { path: 'library', component: Catalog, canActivate: [hasProfile] },
   { path: 'library/new', component: Catalog, canActivate: [hasProfile] },
   { path: 'library/:id/edit', component: Catalog, canActivate: [hasProfile] },
-  { path: 'library/:id', component: Catalog, canActivate: [hasProfile] },
+  {
+    path: 'library/:id',
+    component: Catalog,
+    canActivate: [hasProfile],
+    canDeactivate: [(catalog: Catalog) => catalog.canLeaveTracking()],
+  },
   { path: 'catalog', component: Catalog, canActivate: [hasProfile] },
   { path: 'catalog/new', component: Catalog, canActivate: [hasProfile] },
   { path: 'catalog/:id/edit', component: Catalog, canActivate: [hasProfile] },
-  { path: 'catalog/:id', component: Catalog, canActivate: [hasProfile] },
+  {
+    path: 'catalog/:id',
+    component: Catalog,
+    canActivate: [hasProfile],
+    canDeactivate: [(catalog: Catalog) => catalog.canLeaveTracking()],
+  },
   { path: '**', redirectTo: 'profiles' },
 ];

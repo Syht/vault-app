@@ -1,5 +1,6 @@
 :host {
   display: block;
+  container-type: inline-size;
 }
 .tracking {
   display: grid;
@@ -14,10 +15,21 @@ h3,
 p {
   margin: 0;
 }
+.tracking-columns,
+.tracking-position {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+@container (min-width: 43rem) {
+  .tracking-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
 .tracking-field {
   display: grid;
   gap: 0.3rem;
-  max-width: 24rem;
 }
 label,
 legend {
@@ -39,7 +51,29 @@ fieldset {
   border: 0;
   margin: 0;
   padding: 0;
-  max-width: 24rem;
+}
+select {
+  appearance: none;
+  cursor: pointer;
+  padding-inline-end: 2rem;
+  background-image: url('/select-chevron-light.svg');
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 1rem;
+}
+:host-context([data-theme='dark']) select {
+  background-image: url('/select-chevron-dark.svg');
+}
+@media (prefers-color-scheme: dark) {
+  :host-context(:root:not([data-theme])) select {
+    background-image: url('/select-chevron-dark.svg');
+  }
+}
+@media (forced-colors: active) {
+  select {
+    appearance: auto;
+    background-image: none;
+  }
 }
 legend {
   margin-bottom: 0.5rem;
@@ -53,6 +87,15 @@ legend {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0.45rem;
+}
+.stepper button {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 1.15rem;
+}
+.stepper button:hover:enabled {
+  background: var(--active-surface);
 }
 .stepper + label {
   margin-top: 0.45rem;
@@ -69,22 +112,14 @@ legend {
   gap: 0.5rem;
   margin-top: 0.6rem;
 }
-.tracking-rating {
-  max-width: 24rem;
-}
 .rating-heading {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 0.5rem;
 }
-.rating-heading span,
-.tracking-message {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-.tracking-message:empty {
-  position: absolute;
+.rating-heading span {
+  color: var(--rating-gold);
 }
 [role='alert'] {
   color: var(--danger-text);
