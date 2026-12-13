@@ -9,6 +9,7 @@ mod validation;
 
 use serde::{Deserialize, Serialize};
 
+use crate::covers::CoverRef;
 use crate::profiles::ProfileError;
 pub use tracking::{Tracking, TrackingChange, TrackingProgress};
 
@@ -148,6 +149,8 @@ pub struct Media {
     pub referenced_by_library: bool,
     pub average_rating_hundredths: Option<u16>,
     pub my_tracking: Option<Tracking>,
+    pub shared_cover: Option<CoverRef>,
+    pub personal_cover: Option<CoverRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -202,6 +205,7 @@ pub enum LibraryAddOutcome {
 pub struct LibraryAddResult {
     pub media: Media,
     pub outcome: LibraryAddOutcome,
+    pub cover_applied: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,6 +217,7 @@ pub enum CatalogError {
     DuplicateMedia,
     ImmutableType,
     MediaReferenced,
+    CoverChanged,
 }
 
 impl From<ProfileError> for CatalogError {

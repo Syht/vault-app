@@ -20,9 +20,9 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.3b      | Completed                                   | Initialize fresh Rust/Tauri/Angular foundation after version approval.                                                                           |
 | L6.4       | Completed                                   | SQLite persistence and local profiles.                                                                                                           |
 | L6.5       | Completed                                   | Shared catalog and six media types.                                                                                                              |
-| L6.6       | Completed                                    | [Personal libraries](l6-6-personal-libraries.md).                                                                                                 |
-| L6.7       | Completed                                   | [Personal tracking and ratings](l6-7-personal-tracking.md) ([#42](https://github.com/Syht/vault-app/issues/42)).                                    |
-| L6.8       | Not started                                 | Shared and personal covers.                                                                                                                      |
+| L6.6       | Completed                                   | [Personal libraries](l6-6-personal-libraries.md).                                                                                                |
+| L6.7       | Completed                                   | [Personal tracking and ratings](l6-7-personal-tracking.md) ([#42](https://github.com/Syht/vault-app/issues/42)).                                 |
+| L6.8       | In progress                                 | [Shared and personal covers](l6-8-covers.md) ([#43](https://github.com/Syht/vault-app/issues/43)).                                               |
 | L6.9       | Not started                                 | Dashboard.                                                                                                                                       |
 | L6.10      | Not started                                 | Network diagnostics, shared discovery and Open Library.                                                                                          |
 | L6.11      | Not started                                 | TVmaze integration.                                                                                                                              |
@@ -39,12 +39,12 @@ Portable exchange, backup, restoration and synchronization are excluded from Lot
 
 ## Planned integration points
 
-| Branch | Scope | Target integration into `main` |
-| --- | --- | --- |
-| `feature/distribution-and-hardening` | Existing reconstruction through L6.7 | Reached: L6.7 accepted and closed. Integration PR pending. |
-| `feature/covers-and-dashboard` | L6.8 and L6.9 | After covers and dashboard acceptance |
-| `feature/external-discovery` | L6.10, L6.11 and L6.12 | After acceptance of the shared discovery flow and all three provider increments |
-| `feature/multiplatform-integration` | L6.13 and L6.14 | After integrated parity validation and port closure |
+| Branch                               | Scope                                | Target integration into `main`                                                  |
+| ------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------- |
+| `feature/distribution-and-hardening` | Existing reconstruction through L6.7 | Merged in [PR #49](https://github.com/Syht/vault-app/pull/49).                  |
+| `feature/covers-and-dashboard`       | L6.8 and L6.9                        | After covers and dashboard acceptance                                           |
+| `feature/external-discovery`         | L6.10, L6.11 and L6.12               | After acceptance of the shared discovery flow and all three provider increments |
+| `feature/multiplatform-integration`  | L6.13 and L6.14                      | After integrated parity validation and port closure                             |
 
 Each group is planned as one integration Pull Request. The next branch starts from updated `main`. The grouping may be revised with the owner if the actual work calls for it. The coordinator explicitly signals each merge point when reached, following [the Git workflow](../AGENTS.md#4-git-workflow).
 

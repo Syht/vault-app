@@ -9,6 +9,8 @@ use crate::catalog::{
     store as catalog,
 };
 
+mod cover_tests;
+
 struct TestDatabase {
     directory: PathBuf,
     path: PathBuf,
@@ -156,7 +158,7 @@ fn library_query() -> LibraryQuery {
 
 fn create_entry(profiles: &Profiles, context: &ProfileContext, input: MediaInput) -> Media {
     catalog_job(profiles, |reply| {
-        Job::CreateAndAddToLibrary(Box::new(input), context.clone(), reply)
+        Job::CreateAndAddToLibrary(Box::new(input), context.clone(), None, reply)
     })
     .unwrap()
     .media
@@ -497,7 +499,7 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
     let a = create(&profiles, "A", None).unwrap().active.unwrap();
     let add = |input: MediaInput, context: &ProfileContext| {
         catalog_job(&profiles, |reply| {
-            Job::CreateAndAddToLibrary(Box::new(input), context.clone(), reply)
+            Job::CreateAndAddToLibrary(Box::new(input), context.clone(), None, reply)
         })
         .unwrap()
     };
@@ -588,7 +590,13 @@ fn library_context_and_catalog_protection_follow_profile_changes() {
     let profiles = database.start().unwrap();
     let a = create(&profiles, "A", None).unwrap().active.unwrap();
     let created = catalog_job(&profiles, |reply| {
-        Job::SaveMedia(None, Box::new(work("Dune", "BOOK")), reply)
+        Job::SaveMedia(
+            None,
+            Box::new(work("Dune", "BOOK")),
+            CoverChange::Keep,
+            None,
+            reply,
+        )
     })
     .unwrap();
     let add = |context: &ProfileContext| {
@@ -610,7 +618,7 @@ fn library_context_and_catalog_protection_follow_profile_changes() {
     assert_eq!(add(&a).unwrap().outcome, LibraryAddOutcome::Reused);
     assert_eq!(add(&a).unwrap().outcome, LibraryAddOutcome::AlreadyPresent);
     let a_only = catalog_job(&profiles, |reply| {
-        Job::CreateAndAddToLibrary(Box::new(work("Kindred", "BOOK")), a.clone(), reply)
+        Job::CreateAndAddToLibrary(Box::new(work("Kindred", "BOOK")), a.clone(), None, reply)
     })
     .unwrap()
     .media;
@@ -640,6 +648,7 @@ fn library_context_and_catalog_protection_follow_profile_changes() {
         catalog_job(&profiles, |reply| Job::CreateAndAddToLibrary(
             Box::new(work("Should not be created", "BOOK")),
             a.clone(),
+            None,
             reply
         )),
         Err(ProfileError::StaleContext.into()),
@@ -687,6 +696,7 @@ fn rejected_association_rolls_back_new_catalog_metadata() {
         catalog_job(&profiles, |reply| Job::CreateAndAddToLibrary(
             Box::new(work("Dune", "BOOK")),
             active,
+            None,
             reply
         )),
         Err(ProfileError::Internal.into()),
@@ -931,7 +941,7 @@ fn a_failed_delete_rolls_back_selection_and_generation() {
     let a = create(&profiles, "A", None).unwrap().active.unwrap();
     let b = create(&profiles, "B", Some(a)).unwrap().active.unwrap();
     let media = catalog_job(&profiles, |reply| {
-        Job::CreateAndAddToLibrary(Box::new(work("Dune", "BOOK")), b.clone(), reply)
+        Job::CreateAndAddToLibrary(Box::new(work("Dune", "BOOK")), b.clone(), None, reply)
     })
     .unwrap()
     .media;
@@ -1010,7 +1020,7 @@ fn refuses_version_schema_and_empty_file_mismatches_without_reset() {
     let v2_before = fs::read(&database.path).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(fs::read(&database.path).unwrap(), v2_before);
-    connection.pragma_update(None, "user_version", 5).unwrap();
+    connection.pragma_update(None, "user_version", 6).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(
         connection
@@ -1063,6 +1073,9 @@ fn v4_library_and_catalog_are_preserved_byte_for_byte() {
     let database = TestDatabase::new();
     let connection = database.inspect();
     let v4_schema = include_str!("schema.sql")
+        .split_once("\nCREATE TABLE media_cover")
+        .unwrap()
+        .0
         .replace(
             "BETWEEN 0 AND 2147483647",
             "BETWEEN -2147483648 AND 2147483647",
@@ -1263,7 +1276,13 @@ fn resolves_competing_catalog_creates_on_the_profile_connection() {
     let submit_catalog = |title| {
         let (reply, result) = oneshot::channel();
         profiles
-            .admit(Job::SaveMedia(None, Box::new(input(title)), reply))
+            .admit(Job::SaveMedia(
+                None,
+                Box::new(input(title)),
+                CoverChange::Keep,
+                None,
+                reply,
+            ))
             .unwrap();
         result
     };

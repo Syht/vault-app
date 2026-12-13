@@ -1,6 +1,6 @@
 # Vault – Functional Overview
 
-> **Status:** Functional overview through [L6.7](l6-7-personal-tracking.md), accepted on Windows, Linux/WSLg and Android. Vault provides local profiles, a shared catalog, and personal libraries with progress and ratings. Covers, dashboard and external provider discovery are described as future behavior. See the [roadmap](roadmap.md) and [target architecture](l6-2a-target-architecture.md).
+> **Status:** Functional overview through [L6.7](l6-7-personal-tracking.md), accepted on Windows, Linux/WSLg and Android. Vault provides local profiles, a shared catalog, and personal libraries with progress and ratings. Manual covers are implemented in [L6.8](l6-8-covers.md) and pending acceptance. Dashboard and external provider discovery remain future behavior. See the [roadmap](roadmap.md) and [target architecture](l6-2a-target-architecture.md).
 
 ## 1. Product Vision
 
@@ -113,7 +113,7 @@ Neither user's personal information should overwrite or affect the other's.
 
 ### Personal and shared covers
 
-Shared and personal covers were available in the Java baseline and are scheduled for reconstruction in L6.8. The target catalog supports a shared cover. A personal cover belongs only to its library entry and is deleted with that entry; adding, replacing or deleting it never changes the shared cover. For the active profile, display personal cover first, then shared cover, then a placeholder. For manual creation, prefer a personal cover by default with an explicit shared-cover choice. A user may supply an image for lawful private use; shared manual images require appropriate rights. No provider image may be downloaded automatically when its rights are unknown, even for personal storage. Provider images in the shared catalog require verified sharing rights and preserved provenance, license and attribution. Personal covers were implemented in the Java baseline and are planned for reconstruction; verified-rights provider artwork import remains future work.
+The catalog supports a shared cover per work. A personal cover belongs only to its library entry and is deleted with that entry; adding, replacing or deleting it never changes the shared cover. For the active profile, display personal cover first, then shared cover, then a placeholder. Catalog creation uses a shared cover. Library creation defaults to a personal cover and offers a shared-cover choice. Reusing an existing work preserves its shared cover, and a chosen personal cover applies only to a newly created library entry. Every local profile can edit the shared catalog and its covers. Users remain responsible for their rights to manually selected images. Vault accepts these images without a rights checkbox. No provider image may be downloaded automatically when its rights are unknown, even for personal storage. Provider images in the shared catalog require verified sharing rights and preserved provenance, license and attribution. Verified-rights provider artwork import remains future work.
 
 ## 3. Work Discovery and Addition
 
@@ -283,7 +283,7 @@ It must not depend on a remote application server or a permanently available ext
 
 Each application installation manages its own local data.
 
-The application stores local profiles, the shared catalog and personal library associations in embedded SQLite. The L6.7 baseline uses schema v5 and stores progress and ratings on each personal library association. Catalog counts and durations are optional non-negative integers. Film budget and box-office amounts are optional non-negative decimals, stored as exact cents with the established rounding and bounds. Zero remains distinct from an absent value. These catalog fields are separate from personal progress, which uses strictly positive positions.
+The application stores local profiles, the shared catalog and personal library associations in embedded SQLite. Progress and ratings are stored on each personal library association. The L6.8 schema v6 stores normalized JPEG covers in SQLite, keyed by catalog work or personal library entry. Catalog counts and durations are optional non-negative integers. Film budget and box-office amounts are optional non-negative decimals, stored as exact cents with the established rounding and bounds. Zero remains distinct from an absent value. These catalog fields are separate from personal progress, which uses strictly positive positions.
 
 ### 6.2. Local Data Persistence
 

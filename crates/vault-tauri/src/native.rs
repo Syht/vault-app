@@ -1,3 +1,4 @@
+mod covers;
 mod storage;
 
 use std::{io::Write, sync::Arc};
@@ -8,6 +9,7 @@ use crate::contracts::{
     AppVersion, CreateProfileRequest, DeleteProfileRequest, IpcError, Profile, ProfileContext,
     ProfileState, SelectProfileRequest,
 };
+use covers::{CoverState, active_context, consume, resolve_edit};
 use vault_core::profiles::{ProfileError, Profiles};
 
 fn parse_request<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result<T, IpcError> {
@@ -53,6 +55,7 @@ mod ipc_tests {
             let result: crate::contracts::LibraryAddResult = convert(LibraryAddResult {
                 media: media.clone(),
                 outcome,
+                cover_applied: false,
             })
             .unwrap_or_else(|_| panic!("compatible library result"));
             let json = serde_json::to_value(result).unwrap();
@@ -155,6 +158,37 @@ mod ipc_tests {
         );
     }
     #[test]
+    fn cover_requests_accept_replacement_without_sharing_confirmation() {
+        use crate::contracts::{CoverEdit, LibraryCreationCover};
+        use serde_json::json;
+
+        assert!(
+            parse_request::<CoverReplacement>(json!({
+                "kind": "replace", "token": "prepared"
+            }))
+            .is_ok()
+        );
+        assert!(
+            parse_request::<CoverEdit>(json!({
+                "kind": "replace", "token": "prepared"
+            }))
+            .is_ok()
+        );
+        assert!(
+            parse_request::<LibraryCreationCover>(json!({
+                "scope": "shared", "token": "prepared"
+            }))
+            .is_ok()
+        );
+        assert!(
+            parse_request::<CoverEdit>(json!({
+                "kind": "replace", "token": "prepared", "profile_id": "other"
+            }))
+            .is_err()
+        );
+    }
+
+    #[test]
     fn invalid_arguments_do_not_expose_values() {
         let input =
             serde_json::json!({"profile_id":"id", "expected":null, "confirmed":"PRIVATE_SENTINEL"});
@@ -220,47 +254,57 @@ async fn get_profile_state(
 #[tauri::command]
 async fn create_profile(
     profiles: tauri::State<'_, Arc<Profiles>>,
+    covers: tauri::State<'_, CoverState>,
     request: Option<serde_json::Value>,
 ) -> Result<ProfileState, IpcError> {
     let request: CreateProfileRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
-    Ok(profiles
+    let profile: ProfileState = profiles
         .create(request.name, request.expected.map(Into::into))
         .await?
-        .into())
+        .into();
+    covers.retain_context(&profile.active);
+    Ok(profile)
 }
 #[tauri::command]
 async fn select_profile(
     profiles: tauri::State<'_, Arc<Profiles>>,
+    covers: tauri::State<'_, CoverState>,
     request: Option<serde_json::Value>,
 ) -> Result<ProfileState, IpcError> {
     let request: SelectProfileRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
-    Ok(profiles
+    let profile: ProfileState = profiles
         .select(request.profile_id, request.expected.map(Into::into))
         .await?
-        .into())
+        .into();
+    covers.retain_context(&profile.active);
+    Ok(profile)
 }
 #[tauri::command]
 async fn delete_profile(
     profiles: tauri::State<'_, Arc<Profiles>>,
+    covers: tauri::State<'_, CoverState>,
     request: Option<serde_json::Value>,
 ) -> Result<ProfileState, IpcError> {
     let request: DeleteProfileRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
-    Ok(profiles
+    let profile: ProfileState = profiles
         .delete(
             request.profile_id,
             request.expected.map(Into::into),
             request.confirmed,
         )
         .await?
-        .into())
+        .into();
+    covers.retain_context(&profile.active);
+    Ok(profile)
 }
 
 use crate::contracts::{
-    CatalogPage, CreateLibraryMediaRequest, CreateMediaRequest, LibraryAddResult,
-    LibraryMediaRequest, ListCatalogRequest, ListLibraryRequest, Media, MediaIdRequest,
-    UpdateLibraryTrackingRequest, UpdateMediaRequest,
+    CatalogPage, CoverReplacement, CoverTarget, CreateLibraryMediaRequest, CreateMediaRequest,
+    LibraryAddResult, LibraryMediaRequest, ListCatalogRequest, ListLibraryRequest, Media,
+    MediaIdRequest, UpdateLibraryTrackingRequest, UpdateMediaRequest,
 };
 use vault_core::catalog::CatalogError;
+use vault_core::covers::CoverChange;
 
 fn map_catalog_error(error: CatalogError) -> IpcError {
     match error {
@@ -273,6 +317,7 @@ fn map_catalog_error(error: CatalogError) -> IpcError {
         CatalogError::DuplicateMedia => IpcError::DuplicateMedia,
         CatalogError::ImmutableType => IpcError::ImmutableType,
         CatalogError::MediaReferenced => IpcError::MediaReferenced,
+        CatalogError::CoverChanged => IpcError::CoverChanged,
     }
 }
 fn convert<T: serde::de::DeserializeOwned>(value: impl serde::Serialize) -> Result<T, IpcError> {
@@ -309,28 +354,61 @@ async fn get_media(
 #[tauri::command]
 async fn create_media(
     profiles: tauri::State<'_, Arc<Profiles>>,
+    covers: tauri::State<'_, CoverState>,
     request: Option<serde_json::Value>,
 ) -> Result<Media, IpcError> {
     let request: CreateMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
-    convert(
-        profiles
-            .create_media(convert(request.input)?)
+    let input = convert(request.input)?;
+    let media = match request.cover {
+        Some(CoverReplacement::Replace { token }) => {
+            let context = active_context(&profiles).await?;
+            let lease = covers.lease(&token, &CoverTarget::CreateCatalog, &context)?;
+            let media = profiles
+                .save_media_with_cover(
+                    None,
+                    input,
+                    CoverChange::Replace(lease.image.clone()),
+                    context.map(Into::into),
+                )
+                .await
+                .map_err(map_catalog_error)?;
+            lease.consume();
+            media
+        }
+        None => profiles
+            .create_media(input)
             .await
             .map_err(map_catalog_error)?,
-    )
+    };
+    convert(media)
 }
 #[tauri::command]
 async fn update_media(
     profiles: tauri::State<'_, Arc<Profiles>>,
+    covers: tauri::State<'_, CoverState>,
     request: Option<serde_json::Value>,
 ) -> Result<Media, IpcError> {
     let request: UpdateMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
-    convert(
-        profiles
-            .update_media(request.id, convert(request.input)?)
-            .await
-            .map_err(map_catalog_error)?,
-    )
+    let input = convert(request.input)?;
+    let Some(cover) = request.cover else {
+        return convert(
+            profiles
+                .update_media(request.id, input)
+                .await
+                .map_err(map_catalog_error)?,
+        );
+    };
+    let target = CoverTarget::EditCatalog {
+        media_id: request.id.clone(),
+    };
+    let context = active_context(&profiles).await?;
+    let (change, lease) = resolve_edit(&covers, target, &context, cover)?;
+    let media = profiles
+        .save_media_with_cover(Some(request.id), input, change, context.map(Into::into))
+        .await
+        .map_err(map_catalog_error)?;
+    consume(&lease);
+    convert(media)
 }
 #[tauri::command]
 async fn delete_media(
@@ -379,16 +457,28 @@ async fn add_to_library(
 #[tauri::command]
 async fn create_and_add_to_library(
     profiles: tauri::State<'_, Arc<Profiles>>,
+    covers: tauri::State<'_, CoverState>,
     request: Option<serde_json::Value>,
 ) -> Result<LibraryAddResult, IpcError> {
     let request: CreateLibraryMediaRequest =
         parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
-    convert(
-        profiles
-            .create_and_add_to_library(convert(request.input)?, request.expected.into())
-            .await
-            .map_err(map_catalog_error)?,
-    )
+    let (cover, lease) = match request.cover {
+        Some(cover) => {
+            let lease = covers.lease(
+                &cover.token,
+                &CoverTarget::CreateLibrary,
+                &Some(request.expected.clone()),
+            )?;
+            (Some((cover.scope.into(), lease.image.clone())), Some(lease))
+        }
+        None => (None, None),
+    };
+    let result = profiles
+        .create_and_add_with_cover(convert(request.input)?, request.expected.into(), cover)
+        .await
+        .map_err(map_catalog_error)?;
+    consume(&lease);
+    convert(result)
 }
 
 #[tauri::command]
@@ -453,6 +543,7 @@ fn initialize(app: &mut tauri::App) -> Result<(), StartupError> {
         .map_err(|_| StartupError::Runtime)?
         .map_err(StartupError::Profiles)?;
     app.manage(Arc::new(profiles));
+    app.manage(CoverState::default());
 
     let main = app
         .config()
@@ -573,7 +664,13 @@ fn show_startup_error_window(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let result = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(not(target_os = "android"))]
+    let builder = builder.plugin(tauri_plugin_fs::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(covers::android_content_plugin());
+    let result = builder
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             get_app_version,
             get_profile_state,
@@ -590,7 +687,12 @@ pub fn run() {
             add_to_library,
             create_and_add_to_library,
             remove_from_library,
-            update_library_tracking
+            update_library_tracking,
+            covers::prepare_cover,
+            covers::read_prepared_cover,
+            covers::discard_prepared_cover,
+            covers::read_cover,
+            covers::update_personal_cover
         ])
         .setup(|app| {
             if let Err(error) = initialize(app) {

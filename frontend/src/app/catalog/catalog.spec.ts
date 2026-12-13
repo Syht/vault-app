@@ -25,6 +25,8 @@ describe('catalog', () => {
     id: 'book-id',
     average_rating_hundredths: null,
     my_tracking: null,
+    shared_cover: null,
+    personal_cover: null,
     created_at: '2026-12-01T10:00:00Z',
     in_my_library: false,
     referenced_by_library: false,
@@ -41,6 +43,7 @@ describe('catalog', () => {
   const addedWork: LibraryAddResult = {
     media: { ...work, in_my_library: true, referenced_by_library: true },
     outcome: 'reused',
+    cover_applied: false,
   };
   const url = new BehaviorSubject([]);
   const queryParamMap = new BehaviorSubject(convertToParamMap({}));
@@ -480,7 +483,9 @@ describe('catalog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
-    expect(form.querySelector('[data-media-type=FILM]')?.textContent).toContain('Film');
+    expect(form.querySelector('.readonly-field[data-media-type=FILM]')?.textContent).toContain(
+      'Film',
+    );
     expect(form.querySelectorAll('select')).toHaveLength(1);
     expect(form.querySelector('select')?.value).toBe('COMPLETE');
     form.dispatchEvent(new Event('submit', { cancelable: true }));

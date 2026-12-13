@@ -18,6 +18,11 @@ fn main() {
             "create_and_add_to_library",
             "remove_from_library",
             "update_library_tracking",
+            "prepare_cover",
+            "read_prepared_cover",
+            "discard_prepared_cover",
+            "read_cover",
+            "update_personal_cover",
         ]),
     ))
     .expect("Tauri build configuration must be valid");

@@ -116,3 +116,19 @@ CREATE TABLE library_entry (
 
 CREATE INDEX library_entry_by_media ON library_entry (media_id);
 CREATE INDEX library_entry_by_profile_status ON library_entry (profile_id, status);
+
+CREATE TABLE media_cover (
+    media_id BLOB NOT NULL PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+    revision BLOB NOT NULL CHECK (length(revision) = 16),
+    width INTEGER NOT NULL CHECK (width BETWEEN 1 AND 800),
+    height INTEGER NOT NULL CHECK (height BETWEEN 1 AND 1200),
+    jpeg BLOB NOT NULL CHECK (length(jpeg) BETWEEN 1 AND 512000)
+) STRICT;
+
+CREATE TABLE personal_cover (
+    entry_id BLOB NOT NULL PRIMARY KEY REFERENCES library_entry(id) ON DELETE CASCADE,
+    revision BLOB NOT NULL CHECK (length(revision) = 16),
+    width INTEGER NOT NULL CHECK (width BETWEEN 1 AND 800),
+    height INTEGER NOT NULL CHECK (height BETWEEN 1 AND 1200),
+    jpeg BLOB NOT NULL CHECK (length(jpeg) BETWEEN 1 AND 512000)
+) STRICT;

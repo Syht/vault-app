@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod catalog;
+pub mod covers;
 pub mod profiles;
 
 /// Returns the version of the Vault application.

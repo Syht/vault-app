@@ -5,7 +5,7 @@ use ts_rs::{Config, TS};
 pub struct AppVersion {
     pub version: String,
 }
-#[derive(Clone, Serialize, Deserialize, TS)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ProfileContext {
     pub profile_id: String,
     pub generation: String,
@@ -177,6 +177,75 @@ pub struct Tracking {
     pub rating_half_points: Option<u8>,
 }
 #[derive(Serialize, Deserialize, TS)]
+pub struct CoverRef {
+    pub revision: String,
+    pub width: u32,
+    pub height: u32,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum CoverScope {
+    Shared,
+    Personal,
+}
+#[derive(Deserialize, PartialEq, Eq, TS)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CoverTarget {
+    CreateCatalog,
+    CreateLibrary,
+    EditCatalog { media_id: String },
+    EditPersonal { entry_id: String },
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PrepareCoverRequest {
+    pub target: CoverTarget,
+    pub expected: Option<ProfileContext>,
+}
+#[derive(Serialize, TS)]
+pub struct PreparedCover {
+    pub token: String,
+    pub width: u32,
+    pub height: u32,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PreparedCoverRequest {
+    pub token: String,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ReadCoverRequest {
+    pub media_id: String,
+    pub scope: CoverScope,
+    pub revision: String,
+    pub expected: Option<ProfileContext>,
+}
+#[derive(Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CoverReplacement {
+    Replace { token: String },
+}
+#[derive(Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CoverEdit {
+    Replace { token: String },
+    Remove,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryCreationCover {
+    pub token: String,
+    pub scope: CoverScope,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct UpdatePersonalCoverRequest {
+    pub entry_id: String,
+    pub expected: ProfileContext,
+    pub cover: CoverEdit,
+}
+#[derive(Serialize, Deserialize, TS)]
 pub struct Media {
     pub id: String,
     pub created_at: String,
@@ -185,6 +254,8 @@ pub struct Media {
     pub referenced_by_library: bool,
     pub average_rating_hundredths: Option<u16>,
     pub my_tracking: Option<Tracking>,
+    pub shared_cover: Option<CoverRef>,
+    pub personal_cover: Option<CoverRef>,
 }
 #[derive(Serialize, Deserialize, TS)]
 pub struct CatalogPage {
@@ -206,12 +277,16 @@ pub struct MediaIdRequest {
 #[serde(deny_unknown_fields)]
 pub struct CreateMediaRequest {
     pub input: MediaInput,
+    #[ts(optional)]
+    pub cover: Option<CoverReplacement>,
 }
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateMediaRequest {
     pub id: String,
     pub input: MediaInput,
+    #[ts(optional)]
+    pub cover: Option<CoverEdit>,
 }
 #[derive(Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
@@ -239,6 +314,8 @@ pub struct LibraryMediaRequest {
 pub struct CreateLibraryMediaRequest {
     pub input: MediaInput,
     pub expected: ProfileContext,
+    #[ts(optional)]
+    pub cover: Option<LibraryCreationCover>,
 }
 #[derive(Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -251,6 +328,7 @@ pub enum LibraryAddOutcome {
 pub struct LibraryAddResult {
     pub media: Media,
     pub outcome: LibraryAddOutcome,
+    pub cover_applied: bool,
 }
 #[derive(Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -295,6 +373,14 @@ pub enum IpcError {
     DuplicateMedia,
     ImmutableType,
     MediaReferenced,
+    CoverChanged,
+    CoverTokenUnavailable,
+    CoverReadFailed,
+    CoverInputTooLarge,
+    CoverUnsupportedFormat,
+    CoverInvalidImage,
+    CoverInvalidDimensions,
+    CoverOutputTooLarge,
 }
 
 pub fn typescript_contract() -> String {
@@ -319,6 +405,17 @@ pub fn typescript_contract() -> String {
         ConsumptionStatus::decl(&c),
         TrackingProgress::decl(&c),
         Tracking::decl(&c),
+        CoverRef::decl(&c),
+        CoverScope::decl(&c),
+        CoverTarget::decl(&c),
+        PrepareCoverRequest::decl(&c),
+        PreparedCover::decl(&c),
+        PreparedCoverRequest::decl(&c),
+        ReadCoverRequest::decl(&c),
+        CoverReplacement::decl(&c),
+        CoverEdit::decl(&c),
+        LibraryCreationCover::decl(&c),
+        UpdatePersonalCoverRequest::decl(&c),
         Media::decl(&c),
         CatalogPage::decl(&c),
         ListCatalogRequest::decl(&c),

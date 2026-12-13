@@ -6,6 +6,7 @@ import { extname, resolve, relative, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeFixture as catalogFixture } from './catalog-fixture.mjs';
 import { initializeFixture as profilesFixture } from './profiles-fixture.mjs';
+import { captureCovers } from './covers.mjs';
 import { captureTracking } from './tracking.mjs';
 
 const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -14,6 +15,7 @@ const suite = process.argv[2] ?? 'all';
 const screenshotPaths = {
   library: '../.agent/screenshots/l6-6/final',
   tracking: '../.agent/screenshots/l6-7/r3',
+  covers: '../.agent/screenshots/l6-8/r3',
 };
 const output = resolve(frontend, screenshotPaths[suite] ?? '../.agent/screenshots/l6-5');
 const {
@@ -38,10 +40,11 @@ if (
     'creation',
     'library',
     'tracking',
+    'covers',
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library or tracking',
+    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking or covers',
   );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -89,7 +92,9 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'tracking') {
+  if (suite === 'covers') {
+    await captureCovers(browser, base, output);
+  } else if (suite === 'tracking') {
     await captureTracking(browser, base, output);
   } else if (suite === 'library') {
     for (const theme of ['light', 'dark']) {
