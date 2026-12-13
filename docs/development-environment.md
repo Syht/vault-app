@@ -10,6 +10,8 @@ On Windows, ensure the intended Node executable is first in `PATH`: an IDE may p
 
 On a clean checkout, run `npm --prefix frontend run build` before native-feature Cargo checks: Tauri embeds the frontend distribution. Checks from the root: `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`, `cargo run --locked -p vault-tauri --no-default-features --bin export-contracts -- --check`, and `npm --prefix frontend run lint`, `format:check`, `test -- --watch=false` or `build`. The GitHub workflow executes these checks and native builds on Windows and Linux; device startup remains a separate manual validation.
 
+When adding or renaming a Tauri command, verify the handler registration, application manifest and intended webview capability together. Exercise the new or changed commands through an actual packaged webview and isolated data directory. A successful build, Rust tests and browser IPC fixtures do not prove that the packaged webview can invoke a command. See the [L6.6 native IPC regression record](l6-6-personal-libraries.md#windows-ipc-regression) for the failure and the Windows regression runner.
+
 ## Historical Java environment
 
 > **Historical reference:** The Java application and its tooling have been retired. All commands below apply only to the historical checkout and do not describe the future workspace.

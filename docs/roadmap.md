@@ -4,7 +4,7 @@
 
 ## Baseline and target
 
-Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional heritage, preserved by `legacy-java-v0.1.0`. Their code was retired in L6.3a; it is not the target architecture. The Angular/Rust/Tauri 2 foundation, SQLite persistence, local profiles and the shared six-type catalog are complete; personal libraries are implemented, and later features remain to be reconstructed. Reconstruction preserves functional guarantees with approved local profiles without authentication. No experimental Java data migration is planned.
+Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional heritage, preserved by `legacy-java-v0.1.0`. Their code was retired in L6.3a; it is not the target architecture. The Angular/Rust/Tauri 2 foundation is complete through L6.6. SQLite stores local profiles, the shared six-type catalog and personal libraries. Later features remain to be reconstructed. Reconstruction preserves functional guarantees with approved local profiles without authentication. No experimental Java data migration is planned.
 
 ## Delivery
 
@@ -20,8 +20,8 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.3b      | Completed                                   | Initialize fresh Rust/Tauri/Angular foundation after version approval.                                                                           |
 | L6.4       | Completed                                   | SQLite persistence and local profiles.                                                                                                           |
 | L6.5       | Completed                                   | Shared catalog and six media types.                                                                                                              |
-| L6.6       | Functional acceptance passed; Android polish pending  | [Personal libraries](l6-6-personal-libraries.md).                                                                                                 |
-| L6.7       | Not started                                 | Personal tracking and ratings.                                                                                                                   |
+| L6.6       | Completed                                    | [Personal libraries](l6-6-personal-libraries.md).                                                                                                 |
+| L6.7       | Not started                                 | [Personal tracking and ratings (#42)](https://github.com/Syht/vault-app/issues/42).                                                                                                                   |
 | L6.8       | Not started                                 | Shared and personal covers.                                                                                                                      |
 | L6.9       | Not started                                 | Dashboard.                                                                                                                                       |
 | L6.10      | Not started                                 | Network diagnostics, shared discovery and Open Library.                                                                                          |

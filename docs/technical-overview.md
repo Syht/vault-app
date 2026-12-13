@@ -1,6 +1,6 @@
 # Vault Technical Overview
 
-> **Status:** L6.3a retired the historical application and prototype. The Angular/Rust/Tauri foundation, SQLite-backed local profiles and shared six-type catalog are complete through L6.5. [L6.6 personal libraries](l6-6-personal-libraries.md) have passed functional acceptance on Windows, Linux/WSLg and Android. The final Android date-field presentation is awaiting review.
+> **Status:** L6.3a retired the historical application and prototype. The Angular/Rust/Tauri foundation, SQLite-backed local profiles and shared six-type catalog are complete through L6.5. [L6.6 personal libraries](l6-6-personal-libraries.md) are complete and accepted on Windows, Linux/WSLg and Android, including the final Android date-field correction.
 
 The [functional overview](functional-overview.md) defines product behavior. [L6.2a](l6-2a-target-architecture.md) is the authoritative approved target architecture and data model; [L6.2b](l6-2b-porting-plan.md) defines the reconstruction and validation plan. ADRs record the product, runtime and persistence decisions. The tag `legacy-java-v0.1.0` and the read-only `../vault-app-legacy` worktree preserve the historical source, contracts and tests.
 
