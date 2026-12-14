@@ -1,4 +1,9 @@
-export function initializeFixture({ tracking = false, covers = [], dashboard = null } = {}) {
+export function initializeFixture({
+  tracking = false,
+  covers = [],
+  dashboard = null,
+  discovery = false,
+} = {}) {
   const profiles = ['Camille Martin', 'Alex Morgan'].map((name, index) => ({
     name,
     id: '00000000-0000-4000-8000-00000000000' + (index + 1),
@@ -230,6 +235,78 @@ export function initializeFixture({ tracking = false, covers = [], dashboard = n
     )
       throw { code: 'stale_context' };
   };
+  const sourceRecords = new Map();
+  const dune = structuredClone(works[0]);
+  dune.id = '00000000-0000-4000-8000-000000000910';
+  dune.input.title = 'Dune';
+  dune.input.details.author = 'Frank Herbert';
+  if (discovery) works.push(dune);
+  const candidates = [
+    ['OL89357W', 'Dune', 1965, null],
+    ['OL2036654W', 'Dune Messiah', 1969, 'OL27071040M'],
+  ].map(([external_id, title, first_publish_year, edition]) => ({
+    reference: { external_id, provider: 'open_library', namespace: 'work' },
+    title,
+    first_publish_year,
+    authors: ['Frank Herbert'],
+    suggested_edition: edition
+      ? { external_id: edition, title: 'Ace paperback', language: 'eng' }
+      : null,
+  }));
+  const source = (reference, fields) => {
+    const path = reference.namespace === 'work' ? 'works' : 'books';
+    const canonical_url = `https://openlibrary.org/${path}/${reference.external_id}`;
+    return {
+      reference,
+      canonical_url,
+      verified_at: '2026-12-14T08:30:00Z',
+      attributions: fields.map((field) => ({
+        field,
+        source_url: canonical_url,
+        rights_policy: 'LicenseRef-OpenLibrary-Factual-Metadata',
+        credit: 'Open Library',
+        modified: false,
+      })),
+    };
+  };
+  const preview = ({ reference, edition_id, destination }) => {
+    if (destination.kind === 'library') checkProfile(destination.expected);
+    const candidate = candidates.find(
+      ({ reference: ref }) => ref.external_id === reference.external_id,
+    );
+    if (!candidate) throw { code: 'external_not_found' };
+    const sources = [source(candidate.reference, ['title', 'author'])];
+    if (edition_id) {
+      if (edition_id !== candidate.suggested_edition?.external_id)
+        throw { code: 'external_invalid_edition' };
+      sources.push(
+        source({ ...reference, namespace: 'edition', external_id: edition_id }, [
+          'edition',
+          'page_count',
+        ]),
+      );
+    }
+    return {
+      reference,
+      edition_id,
+      revision: 'simulated-open-library-revision',
+      offered: {
+        title: candidate.title,
+        author: candidate.authors[0],
+        edition: edition_id ? candidate.suggested_edition.title : null,
+        page_count: edition_id ? 352 : null,
+      },
+      first_publish_year: candidate.first_publish_year,
+      sources,
+      resolution: {
+        target:
+          candidate.title === dune.input.title
+            ? { id: dune.id, title: dune.input.title, in_my_library: membership.has(dune.id) }
+            : null,
+        new_references: sources.map((item) => item.reference),
+      },
+    };
+  };
   const unexpected = [];
   globalThis.fixtureUnexpected = unexpected;
   globalThis.fixtureCoverWrites = [];
@@ -315,6 +392,50 @@ export function initializeFixture({ tracking = false, covers = [], dashboard = n
           const work = works.find(({ id }) => id === args.request.id);
           if (!work) throw { code: 'missing_media' };
           return structuredClone(withLibrary(work));
+        }
+        case 'list_external_sources':
+          return structuredClone(sourceRecords.get(args.request.id) ?? []);
+        case 'search_external':
+          if (!discovery) throw new Error('Discovery fixture is disabled');
+          return structuredClone(
+            candidates.filter(({ title }) =>
+              title.toLowerCase().includes(args.request.query.toLowerCase()),
+            ),
+          );
+        case 'preview_external':
+          if (!discovery) throw new Error('Discovery fixture is disabled');
+          return structuredClone(preview(args.request));
+        case 'confirm_external': {
+          if (!discovery) throw new Error('Discovery fixture is disabled');
+          const current = preview(args.request);
+          const target = current.resolution.target;
+          if ((target?.id ?? null) !== args.request.expected_media_id) {
+            return { kind: 'reconfirm', preview: current, reason: 'local_resolution_changed' };
+          }
+          const work = target
+            ? dune
+            : {
+                id: '00000000-0000-4000-8000-000000000911',
+                created_at: '2026-12-14T08:30:00Z',
+                input: structuredClone(args.request.input),
+              };
+          if (!target) works.push(work);
+          const alreadyPresent =
+            args.request.destination.kind === 'library' && membership.has(work.id);
+          if (args.request.destination.kind === 'library' && !alreadyPresent)
+            addMembership(work.id);
+          sourceRecords.set(
+            work.id,
+            target
+              ? current.sources.map((item) => ({ ...item, attributions: [] }))
+              : current.sources,
+          );
+          return structuredClone({
+            kind: 'saved',
+            media: withLibrary(work),
+            outcome: alreadyPresent ? 'already_present' : target ? 'reused' : 'created',
+            cover_applied: false,
+          });
         }
         case 'add_to_library': {
           checkProfile(args.request.expected);

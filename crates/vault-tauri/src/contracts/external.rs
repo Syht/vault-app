@@ -1,0 +1,224 @@
+use serde::{Deserialize, Serialize};
+use ts_rs::{Config, TS};
+
+use super::{
+    LibraryAddOutcome, LibraryCreationCover, Media, MediaInput, MediaType, ProfileContext,
+};
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalProvider {
+    OpenLibrary,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalGranularity {
+    Work,
+    Edition,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalReference {
+    pub provider: ExternalProvider,
+    pub namespace: ExternalGranularity,
+    pub external_id: String,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct ExternalEditionHint {
+    pub external_id: String,
+    pub title: String,
+    pub language: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct ExternalSearchCandidate {
+    pub reference: ExternalReference,
+    pub title: String,
+    pub authors: Vec<String>,
+    pub first_publish_year: Option<u16>,
+    pub suggested_edition: Option<ExternalEditionHint>,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ExternalDestination {
+    Catalog,
+    Library { expected: ProfileContext },
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct ExternalOfferedFields {
+    pub title: String,
+    pub author: Option<String>,
+    pub edition: Option<String>,
+    pub page_count: Option<i32>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalFieldCode {
+    Title,
+    Author,
+    Edition,
+    PageCount,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct ExternalAttribution {
+    pub field: ExternalFieldCode,
+    pub source_url: String,
+    pub rights_policy: String,
+    pub credit: String,
+    pub modified: bool,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct ExternalSource {
+    pub reference: ExternalReference,
+    pub canonical_url: String,
+    pub verified_at: Option<String>,
+    pub attributions: Vec<ExternalAttribution>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct ExternalLocalTarget {
+    pub id: String,
+    pub title: String,
+    pub in_my_library: bool,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct ExternalResolution {
+    pub target: Option<ExternalLocalTarget>,
+    pub new_references: Vec<ExternalReference>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct ExternalPreview {
+    pub reference: ExternalReference,
+    pub edition_id: Option<String>,
+    pub revision: String,
+    pub offered: ExternalOfferedFields,
+    pub first_publish_year: Option<u16>,
+    pub sources: Vec<ExternalSource>,
+    pub resolution: ExternalResolution,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct SearchExternalRequest {
+    pub media_type: MediaType,
+    pub query: String,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewExternalRequest {
+    pub media_type: MediaType,
+    pub reference: ExternalReference,
+    pub edition_id: Option<String>,
+    pub destination: ExternalDestination,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmExternalRequest {
+    pub media_type: MediaType,
+    pub reference: ExternalReference,
+    pub edition_id: Option<String>,
+    pub destination: ExternalDestination,
+    pub input: MediaInput,
+    pub revision: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub expected_media_id: Option<String>,
+    #[ts(optional)]
+    pub cover: Option<LibraryCreationCover>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalReconfirmationReason {
+    ProviderChanged,
+    LocalResolutionChanged,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ExternalConfirmationResult {
+    Saved {
+        media: Box<Media>,
+        outcome: LibraryAddOutcome,
+        cover_applied: bool,
+    },
+    Reconfirm {
+        preview: Box<ExternalPreview>,
+        reason: ExternalReconfirmationReason,
+    },
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalNetworkCategory {
+    Busy,
+    ConnectionFailed,
+    TimedOut,
+    RateLimited,
+    Unavailable,
+    InvalidResponse,
+}
+
+pub(super) fn declarations(config: &Config) -> [String; 19] {
+    [
+        ExternalProvider::decl(config),
+        ExternalGranularity::decl(config),
+        ExternalReference::decl(config),
+        ExternalEditionHint::decl(config),
+        ExternalSearchCandidate::decl(config),
+        ExternalDestination::decl(config),
+        ExternalOfferedFields::decl(config),
+        ExternalFieldCode::decl(config),
+        ExternalAttribution::decl(config),
+        ExternalSource::decl(config),
+        ExternalLocalTarget::decl(config),
+        ExternalResolution::decl(config),
+        ExternalPreview::decl(config),
+        SearchExternalRequest::decl(config),
+        PreviewExternalRequest::decl(config),
+        ConfirmExternalRequest::decl(config),
+        ExternalReconfirmationReason::decl(config),
+        ExternalConfirmationResult::decl(config),
+        ExternalNetworkCategory::decl(config),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn confirmation_requires_the_reviewed_local_target_and_rejects_client_provenance() {
+        let mut wire = json!({
+            "media_type": "BOOK",
+            "reference": {"provider": "open_library", "namespace": "work", "external_id": "OL27482W"},
+            "destination": {"kind": "catalog"},
+            "input": {
+                "title": "The Hobbit",
+                "release_state": "COMPLETE",
+                "genres": [],
+                "details": {"media_type": "BOOK"}
+            },
+            "revision": "verified",
+            "expected_media_id": null
+        });
+        assert!(serde_json::from_value::<ConfirmExternalRequest>(wire.clone()).is_ok());
+        wire["sources"] = json!([]);
+        assert!(serde_json::from_value::<ConfirmExternalRequest>(wire.clone()).is_err());
+        wire.as_object_mut().unwrap().remove("sources");
+        wire.as_object_mut().unwrap().remove("expected_media_id");
+        assert!(serde_json::from_value::<ConfirmExternalRequest>(wire).is_err());
+    }
+}

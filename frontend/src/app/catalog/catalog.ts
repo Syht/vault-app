@@ -2,8 +2,10 @@ import { combineLatest, Subscription } from 'rxjs';
 import {
   Component,
   ElementRef,
+  Injector,
   OnDestroy,
   OnInit,
+  afterNextRender,
   effect,
   inject,
   signal,
@@ -25,6 +27,7 @@ import type {
   EpisodeFormat,
   AdaptedFrom,
   Demographic,
+  ExternalSource,
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
 import { PendingIndicator } from '../pending-indicator';
@@ -35,6 +38,10 @@ import { LibraryTracking } from './library-tracking';
 import { RatingSummary } from './rating-summary';
 import { consumptionLabels, consumptionStatuses, progressLabel } from './tracking-display';
 import { CatalogLayoutPreference } from './catalog-layout-preference';
+import { discoveryError } from './external-feedback';
+import { primaryMetadata } from './media-display';
+import { ExternalReview, WorkDiscovery } from './work-discovery';
+import { WorkSources } from './work-sources';
 
 type Field = {
   key: string;
@@ -124,6 +131,8 @@ const fields: Record<MediaType, Field[]> = {
     LibraryTracking,
     RatingSummary,
     CoverEditor,
+    WorkDiscovery,
+    WorkSources,
   ],
   templateUrl: './catalog.html',
   styleUrls: ['./catalog.scss', './catalog-form.scss'],
@@ -155,12 +164,29 @@ export class Catalog implements OnInit, OnDestroy {
         this.pendingAdds.set(new Set());
         this.quickFeedback.set('');
         this.cancelTitleSearch();
-        untracked(() => void this.loadRoute(false));
+        untracked(() => {
+          if (this.view === 'new') {
+            this.sequence++;
+            this.loading.set(false);
+            if (this.externalReview()) {
+              this.confirmationSuspended.set(true);
+              this.error.set('The active profile changed. Search again or continue manually.');
+            }
+          } else {
+            void this.loadRoute(false);
+          }
+        });
       }
     });
   }
   private readonly client = inject(CatalogClient);
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly injector = inject(Injector);
+  private readonly discovery = viewChild(WorkDiscovery);
+  private readonly formHeading = viewChild<ElementRef<HTMLElement>>('formHeading');
+  private readonly reviewNotice = viewChild<ElementRef<HTMLElement>>('reviewNotice');
+  private readonly publicationStatus =
+    viewChild<ElementRef<HTMLSelectElement>>('publicationStatus');
   private observer?: ResizeObserver;
   private resizeTimer?: ReturnType<typeof setTimeout>;
   protected created = false;
@@ -175,6 +201,13 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly genres = signal<string[]>([]);
   protected readonly results = signal<CatalogPage | null>(null);
   protected readonly media = signal<Media | null>(null);
+  protected readonly sources = signal<ExternalSource[]>([]);
+  protected readonly sourcesError = signal(false);
+  protected readonly newForm = signal(false);
+  protected readonly externalReview = signal<ExternalReview | null>(null);
+  protected readonly confirmationSuspended = signal(false);
+  protected readonly renewal = signal('');
+  protected readonly primaryMetadata = primaryMetadata;
   protected view: 'list' | 'detail' | 'new' | 'edit' = 'list';
   protected get grid(): boolean {
     return this.layout.grid();
@@ -198,13 +231,14 @@ export class Catalog implements OnInit, OnDestroy {
   protected description = '';
   protected releaseDate = '';
   protected endDate = '';
-  protected releaseState: ReleaseState = 'UPCOMING';
+  protected releaseState: ReleaseState | null = 'UPCOMING';
   protected type: MediaType = 'BOOK';
   protected selectedGenres: string[] = [];
   protected values: Record<string, string> = {};
   protected readonly numericErrors = signal<Record<string, string>>({});
   private readonly badNumericInputs = new Set<string>();
   private sequence = 0;
+  private discoveryNavigation = 0;
   private titleTimer?: ReturnType<typeof setTimeout>;
   private readonly subscriptions = new Subscription();
   ngOnInit(): void {
@@ -221,6 +255,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.subscriptions.add(
       this.router.events.subscribe((event) => {
         if (event instanceof NavigationStart) {
+          this.discoveryNavigation++;
           clearTimeout(this.resizeTimer);
           if (event.navigationTrigger !== 'imperative') this.cancelTitleSearch();
         }
@@ -281,22 +316,6 @@ export class Catalog implements OnInit, OnDestroy {
   });
   protected displayDate(isoDate: string): string {
     return this.dateFormatter.format(new Date(isoDate + 'T00:00:00Z'));
-  }
-  protected primaryMetadata(details: MediaDetails): string | null {
-    switch (details.media_type) {
-      case 'BOOK':
-        return details.author;
-      case 'FILM':
-        return details.director ? `Directed by ${details.director}` : null;
-      case 'SERIES':
-        return details.showrunner;
-      case 'ANIME':
-        return details.studio;
-      case 'MANGA':
-        return details.mangaka;
-      case 'COMICS':
-        return details.scenarist;
-    }
   }
   protected detailFields(details: MediaDetails): { label: string; value: string }[] {
     const values = details as unknown as Record<string, string | number | null>;
@@ -432,7 +451,9 @@ export class Catalog implements OnInit, OnDestroy {
     this.feedback.set(
       showFeedback && typeof info === 'string' && info.startsWith('library:')
         ? this.addedMessage(info.split(':')[1])
-        : '',
+        : showFeedback && typeof info === 'string' && info.startsWith('catalog:reused')
+          ? 'Existing work confirmed in the shared catalog.'
+          : '',
     );
     this.view =
       path === 'catalog/new' || path === 'library/new'
@@ -450,12 +471,16 @@ export class Catalog implements OnInit, OnDestroy {
         info === 'library:reused' ||
         info === 'library:already_present');
     this.media.set(null);
+    this.sources.set([]);
+    this.sourcesError.set(false);
     this.genreSearch = '';
     const seq = ++this.sequence;
     const context = this.currentContextKey();
     const current = () => seq === this.sequence && context === this.currentContextKey();
     if (this.view === 'new') {
       this.reset();
+      this.newForm.set(false);
+      this.clearReview();
       this.loading.set(false);
       return;
     }
@@ -486,7 +511,18 @@ export class Catalog implements OnInit, OnDestroy {
         const result = await this.client.get(this.route.snapshot.paramMap.get('id')!);
         if (current()) {
           this.media.set(result);
-          if (this.view === 'edit') this.fromMedia(result);
+          if (this.view === 'edit') {
+            this.fromMedia(result);
+          } else {
+            void this.native.listExternalSources(result.id).then(
+              (sources) => {
+                if (current()) this.sources.set(sources);
+              },
+              () => {
+                if (current()) this.sourcesError.set(true);
+              },
+            );
+          }
         }
       }
     } catch (e: unknown) {
@@ -531,6 +567,62 @@ export class Catalog implements OnInit, OnDestroy {
       this.badNumericInputs.clear();
       this.numericErrors.set({});
     }
+  }
+
+  protected openManual(draft: { title: string; type: MediaType }): void {
+    this.reset();
+    this.clearReview();
+    this.title = draft.title;
+    this.type = draft.type;
+    this.error.set('');
+    this.newForm.set(true);
+    this.focusForm();
+  }
+
+  protected openExternal(review: ExternalReview): void {
+    this.reset();
+    this.clearReview();
+    const offered = review.preview.offered;
+    this.title = offered.title;
+    this.releaseState = null;
+    this.values = {
+      author: offered.author ?? '',
+      edition: offered.edition ?? '',
+      page_count: offered.page_count === null ? '' : String(offered.page_count),
+    };
+    this.externalReview.set(review);
+    this.error.set('');
+    this.newForm.set(true);
+    this.focusForm();
+  }
+
+  protected backToDiscovery(): void {
+    this.clearReview();
+    this.error.set('');
+    this.newForm.set(false);
+    this.discovery()?.focusTitle();
+  }
+
+  protected continueManually(): void {
+    this.clearReview();
+    this.error.set('');
+    this.focusForm();
+  }
+
+  protected destinationLabel(review: ExternalReview): string {
+    if (review.destination.kind === 'catalog') return 'Shared catalog';
+    const active = this.native.activeProfile();
+    return active ? `My library · ${active.name}` : 'My library';
+  }
+
+  private clearReview(): void {
+    this.externalReview.set(null);
+    this.confirmationSuspended.set(false);
+    this.renewal.set('');
+  }
+
+  private focusForm(): void {
+    afterNextRender(() => this.formHeading()?.nativeElement.focus(), { injector: this.injector });
   }
   protected setValue(key: string, event: Event): void {
     const control = event.target as HTMLInputElement | HTMLSelectElement;
@@ -655,7 +747,13 @@ export class Catalog implements OnInit, OnDestroy {
   protected async save(): Promise<void> {
     if (this.coverEditor()?.busy()) return;
     if (this.loading() || (this.view !== 'new' && this.view !== 'edit')) return;
+    if (this.view === 'new' && !this.newForm()) return;
     if (!this.validateNumericFields()) return;
+    if (!this.releaseState) {
+      this.error.set('Choose a publication status.');
+      this.publicationStatus()?.nativeElement.focus();
+      return;
+    }
     const editing = this.view === 'edit';
     const id = this.media()?.id;
     if (editing && (!id || id !== this.route.snapshot.paramMap.get('id'))) return;
@@ -673,6 +771,11 @@ export class Catalog implements OnInit, OnDestroy {
       };
       if (!input.title.trim()) {
         this.error.set('Enter a title.');
+        return;
+      }
+      const review = this.externalReview();
+      if (review) {
+        await this.saveExternal(review, input);
         return;
       }
       this.loading.set(true);
@@ -705,6 +808,85 @@ export class Catalog implements OnInit, OnDestroy {
         });
     } catch (e: unknown) {
       if (operation === this.sequence) this.fail(e);
+    } finally {
+      if (operation === this.sequence) this.loading.set(false);
+    }
+  }
+
+  private async saveExternal(review: ExternalReview, input: MediaInput): Promise<void> {
+    if (this.confirmationSuspended()) return;
+    const operation = this.sequence;
+    const navigation = this.discoveryNavigation;
+    const context = this.currentContextKey();
+    if (context !== this.contextKey) return;
+    const current = () =>
+      operation === this.sequence &&
+      navigation === this.discoveryNavigation &&
+      context === this.currentContextKey();
+    const shared = this.coverEditor()?.change();
+    const cover =
+      review.destination.kind === 'library'
+        ? this.coverEditor()?.libraryCover()
+        : shared?.kind === 'replace'
+          ? { token: shared.token, scope: 'shared' as const }
+          : undefined;
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      const result = await this.native.confirmExternal({
+        media_type: input.details.media_type,
+        reference: review.preview.reference,
+        edition_id: review.preview.edition_id,
+        revision: review.preview.revision,
+        expected_media_id: review.preview.resolution.target?.id ?? null,
+        destination: review.destination,
+        input,
+        ...(cover ? { cover } : {}),
+      });
+      if (!current()) return;
+      if (result.kind === 'reconfirm') {
+        this.externalReview.set({ ...review, preview: result.preview });
+        this.renewal.set(
+          result.reason === 'provider_changed'
+            ? 'Open Library updated this result. Review the current source values before confirming again. Your edits are still in the form.'
+            : 'Vault found a different catalog destination. Review the updated match before confirming again. Your edits are still in the form.',
+        );
+        afterNextRender(() => this.reviewNotice()?.nativeElement.focus(), {
+          injector: this.injector,
+        });
+        return;
+      }
+      const ignored = cover && !result.cover_applied ? ':cover-ignored' : '';
+      const info =
+        review.destination.kind === 'library'
+          ? `library:${result.outcome}${ignored}`
+          : result.outcome === 'created'
+            ? 'created'
+            : `catalog:reused${ignored}`;
+      await this.router.navigate([this.listPath, result.media.id], {
+        info,
+        queryParamsHandling: 'preserve',
+      });
+    } catch (error: unknown) {
+      if (!current()) return;
+      const message = discoveryError(error);
+      if (message) {
+        this.error.set(message);
+        if (
+          error &&
+          typeof error === 'object' &&
+          'code' in error &&
+          (error.code === 'external_not_found' ||
+            error.code === 'external_rights_unavailable' ||
+            error.code === 'external_unconfigured' ||
+            error.code === 'external_invalid_edition' ||
+            error.code === 'stale_context')
+        ) {
+          this.confirmationSuspended.set(true);
+        }
+      } else {
+        this.fail(error);
+      }
     } finally {
       if (operation === this.sequence) this.loading.set(false);
     }

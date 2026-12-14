@@ -390,6 +390,16 @@
             </dl>
           </section>
         }
+        @if (sources().length || sourcesError()) {
+          <section class="detail-section" aria-labelledby="work-sources-heading">
+            <h2 id="work-sources-heading">Sources</h2>
+            @if (sourcesError()) {
+              <p role="alert">Could not load the saved sources for this work.</p>
+            } @else {
+              <app-work-sources [sources]="sources()" />
+            }
+          </section>
+        }
         <section class="detail-section" aria-labelledby="personal-library-heading">
           <h2 id="personal-library-heading">Personal library</h2>
           @if (coverIgnored()) {
@@ -489,18 +499,86 @@
       </dialog>
     }
   } @else {
-    <a [routerLink]="formBackLink" queryParamsHandling="preserve" class="back-link"
-      >←
-      {{
-        library ? (view === 'edit' ? 'Back to work' : 'Back to my library') : 'Back to catalog'
-      }}</a
-    >
-    @if (view === 'new' || (view === 'edit' && media())) {
+    @if (view === 'new') {
+      <app-work-discovery
+        [hidden]="newForm()"
+        [library]="library"
+        [types]="types"
+        (manual)="openManual($event)"
+        (review)="openExternal($event)"
+      />
+    } @else {
+      <a [routerLink]="formBackLink" queryParamsHandling="preserve" class="back-link"
+        >← {{ library ? 'Back to work' : 'Back to catalog' }}</a
+      >
+    }
+    @if ((view === 'new' && newForm()) || (view === 'edit' && media())) {
+      @let review = externalReview();
       <section class="catalog-form">
-        <h1>
-          {{ view === 'new' ? (library ? 'Create and add a work' : 'New work') : 'Edit work' }}
+        @if (view === 'new') {
+          <button
+            type="button"
+            class="secondary discovery-back"
+            [disabled]="loading()"
+            (click)="backToDiscovery()"
+          >
+            <span aria-hidden="true">←</span> Back to search
+          </button>
+        }
+        <h1 #formHeading tabindex="-1">
+          {{
+            review
+              ? 'Review Open Library work'
+              : view === 'new'
+                ? library
+                  ? 'Create and add a work'
+                  : 'New work'
+                : 'Edit work'
+          }}
         </h1>
         <form (submit)="$event.preventDefault(); save()" novalidate>
+          @if (review) {
+            <section
+              class="form-section import-review"
+              aria-labelledby="import-destination-heading"
+            >
+              <h2 id="import-destination-heading">Confirm destination</h2>
+              @if (renewal(); as message) {
+                <p #reviewNotice tabindex="-1" class="notice" role="status">{{ message }}</p>
+              }
+              <p class="import-destination">{{ destinationLabel(review) }}</p>
+              @if (review.preview.resolution.target; as target) {
+                <p>
+                  Reuse <strong>{{ target.title }}</strong> from the local catalog.
+                </p>
+                <p>Vault keeps the existing work details, sources and cover.</p>
+                @if (library && target.in_my_library) {
+                  <p>This work is already in your library.</p>
+                } @else if (library) {
+                  <p>Vault will add this work to your library.</p>
+                }
+                @if (review.preview.resolution.new_references.length) {
+                  <p>Vault will link these Open Library identifiers for future matches.</p>
+                  <ul>
+                    @for (
+                      reference of review.preview.resolution.new_references;
+                      track reference.external_id
+                    ) {
+                      <li>{{ label(reference.namespace) }} {{ reference.external_id }}</li>
+                    }
+                  </ul>
+                }
+              } @else {
+                <p>
+                  {{
+                    library
+                      ? 'Create a shared catalog work and add it to your library.'
+                      : 'Create a work in the shared catalog.'
+                  }}
+                </p>
+              }
+            </section>
+          }
           <section class="form-section" aria-labelledby="general-heading">
             <h2 id="general-heading">General information</h2>
             <div class="general-cover-layout">
@@ -517,7 +595,7 @@
                 [disabled]="loading()"
               />
               <div class="catalog-form-grid">
-                @if (view === 'edit') {
+                @if (view === 'edit' || review) {
                   <div class="readonly-field" [attr.data-media-type]="type">
                     <span>Type</span>
                     <p>{{ label(type) }}</p>
@@ -540,11 +618,15 @@
                 <label
                   >Publication status <span aria-hidden="true">*</span>
                   <select
+                    #publicationStatus
                     required
-                    [value]="releaseState"
+                    [value]="releaseState ?? ''"
                     [disabled]="loading()"
                     (change)="releaseState = $any($event.target).value"
                   >
+                    @if (!releaseState) {
+                      <option value="" disabled selected>Choose a status</option>
+                    }
                     @for (s of states; track s) {
                       <option [value]="s" [selected]="releaseState === s">{{ label(s) }}</option>
                     }
@@ -637,6 +719,15 @@
               }
             </div>
           </section>
+          @if (review) {
+            <section class="form-section" aria-labelledby="offered-sources-heading">
+              <h2 id="offered-sources-heading">Open Library source values</h2>
+              <app-work-sources
+                [sources]="review.preview.sources"
+                [offered]="review.preview.offered"
+              />
+            </section>
+          }
           <section class="form-section" aria-labelledby="genre-heading">
             <h2 id="genre-heading">Genres</h2>
             <div class="genre-picker">
@@ -691,11 +782,29 @@
             </div>
           </section>
           <div class="dialog-actions">
+            @if (review) {
+              <button
+                type="button"
+                class="secondary"
+                [disabled]="loading()"
+                (click)="continueManually()"
+              >
+                Continue manually
+              </button>
+            }
             <a class="secondary" [routerLink]="formBackLink" queryParamsHandling="preserve"
               >Cancel</a
             >
-            <button type="submit" class="primary" [disabled]="loading() || coverEditor()?.busy()">
-              {{ library && view === 'new' ? 'Create and add' : 'Save work' }}
+            <button
+              type="submit"
+              class="primary"
+              [disabled]="loading() || coverEditor()?.busy() || confirmationSuspended()"
+            >
+              @if (review) {
+                {{ library ? 'Confirm and add' : 'Confirm in catalog' }}
+              } @else {
+                {{ library && view === 'new' ? 'Create and add' : 'Save work' }}
+              }
             </button>
           </div>
         </form>

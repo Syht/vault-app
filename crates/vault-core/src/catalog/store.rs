@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+pub(crate) mod external;
+
 use rusqlite::{
     Connection, OptionalExtension, Row, Transaction, TransactionBehavior, named_params,
     params_from_iter,
@@ -257,6 +259,9 @@ fn save_work(
     details: &Columns<'_>,
     updating: bool,
 ) -> Result<(), CatalogError> {
+    if updating {
+        external::mark_modified(connection, id, input, details)?;
+    }
     write_media(connection, id, input, normalized_title, details, updating)?;
     connection.execute(
         "DELETE FROM media_genre WHERE media_id = ?1",
@@ -299,6 +304,11 @@ pub(crate) fn add_to_library(
     id: &str,
 ) -> Result<LibraryAddResult, CatalogError> {
     let id = media_id(id)?;
+    ensure_media(connection, id)?;
+    attach_work(connection, profile, id, LibraryAddOutcome::Reused, None)
+}
+
+fn ensure_media(connection: &Connection, id: Uuid) -> Result<(), CatalogError> {
     let exists = connection.query_row(
         "SELECT EXISTS(SELECT 1 FROM media WHERE id = ?1)",
         [id.as_bytes().as_slice()],
@@ -307,7 +317,7 @@ pub(crate) fn add_to_library(
     if !exists {
         return Err(CatalogError::MissingMedia);
     }
-    attach_work(connection, profile, id, LibraryAddOutcome::Reused, None)
+    Ok(())
 }
 
 pub(crate) fn create_and_add_to_library(
@@ -318,17 +328,31 @@ pub(crate) fn create_and_add_to_library(
 ) -> Result<LibraryAddResult, CatalogError> {
     let normalized_title = title_key(&input)?;
     let details = Columns::from_details(&input.details)?;
-    let existing = connection.query_row(
-        "SELECT id FROM media WHERE media_type = ?1 AND normalized_title = ?2 AND release_date IS ?3",
-        (input.details.media_type().code(), normalized_title.as_str(), input.release_date.as_deref()),
-        |row| row.get(0).map(Uuid::from_bytes),
-    ).optional()?;
+    let existing = exact_identity(
+        connection,
+        input.details.media_type(),
+        &normalized_title,
+        input.release_date.as_deref(),
+    )?;
     if let Some(id) = existing {
         return attach_work(connection, profile, id, LibraryAddOutcome::Reused, cover);
     }
     let id = Uuid::new_v4();
     save_work(connection, id, &input, &normalized_title, &details, false)?;
     attach_work(connection, profile, id, LibraryAddOutcome::Created, cover)
+}
+
+fn exact_identity(
+    connection: &Connection,
+    media_type: MediaType,
+    normalized_title: &str,
+    release_date: Option<&str>,
+) -> Result<Option<Uuid>, CatalogError> {
+    Ok(connection.query_row(
+        "SELECT id FROM media WHERE media_type = ?1 AND normalized_title = ?2 AND release_date IS ?3",
+        (media_type.code(), normalized_title, release_date),
+        |row| row.get(0).map(Uuid::from_bytes),
+    ).optional()?)
 }
 
 fn attach_work(

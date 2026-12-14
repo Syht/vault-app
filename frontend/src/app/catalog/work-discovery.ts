@@ -1,0 +1,270 @@
+import { TitleCasePipe } from '@angular/common';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  OnDestroy,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { NavigationStart, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type {
+  CatalogPage,
+  ExternalDestination,
+  ExternalPreview,
+  ExternalSearchCandidate,
+  Media,
+  MediaType,
+} from '../native/generated/contracts';
+import { NativeClient } from '../native/native-client';
+import { CatalogClient } from './catalog-client';
+import { discoveryError } from './external-feedback';
+import { MAX_TITLE_CHARACTERS, primaryMetadata } from './media-display';
+import { MediaPortrait } from './media-portrait';
+
+export type ExternalReview = { preview: ExternalPreview; destination: ExternalDestination };
+type LocalSearch = { title: string; type: MediaType; context: string };
+
+@Component({
+  selector: 'app-work-discovery',
+  imports: [MediaPortrait, RouterLink, TitleCasePipe],
+  templateUrl: './work-discovery.html',
+  styleUrl: './work-discovery.scss',
+})
+export class WorkDiscovery implements OnDestroy {
+  readonly library = input.required<boolean>();
+  readonly types = input.required<readonly MediaType[]>();
+  readonly manual = output<{ title: string; type: MediaType }>();
+  readonly review = output<ExternalReview>();
+  private readonly native = inject(NativeClient);
+  private readonly catalog = inject(CatalogClient);
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly context = computed(() => JSON.stringify(this.native.activeContext()));
+  private readonly queryInput = viewChild<ElementRef<HTMLInputElement>>('queryInput');
+  private readonly editionHeading = viewChild<ElementRef<HTMLElement>>('editionHeading');
+  private readonly localRequest = computed<LocalSearch | null>(() => {
+    const title = this.title().trim();
+    return title && !this.titleTooLong()
+      ? { title, type: this.type(), context: this.context() }
+      : null;
+  });
+  private readonly localResult = signal<{
+    request: LocalSearch;
+    data: CatalogPage | null;
+  } | null>(null);
+  protected readonly local = computed(() => {
+    const result = this.localResult();
+    return result?.request === this.localRequest() ? result : null;
+  });
+  protected readonly title = signal('');
+  protected readonly maxTitleCharacters = MAX_TITLE_CHARACTERS;
+  protected readonly titleTooLong = computed(
+    () => [...this.title().trim()].length > MAX_TITLE_CHARACTERS,
+  );
+  protected readonly type = signal<MediaType>('BOOK');
+  protected readonly primaryMetadata = primaryMetadata;
+  protected readonly external = signal<ExternalSearchCandidate[] | null>(null);
+  protected readonly searching = signal(false);
+  protected readonly externalError = signal('');
+  protected readonly selected = signal<ExternalSearchCandidate | null>(null);
+  protected readonly editionId = signal('');
+  protected readonly previewing = signal(false);
+  protected readonly previewError = signal('');
+  protected readonly adding = signal<string | null>(null);
+  protected readonly addError = signal('');
+  private searchRequest = 0;
+  private previewRequest = 0;
+  private addRequest = 0;
+
+  constructor() {
+    effect((cleanup) => {
+      const request = this.localRequest();
+      if (!request) return;
+      let active = true;
+      const publish = (data: CatalogPage | null) => {
+        if (active && request === this.localRequest()) this.localResult.set({ request, data });
+      };
+      const timer = setTimeout(() => {
+        void this.catalog
+          .list({
+            title: request.title,
+            media_type: request.type,
+            release_state: null,
+            genre: null,
+            page: 0,
+            size: 12,
+          })
+          .then(publish, () => publish(null));
+      }, 250);
+      cleanup(() => {
+        active = false;
+        clearTimeout(timer);
+      });
+    });
+    effect(() => {
+      this.context();
+      this.resetRequests();
+    });
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationStart) this.resetRequests();
+    });
+  }
+
+  private resetRequests(): void {
+    this.clearExternal();
+    this.addRequest++;
+    this.adding.set(null);
+    this.addError.set('');
+  }
+
+  ngOnDestroy(): void {
+    this.searchRequest++;
+    this.previewRequest++;
+    this.addRequest++;
+  }
+
+  focusTitle(): void {
+    afterNextRender(() => this.queryInput()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  protected changeTitle(title: string): void {
+    this.title.set(title);
+    this.clearExternal();
+    this.addError.set('');
+  }
+
+  protected changeType(type: MediaType): void {
+    this.type.set(type);
+    this.clearExternal();
+    this.addError.set('');
+  }
+
+  protected createManually(): void {
+    this.clearExternal();
+    this.manual.emit({ title: this.title(), type: this.type() });
+  }
+
+  protected async search(): Promise<void> {
+    const query = this.title().trim();
+    if (!query || this.titleTooLong() || this.type() !== 'BOOK' || this.searching()) return;
+    this.clearExternal();
+    const request = this.searchRequest;
+    const context = this.context();
+    const current = () => request === this.searchRequest && context === this.context();
+    this.searching.set(true);
+    try {
+      const results = await this.native.searchExternal({ media_type: 'BOOK', query });
+      if (current()) this.external.set(results);
+    } catch (error: unknown) {
+      if (current()) {
+        this.externalError.set(
+          discoveryError(error) || 'Could not search Open Library. Try again.',
+        );
+      }
+    } finally {
+      if (current()) this.searching.set(false);
+    }
+  }
+
+  protected select(candidate: ExternalSearchCandidate): void {
+    this.clearPreview();
+    this.selected.set(candidate);
+    afterNextRender(() => this.editionHeading()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  protected closeEdition(): void {
+    const candidate = this.selected();
+    if (!candidate) return;
+    this.clearPreview();
+    afterNextRender(
+      () => document.getElementById(`external-${candidate.reference.external_id}`)?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  protected changeEdition(value: string): void {
+    this.editionId.set(value);
+    this.previewRequest++;
+    this.previewing.set(false);
+    this.previewError.set('');
+  }
+
+  protected async preview(): Promise<void> {
+    const candidate = this.selected();
+    if (!candidate || this.previewing()) return;
+    const expected = this.native.activeContext();
+    if (this.library() && !expected) return;
+    const destination: ExternalDestination =
+      this.library() && expected ? { kind: 'library', expected } : { kind: 'catalog' };
+    const request = ++this.previewRequest;
+    const context = this.context();
+    const current = () => request === this.previewRequest && context === this.context();
+    this.previewing.set(true);
+    this.previewError.set('');
+    try {
+      const result = await this.native.previewExternal({
+        media_type: 'BOOK',
+        reference: candidate.reference,
+        edition_id: this.editionId().trim() || null,
+        destination,
+      });
+      if (current()) this.review.emit({ preview: result, destination });
+    } catch (error: unknown) {
+      if (current()) {
+        this.previewError.set(discoveryError(error) || 'Could not preview this work. Try again.');
+      }
+    } finally {
+      if (current()) this.previewing.set(false);
+    }
+  }
+
+  protected async add(item: Media): Promise<void> {
+    const expected = this.native.activeContext();
+    const query = this.localRequest();
+    if (!this.library() || !expected || item.in_my_library || this.adding() || !query) return;
+    const request = ++this.addRequest;
+    const current = () => request === this.addRequest && query === this.localRequest();
+    this.adding.set(item.id);
+    this.addError.set('');
+    try {
+      const result = await this.catalog.add(item.id, expected);
+      if (current()) {
+        await this.router.navigate(['/library', result.media.id], {
+          info: `library:${result.outcome}`,
+          queryParamsHandling: 'preserve',
+        });
+      }
+    } catch (error: unknown) {
+      if (current())
+        this.addError.set(discoveryError(error) || 'Could not add this work. Try again.');
+    } finally {
+      if (request === this.addRequest) this.adding.set(null);
+    }
+  }
+
+  private clearExternal(): void {
+    this.searchRequest++;
+    this.searching.set(false);
+    this.external.set(null);
+    this.externalError.set('');
+    this.clearPreview();
+  }
+
+  private clearPreview(): void {
+    this.previewRequest++;
+    this.previewing.set(false);
+    this.previewError.set('');
+    this.selected.set(null);
+    this.editionId.set('');
+  }
+}

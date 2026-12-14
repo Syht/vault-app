@@ -1,0 +1,271 @@
+<section class="discovery" aria-labelledby="discovery-heading">
+  <header class="group-heading">
+    <h1 id="discovery-heading">{{ library() ? 'Add a work' : 'New work' }}</h1>
+    <a
+      class="secondary cancel"
+      [routerLink]="library() ? '/library' : '/catalog'"
+      queryParamsHandling="preserve"
+      >Cancel</a
+    >
+  </header>
+
+  <form class="search-panel" (submit)="$event.preventDefault(); search()">
+    <fieldset class="type-picker">
+      <legend>Media type</legend>
+      @for (item of types(); track item) {
+        <label>
+          <input
+            class="visually-hidden"
+            type="radio"
+            name="discovery-media-type"
+            [value]="item"
+            [checked]="type() === item"
+            (change)="changeType(item)"
+          />
+          <span>{{ item | titlecase }}</span>
+        </label>
+      }
+    </fieldset>
+    <label class="title-label" for="discovery-title">Title</label>
+    <div class="title-field">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+        <circle cx="10.8" cy="10.8" r="5.8" />
+        <path d="m15 15 4 4" />
+      </svg>
+      <input
+        #queryInput
+        id="discovery-title"
+        type="search"
+        [attr.maxlength]="maxTitleCharacters * 2"
+        [attr.aria-invalid]="titleTooLong() || null"
+        [attr.aria-describedby]="titleTooLong() ? 'discovery-title-error' : null"
+        placeholder="Search by title…"
+        [value]="title()"
+        (input)="changeTitle($any($event.target).value)"
+      />
+    </div>
+    @if (titleTooLong()) {
+      <p class="notice" role="alert" id="discovery-title-error">
+        Enter up to {{ maxTitleCharacters }} characters to search.
+      </p>
+    }
+    <div class="search-actions">
+      @if (type() === 'BOOK') {
+        <button
+          class="primary"
+          type="submit"
+          [disabled]="!title().trim() || titleTooLong() || searching()"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <circle cx="10.8" cy="10.8" r="5.8" />
+            <path d="m15 15 4 4" />
+          </svg>
+          Search Open Library
+        </button>
+      }
+      <button class="secondary manual" type="button" (click)="createManually()">
+        <span aria-hidden="true">+</span> Create manually
+      </button>
+    </div>
+  </form>
+
+  @if (title().trim() && !titleTooLong()) {
+    <section class="result-group" aria-labelledby="local-results-heading">
+      <header class="group-heading">
+        <h2 id="local-results-heading">Local catalog</h2>
+        @if (local()?.data; as data) {
+          <span class="count" role="status"
+            >{{ data.total }} {{ data.total === 1 ? 'result' : 'results' }}</span
+          >
+        }
+      </header>
+      @if (addError(); as message) {
+        <p class="notice" role="alert">{{ message }}</p>
+      }
+      @if (local(); as result) {
+        @if (result.data; as data) {
+          @if (data.items.length) {
+            <ul class="result-list">
+              @for (item of data.items; track item.id) {
+                <li>
+                  <div class="local-row">
+                    <a
+                      class="result-content"
+                      [routerLink]="[
+                        library() && item.in_my_library ? '/library' : '/catalog',
+                        item.id,
+                      ]"
+                      queryParamsHandling="preserve"
+                    >
+                      <app-media-portrait
+                        [type]="item.input.details.media_type"
+                        [mediaId]="item.id"
+                        [shared]="item.shared_cover"
+                      />
+                      <span class="result-copy">
+                        <strong>{{ item.input.title }}</strong>
+                        @if (primaryMetadata(item.input.details); as metadata) {
+                          <span>{{ metadata }}</span>
+                        }
+                        <span class="membership">
+                          {{ item.in_my_library ? 'In my library' : 'In catalog' }}
+                        </span>
+                      </span>
+                      @if (!library() || item.in_my_library) {
+                        <svg
+                          class="chevron"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          aria-hidden="true"
+                        >
+                          <path d="m9 6 6 6-6 6" />
+                        </svg>
+                      }
+                    </a>
+                    @if (library() && !item.in_my_library) {
+                      <button
+                        class="secondary add"
+                        type="button"
+                        [attr.aria-label]="'Add ' + item.input.title + ' to my library'"
+                        [disabled]="adding() !== null"
+                        (click)="add(item)"
+                      >
+                        @if (adding() === item.id) {
+                          Adding…
+                        } @else {
+                          <span aria-hidden="true">+</span> Add
+                        }
+                      </button>
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="muted">No matching works in the local catalog.</p>
+          }
+        } @else {
+          <p class="notice" role="alert">
+            Could not search the local catalog. Change the title to try again.
+          </p>
+        }
+      } @else {
+        <p class="muted" role="status">Searching the local catalog…</p>
+      }
+    </section>
+  }
+
+  @if (type() === 'BOOK' && (searching() || externalError() || external())) {
+    <section class="result-group" aria-labelledby="external-results-heading">
+      <header class="group-heading">
+        <h2 id="external-results-heading">Open Library results</h2>
+        @if (external(); as results) {
+          <span class="count" role="status"
+            >{{ results.length }} {{ results.length === 1 ? 'result' : 'results' }}</span
+          >
+        }
+      </header>
+      @if (searching()) {
+        <p class="muted" role="status">Searching Open Library…</p>
+      } @else if (externalError(); as message) {
+        <p class="notice" role="alert">{{ message }}</p>
+      } @else if (external(); as results) {
+        @if (results.length) {
+          <ul class="result-list external-list">
+            @for (result of results; track result.reference.external_id) {
+              <li>
+                <button
+                  type="button"
+                  class="result-content"
+                  [id]="'external-' + result.reference.external_id"
+                  [attr.aria-expanded]="selected() === result"
+                  (click)="selected() === result ? closeEdition() : select(result)"
+                >
+                  <app-media-portrait type="BOOK" />
+                  <span class="result-copy">
+                    <strong>{{ result.title }}</strong>
+                    @if (result.authors.length || result.first_publish_year !== null) {
+                      <span>
+                        {{ result.authors.join(', ') }}
+                        @if (result.authors.length && result.first_publish_year !== null) {
+                          ·
+                        }
+                        {{ result.first_publish_year }}
+                      </span>
+                    }
+                  </span>
+                  <svg
+                    class="chevron"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </button>
+                @if (selected() === result) {
+                  <section class="edition-panel" aria-labelledby="edition-heading">
+                    <h3 #editionHeading id="edition-heading" tabindex="-1">
+                      Preview {{ result.title }}
+                    </h3>
+                    @if (result.suggested_edition; as suggestion) {
+                      <label class="edition-input">
+                        Edition
+                        <select
+                          [value]="editionId()"
+                          (change)="changeEdition($any($event.target).value)"
+                        >
+                          <option value="">Work only</option>
+                          <option [value]="suggestion.external_id">
+                            {{ suggestion.title }} ({{ suggestion.external_id }})
+                          </option>
+                        </select>
+                      </label>
+                    } @else {
+                      <label class="edition-input">
+                        Open Library edition ID (optional)
+                        <input
+                          type="text"
+                          placeholder="OL…M"
+                          maxlength="60"
+                          autocomplete="off"
+                          spellcheck="false"
+                          [value]="editionId()"
+                          (input)="changeEdition($any($event.target).value)"
+                          (keydown.enter)="preview()"
+                        />
+                      </label>
+                    }
+                    @if (previewError(); as message) {
+                      <p class="notice" role="alert">{{ message }}</p>
+                    }
+                    @if (previewing()) {
+                      <p class="muted" role="status">Loading the preview…</p>
+                    }
+                    <div class="edition-actions">
+                      <button class="secondary" type="button" (click)="closeEdition()">
+                        Close
+                      </button>
+                      <button
+                        class="primary"
+                        type="button"
+                        [disabled]="previewing()"
+                        (click)="preview()"
+                      >
+                        {{ editionId().trim() ? 'Preview edition' : 'Preview work' }}
+                      </button>
+                    </div>
+                  </section>
+                }
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="muted">No matching books in Open Library.</p>
+        }
+      }
+    </section>
+  }
+</section>

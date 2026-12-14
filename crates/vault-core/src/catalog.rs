@@ -115,7 +115,7 @@ pub enum MediaDetails {
 }
 
 impl MediaDetails {
-    fn media_type(&self) -> MediaType {
+    pub(crate) fn media_type(&self) -> MediaType {
         match self {
             Self::Book { .. } => MediaType::Book,
             Self::Film { .. } => MediaType::Film,

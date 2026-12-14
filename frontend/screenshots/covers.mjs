@@ -133,11 +133,12 @@ export async function captureCovers(browser, base, output) {
         });
         await page.goto(base + 'catalog');
         await page.getByRole('link', { name: /New work/ }).click();
+        await page.getByRole('button', { name: 'Create manually' }).click();
         await page.getByRole('button', { name: 'Choose cover' }).click();
         assert.equal(await page.getByRole('checkbox', { name: /right to share/ }).count(), 0);
         await imageReady('.catalog-form app-cover-editor img');
         await capture('shared-cover-preview');
-        await page.getByLabel('Title').fill('Shared cover fixture');
+        await page.locator('.catalog-form').getByLabel('Title').fill('Shared cover fixture');
         await page.getByRole('button', { name: 'Save work' }).click();
         await page.getByRole('heading', { name: 'Shared cover fixture' }).waitFor();
         assert.deepEqual(await page.evaluate(() => globalThis.fixtureCoverWrites), [
@@ -145,6 +146,7 @@ export async function captureCovers(browser, base, output) {
         ]);
         await page.goto(base + 'library');
         await page.getByRole('link', { name: /Add a work/ }).click();
+        await page.getByRole('button', { name: 'Create manually' }).click();
         await page.getByRole('button', { name: 'Choose cover' }).click();
         await imageReady('.catalog-form app-cover-editor img');
         assert.ok(await page.getByRole('radio', { name: 'Personal' }).isChecked());
@@ -160,7 +162,7 @@ export async function captureCovers(browser, base, output) {
         assert.ok(mode === 'desktop' ? placement.beside : placement.above);
         await capture('personal-cover-preview');
         await page.getByRole('radio', { name: 'Shared' }).check();
-        await page.getByLabel('Title').fill('Library cover fixture');
+        await page.locator('.catalog-form').getByLabel('Title').fill('Library cover fixture');
         await page.getByRole('button', { name: 'Create and add' }).click();
         await page.getByRole('heading', { name: 'Library cover fixture' }).waitFor();
         assert.deepEqual(await page.evaluate(() => globalThis.fixtureCoverWrites), [

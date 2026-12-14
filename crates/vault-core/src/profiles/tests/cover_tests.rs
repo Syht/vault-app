@@ -3,7 +3,7 @@ use image::{ExtendedColorType, codecs::jpeg::JpegEncoder};
 use super::*;
 use crate::covers::prepare_cover;
 
-fn cover(color: [u8; 3]) -> PreparedCover {
+pub(super) fn cover(color: [u8; 3]) -> PreparedCover {
     let mut bytes = Vec::new();
     JpegEncoder::new(&mut bytes)
         .encode(&color, 1, 1, ExtendedColorType::Rgb8)

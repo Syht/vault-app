@@ -11,6 +11,9 @@ import { BehaviorSubject, Subject } from 'rxjs';
 import { Catalog } from './catalog';
 import type {
   CatalogQuery,
+  ExternalConfirmationResult,
+  ExternalPreview,
+  ExternalSearchCandidate,
   LibraryAddResult,
   Media,
   ProfileContext,
@@ -64,11 +67,68 @@ describe('catalog', () => {
     update: vi.fn(),
     delete: vi.fn(),
     add: vi.fn(),
+    createAndAdd: vi.fn(),
   };
+  const native = {
+    activeContext,
+    activeProfile: () => ({ id: 'profile-id', name: 'Alice', created_at: '' }),
+    searchExternal: vi.fn(),
+    previewExternal: vi.fn(),
+    confirmExternal: vi.fn(),
+    listExternalSources: vi.fn(),
+  };
+  const reference = { provider: 'open_library', namespace: 'work', external_id: 'OL1W' } as const;
+  const candidate: ExternalSearchCandidate = {
+    reference,
+    title: 'Book',
+    authors: ['Book Author'],
+    first_publish_year: 1965,
+    suggested_edition: { external_id: 'OL2M', title: 'Paperback', language: 'eng' },
+  };
+  const externalPreview: ExternalPreview = {
+    reference,
+    edition_id: null,
+    revision: 'original',
+    offered: { title: 'Book', author: 'Book Author', edition: null, page_count: null },
+    first_publish_year: 1965,
+    sources: [
+      {
+        reference,
+        canonical_url: 'https://openlibrary.org/works/OL1W',
+        verified_at: null,
+        attributions: [
+          {
+            field: 'title',
+            source_url: 'https://openlibrary.org/works/OL1W',
+            rights_policy: 'LicenseRef-OpenLibrary-Factual-Metadata',
+            credit: 'Open Library',
+            modified: false,
+          },
+        ],
+      },
+    ],
+    resolution: { target: null, new_references: [reference] },
+  };
+
+  function button(root: HTMLElement, label: string): HTMLButtonElement {
+    return [...root.querySelectorAll('button')].find((item) => item.textContent?.trim() === label)!;
+  }
+
+  function enter(control: HTMLInputElement | HTMLSelectElement, value: string): void {
+    control.value = value;
+    control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? 'change' : 'input'));
+  }
+
+  function openManual(root: HTMLElement): void {
+    root.querySelector<HTMLButtonElement>('.manual')!.click();
+  }
   beforeEach(() => {
     vi.resetAllMocks();
     client.genres.mockResolvedValue(['ACTION']);
     client.list.mockResolvedValue({ items: [], total: 0 });
+    native.searchExternal.mockResolvedValue([candidate]);
+    native.previewExternal.mockResolvedValue(externalPreview);
+    native.listExternalSources.mockResolvedValue([]);
     activeContext.set(null);
     route.snapshot.routeConfig.path = 'catalog';
     route.snapshot.queryParamMap = convertToParamMap({});
@@ -78,7 +138,7 @@ describe('catalog', () => {
         provideRouter([]),
         { provide: ActivatedRoute, useValue: route },
         { provide: CatalogClient, useValue: client },
-        { provide: NativeClient, useValue: { activeContext } },
+        { provide: NativeClient, useValue: native },
       ],
     });
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -215,7 +275,9 @@ describe('catalog', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
-    const type = root.querySelector('select')!;
+    openManual(root);
+    fixture.detectChanges();
+    const type = root.querySelector<HTMLSelectElement>('.catalog-form select')!;
     type.value = 'FILM';
     type.dispatchEvent(new Event('change'));
     fixture.detectChanges();
@@ -225,7 +287,9 @@ describe('catalog', () => {
     const money = root.querySelector('input[inputmode=decimal]') as HTMLInputElement;
     money.value = '1.005';
     money.dispatchEvent(new Event('input'));
-    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    root
+      .querySelector('.catalog-form form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
     expect(client.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -251,7 +315,9 @@ describe('catalog', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
-    const type = root.querySelector('select')!;
+    openManual(root);
+    fixture.detectChanges();
+    const type = root.querySelector<HTMLSelectElement>('.catalog-form select')!;
     type.value = mediaType;
     type.dispatchEvent(new Event('change'));
     fixture.detectChanges();
@@ -260,7 +326,9 @@ describe('catalog', () => {
       input.dispatchEvent(new Event('input'));
     };
     const submit = () =>
-      root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      root
+        .querySelector('.catalog-form form')!
+        .dispatchEvent(new Event('submit', { cancelable: true }));
     set(root.querySelector<HTMLInputElement>('input[required]')!, 'Valid title');
     const input = root.querySelector<HTMLInputElement>('#field-' + field)!;
     set(input, '-1');
@@ -539,6 +607,8 @@ describe('catalog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
+    openManual(root);
+    fixture.detectChanges();
     const disclosure = root.querySelector<HTMLDetailsElement>('.genre-picker details')!;
     expect(disclosure.open).toBe(false);
     disclosure.open = true;
@@ -561,7 +631,9 @@ describe('catalog', () => {
     const title = root.querySelector<HTMLInputElement>('input[required]')!;
     title.value = 'Book';
     title.dispatchEvent(new Event('input'));
-    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    root
+      .querySelector('.catalog-form form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
     expect(client.create).toHaveBeenCalledWith(
       expect.objectContaining({ genres: ['SLICE OF LIFE'] }),
@@ -635,6 +707,8 @@ describe('catalog', () => {
     client.create.mockResolvedValue({ id: 'new-id' });
     const fixture = TestBed.createComponent(Catalog);
     fixture.detectChanges();
+    openManual(fixture.nativeElement as HTMLElement);
+    fixture.detectChanges();
     const component = fixture.componentInstance as unknown as {
       title: string;
       save(): Promise<void>;
@@ -645,5 +719,226 @@ describe('catalog', () => {
       ['/catalog', 'new-id'],
       expect.objectContaining({ info: 'created', queryParamsHandling: 'preserve' }),
     );
+  });
+
+  async function showDiscovery(path = 'library/new') {
+    activeContext.set(profile);
+    route.snapshot.routeConfig.path = path;
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const query = root.querySelector<HTMLInputElement>('#discovery-title')!;
+    return { fixture, root, query };
+  }
+
+  it('prefills the manual form from discovery and keeps external search book-only', async () => {
+    const { fixture, root, query } = await showDiscovery();
+    root.querySelector<HTMLInputElement>('input[value="FILM"]')!.click();
+    enter(query, 'Unlisted film');
+    fixture.detectChanges();
+    expect(button(root, 'Search Open Library')).toBeUndefined();
+    openManual(root);
+    fixture.detectChanges();
+    client.createAndAdd.mockResolvedValue(addedWork);
+    expect(root.querySelector<HTMLInputElement>('.catalog-form input[required]')?.value).toBe(
+      'Unlisted film',
+    );
+    button(root, 'Create and add').click();
+    await fixture.whenStable();
+    expect(client.createAndAdd).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Unlisted film',
+        details: expect.objectContaining({ media_type: 'FILM' }),
+      }),
+      profile,
+    );
+    expect(native.searchExternal).not.toHaveBeenCalled();
+  });
+
+  it('finds local catalog items independently of a provider outage and adds them from the library', async () => {
+    client.list.mockResolvedValue({ items: [work], total: 1 });
+    native.searchExternal.mockRejectedValue({
+      code: 'external_network',
+      category: 'rate_limited',
+      retry_after_ms: 2001,
+    });
+    client.add.mockResolvedValue(addedWork);
+    const { fixture, root, query } = await showDiscovery();
+    enter(query, 'Book');
+    fixture.detectChanges();
+    expect(native.searchExternal).not.toHaveBeenCalled();
+    button(root, 'Search Open Library').click();
+    await vi.waitFor(() =>
+      expect(client.list).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Book', media_type: 'BOOK' }),
+      ),
+    );
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Try again in 3 seconds.');
+    expect(root.querySelector('.result-content')?.getAttribute('href')).toBe('/catalog/book-id');
+    root.querySelector<HTMLButtonElement>('[aria-label="Add Book to my library"]')!.click();
+    await fixture.whenStable();
+    expect(client.add).toHaveBeenCalledWith('book-id', profile);
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
+      ['/library', 'book-id'],
+      expect.objectContaining({ info: 'library:reused' }),
+    );
+  });
+
+  it('drops external results after changing the query or the active profile generation', async () => {
+    let resolve!: (results: ExternalSearchCandidate[]) => void;
+    native.searchExternal.mockImplementation(
+      () =>
+        new Promise<ExternalSearchCandidate[]>((done) => {
+          resolve = done;
+        }),
+    );
+    const { fixture, root, query } = await showDiscovery();
+    enter(query, 'Original');
+    fixture.detectChanges();
+    button(root, 'Search Open Library').click();
+    enter(query, 'Changed');
+    resolve([candidate]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.external-list')).toBeNull();
+    button(root, 'Search Open Library').click();
+    activeContext.set({ profile_id: 'other', generation: '2' });
+    activeContext.set({ ...profile, generation: '3' });
+    resolve([candidate]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.external-list')).toBeNull();
+  });
+
+  it('does not navigate on a local addition completed after a new navigation starts', async () => {
+    const router = TestBed.inject(Router);
+    const events = new Subject<NavigationStart>();
+    vi.spyOn(router, 'events', 'get').mockReturnValue(events);
+    client.list.mockResolvedValue({ items: [work], total: 1 });
+    let finish!: (result: typeof addedWork) => void;
+    client.add.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { fixture, root, query } = await showDiscovery();
+    enter(query, 'Book');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.querySelector('[aria-label="Add Book to my library"]')).not.toBeNull();
+    });
+    root.querySelector<HTMLButtonElement>('[aria-label="Add Book to my library"]')!.click();
+    events.next(new NavigationStart(2, '/catalog'));
+    finish(addedWork);
+    await fixture.whenStable();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('previews a suggested edition and keeps edits across renewed catalog confirmation', async () => {
+    native.previewExternal.mockResolvedValue({ ...externalPreview, edition_id: 'OL2M' });
+    const renewal: ExternalConfirmationResult = {
+      kind: 'reconfirm',
+      reason: 'local_resolution_changed',
+      preview: {
+        ...externalPreview,
+        edition_id: 'OL2M',
+        revision: 'renewed',
+        resolution: {
+          target: { id: 'book-id', title: 'Existing Book', in_my_library: false },
+          new_references: [reference],
+        },
+      },
+    };
+    native.confirmExternal.mockResolvedValueOnce(renewal).mockResolvedValueOnce({
+      kind: 'saved',
+      media: work,
+      outcome: 'reused',
+      cover_applied: false,
+    });
+    const { fixture, root, query } = await showDiscovery('catalog/new');
+    enter(query, 'Book');
+    fixture.detectChanges();
+    button(root, 'Search Open Library').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('.external-list button')!.click();
+    fixture.detectChanges();
+    enter(root.querySelector<HTMLSelectElement>('.edition-panel select')!, 'OL2M');
+    fixture.detectChanges();
+    button(root, 'Preview edition').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(native.previewExternal).toHaveBeenCalledWith({
+      media_type: 'BOOK',
+      reference,
+      edition_id: 'OL2M',
+      destination: { kind: 'catalog' },
+    });
+    expect(native.confirmExternal).not.toHaveBeenCalled();
+    expect(root.querySelector<HTMLInputElement>('.catalog-form input[type="date"]')?.value).toBe(
+      '',
+    );
+    button(root, 'Confirm in catalog').click();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Choose a publication status.');
+    expect(native.confirmExternal).not.toHaveBeenCalled();
+    const title = root.querySelector<HTMLInputElement>('.catalog-form input[required]')!;
+    enter(title, 'My edited title');
+    enter(root.querySelector<HTMLSelectElement>('.catalog-form select')!, 'COMPLETE');
+    button(root, 'Confirm in catalog').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Reuse Existing Book');
+    expect(root.textContent).toContain('Your edits are still in the form.');
+    expect(title.value).toBe('My edited title');
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    button(root, 'Confirm in catalog').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        revision: 'renewed',
+        expected_media_id: 'book-id',
+        input: expect.objectContaining({
+          title: 'My edited title',
+          release_state: 'COMPLETE',
+          release_date: null,
+        }),
+      }),
+    );
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
+      ['/catalog', 'book-id'],
+      expect.objectContaining({ info: 'catalog:reused' }),
+    );
+  });
+
+  it('reads source changes and matching references independently of the provider in work details', async () => {
+    route.snapshot.routeConfig.path = 'catalog/:id';
+    route.snapshot.paramMap = convertToParamMap({ id: work.id });
+    client.get.mockResolvedValue(work);
+    const [source] = externalPreview.sources;
+    native.listExternalSources.mockResolvedValue([
+      { ...source, attributions: [{ ...source.attributions[0], modified: true }] },
+      {
+        reference: { ...reference, external_id: 'OL5M', namespace: 'edition' },
+        canonical_url: 'https://openlibrary.org/books/OL5M',
+        verified_at: null,
+        attributions: [],
+      },
+    ]);
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.textContent).toContain('Edited in Vault');
+    });
+    expect(root.textContent).toContain('Vault factual metadata policy');
+    expect(root.textContent).toContain('Used to match this work.');
+    expect(native.searchExternal).not.toHaveBeenCalled();
   });
 });
