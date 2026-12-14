@@ -1,6 +1,6 @@
 # External discovery — retain results during a repeated search
 
-The owner accepted the local confirmation correction on Windows, Linux/WSLg and physical Android. The 42 joint provider checks and the focused confirmation recipe remain accepted. Issues #45, #46 and #47 remain open pending validation of this final change.
+The owner accepted the correction technically, functionally and visually on Windows. All four targeted checks passed on candidate `3939648`: prompt repeat with retained rows, retention during and after a network error after the cache expired, preview after reconnection, and invalidation on criteria changes plus valid empty responses. The 42 joint provider checks and the local confirmation recipe on Windows, Linux/WSLg and physical Android remain accepted.
 
 The shared discovery interface retains the previous results for the same trimmed title, media type and active context while a new search is pending. The rows remain selectable under the normal preview rules. A usable response replaces the displayed rows, including a valid empty response. A timeout, cooldown or other error keeps the rows visible with the applicable feedback. Changes in criteria or destination context invalidate the old rows. In-flight tracking and request identity guard duplicate submissions and late responses.
 

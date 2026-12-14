@@ -1,6 +1,6 @@
 # L6.10 — External discovery and Open Library
 
-Status: **Design approved on 2026-12-14. Phase 1 accepted on all three platforms. Phase 2 authorized.** Tracking issue [#45](https://github.com/Syht/vault-app/issues/45). This design applies the [target architecture](l6-2a-target-architecture.md) and [porting plan](l6-2b-porting-plan.md#l610--network-diagnostics-shared-discovery-and-open-library). L6.10 delivers book discovery through Open Library. TVmaze (series) and Wikidata (films, anime, manga and comics) join the shared flow in L6.11 and L6.12.
+Status: **Completed. Native connectivity and joint manual acceptance passed on Windows, Linux/WSLg and physical Android.** Tracking issue [#45](https://github.com/Syht/vault-app/issues/45). This design applies the [target architecture](l6-2a-target-architecture.md) and [porting plan](l6-2b-porting-plan.md#l610--network-diagnostics-shared-discovery-and-open-library). L6.10 delivers book discovery through Open Library. TVmaze (series) and Wikidata (films, anime, manga and comics) join the shared flow in L6.11 and L6.12.
 
 ## Approved decisions
 
@@ -35,7 +35,7 @@ The prototype source at `785128a`, under `prototypes/tauri-vault`, already used 
 
 - Dashboard and My library share `/library/new` and attach the confirmed work to the active profile. Catalog uses `/catalog/new` and confirms the shared work and its sources.
 - Keep local search independent of provider access and show local and external results in distinct sections. Reuse the catalog query and the existing library membership status. From Catalog, a local result opens its detail. From My library or Dashboard it can be added directly. Keep **Create manually** immediately available with the entered title and type.
-- Offer an explicit **Search Open Library** action for books. Expose external search actions only for types backed by an implemented provider. Preserve Vault's compact forms, list components and responsive layout, using the supplied design reference for the discovery screen.
+- Offer **Search online**, with the selected provider identified beside the action. Open Library handles books. Preserve Vault's compact forms, list components and responsive layout, using the supplied design reference for the discovery screen.
 - Show a candidate's title, available authors and indicative first publication year. Let the user preview the work alone or with a chosen edition. Follow Legacy behavior with an optional suggested edition and an edition identifier field when there is no suggestion. Populate the editable existing work form, show the sources for proposed fields and ask for the required publication status.
 - Before confirmation show the destination and whether Vault expects to create or reuse a work. On reuse, show the local work and the changes that will be saved. Discard out-of-date replies after a query, type, edition, route or profile change. Search and preview are transient. Cancellation ends the flow without writes.
 
@@ -64,7 +64,7 @@ Bump the isolated preproduction schema to v7 with an updated deterministic finge
 
 ### IPC
 
-Proposed typed commands are `search_external` (type and query), `preview_external` (typed reference and optional edition), `confirm_external` (reference, edition, revision, edited data, destination, local resolution and expected profile context for library), and a detail-only source read by work ID. Preview carries offered fields and provenance, revision and proposed local outcome. Confirmation distinguishes created, reused, already present and renewed confirmation. Reuse the native cover selection token where applicable. Native validation owns URLs, rights and provenance. The list and Dashboard projections stay small.
+Proposed typed commands are `search_external` (type and query), `preview_external` (typed reference and optional edition), `confirm_external` (reference, edition, revision, edited data, destination, local resolution and expected profile context for library), and a detail-only source read by work ID. Preview carries offered fields and provenance, the revision, the proposed local outcome and an opaque token required for confirmation. Confirmation distinguishes created, reused, already present and renewed confirmation. Reuse the native cover selection token where applicable. Native validation owns URLs, rights and provenance. The list and Dashboard projections stay small.
 
 Generate DTOs with ts-rs, extend the typed Angular command map, register commands in the Tauri handler and app manifest, and grant only the needed local capability. Verify actual JSON including error details and retry delays.
 

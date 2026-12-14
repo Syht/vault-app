@@ -1,6 +1,6 @@
 # Local import confirmation — focused acceptance
 
-**Owner result:** The focused manual acceptance passed in full on Windows, Linux/WSLg and physical Android. The 42 joint provider checks remain accepted. Issues #45, #46 and #47 remain open pending validation of the final search-results retention refinement.
+**Owner result:** The focused manual acceptance passed in full on Windows, Linux/WSLg and physical Android. The 42 joint provider checks remain accepted. The subsequent [search-results retention refinement](external-search-retention.md) also passed the owner acceptance.
 
 The 42 checks from [joint provider acceptance](l6-12-joint-acceptance.md) remain applicable. Use the updated candidates and an isolated recipe database on Windows, Linux/WSLg and physical Android.
 
@@ -10,4 +10,4 @@ The candidates in `.agent/artifacts/` are named `Vault-L6.12-Local-Confirmation-
 2. On one platform, keep a preview open beyond 30 minutes. Confirm and verify that the draft and any still-valid staged cover remain visible. Refresh explicitly once connected, review the new preview and confirm. If the cover has also expired, prepare it again. The form shows no countdown.
 3. If Wikidata returns a cooldown during this session, confirm an already opened Wikidata preview and verify that the import still succeeds. The deterministic Rust fixture confirms all three prepared snapshots without provider access.
 
-Record the platform, candidate, provider and outcome for each run. Keep issues #45, #46 and #47 open pending owner approval of this correction.
+Record the platform, candidate, provider and outcome for each run.

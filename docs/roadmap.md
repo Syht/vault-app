@@ -4,7 +4,7 @@
 
 ## Baseline and target
 
-Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional heritage, preserved by `legacy-java-v0.1.0`. Their code was retired in L6.3a; it is not the target architecture. The Angular/Rust/Tauri 2 reconstruction is accepted through L6.9. SQLite stores local profiles, the shared six-type catalog, personal libraries, progress, ratings and shared and personal covers. Later features remain to be reconstructed. Reconstruction preserves functional guarantees with approved local profiles without authentication. No experimental Java data migration is planned.
+Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional heritage, preserved by `legacy-java-v0.1.0`. Their code was retired in L6.3a; it is not the target architecture. The Angular/Rust/Tauri 2 reconstruction is accepted through L6.12. SQLite v7 stores local profiles, the shared six-type catalog, personal libraries, progress, ratings, shared and personal covers, external references and attribution. Open Library, TVmaze and Wikidata cover all six types in the shared discovery flow. The [accepted discovery group](l6-12-joint-acceptance.md) awaits integration into `main` before L6.13. Reconstruction preserves functional guarantees with approved local profiles without authentication. No experimental Java data migration is planned.
 
 ## Delivery
 
@@ -24,16 +24,16 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.7       | Completed                                   | [Personal tracking and ratings](l6-7-personal-tracking.md) ([#42](https://github.com/Syht/vault-app/issues/42)).                                 |
 | L6.8       | Completed                                   | [Shared and personal covers](l6-8-covers.md) ([#43](https://github.com/Syht/vault-app/issues/43)).                                               |
 | L6.9       | Completed                                   | [Dashboard](l6-9-dashboard.md) ([#44](https://github.com/Syht/vault-app/issues/44)). |
-| L6.10      | Technically and visually approved            | [Connectivity and r2 approved](l6-10-external-discovery-validation.md). Joint manual acceptance passed ([#45](https://github.com/Syht/vault-app/issues/45)). |
-| L6.11      | Technically and visually approved            | [TVmaze integration and validation](l6-11-tvmaze.md). Joint manual acceptance passed ([#46](https://github.com/Syht/vault-app/issues/46)). |
-| L6.12      | Joint manual acceptance passed        | [Wikidata integration and joint acceptance plan](l6-12-wikidata.md) ([#47](https://github.com/Syht/vault-app/issues/47)). |
+| L6.10      | Completed                                   | [Connectivity and r2 approved](l6-10-external-discovery-validation.md). Joint manual acceptance passed ([#45](https://github.com/Syht/vault-app/issues/45)). |
+| L6.11      | Completed                                   | [TVmaze integration and validation](l6-11-tvmaze.md). Joint manual acceptance passed ([#46](https://github.com/Syht/vault-app/issues/46)). |
+| L6.12      | Completed                                   | [Wikidata integration and joint acceptance plan](l6-12-wikidata.md) ([#47](https://github.com/Syht/vault-app/issues/47)). |
 | L6.13      | Not started                                 | Integrated parity validation on Windows, Linux and Android.                                                                                      |
 | L6.14      | Not started                                 | Port closure and integration.                                                                                                                    |
 | Lot 7      | Future                                      | New local features, portable exchange, backup and restoration, user configuration, UX and first desktop beta.                                    |
 | Lot 8      | Future                                      | Android adaptations and delivery.                                                                                                                |
 | Later lots | Future                                      | Advanced features and potentially connected operation, subject to separate design and approval.                                                  |
 
-L6.3a and L6.3b are separate commits; the first is deliberately not buildable and the second restores a runnable project. Only implemented routes become available during reconstruction. L6.2b specifies dependencies, acceptance and test traceability. Provider search must actually work on all three platforms; investigate the POC failure during L6.10. L6.13's Android parity gate does not imply Lot 8 delivery.
+L6.3a and L6.3b are separate commits; the first is deliberately not buildable and the second restores a runnable project. Only implemented routes become available during reconstruction. L6.2b specifies dependencies, acceptance and test traceability. L6.10 investigated the prototype failure, and the joint provider acceptance verified native discovery on all three platforms. L6.13's Android parity gate does not imply Lot 8 delivery.
 
 Portable exchange, backup, restoration and synchronization are excluded from Lot 6. Profiles are not authentication or a security boundary. Existing documented rules for shared catalog, personal tracking, provenance and covers remain applicable except for explicitly approved adaptations. Separate installations do not synchronize automatically. No destructive data or volume reset is automatic.
 
@@ -48,7 +48,7 @@ Portable exchange, backup, restoration and synchronization are excluded from Lot
 
 Each group is planned as one integration Pull Request. The next branch starts from updated `main`. The grouping may be revised with the owner if the actual work calls for it. The coordinator explicitly signals each merge point when reached, following [the Git workflow](../AGENTS.md#4-git-workflow).
 
-L6.10–L6.12 each receive technical verification and feasible native smoke checks during implementation. The joint acceptance passed all 42 owner checks on Windows, Linux/WSLg and physical Android, and the owner accepted [confirmation from a prepared preview](external-preview-confirmation.md) on all three platforms. Keep #45, #46 and #47 open pending validation of [search-results retention](external-search-retention.md). Integrate `feature/external-discovery` into `main` after acceptance and integration checks. Start L6.13 from the updated `main` and reuse still-applicable evidence.
+L6.10–L6.12 each receive technical verification and feasible native smoke checks during implementation. The joint acceptance passed all 42 owner checks on Windows, Linux/WSLg and physical Android, and the owner accepted [confirmation from a prepared preview](external-preview-confirmation.md) on all three platforms. The owner then passed all four targeted Windows checks for [search-results retention](external-search-retention.md). L6.10–L6.12 are complete. The [joint acceptance record](l6-12-joint-acceptance.md) consolidates the results. Integrate `feature/external-discovery` into `main` after acceptance and integration checks. Start L6.13 from the updated `main` and reuse still-applicable evidence.
 
 The first integration replaces the Java application on `main` with the native reconstruction. The historical tag remains the reference for the Java baseline. The candidate must include the L6.7 closure record and pass the project review and CI gates. Linux and Android manual acceptance remain separate from the desktop CI matrix. This integration is a source milestone and does not authorize release or distribution.
 

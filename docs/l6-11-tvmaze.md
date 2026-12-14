@@ -1,6 +1,6 @@
 # L6.11 — TVmaze discovery
 
-Status: **Technically and visually approved by the owner on 2026-12-14. Joint manual acceptance pending.** Tracking [#46](https://github.com/Syht/vault-app/issues/46). Follow the [porting plan](l6-2b-porting-plan.md#l611--tvmaze-integration) and extend the technically approved [L6.10 discovery flow](l6-10-external-discovery.md). The reference implementation is `TvmazeProvider` and `TvmazeProviderTest` in the read-only `legacy-java-v0.1.0` tag.
+Status: **Completed. Technical, visual and joint manual acceptance passed.** Tracking [#46](https://github.com/Syht/vault-app/issues/46). Follow the [porting plan](l6-2b-porting-plan.md#l611--tvmaze-integration) and extend the technically approved [L6.10 discovery flow](l6-10-external-discovery.md). The reference implementation is `TvmazeProvider` and `TvmazeProviderTest` in the read-only `legacy-java-v0.1.0` tag.
 
 The owner approved the generic Search online label, the mapping and conservative aired counts, the reliable end-date rule and a show-only fallback at the existing response cap. Counts are editable snapshots taken at import, and missing counts are an ordinary partial preview. The owner also approved typed IPC and per-field attribution, native-validated external source and license links, and minimal direct use of the locked `time` crate if needed. SQLite v7 keeps its fingerprint and existing databases.
 
@@ -29,7 +29,7 @@ Use the Legacy rule for counts. Exclude significant and insignificant specials a
 
 TVmaze licenses API data under CC BY-SA 4.0. Store the TVmaze credit, canonical show URL, the license code and modification state for each retained imported field. The shared Sources component opens the public show and license in the system browser. The narrow native command constructs a fixed, provider-specific HTTPS destination from a validated typed reference, which also works during a preview before any database write. Preserve grouped source values, identification-only references, and the edited marker. ShareAlike obligations must be considered when adapted data are later distributed, including future export or sharing. The current increment does not implement those workflows. [TVmaze licensing](https://www.tvmaze.com/api#licensing) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
-Use **Search online** for both supported types, with the selected provider visible next to the button, **TVmaze results** or **Open Library results** in the results heading, and named sources in review and details. Unavailable media types continue to offer local search and manual creation. Retain the r2 entry points, mobile grid, compact reuse and editable identity, differences on renewed confirmation, and stale-response guards. Provide an edition control only for explicit Open Library edition selection. A TVmaze result leads to series preview without an edition choice.
+Use **Search online** in the common discovery flow, with the selected provider visible next to the button, in the results heading and in sources. Retain the r2 entry points, mobile grid, compact reuse and editable identity, differences on renewed confirmation, and stale-response guards. Provide an edition control only for explicit Open Library edition selection. A TVmaze result leads to series preview without an edition choice.
 
 ## Contracts and persistence
 
@@ -47,7 +47,7 @@ Low-volume host samples returned HTTP 200 on 2026-12-14. Searching Severance ret
 4. On Windows and Linux/WSLg as available, build and run the packaged app, search a real TVmaze series, preview, confirm an import and verify offline sources after restart. Prefer Severance and an ended fixture such as Breaking Bad. Build and inspect the isolated Android APK. Run real device UI/IPC when a physical Android device is available. Record build-only, smoke and manual evidence separately.
 5. After L6.12, perform the owner-led joint real search, preview and confirmed import for all three providers on Windows, Linux/WSLg and physical Android. Keep provider issues open through the joint acceptance.
 
-The owner accepted the L6.11 implementation, visuals and technical evidence at `351bc2f`. The next L6.11 milestone is [joint manual acceptance](l6-12-wikidata.md#joint-manual-acceptance) after L6.12 on Windows, Linux/WSLg and physical Android. Issues #45 and #46 remain open through that session. Integration into `main` follows acceptance and integration checks, then L6.13 reuses applicable evidence.
+The owner accepted the L6.11 implementation, visuals and technical evidence at `351bc2f`. The owner subsequently passed [joint manual acceptance](l6-12-joint-acceptance.md) on Windows, Linux/WSLg and physical Android and accepted both shared refinements. Integration into `main` follows integration checks, then L6.13 reuses applicable evidence.
 
 ## Engineering evidence
 

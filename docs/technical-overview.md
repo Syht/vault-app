@@ -1,6 +1,6 @@
 # Vault Technical Overview
 
-> **Status:** L6.3a retired the historical application and prototype. The Angular/Rust/Tauri foundation, SQLite-backed local profiles and shared six-type catalog are complete through L6.5. [L6.6 personal libraries](l6-6-personal-libraries.md) are complete and accepted on Windows, Linux/WSLg and Android, including the final Android date-field correction. [L6.7 personal tracking and ratings](l6-7-personal-tracking.md), [L6.8 shared and personal covers](l6-8-covers.md), and the [L6.9 active-profile dashboard](l6-9-dashboard.md) are complete and accepted on Windows, Linux/WSLg and Android.
+> **Status:** The reconstruction is complete through L6.12. [Joint discovery and import acceptance](l6-12-joint-acceptance.md) passed on Windows, Linux/WSLg and physical Android. The third integration into `main` is pending.
 
 The [functional overview](functional-overview.md) defines product behavior. [L6.2a](l6-2a-target-architecture.md) is the authoritative approved target architecture and data model; [L6.2b](l6-2b-porting-plan.md) defines the reconstruction and validation plan. ADRs record the product, runtime and persistence decisions. The tag `legacy-java-v0.1.0` and the read-only `../vault-app-legacy` worktree preserve the historical source, contracts and tests.
 
@@ -10,4 +10,8 @@ The target uses Angular presentation, a Tauri 2 native boundary, Rust domain and
 
 [L6.9](l6-9-dashboard.md) adds a profile-scoped dashboard snapshot via native IPC and keeps the v6 schema.
 
-Experimental Java/PostgreSQL data will not be migrated. Lot 6 reconstructs functional parity and validates Windows, Linux and Android; it does not implement portable exchange, backup, restoration or synchronization. Lot 7 covers new local features and a desktop beta; Lot 8 covers Android adaptations and delivery. Connected operation remains future work and requires its own approved design.
+L6.10 introduced SQLite v7 for external references and field attribution. L6.11 and L6.12 added TVmaze and Wikidata while retaining the v7 schema and fingerprint. Existing incompatible files are reported and preserved.
+
+The Rust discovery service uses native HTTPS and typed IPC for provider search and preview. Complete search responses are cached for two minutes. Confirmation uses a verified 30-minute snapshot, with reference resolution, profile checks and writes performed in the SQLite transaction. See the [confirmation decision](external-preview-confirmation.md) and [search retention record](external-search-retention.md).
+
+Experimental Java/PostgreSQL data will not be migrated. Lot 6 reconstructs functional parity and validates Windows, Linux and Android; it does not implement portable exchange, backup, restoration or synchronization. Lot 7 covers new local features and a desktop beta; Lot 8 covers Android adaptations and delivery. Connected accounts and synchronization require a separate approved design.

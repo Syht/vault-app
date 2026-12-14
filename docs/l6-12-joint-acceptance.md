@@ -1,6 +1,6 @@
 # L6.12 — Joint provider acceptance
 
-**Owner result:** All 42 manual checks passed on Windows, Linux/WSLg and physical Android, covering the six media types, complementary scenarios, persistence and offline/reconnect cycles. A Wikidata cooldown could block confirmation after a successful preview. Issues #45, #46 and #47 remain open pending the decision on [confirmation from a prepared preview](external-preview-confirmation.md).
+**Owner result:** All 42 manual checks passed on Windows, Linux/WSLg and physical Android, covering the six media types, complementary scenarios, persistence and offline/reconnect cycles. The Wikidata cooldown finding was resolved by [confirmation from a prepared preview](external-preview-confirmation.md), accepted on all three platforms. The subsequent [search-results retention refinement](external-search-retention.md) passed all four targeted Windows checks. L6.10–L6.12 are accepted and ready for integration checks.
 
 Use the [L6.12 candidate and validation record](l6-12-wikidata.md) for all three platforms. Start with an isolated recipe database and two test profiles. Keep the candidate revision and platform, OS, WebView and device details in the acceptance record.
 
@@ -33,4 +33,4 @@ Run this cycle once per platform using any of the three providers. Disable outbo
 
 ## 3. Record
 
-For each import record the platform, query, selected provider ID, destination, observed fields and pass/fail. For any discrepancy include the visible feedback and whether local actions remained available. Keep the three tracking issues open until owner acceptance. Integration and L6.13 follow in the order defined by the [porting plan](l6-2b-porting-plan.md).
+For each import record the platform, query, selected provider ID, destination, observed fields and pass/fail. For any discrepancy include the visible feedback and whether local actions remained available. The acceptance gates for the three tracking issues have been met. Integration and L6.13 follow in the order defined by the [porting plan](l6-2b-porting-plan.md).

@@ -1,6 +1,6 @@
 # Vault – Functional Overview
 
-> **Status:** Functional overview through [L6.9](l6-9-dashboard.md), accepted on Windows, Linux/WSLg and Android. Vault provides local profiles, a shared catalog, personal libraries with progress and ratings, and manually selected shared and personal covers. Dashboard is the active profile’s home. External provider discovery remains future behavior. See the [roadmap](roadmap.md) and [target architecture](l6-2a-target-architecture.md).
+> **Status:** Functional overview through L6.12. Vault provides local profiles, a shared catalog, personal libraries with progress and ratings, manually selected covers and an active-profile dashboard. External discovery and import are implemented for all six media types and [accepted on Windows, Linux/WSLg and physical Android](l6-12-joint-acceptance.md). See the [roadmap](roadmap.md) and [target architecture](l6-2a-target-architecture.md).
 
 ## 1. Product Vision
 
@@ -123,29 +123,19 @@ My collection shows the active profile’s total and distributions by consumptio
 
 ## 3. Work Discovery and Addition
 
-**Java baseline and target discovery behavior:** External search is voluntary; local search remains independent. Results are transient until confirmation. Users can edit metadata before and after import, use imported works offline, and missing covers never block import. Existing works are not silently overwritten, metadata is not automatically refreshed, and external ratings do not enter Vault averages. External identifiers and provenance are preserved; a matching reference differs from a source actually used. Open Library supplies books, TVmaze supplies series, and Wikidata supplies anime, manga, comics and movies. See the [provider assessment](external-metadata-providers.md).
+**Delivered discovery behavior:** External search is voluntary; local search remains independent. Results are transient until confirmation. Users can edit metadata before and after import, use imported works offline, and missing covers never block import. Existing works are not silently overwritten, metadata is not automatically refreshed, and external ratings do not enter Vault averages. External identifiers and provenance are preserved; a matching reference differs from a source actually used. Open Library supplies books, TVmaze supplies series, and Wikidata supplies anime, manga, comics and movies. See the [provider assessment](external-metadata-providers.md).
 
-In L6.6, **New work** in Catalog and **Add a work** in My library open the same manual form directly. Catalog remains the place to search for existing works, which can be added from its results or from work details. The same buttons will become entry points for shared provider discovery and preview. The entry point sets the destination: the shared catalog, or the shared catalog and the active personal library in a single transaction.
-
-The application should support both external discovery and manual creation.
+Dashboard, My library and Catalog open shared discovery with local search and immediate manual creation. The entry point sets the destination as the shared catalog alone or the catalog and active library in one transaction. Repeating the same online search keeps previous results visible during loading or a provider failure. A [verified preview](external-preview-confirmation.md) can be confirmed for 30 minutes without provider access. An unavailable preview can be refreshed explicitly while retaining edits.
 
 ### 3.1. External Sources
 
 Vault should allow users to search the local catalog whether or not an Internet connection is available. If a work is found locally, the user can add it to their personal library by reusing the existing catalog entry, unless it is already in that user's library.
 
-When an Internet connection is available, Vault may also query one or more external services to help users discover works and retrieve their information.
-
-These services are intended to facilitate the addition process, not to become a mandatory dependency of the application.
-
-Depending on the media type, different external providers may be used. There is currently no assumption that a single service can cover every supported type of media.
+With Internet access, **Search online** queries the provider for the selected media type. Local search and manual creation remain available independently.
 
 When a user searches for a work, Vault can present matching local catalog entries and, when online, results from relevant external sources. The application should make clear whether a local work is already in the current user's library or is only present in the shared catalog.
 
-The user should be able to select a result and use the retrieved information to facilitate the addition process.
-
-For example, information retrieved from an external API could automatically populate the fields of the manual work creation form, reducing the amount of information the user needs to enter.
-
-The user should remain in control of the addition process.
+Selecting an online result opens a preview with the available fields prefilled. The user can edit those fields and choose when to confirm.
 
 #### External data persistence
 
@@ -155,7 +145,7 @@ A result from an external source is transient until the user confirms the select
 
 If the same work is already present in the local catalog, Vault should reuse the existing entry.
 
-The approved port uses Open Library, TVmaze and Wikidata; provider mappings, terms and rights must be verified during their respective increments.
+The provider mappings and attribution rules are recorded for [Open Library](l6-10-external-discovery.md), [TVmaze](l6-11-tvmaze.md) and [Wikidata](l6-12-wikidata.md).
 
 ### 3.2. Manual Work Creation
 
@@ -289,7 +279,7 @@ It must not depend on a remote application server or a permanently available ext
 
 Each application installation manages its own local data.
 
-The application stores local profiles, the shared catalog and personal library associations in embedded SQLite. Progress and ratings are stored on each personal library association. The L6.8 schema v6 stores normalized JPEG covers in SQLite, keyed by catalog work or personal library entry. Catalog counts and durations are optional non-negative integers. Film budget and box-office amounts are optional non-negative decimals, stored as exact cents with the established rounding and bounds. Zero remains distinct from an absent value. These catalog fields are separate from personal progress, which uses strictly positive positions.
+The application stores local profiles, the shared catalog and personal library associations in embedded SQLite. Progress and ratings are stored on each personal library association. The current SQLite v7 schema stores external references and field attribution. It retains the normalized JPEG cover storage introduced in L6.8, keyed by catalog work or personal library entry. Catalog counts and durations are optional non-negative integers. Film budget and box-office amounts are optional non-negative decimals, stored as exact cents with the established rounding and bounds. Zero remains distinct from an absent value. These catalog fields are separate from personal progress, which uses strictly positive positions.
 
 ### 6.2. Local Data Persistence
 
@@ -323,9 +313,7 @@ When offline, users should still be able to:
 - Modify information associated with locally stored works.
 - Remove a work from their personal library.
 
-External discovery services will naturally be unavailable without an Internet connection.
-
-However, their unavailability must not prevent users from managing the information already stored locally or manually adding new works.
+Fetching new provider data requires Internet access. Users can still manage local data, add works manually, and confirm a previously verified preview while it remains valid.
 
 ### 6.4. External Services Are Optional
 
@@ -393,7 +381,7 @@ These examples describe expected user-visible behavior without prescribing how V
 
 ### Adding a work from an external source
 
-When online, a user searches external sources and selects a result. The retrieved information can prefill the work description. On confirmation, Vault creates or reuses the shared entry. When the search started in My library, confirmation also adds it to the active profile's library.
+When online, a user searches external sources and selects a result. The verified facts prefill an editable preview. On confirmation, Vault creates or reuses the shared entry. When the search started from Dashboard or My library, confirmation also adds it to the active profile's library.
 
 ### Adding a work manually while offline
 

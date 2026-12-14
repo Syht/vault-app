@@ -2,7 +2,7 @@
 
 The [approved design](l6-10-external-discovery.md) and [tracking issue #45](https://github.com/Syht/vault-app/issues/45) cover book discovery and import. The [Phase 1 record](l6-10-connectivity-validation.md#owner-acceptance) contains the separate connectivity acceptance.
 
-The owner approved the r2 interface and technical validation record. Further visual iteration is outside this increment's current scope. Issue #45 stays open until the joint manual provider acceptance after L6.12.
+The owner approved the r2 interface and technical validation record. Open Library subsequently passed the [joint provider acceptance](l6-12-joint-acceptance.md) on Windows, Linux/WSLg and physical Android, including the accepted local confirmation and search retention refinements. The Windows steps below retain the original L6.10 artifact context.
 
 ## Windows acceptance
 
@@ -16,7 +16,7 @@ From the repository, launch the current acceptance executable under `.agent/arti
 4. Disconnect the machine from the network and open an imported book. Check that its sources are readable. Attempt an Open Library search and check the error, then use **Create manually** and confirm that the title and type were kept. Reconnect and verify Open Library search again.
 5. In each of the three entry points, check immediate access to **Create manually**, readability at narrow widths, and no external action for a type without a provider. Check cancellation before confirmation and a profile switch while preparing an addition.
 
-The owner verifies real search, preview and confirmed import on Windows, Linux/WSLg and physical Android in the joint provider session after L6.12.
+The [joint acceptance record](l6-12-joint-acceptance.md) confirms real search, preview and confirmed import on all three platforms.
 
 ## Windows r2 refinements
 
