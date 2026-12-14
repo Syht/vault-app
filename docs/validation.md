@@ -42,7 +42,7 @@ The isolated Android ARM64 debug APK passed signature and ABI checks. Its manife
 
 The standard Windows x64 native build and the isolated acceptance build passed. The isolated executable initialized a v7 database that passed integrity and foreign-key checks after shutdown. The local Angular suite passed all 94 tests.
 
-The Windows WebView2 library, Dashboard and binary cover IPC suites passed with isolated v7 data. The library runner now opens the loaded library card in the same poll that identifies it, avoiding a race during navigation. Interactive cover selection remains a manual check because UI Automation could not open the picker on the validation desktop.
+The Windows WebView2 library, Dashboard and binary cover IPC suites passed with isolated v7 data. The library runner now opens the loaded library card in the same poll that identifies it, avoiding a race during navigation. Interactive cover selection was assigned to the owner because UI Automation could not open the picker on the validation desktop.
 
 | Standalone acceptance artifact | SHA-256 |
 | --- | --- |
@@ -66,7 +66,13 @@ npm --prefix frontend run tauri -- android init --ci --skip-targets-install --co
 npm --prefix frontend run tauri -- android build --debug --apk --target aarch64 --features connectivity-probe --config tauri.connectivity-probe.conf.json
 ```
 
-## Final L6.13 manual checks
+## Owner acceptance L6.13
+
+The owner accepted the final standalone candidate and reported 15 of 15 manual controls passed. Windows native picker passed 2/2. Physical Android profiles and native interactions passed 6/6. Android offline confirmation, persistence and reconnect passed 7/7. This completes the native picker coverage that Windows UI Automation could not provide.
+
+The published revision `1aca3fbd3493fa101c2ad31828f369d6c46aedb0` passed both Windows and Ubuntu Foundation jobs, including Angular tests and native builds. [Foundation run](https://github.com/Syht/vault-app/actions/runs/49415608473) · [L6.13 tracking](https://github.com/Syht/vault-app/issues/19)
+
+## Reusable L6.13 manual checks
 
 Use the isolated final artifacts and record the artifact SHA-256, OS or Android version, WebView version and each result. Start with disposable profiles and data. Launch the Windows executable from a disposable folder. Copy the Linux executable to a disposable directory in WSL, set its executable bit and launch it under WSLg. Install the Android APK on the physical device as a separate application.
 
@@ -75,3 +81,13 @@ Use the isolated final artifacts and record the artifact SHA-256, OS or Android 
 3. **Windows picker.** Open the cover picker on the final Windows executable, cancel once, select a JPEG or PNG and verify the result after reopening. Reuse the accepted Linux/WSLg and Windows provider journeys and visual coverage for the equivalent application behavior.
 
 Record each affected check again after a fix. Data loss, cross-profile changes, incorrect identity or provenance and failure of core local offline behavior block acceptance. A missing device or provider result leaves the corresponding check pending. The 42 provider checks and follow-up recipes remain evidence for unchanged behavior.
+
+## Lot 6 integration review
+
+The standalone project builds from the Angular, Rust and Tauri workspace with bundled SQLite and the documented platform prerequisites. The native application starts with local storage and requires no backend service. The integrated acceptance preserves profile isolation and transactional catalog reuse, title identity and literal search, deletion protection, tracking and exact rating averages, cover precedence, Dashboard, offline operation and provider provenance. The native boundary continues to use typed IPC, scoped permissions and structured errors. SQLite v7 keeps the schema fingerprint and refusal of incompatible data.
+
+The independent review of `1aca3fb` against `main` at `e7d6f0c` approved the integration scope. Executable normalizer code and fixture literals match after private symbol renames. Application configuration, schema, IPC, permissions and dependency locks match the reviewed baseline. The L6.13 evidence applies to this documentation-only closure.
+
+The Windows UI Automation picker limitation is covered by the owner's manual pass. Linux evidence covers WSLg and Android evidence covers the signed debug ARM64 APK on physical hardware. Native Linux desktop and Wayland qualification, desktop beta distribution and Android release delivery are future work. The approved identity rule can reuse identical undated titles of the same type. Revisiting that rule is tracked in [#34](https://github.com/Syht/vault-app/issues/34). Ongoing confidentiality validation of IPC and diagnostics remains tracked in [#17](https://github.com/Syht/vault-app/issues/17).
+
+The locked Cargo and npm audit scans reported no known vulnerabilities. RustSec flagged transitive `chrono 0.4.46` as unmaintained, with no fixed version available. The pending Dependabot proposals for `tslib`, `rusqlite` and TypeScript remain separate changes requiring their own validation. [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) · [tslib #50](https://github.com/Syht/vault-app/pull/50) · [rusqlite #51](https://github.com/Syht/vault-app/pull/51) · [TypeScript #52](https://github.com/Syht/vault-app/pull/52)

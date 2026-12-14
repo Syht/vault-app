@@ -1,20 +1,26 @@
 # Vault roadmap
 
-The [functional overview](functional-overview.md), [technical architecture](technical-overview.md) and [validation record](validation.md) describe the current application and its acceptance evidence. The roadmap tracks delivery scope. GitHub issues track individual changes.
+The [functional overview](functional-overview.md), [technical architecture](technical-overview.md) and [validation record](validation.md) describe the application delivered in Lot 6. GitHub issues track individual changes and milestones track delivery.
 
-| Stage | Status | Scope |
-| --- | --- | --- |
-| Lots 1–5 | Closed | Completed milestones. |
-| L6.0–L6.6 | Completed | Native foundation, SQLite, local profiles, shared catalog and personal libraries. [Integration #49](https://github.com/Syht/vault-app/pull/49) |
-| L6.7 | Completed | Personal tracking and ratings. [#42](https://github.com/Syht/vault-app/issues/42) · [Integration #49](https://github.com/Syht/vault-app/pull/49) |
-| L6.8–L6.9 | Completed | Shared and personal covers and Dashboard. [#43](https://github.com/Syht/vault-app/issues/43) · [#44](https://github.com/Syht/vault-app/issues/44) · [Integration #53](https://github.com/Syht/vault-app/pull/53) |
-| L6.10–L6.12 | Completed | Shared discovery, native HTTPS, Open Library, TVmaze and Wikidata. [#45](https://github.com/Syht/vault-app/issues/45) · [#46](https://github.com/Syht/vault-app/issues/46) · [#47](https://github.com/Syht/vault-app/issues/47) · [Integration #54](https://github.com/Syht/vault-app/pull/54) |
-| L6.13 | Final acceptance pending | Integrated technical baseline established on `feature/multiplatform-integration`. Final owner recipe covers the consolidated candidate on Windows, Linux/WSLg and physical Android. |
-| L6.14 | Not started | Close Lot 6 after final acceptance. Resolve or explicitly accept remaining findings, reconcile validation and obtain independent review before integration. |
-| Lot 7 | Future | Portable exchange, local backup and restoration, configuration and UX refinements including desktop window activation, and the first desktop beta. |
-| Lot 8 | Future | Android-specific adaptations and delivery. |
-| Later lots | Future | Advanced features and potentially connected operation, subject to separate design and approval. |
+## Lot 7 — Local features and desktop beta
 
-L6.13 and L6.14 share `feature/multiplatform-integration` and one integration PR into `main`. Integration requires owner approval and applicable CI. Source integration and platform acceptance do not grant publication approval.
+[Lot 7 milestone](https://github.com/Syht/vault-app/milestone/8)
 
-Separate installations own independent local data. Connected operation and synchronization require a separate design. See [#32](https://github.com/Syht/vault-app/issues/32).
+| Planned scope | Outcome |
+| --- | --- |
+| Portable exchange, local backup and restoration | Define the portable data format, recovery procedures and compatibility checks. Review the recovery and desktop release requirements in [#16](https://github.com/Syht/vault-app/issues/16). |
+| Desktop configuration and UX | Refine configuration, automatically activate the existing window on second launch, and address targeted alignment and spacing in [#29](https://github.com/Syht/vault-app/issues/29). |
+| First desktop beta | Define packaging, release qualification and distribution for the supported desktop environments. |
+
+## Later delivery
+
+- [Lot 8](https://github.com/Syht/vault-app/milestone/7) covers Android adaptations, packaging and delivery. [#20](https://github.com/Syht/vault-app/issues/20)
+- [Future milestones](https://github.com/Syht/vault-app/milestone/9) include verified-rights provider artwork and potential connected operation, subject to separate design and approval. Independent installations retain their own data. [#33](https://github.com/Syht/vault-app/issues/33) · [#32](https://github.com/Syht/vault-app/issues/32)
+
+## Lot 6 integration
+
+The native foundation, catalog and personal workflows went through [PR #49](https://github.com/Syht/vault-app/pull/49). Covers and Dashboard went through [PR #53](https://github.com/Syht/vault-app/pull/53). External discovery went through [PR #54](https://github.com/Syht/vault-app/pull/54).
+
+The owner accepted the final standalone candidate in L6.13. [#19](https://github.com/Syht/vault-app/issues/19) · [Acceptance evidence](validation.md#owner-acceptance-l613)
+
+L6.14 prepares final integration of the standalone cleanup and acceptance record into `main`. Owner approval is pending for [#48](https://github.com/Syht/vault-app/issues/48) and the integration PR. [Lot 6 milestone](https://github.com/Syht/vault-app/milestone/6)
