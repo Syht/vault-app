@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-run-connectivity-probe"
+description = "Allow the packaged diagnostic page to run its fixed Open Library HTTPS request."
+commands.allow = ["run_connectivity_probe"]

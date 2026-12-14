@@ -12,6 +12,7 @@ npm run screenshots -- library
 npm run screenshots -- tracking
 npm run screenshots -- covers
 npm run screenshots -- dashboard
+npm run screenshots -- discovery
 ```
 
 `npm run screenshots` runs the catalog and profiles suites and writes their captures to the ignored `.agent/screenshots/l6-5/` directory. The script serves the current `dist/vault-app/browser` build locally; rebuild after changes. To use an alternate existing browser build, set `VAULT_SCREENSHOT_ASSETS` to its path (relative to `frontend` or absolute).
@@ -23,5 +24,7 @@ The `tracking` suite writes to `.agent/screenshots/l6-7/r3/`. It captures the Ca
 The `covers` suite writes to `.agent/screenshots/l6-8/r3/`. It generates original JPEG landscapes in portrait, square and landscape formats and captures the catalog, library, detail and both creation forms.
 
 The `dashboard` suite writes to `.agent/screenshots/l6-9/r3/`. It captures an empty library, a collection without in-progress works and dashboards with two or many in-progress works and original fixture artwork, at standard desktop, wide desktop and mobile widths in both themes. It checks the number of cards, resize limits, contiguous request deduplication and exact filter links.
+
+The `discovery` suite writes to `.agent/screenshots/l6-11/r1/`. It captures independent local and online results, Open Library edition selection, book and series import reviews, compact reuse and saved sources on desktop and mobile in both themes. The TVmaze scenes exercise both available and missing aired counts, attribution after editing, and requests to open the source and license. These flows use simulated IPC.
 
 The fixtures deliberately simulate Tauri IPC and supply demonstration data. These browser screenshots do not validate native runtime, SQLite, or actual IPC serialization. No browser binaries or screenshots belong in version control. Vitest remains the frontend unit and component test runner.

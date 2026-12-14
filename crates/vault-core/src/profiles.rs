@@ -22,6 +22,10 @@ use crate::catalog::{
     Media, MediaInput, TrackingChange,
 };
 use crate::covers::{CoverChange, CoverScope, PreparedCover};
+use crate::discovery::{
+    ExternalConfirmation, ExternalConfirmationResult, ExternalDestination, ExternalError,
+    ExternalPreview, ExternalSource, PreviewLease, VerifiedPreview,
+};
 
 use store::{Mutation, Store};
 
@@ -103,6 +107,19 @@ enum Job {
     },
     ListCatalog(CatalogQuery, CatalogReply<CatalogPage>),
     GetMedia(String, CatalogReply<Media>),
+    ListExternalSources(String, CatalogReply<Vec<ExternalSource>>),
+    ResolveExternal(
+        Box<VerifiedPreview>,
+        ExternalDestination,
+        ExternalReply<ExternalPreview>,
+    ),
+    ConfirmExternal(
+        Box<ExternalConfirmation>,
+        Box<VerifiedPreview>,
+        Option<(CoverScope, PreparedCover)>,
+        Option<PreviewLease>,
+        ExternalReply<ExternalConfirmationResult>,
+    ),
     SaveMedia(
         Option<String>,
         Box<MediaInput>,
@@ -134,6 +151,7 @@ enum Job {
 }
 
 type CatalogReply<T> = oneshot::Sender<Result<T, CatalogError>>;
+type ExternalReply<T> = oneshot::Sender<Result<T, ExternalError>>;
 
 impl Job {
     fn execute(self, store: &mut Store) {
@@ -159,6 +177,39 @@ impl Job {
             }
             Self::GetMedia(id, reply) => {
                 let _ = reply.send(catalog::get(&mut store.connection, &id));
+            }
+            Self::ListExternalSources(id, reply) => {
+                let _ = reply.send(catalog::external::list_sources(&mut store.connection, &id));
+            }
+            Self::ResolveExternal(verified, destination, reply) => {
+                let _ = reply.send(store.with_external_destination(
+                    &destination,
+                    None,
+                    TransactionBehavior::Deferred,
+                    |transaction, profile| {
+                        catalog::external::preview(transaction, profile, *verified)
+                    },
+                ));
+            }
+            Self::ConfirmExternal(request, verified, cover, lease, reply) => {
+                let destination = request.destination.clone();
+                let cover_context = request.cover_context.clone();
+                let result = store.with_external_destination(
+                    &destination,
+                    cover.as_ref().map(|_| cover_context.as_ref()),
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| {
+                        catalog::external::confirm(transaction, profile, *request, *verified, cover)
+                    },
+                );
+                if let Some(lease) = lease {
+                    if matches!(result, Ok(ExternalConfirmationResult::Saved { .. })) {
+                        lease.consume();
+                    } else {
+                        drop(lease);
+                    }
+                }
+                let _ = reply.send(result);
             }
             Self::SaveMedia(id, input, cover, expected, reply) => {
                 let validate_context = store.cover_context_validator(expected);
@@ -348,6 +399,47 @@ impl Profiles {
         self.catalog_request(|reply| Job::GetMedia(id, reply)).await
     }
 
+    pub async fn list_external_sources(
+        &self,
+        id: String,
+    ) -> Result<Vec<ExternalSource>, CatalogError> {
+        self.catalog_request(|reply| Job::ListExternalSources(id, reply))
+            .await
+    }
+
+    pub(crate) async fn resolve_external(
+        &self,
+        verified: VerifiedPreview,
+        destination: ExternalDestination,
+    ) -> Result<ExternalPreview, ExternalError> {
+        self.catalog_request(|reply| Job::ResolveExternal(Box::new(verified), destination, reply))
+            .await
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn confirm_external(
+        &self,
+        request: ExternalConfirmation,
+        verified: VerifiedPreview,
+        cover: Option<(CoverScope, PreparedCover)>,
+    ) -> Result<ExternalConfirmationResult, ExternalError> {
+        self.confirm_prepared_external(request, verified, cover, None)
+            .await
+    }
+
+    pub(crate) async fn confirm_prepared_external(
+        &self,
+        request: ExternalConfirmation,
+        verified: VerifiedPreview,
+        cover: Option<(CoverScope, PreparedCover)>,
+        lease: Option<PreviewLease>,
+    ) -> Result<ExternalConfirmationResult, ExternalError> {
+        self.catalog_request(|reply| {
+            Job::ConfirmExternal(Box::new(request), Box::new(verified), cover, lease, reply)
+        })
+        .await
+    }
+
     pub async fn create_media(&self, input: MediaInput) -> Result<Media, CatalogError> {
         self.catalog_request(|reply| {
             Job::SaveMedia(None, Box::new(input), CoverChange::Keep, None, reply)
@@ -497,10 +589,10 @@ impl Profiles {
         Ok(result)
     }
 
-    async fn catalog_request<T>(
+    async fn catalog_request<T, E: From<ProfileError>>(
         &self,
-        build_job: impl FnOnce(CatalogReply<T>) -> Job,
-    ) -> Result<T, CatalogError> {
+        build_job: impl FnOnce(oneshot::Sender<Result<T, E>>) -> Job,
+    ) -> Result<T, E> {
         let (reply, result) = oneshot::channel();
         self.admit(build_job(reply))?;
         result.await.map_err(|_| ProfileError::Internal)?

@@ -132,3 +132,27 @@ CREATE TABLE personal_cover (
     height INTEGER NOT NULL CHECK (height BETWEEN 1 AND 1200),
     jpeg BLOB NOT NULL CHECK (length(jpeg) BETWEEN 1 AND 512000)
 ) STRICT;
+
+CREATE TABLE external_reference (
+    id INTEGER PRIMARY KEY,
+    media_id BLOB NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL CHECK (length(provider) > 0),
+    namespace TEXT NOT NULL CHECK (length(namespace) > 0),
+    external_id TEXT NOT NULL CHECK (length(external_id) > 0),
+    granularity TEXT NOT NULL CHECK (granularity IN ('work', 'edition')),
+    canonical_url TEXT NOT NULL CHECK (length(canonical_url) > 0),
+    verified_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (provider, namespace, external_id)
+) STRICT;
+
+CREATE INDEX external_reference_by_media ON external_reference (media_id);
+
+CREATE TABLE field_attribution (
+    reference_id INTEGER NOT NULL REFERENCES external_reference(id) ON DELETE CASCADE,
+    field_code TEXT NOT NULL CHECK (length(field_code) > 0),
+    source_url TEXT NOT NULL CHECK (length(source_url) > 0),
+    rights_policy TEXT NOT NULL CHECK (length(rights_policy) > 0),
+    credit TEXT NOT NULL CHECK (length(credit) > 0),
+    modified INTEGER NOT NULL DEFAULT 0 CHECK (modified IN (0, 1)),
+    PRIMARY KEY (reference_id, field_code)
+) STRICT;

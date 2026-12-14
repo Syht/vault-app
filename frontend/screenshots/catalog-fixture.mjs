@@ -1,4 +1,9 @@
-export function initializeFixture({ tracking = false, covers = [], dashboard = null } = {}) {
+export function initializeFixture({
+  tracking = false,
+  covers = [],
+  dashboard = null,
+  discovery = false,
+} = {}) {
   const profiles = ['Camille Martin', 'Alex Morgan'].map((name, index) => ({
     name,
     id: '00000000-0000-4000-8000-00000000000' + (index + 1),
@@ -230,9 +235,248 @@ export function initializeFixture({ tracking = false, covers = [], dashboard = n
     )
       throw { code: 'stale_context' };
   };
+  const sourceRecords = new Map();
+  const dune = structuredClone(works[0]);
+  dune.id = '00000000-0000-4000-8000-000000000910';
+  dune.input.title = 'Dune';
+  dune.input.release_date = '1965-08-01';
+  dune.input.details.author = 'Frank Herbert';
+  if (discovery) {
+    works.push(dune);
+    const shared = covers.find((cover) => cover.id === works[0].id && cover.scope === 'shared');
+    if (shared) covers.push({ ...shared, id: dune.id });
+  }
+  const books = [
+    ['OL89357W', 'Dune', 1965, null],
+    ['OL2036654W', 'Dune Messiah', 1969, 'OL27071040M'],
+  ].map(([external_id, title, first_publish_year, edition]) => ({
+    reference: { external_id, provider: 'open_library', namespace: 'work' },
+    title,
+    first_publish_year,
+    authors: ['Frank Herbert'],
+    network: null,
+    suggested_edition: edition
+      ? { external_id: edition, title: 'Ace paperback', language: 'eng' }
+      : null,
+  }));
+  const series = [
+    { external_id: '169', title: 'Breaking Bad', first_publish_year: 2008, network: 'AMC' },
+    { external_id: '83', title: 'The Simpsons', first_publish_year: 1989, network: 'FOX' },
+  ].map(({ external_id, ...facts }) => ({
+    ...facts,
+    reference: { external_id, provider: 'tvmaze', namespace: 'show' },
+    authors: [],
+    suggested_edition: null,
+  }));
+  const wikidataEntries = {
+    FILM: [
+      [
+        'Q475693',
+        'Oldboy',
+        '2003-11-21',
+        { director: 'Park Chan-wook', duration: 120, saga: null },
+      ],
+      ['Q1529637', 'Oldboy', '2013-11-27', { director: 'Spike Lee', duration: 104, saga: null }],
+    ],
+    ANIME: [
+      [
+        'Q115792176',
+        'Frieren',
+        '2023-09-29',
+        { studio: 'Madhouse', episodes_count: 28, adapted_from: 'MANGA' },
+      ],
+    ],
+    MANGA: [
+      [
+        'Q18558978',
+        'Berserk',
+        '1989-08-25',
+        {
+          mangaka: 'Kentaro Miura',
+          illustrator: null,
+          chapters_count: null,
+          volume_count: null,
+          demographic: 'SEINEN',
+        },
+      ],
+    ],
+    COMICS: [
+      [
+        'Q2261631',
+        'La Foire aux immortels',
+        '1980-01-01',
+        {
+          scenarist: 'Enki Bilal',
+          illustrator: 'Enki Bilal',
+          colorist: null,
+          publisher: null,
+          volume_count: null,
+        },
+      ],
+    ],
+  };
+  const candidates = {
+    BOOK: books,
+    SERIES: series,
+    ...Object.fromEntries(
+      Object.entries(wikidataEntries).map(([type, entries]) => [
+        type,
+        entries.map(([external_id, title, releaseDate, details]) => ({
+          reference: { external_id, provider: 'wikidata', namespace: 'item' },
+          title,
+          first_publish_year: Number(releaseDate.slice(0, 4)),
+          authors: [Object.values(details)[0]],
+          network: null,
+          suggested_edition: null,
+        })),
+      ]),
+    ),
+  };
+  const source = (reference, fields) => {
+    const tvmaze = reference.provider === 'tvmaze';
+    const wikidata = reference.provider === 'wikidata';
+    const path = reference.namespace === 'work' ? 'works' : 'books';
+    const canonical_url = tvmaze
+      ? `https://www.tvmaze.com/shows/${reference.external_id}`
+      : wikidata
+        ? `https://www.wikidata.org/wiki/${reference.external_id}`
+        : `https://openlibrary.org/${path}/${reference.external_id}`;
+    return {
+      reference,
+      canonical_url,
+      verified_at: '2026-12-14T08:30:00Z',
+      attributions: fields.map((field) => ({
+        field,
+        source_url: canonical_url,
+        rights_policy: tvmaze
+          ? 'CC-BY-SA-4.0'
+          : wikidata
+            ? 'CC0-1.0'
+            : 'LicenseRef-OpenLibrary-Factual-Metadata',
+        credit: tvmaze ? 'TVmaze' : wikidata ? 'Wikidata' : 'Open Library',
+        modified: false,
+      })),
+    };
+  };
+  const preview = ({ media_type, reference, edition_id, destination }) => {
+    if (destination.kind === 'library') checkProfile(destination.expected);
+    const candidate = (candidates[media_type] ?? []).find(
+      ({ reference: ref }) =>
+        ref.provider === reference.provider && ref.external_id === reference.external_id,
+    );
+    if (!candidate) throw { code: 'external_not_found' };
+    if (reference.provider === 'wikidata') {
+      if (edition_id) throw { code: 'external_invalid_edition' };
+      const [, title, release_date, details] = wikidataEntries[media_type].find(
+        ([id]) => id === reference.external_id,
+      );
+      const fields = Object.keys(details).filter((key) => details[key] !== null);
+      return {
+        reference,
+        edition_id: null,
+        revision: 'simulated-wikidata-revision',
+        preview_token: 'simulated-wikidata-token',
+        offered: {
+          title,
+          release_date,
+          end_date: null,
+          release_state: null,
+          genres: [],
+          details: { media_type, ...details },
+        },
+        first_publish_year: candidate.first_publish_year,
+        sources: [source(reference, ['title', 'release_date', ...fields])],
+        resolution: { target: null, new_references: [reference] },
+      };
+    }
+    if (media_type === 'SERIES') {
+      if (edition_id) throw { code: 'external_invalid_edition' };
+      const completed = reference.external_id === '169';
+      const sources = [
+        source(reference, [
+          'title',
+          'release_date',
+          ...(completed ? ['end_date'] : []),
+          'release_state',
+          'genres',
+          'network',
+          ...(completed ? ['seasons_count', 'episodes_count'] : []),
+        ]),
+      ];
+      return {
+        reference,
+        edition_id: null,
+        revision: 'simulated-tvmaze-revision',
+        preview_token: 'simulated-tvmaze-token',
+        offered: {
+          title: candidate.title,
+          release_date: completed ? '2008-01-20' : '1989-12-17',
+          end_date: completed ? '2013-09-29' : null,
+          release_state: completed ? 'COMPLETE' : 'ONGOING',
+          genres: completed ? ['DRAMA', 'THRILLER'] : ['COMEDY'],
+          details: {
+            media_type,
+            network: candidate.network,
+            seasons_count: completed ? 5 : null,
+            episodes_count: completed ? 62 : null,
+          },
+        },
+        first_publish_year: candidate.first_publish_year,
+        sources,
+        resolution: { target: null, new_references: [reference] },
+      };
+    }
+    const sources = [source(candidate.reference, ['title', 'author'])];
+    if (edition_id) {
+      if (edition_id !== candidate.suggested_edition?.external_id)
+        throw { code: 'external_invalid_edition' };
+      sources.push(
+        source({ ...reference, namespace: 'edition', external_id: edition_id }, [
+          'edition',
+          'page_count',
+        ]),
+      );
+    }
+    return {
+      reference,
+      edition_id,
+      revision: 'simulated-open-library-revision',
+      preview_token: 'simulated-open-library-token',
+      offered: {
+        title: candidate.title,
+        release_date: null,
+        end_date: null,
+        release_state: null,
+        genres: [],
+        details: {
+          media_type,
+          author: candidate.authors[0],
+          edition: edition_id ? candidate.suggested_edition.title : null,
+          page_count: edition_id ? 352 : null,
+        },
+      },
+      first_publish_year: candidate.first_publish_year,
+      sources,
+      resolution: {
+        target:
+          candidate.title === dune.input.title
+            ? {
+                id: dune.id,
+                title: dune.input.title,
+                in_my_library: membership.has(dune.id),
+                release_date: dune.input.release_date,
+                details: dune.input.details,
+                shared_cover: withLibrary(dune).shared_cover,
+              }
+            : null,
+        new_references: sources.map((item) => item.reference),
+      },
+    };
+  };
   const unexpected = [];
   globalThis.fixtureUnexpected = unexpected;
   globalThis.fixtureCoverWrites = [];
+  globalThis.fixtureExternalLinks = [];
   globalThis.isTauri = true;
   globalThis.__TAURI_INTERNALS__ = {
     async invoke(command, args) {
@@ -315,6 +559,77 @@ export function initializeFixture({ tracking = false, covers = [], dashboard = n
           const work = works.find(({ id }) => id === args.request.id);
           if (!work) throw { code: 'missing_media' };
           return structuredClone(withLibrary(work));
+        }
+        case 'list_external_sources':
+          return structuredClone(sourceRecords.get(args.request.id) ?? []);
+        case 'search_external': {
+          if (!discovery) throw new Error('Discovery fixture is disabled');
+          if (globalThis.fixtureHoldOnlineSearch) {
+            globalThis.fixtureHoldOnlineSearch = false;
+            await new Promise((_, reject) => {
+              globalThis.fixtureRejectOnlineSearch = () =>
+                reject({
+                  code: 'external_network',
+                  category: 'rate_limited',
+                  retry_after_ms: 28000,
+                });
+            });
+          }
+          const query = args.request.query.toLowerCase();
+          return structuredClone({
+            candidates: (candidates[args.request.media_type] ?? []).filter(({ title }) =>
+              title.toLowerCase().includes(query),
+            ),
+            partial: args.request.media_type === 'FILM' && query === 'oldboy',
+          });
+        }
+        case 'preview_external':
+          if (!discovery) throw new Error('Discovery fixture is disabled');
+          return structuredClone(preview(args.request));
+        case 'open_external_link':
+          if (!discovery) throw new Error('Discovery fixture is disabled');
+          globalThis.fixtureExternalLinks.push(structuredClone(args.request));
+          return;
+        case 'confirm_external': {
+          if (!discovery) throw new Error('Discovery fixture is disabled');
+          const current = preview(args.request);
+          const target = current.resolution.target;
+          if ((target?.id ?? null) !== args.request.expected_media_id) {
+            return { kind: 'reconfirm', preview: current, reason: 'local_resolution_changed' };
+          }
+          const work = target
+            ? dune
+            : {
+                id: `00000000-0000-4000-8000-${(works.length + 1000).toString().padStart(12, '0')}`,
+                created_at: '2026-12-14T08:30:00Z',
+                input: structuredClone(args.request.input),
+              };
+          if (!target) works.push(work);
+          const alreadyPresent =
+            args.request.destination.kind === 'library' && membership.has(work.id);
+          if (args.request.destination.kind === 'library' && !alreadyPresent)
+            addMembership(work.id);
+          const value = (data, field) => data[field] ?? data.details[field];
+          sourceRecords.set(
+            work.id,
+            current.sources.map((item) => ({
+              ...item,
+              attributions: target
+                ? []
+                : item.attributions.map((attribution) => ({
+                    ...attribution,
+                    modified:
+                      JSON.stringify(value(current.offered, attribution.field)) !==
+                      JSON.stringify(value(work.input, attribution.field)),
+                  })),
+            })),
+          );
+          return structuredClone({
+            kind: 'saved',
+            media: withLibrary(work),
+            outcome: alreadyPresent ? 'already_present' : target ? 'reused' : 'created',
+            cover_applied: false,
+          });
         }
         case 'add_to_library': {
           checkProfile(args.request.expected);

@@ -54,6 +54,13 @@
               ],
               "outputHashing": "all"
             },
+            "connectivity-probe": {
+              "outputPath": "dist/vault-connectivity-probe",
+              "browser": "src/connectivity-probe/main.ts",
+              "index": "src/connectivity-probe/index.html",
+              "assets": [],
+              "styles": ["src/connectivity-probe/styles.scss"]
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,

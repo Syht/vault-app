@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::covers::CoverRef;
 use crate::profiles::ProfileError;
 pub use tracking::{Tracking, TrackingChange, TrackingProgress};
+pub(crate) use validation::is_date;
 
 macro_rules! catalog_enum {
     ($name:ident { $($variant:ident => $code:literal),+ $(,)? }) => {
@@ -115,7 +116,7 @@ pub enum MediaDetails {
 }
 
 impl MediaDetails {
-    fn media_type(&self) -> MediaType {
+    pub(crate) fn media_type(&self) -> MediaType {
         match self {
             Self::Book { .. } => MediaType::Book,
             Self::Film { .. } => MediaType::Film,

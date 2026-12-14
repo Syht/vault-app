@@ -1,6 +1,33 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import type { ProfileContext, ProfileState } from './generated/contracts';
+import type {
+  ConfirmExternalRequest,
+  ExternalConfirmationResult,
+  ExternalPreview,
+  ExternalSearchResult,
+  ExternalSource,
+  MediaIdRequest,
+  OpenExternalLinkRequest,
+  PreviewExternalRequest,
+  ProfileContext,
+  ProfileState,
+  SearchExternalRequest,
+} from './generated/contracts';
+
+type ExternalCommands = {
+  search_external: { request: SearchExternalRequest; response: ExternalSearchResult };
+  preview_external: { request: PreviewExternalRequest; response: ExternalPreview };
+  confirm_external: { request: ConfirmExternalRequest; response: ExternalConfirmationResult };
+  list_external_sources: { request: MediaIdRequest; response: ExternalSource[] };
+  open_external_link: { request: OpenExternalLinkRequest; response: void };
+};
+
+function invokeExternal<K extends keyof ExternalCommands>(
+  command: K,
+  request: ExternalCommands[K]['request'],
+): Promise<ExternalCommands[K]['response']> {
+  return invoke(command, { request });
+}
 
 @Injectable({ providedIn: 'root' })
 export class NativeClient {
@@ -28,6 +55,26 @@ export class NativeClient {
 
   get available(): boolean {
     return isTauri();
+  }
+
+  searchExternal(request: SearchExternalRequest): Promise<ExternalSearchResult> {
+    return invokeExternal('search_external', request);
+  }
+
+  previewExternal(request: PreviewExternalRequest): Promise<ExternalPreview> {
+    return invokeExternal('preview_external', request);
+  }
+
+  confirmExternal(request: ConfirmExternalRequest): Promise<ExternalConfirmationResult> {
+    return invokeExternal('confirm_external', request);
+  }
+
+  listExternalSources(id: string): Promise<ExternalSource[]> {
+    return invokeExternal('list_external_sources', { id });
+  }
+
+  openExternalLink(request: OpenExternalLinkRequest): Promise<void> {
+    return invokeExternal('open_external_link', request);
   }
 
   getProfileState(): Promise<ProfileState> {

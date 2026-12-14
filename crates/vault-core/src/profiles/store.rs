@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use uuid::{Uuid, Variant};
 
 use crate::catalog::CatalogError;
+use crate::discovery::{ExternalDestination, ExternalError};
 
 use super::{Profile, ProfileContext, ProfileError, ProfileState, schema};
 
@@ -82,9 +83,49 @@ impl Store {
         behavior: TransactionBehavior,
         run: impl FnOnce(&Transaction<'_>, Uuid) -> Result<T, CatalogError>,
     ) -> Result<T, CatalogError> {
+        self.with_profile_context(Some(Some(expected)), behavior, |transaction, profile| {
+            run(transaction, profile.ok_or(ProfileError::StaleContext)?)
+        })
+    }
+
+    pub(super) fn with_external_destination<T>(
+        &mut self,
+        destination: &ExternalDestination,
+        cover_context: Option<Option<&ProfileContext>>,
+        behavior: TransactionBehavior,
+        run: impl FnOnce(&Transaction<'_>, Option<Uuid>) -> Result<T, ExternalError>,
+    ) -> Result<T, ExternalError> {
+        match destination {
+            ExternalDestination::Catalog => {
+                self.with_profile_context(cover_context, behavior, |transaction, _| {
+                    run(transaction, None)
+                })
+            }
+            ExternalDestination::Library(expected) => {
+                self.with_profile_context(Some(Some(expected)), behavior, |transaction, profile| {
+                    run(
+                        transaction,
+                        Some(profile.ok_or(ProfileError::StaleContext)?),
+                    )
+                })
+            }
+        }
+    }
+
+    fn with_profile_context<T, E>(
+        &mut self,
+        expected: Option<Option<&ProfileContext>>,
+        behavior: TransactionBehavior,
+        run: impl FnOnce(&Transaction<'_>, Option<Uuid>) -> Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<ProfileError> + From<rusqlite::Error>,
+    {
         let transaction = self.connection.transaction_with_behavior(behavior)?;
-        let profile = check_context(&transaction, self.generation, Some(expected))?
-            .ok_or(ProfileError::StaleContext)?;
+        let profile = match expected {
+            Some(expected) => check_context(&transaction, self.generation, expected)?,
+            None => None,
+        };
         let result = run(&transaction, profile)?;
         transaction.commit()?;
         Ok(result)

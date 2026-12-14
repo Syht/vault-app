@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Vault Connectivity Probe",
+  "identifier": "com.syht.vault.l610.connectivity",
+  "build": {
+    "beforeBuildCommand": {
+      "script": "npm run build -- --configuration production,connectivity-probe",
+      "cwd": "../../frontend"
+    },
+    "frontendDist": "../../frontend/dist/vault-connectivity-probe/browser"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Vault Connectivity Probe",
+        "width": 660,
+        "height": 500
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "connectivity-probe",
+          "description": "Allow one fixed native HTTPS probe from the local diagnostic webview.",
+          "local": true,
+          "webviews": ["main"],
+          "permissions": ["allow-run-connectivity-probe"]
+        }
+      ]
+    }
+  }
+}

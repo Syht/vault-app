@@ -1,0 +1,34 @@
+<main>
+  <h1>Vault Connectivity Probe</h1>
+  <p>Run a fixed Open Library title search through Vault’s native HTTPS client.</p>
+  <button type="button" (click)="run()" [disabled]="!native || pending()">
+    Run Open Library request
+  </button>
+  <section aria-label="Diagnostic result" aria-live="polite">
+    @if (!native) {
+      <p>Open the packaged Vault Connectivity Probe to run the request.</p>
+    } @else if (pending()) {
+      <p>Waiting for the native response…</p>
+    } @else if (invocationFailed()) {
+      <p role="alert">The native diagnostic command could not be invoked.</p>
+    } @else if (report(); as result) {
+      <p>{{ outcomes[result.outcome] }}</p>
+      <dl>
+        <dt>Outcome</dt>
+        <dd>{{ result.outcome }}</dd>
+        <dt>Phase</dt>
+        <dd>{{ result.phase }}</dd>
+        @if (result.http_status !== null) {
+          <dt>HTTP status</dt>
+          <dd>{{ result.http_status }}</dd>
+        }
+        <dt>Elapsed</dt>
+        <dd>{{ result.elapsed_ms }} ms</dd>
+        @if (result.retry_after_ms !== null) {
+          <dt>Retry after</dt>
+          <dd>{{ result.retry_after_ms }} ms</dd>
+        }
+      </dl>
+    }
+  </section>
+</main>

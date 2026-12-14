@@ -390,6 +390,16 @@
             </dl>
           </section>
         }
+        @if (sources().length || sourcesError()) {
+          <section class="detail-section" aria-labelledby="work-sources-heading">
+            <h2 id="work-sources-heading">Sources</h2>
+            @if (sourcesError()) {
+              <p role="alert">Could not load the saved sources for this work.</p>
+            } @else {
+              <app-work-sources [sources]="sources()" />
+            }
+          </section>
+        }
         <section class="detail-section" aria-labelledby="personal-library-heading">
           <h2 id="personal-library-heading">Personal library</h2>
           @if (coverIgnored()) {
@@ -489,70 +499,164 @@
       </dialog>
     }
   } @else {
-    <a [routerLink]="formBackLink" queryParamsHandling="preserve" class="back-link"
-      >←
-      {{
-        library ? (view === 'edit' ? 'Back to work' : 'Back to my library') : 'Back to catalog'
-      }}</a
-    >
-    @if (view === 'new' || (view === 'edit' && media())) {
+    @if (view === 'new') {
+      <app-work-discovery
+        [hidden]="newForm()"
+        [library]="library"
+        [types]="types"
+        (manual)="openManual($event)"
+        (review)="openExternal($event)"
+      />
+    } @else {
+      <a [routerLink]="formBackLink" queryParamsHandling="preserve" class="back-link"
+        >← {{ library ? 'Back to work' : 'Back to catalog' }}</a
+      >
+    }
+    @if ((view === 'new' && newForm()) || (view === 'edit' && media())) {
+      @let review = externalReview();
+      @let target = review?.preview.resolution.target;
+      @let provider = review ? providerLabels[review.preview.reference.provider] : '';
+      @let personalCover = target && library && !target.in_my_library;
       <section class="catalog-form">
-        <h1>
-          {{ view === 'new' ? (library ? 'Create and add a work' : 'New work') : 'Edit work' }}
+        @if (view === 'new') {
+          <button
+            type="button"
+            class="secondary discovery-back"
+            [disabled]="loading()"
+            (click)="backToDiscovery()"
+          >
+            <span aria-hidden="true">←</span> Back to search
+          </button>
+        }
+        <h1 #formHeading tabindex="-1">
+          {{
+            target
+              ? 'Reuse catalog work'
+              : review
+                ? 'Review ' + provider + (type === 'SERIES' ? ' series' : ' work')
+                : view === 'new'
+                  ? library
+                    ? 'Create and add a work'
+                    : 'New work'
+                  : 'Edit work'
+          }}
         </h1>
         <form (submit)="$event.preventDefault(); save()" novalidate>
-          <section class="form-section" aria-labelledby="general-heading">
-            <h2 id="general-heading">General information</h2>
-            <div class="general-cover-layout">
-              <app-cover-editor
-                [target]="
-                  view === 'edit'
-                    ? { kind: 'edit_catalog', media_id: media()!.id }
-                    : library
-                      ? { kind: 'create_library' }
-                      : { kind: 'create_catalog' }
-                "
-                [type]="type"
-                [media]="media()"
-                [disabled]="loading()"
-              />
-              <div class="catalog-form-grid">
-                @if (view === 'edit') {
-                  <div class="readonly-field" [attr.data-media-type]="type">
-                    <span>Type</span>
-                    <p>{{ label(type) }}</p>
-                  </div>
-                } @else {
-                  <label
-                    >Type <span aria-hidden="true">*</span>
-                    <select
-                      required
-                      [value]="type"
-                      [disabled]="loading()"
-                      (change)="setType($any($event.target).value)"
-                    >
-                      @for (t of types; track t) {
-                        <option [value]="t" [selected]="type === t">{{ label(t) }}</option>
+          @if (review) {
+            <section
+              class="form-section import-review"
+              aria-labelledby="import-destination-heading"
+            >
+              <h2 id="import-destination-heading">Confirm destination</h2>
+              @if (renewal(); as updated) {
+                <div #reviewNotice tabindex="-1" class="notice review-renewal" role="status">
+                  <h3>
+                    {{
+                      updated.reason === 'provider_changed'
+                        ? provider + ' result updated'
+                        : 'Catalog match updated'
+                    }}
+                  </h3>
+                  <p>Review the changes and confirm again. Your edits have been kept.</p>
+                  @if (updated.changes.length) {
+                    <dl class="review-changes">
+                      @for (change of updated.changes; track change.label) {
+                        <div>
+                          <dt>{{ change.label }}</dt>
+                          <dd><span>Previously</span> {{ change.before ?? 'Not provided' }}</dd>
+                          <dd><span>Now</span> {{ change.after ?? 'Not provided' }}</dd>
+                        </div>
                       }
-                    </select>
-                  </label>
-                }
-                <label
-                  >Publication status <span aria-hidden="true">*</span>
-                  <select
-                    required
-                    [value]="releaseState"
-                    [disabled]="loading()"
-                    (change)="releaseState = $any($event.target).value"
-                  >
-                    @for (s of states; track s) {
-                      <option [value]="s" [selected]="releaseState === s">{{ label(s) }}</option>
+                    </dl>
+                  }
+                  @if (updated.sources; as changedSources) {
+                    <h4>Source information</h4>
+                    <div class="review-source-changes">
+                      <div>
+                        <p>Previously</p>
+                        <app-work-sources [sources]="changedSources.before" />
+                      </div>
+                      <div>
+                        <p>Now</p>
+                        <app-work-sources [sources]="changedSources.after" />
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+              <p class="import-destination">{{ destinationLabel(review) }}</p>
+              @if (target) {
+                <div class="import-target">
+                  <app-media-portrait
+                    [type]="target.details.media_type"
+                    [mediaId]="target.id"
+                    [shared]="target.shared_cover"
+                  />
+                  <div>
+                    <strong>{{ target.title }}</strong>
+                    @let metadata = reuseMetadata(target.details);
+                    @if (target.release_date || metadata) {
+                      <p>
+                        @if (target.release_date; as date) {
+                          <time [attr.datetime]="date">{{ displayDate(date) }}</time>
+                        }
+                        @if (target.release_date && metadata) {
+                          ·
+                        }
+                        {{ metadata }}
+                      </p>
                     }
-                  </select>
-                </label>
-                <label class="wide-field"
+                  </div>
+                </div>
+                @if (library && target.in_my_library) {
+                  <p>This work is already in your library.</p>
+                } @else if (library) {
+                  <p>Add the existing catalog work to your library.</p>
+                } @else {
+                  <p>Use the existing work from the shared catalog.</p>
+                }
+                @if (stagedReviewCover(review); as stagedCover) {
+                  @if (!canApplyReviewCover(review, stagedCover.scope)) {
+                    <p class="import-cover-note">
+                      {{
+                        stagedCover.scope === 'shared'
+                          ? 'The selected shared cover is available for creating a catalog work.'
+                          : 'The selected personal cover is available for a new library entry.'
+                      }}
+                    </p>
+                  }
+                }
+                @if (review.preview.resolution.new_references.length) {
+                  <p>{{ provider }} references to link</p>
+                  <ul>
+                    @for (
+                      reference of review.preview.resolution.new_references;
+                      track reference.external_id
+                    ) {
+                      <li>{{ referenceLabel(reference) }}</li>
+                    }
+                  </ul>
+                }
+              } @else {
+                <p>
+                  {{
+                    library
+                      ? 'Create a shared catalog work and add it to your library.'
+                      : 'Create a work in the shared catalog.'
+                  }}
+                </p>
+              }
+            </section>
+          }
+          @if (target) {
+            <details class="form-section form-disclosure" #matchingDetails>
+              <summary>Edit matching details</summary>
+              <p>Vault checks the title and release date to match the work in the catalog.</p>
+              <div class="catalog-form-grid">
+                <label
                   >Title <span aria-hidden="true">*</span>
                   <input
+                    #matchingTitle
                     required
                     maxlength="512"
                     [value]="title"
@@ -569,134 +673,278 @@
                     (input)="releaseDate = $any($event.target).value"
                   />
                 </label>
-                <label
-                  >End date
-                  <input
-                    type="date"
-                    [value]="endDate"
-                    [disabled]="loading()"
-                    (input)="endDate = $any($event.target).value"
-                  />
-                </label>
-                <label class="wide-field"
-                  >Description
-                  <textarea
-                    [value]="description"
-                    [disabled]="loading()"
-                    (input)="description = $any($event.target).value"
-                  ></textarea>
-                </label>
               </div>
-            </div>
-          </section>
-          <section class="form-section" aria-labelledby="specific-heading">
-            <h2 id="specific-heading">{{ label(type) }} details</h2>
-            <div class="catalog-form-grid">
-              @for (f of fields[type]; track f.key) {
-                <label [attr.for]="'field-' + f.key"
-                  >{{ f.label }}
-                  @if (f.kind === 'enum') {
+            </details>
+          }
+          <section
+            class="form-section"
+            [hidden]="!!target && !personalCover"
+            aria-labelledby="general-heading"
+          >
+            <h2 id="general-heading">
+              {{ target ? 'Personal cover (optional)' : 'General information' }}
+            </h2>
+            <div class="general-cover-layout" [class.compact-cover-layout]="target">
+              <app-cover-editor
+                [target]="
+                  view === 'edit'
+                    ? { kind: 'edit_catalog', media_id: media()!.id }
+                    : library
+                      ? { kind: 'create_library' }
+                      : { kind: 'create_catalog' }
+                "
+                [type]="type"
+                [media]="media()"
+                [personalOnly]="!!target"
+                [disabled]="loading() || confirmationSuspended() || (!!target && !personalCover)"
+              />
+              @if (!target) {
+                <div class="catalog-form-grid">
+                  @if (view === 'edit' || review) {
+                    <div class="readonly-field" [attr.data-media-type]="type">
+                      <span>Type</span>
+                      <p>{{ label(type) }}</p>
+                    </div>
+                  } @else {
+                    <label
+                      >Type <span aria-hidden="true">*</span>
+                      <select
+                        required
+                        [value]="type"
+                        [disabled]="loading()"
+                        (change)="setType($any($event.target).value)"
+                      >
+                        @for (t of types; track t) {
+                          <option [value]="t" [selected]="type === t">{{ label(t) }}</option>
+                        }
+                      </select>
+                    </label>
+                  }
+                  <label
+                    >Publication status <span aria-hidden="true">*</span>
                     <select
-                      [id]="'field-' + f.key"
-                      [value]="values[f.key] ?? ''"
+                      #publicationStatus
+                      required
+                      [value]="releaseState ?? ''"
                       [disabled]="loading()"
-                      (change)="setValue(f.key, $event)"
+                      (change)="releaseState = $any($event.target).value"
                     >
-                      <option value="" [selected]="!values[f.key]">Not specified</option>
-                      @for (option of f.options; track option) {
-                        <option [value]="option" [selected]="values[f.key] === option">
-                          {{ label(option) }}
-                        </option>
+                      @if (!releaseState) {
+                        <option value="" disabled selected>Choose a status</option>
+                      }
+                      @for (s of states; track s) {
+                        <option [value]="s" [selected]="releaseState === s">{{ label(s) }}</option>
                       }
                     </select>
-                  } @else {
+                  </label>
+                  <label class="wide-field"
+                    >Title <span aria-hidden="true">*</span>
                     <input
-                      [id]="'field-' + f.key"
-                      [type]="f.kind === 'integer' ? 'number' : 'text'"
-                      [attr.inputmode]="
-                        f.kind === 'decimal' ? 'decimal' : f.kind === 'integer' ? 'numeric' : null
-                      "
-                      [attr.min]="f.kind === 'integer' ? 0 : null"
-                      [attr.max]="f.kind === 'integer' ? 2147483647 : null"
-                      [attr.step]="f.kind === 'integer' ? 1 : null"
-                      [attr.aria-invalid]="numericErrors()[f.key] ? true : null"
-                      [attr.aria-describedby]="
-                        numericErrors()[f.key] ? 'numeric-error-' + f.key : null
-                      "
-                      [value]="values[f.key] ?? ''"
+                      required
+                      maxlength="512"
+                      [value]="title"
                       [disabled]="loading()"
-                      (input)="setValue(f.key, $event)"
+                      (input)="title = $any($event.target).value"
                     />
-                    @if (numericErrors()[f.key]; as message) {
-                      <span class="numeric-error" [id]="'numeric-error-' + f.key" role="alert">{{
-                        message
-                      }}</span>
-                    }
-                  }
-                </label>
-              }
-            </div>
-          </section>
-          <section class="form-section" aria-labelledby="genre-heading">
-            <h2 id="genre-heading">Genres</h2>
-            <div class="genre-picker">
-              @if (selectedGenres.length) {
-                <ul class="genre-tags removable-tags">
-                  @for (g of selectedGenres; track g) {
-                    <li>
-                      {{ label(g) }}
-                      <button
-                        type="button"
-                        [attr.aria-label]="'Remove ' + label(g)"
-                        [disabled]="loading()"
-                        (click)="updateGenre(g, false)"
-                      >
-                        ×
-                      </button>
-                    </li>
-                  }
-                </ul>
-              }
-              <details>
-                <summary>
-                  Choose genres
-                  <span class="selected-count">{{ selectedGenres.length }} selected</span>
-                </summary>
-                <div class="genre-options">
+                  </label>
                   <label
-                    ><span class="visually-hidden">Search genres</span
-                    ><input
-                      type="search"
-                      placeholder="Search genres…"
-                      [value]="genreSearch"
-                      (input)="genreSearch = $any($event.target).value"
-                  /></label>
-                  <div class="genre-scroll">
-                    @for (g of filteredGenres; track g) {
-                      <label class="genre-option">
-                        <input
-                          type="checkbox"
-                          [checked]="selectedGenres.includes(g)"
-                          [disabled]="loading()"
-                          (change)="updateGenre(g, $any($event.target).checked)"
-                        />
-                        {{ label(g) }}
-                      </label>
-                    } @empty {
-                      <p class="no-genres">No genres found.</p>
-                    }
-                  </div>
+                    >Release date
+                    <input
+                      type="date"
+                      [value]="releaseDate"
+                      [disabled]="loading()"
+                      (input)="releaseDate = $any($event.target).value"
+                    />
+                  </label>
+                  <label
+                    >End date
+                    <input
+                      type="date"
+                      [value]="endDate"
+                      [disabled]="loading()"
+                      (input)="endDate = $any($event.target).value"
+                    />
+                  </label>
+                  <label class="wide-field"
+                    >Description
+                    <textarea
+                      [value]="description"
+                      [disabled]="loading()"
+                      (input)="description = $any($event.target).value"
+                    ></textarea>
+                  </label>
                 </div>
-              </details>
+              }
             </div>
           </section>
+          @if (!target) {
+            <section class="form-section" aria-labelledby="specific-heading">
+              <h2 id="specific-heading">{{ label(type) }} details</h2>
+              @if (review?.preview.offered?.details; as offeredDetails) {
+                @if (offeredDetails.media_type === 'SERIES') {
+                  <p class="import-cover-note">
+                    {{
+                      offeredDetails.episodes_count === null
+                        ? 'Aired season and episode counts are unavailable for this preview.'
+                        : 'Season and episode counts reflect regular episodes aired at preview time.'
+                    }}
+                  </p>
+                }
+              }
+              <div class="catalog-form-grid">
+                @for (f of fields[type]; track f.key) {
+                  <label [attr.for]="'field-' + f.key"
+                    >{{ f.label }}
+                    @if (f.kind === 'enum') {
+                      <select
+                        [id]="'field-' + f.key"
+                        [value]="values[f.key] ?? ''"
+                        [disabled]="loading()"
+                        (change)="setValue(f.key, $event)"
+                      >
+                        <option value="" [selected]="!values[f.key]">Not specified</option>
+                        @for (option of f.options; track option) {
+                          <option [value]="option" [selected]="values[f.key] === option">
+                            {{ label(option) }}
+                          </option>
+                        }
+                      </select>
+                    } @else {
+                      <input
+                        [id]="'field-' + f.key"
+                        [type]="f.kind === 'integer' ? 'number' : 'text'"
+                        [attr.inputmode]="
+                          f.kind === 'decimal' ? 'decimal' : f.kind === 'integer' ? 'numeric' : null
+                        "
+                        [attr.min]="f.kind === 'integer' ? 0 : null"
+                        [attr.max]="f.kind === 'integer' ? 2147483647 : null"
+                        [attr.step]="f.kind === 'integer' ? 1 : null"
+                        [attr.aria-invalid]="numericErrors()[f.key] ? true : null"
+                        [attr.aria-describedby]="
+                          numericErrors()[f.key] ? 'numeric-error-' + f.key : null
+                        "
+                        [value]="values[f.key] ?? ''"
+                        [disabled]="loading()"
+                        (input)="setValue(f.key, $event)"
+                      />
+                      @if (numericErrors()[f.key]; as message) {
+                        <span class="numeric-error" [id]="'numeric-error-' + f.key" role="alert">{{
+                          message
+                        }}</span>
+                      }
+                    }
+                  </label>
+                }
+              </div>
+            </section>
+          }
+          @if (review) {
+            <details class="form-section form-disclosure">
+              <summary>{{ provider }} source values</summary>
+              <app-work-sources
+                [sources]="review.preview.sources"
+                [offered]="review.preview.offered"
+              />
+            </details>
+          }
+          @if (!target) {
+            <section class="form-section" aria-labelledby="genre-heading">
+              <h2 id="genre-heading">Genres</h2>
+              <div class="genre-picker">
+                @if (selectedGenres.length) {
+                  <ul class="genre-tags removable-tags">
+                    @for (g of selectedGenres; track g) {
+                      <li>
+                        {{ label(g) }}
+                        <button
+                          type="button"
+                          [attr.aria-label]="'Remove ' + label(g)"
+                          [disabled]="loading()"
+                          (click)="updateGenre(g, false)"
+                        >
+                          ×
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                }
+                <details>
+                  <summary>
+                    Choose genres
+                    <span class="selected-count">{{ selectedGenres.length }} selected</span>
+                  </summary>
+                  <div class="genre-options">
+                    <label
+                      ><span class="visually-hidden">Search genres</span
+                      ><input
+                        type="search"
+                        placeholder="Search genres…"
+                        [value]="genreSearch"
+                        (input)="genreSearch = $any($event.target).value"
+                    /></label>
+                    <div class="genre-scroll">
+                      @for (g of filteredGenres; track g) {
+                        <label class="genre-option">
+                          <input
+                            type="checkbox"
+                            [checked]="selectedGenres.includes(g)"
+                            [disabled]="loading()"
+                            (change)="updateGenre(g, $any($event.target).checked)"
+                          />
+                          {{ label(g) }}
+                        </label>
+                      } @empty {
+                        <p class="no-genres">No genres found.</p>
+                      }
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </section>
+          }
           <div class="dialog-actions">
+            @if (review) {
+              @if (previewUnavailable()) {
+                <button
+                  type="button"
+                  class="primary"
+                  [disabled]="loading() || coverEditor()?.busy()"
+                  (click)="refreshExternalPreview()"
+                >
+                  Refresh preview
+                </button>
+              }
+              <button
+                type="button"
+                class="secondary"
+                [disabled]="loading()"
+                (click)="continueManually()"
+              >
+                Continue manually
+              </button>
+            }
             <a class="secondary" [routerLink]="formBackLink" queryParamsHandling="preserve"
               >Cancel</a
             >
-            <button type="submit" class="primary" [disabled]="loading() || coverEditor()?.busy()">
-              {{ library && view === 'new' ? 'Create and add' : 'Save work' }}
-            </button>
+            @if (!previewUnavailable()) {
+              <button
+                type="submit"
+                class="primary"
+                [disabled]="loading() || coverEditor()?.busy() || confirmationSuspended()"
+              >
+                @if (review) {
+                  {{
+                    library
+                      ? target?.in_my_library
+                        ? 'Confirm in library'
+                        : 'Confirm and add'
+                      : 'Confirm in catalog'
+                  }}
+                } @else {
+                  {{ library && view === 'new' ? 'Create and add' : 'Save work' }}
+                }
+              </button>
+            }
           </div>
         </form>
       </section>

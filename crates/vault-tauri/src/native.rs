@@ -1,4 +1,6 @@
 mod covers;
+mod external;
+mod external_links;
 mod storage;
 
 use std::{io::Write, sync::Arc};
@@ -593,6 +595,7 @@ fn initialize(app: &mut tauri::App) -> Result<(), StartupError> {
         .map_err(StartupError::Profiles)?;
     app.manage(Arc::new(profiles));
     app.manage(CoverState::default());
+    app.manage(vault_core::discovery::Discovery::default());
 
     let main = app
         .config()
@@ -717,7 +720,9 @@ pub fn run() {
     #[cfg(not(target_os = "android"))]
     let builder = builder.plugin(tauri_plugin_fs::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(covers::android_content_plugin());
+    let builder = builder
+        .plugin(covers::android_content_plugin())
+        .plugin(external_links::android_external_links());
     let result = builder
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -734,6 +739,11 @@ pub fn run() {
             list_genres,
             list_library,
             get_dashboard,
+            external::search_external,
+            external::preview_external,
+            external::confirm_external,
+            external::list_external_sources,
+            external_links::open_external_link,
             add_to_library,
             create_and_add_to_library,
             remove_from_library,

@@ -74,19 +74,28 @@ import { MediaPortrait } from './media-portrait';
             }
           </div>
         </div>
+      } @else if (personalOnly() && !visibleSelection()) {
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="disabled() || busy()"
+          (click)="choose()"
+        >
+          Choose cover
+        </button>
       } @else {
         <button type="button" class="preview" [disabled]="disabled() || busy()" (click)="choose()">
           <app-media-portrait
             [type]="type()"
             [mediaId]="media()?.id ?? null"
             [shared]="original()"
-            [preview]="selected()?.url ?? null"
+            [preview]="visibleSelection()?.url ?? null"
             [eager]="true"
           />
           <span>{{ chooseLabel() }}</span>
         </button>
       }
-      @if (target().kind === 'create_library') {
+      @if (target().kind === 'create_library' && !personalOnly()) {
         <fieldset [disabled]="disabled() || busy()">
           <legend>Cover type</legend>
           <div class="segments">
@@ -119,7 +128,7 @@ import { MediaPortrait } from './media-portrait';
         </fieldset>
       }
       <div class="options">
-        @if (selected() || removed()) {
+        @if (visibleSelection() || removed()) {
           <button
             type="button"
             class="secondary"
@@ -296,6 +305,7 @@ export class CoverEditor {
   readonly type = input.required<MediaType>();
   readonly media = input<Media | null>(null);
   readonly disabled = input(false);
+  readonly personalOnly = input(false);
   readonly updated = output<Media>();
   private readonly client = inject(CoverClient);
   private readonly catalog = inject(CatalogClient);
@@ -317,6 +327,9 @@ export class CoverEditor {
         return 'shared';
     }
   });
+  protected readonly visibleSelection = computed(() =>
+    this.personalOnly() && this.scope() === 'shared' ? null : this.selected(),
+  );
   protected readonly storedCover = computed(() =>
     this.target().kind === 'edit_personal'
       ? (this.media()?.personal_cover ?? null)
@@ -330,7 +343,9 @@ export class CoverEditor {
         : this.storedCover(),
   );
   protected readonly chooseLabel = computed(() =>
-    this.selected() || (this.storedCover() && !this.removed()) ? 'Replace cover' : 'Choose cover',
+    this.visibleSelection() || (this.storedCover() && !this.removed())
+      ? 'Replace cover'
+      : 'Choose cover',
   );
   private sequence = 0;
 
@@ -416,6 +431,7 @@ export class CoverEditor {
           return;
         }
         this.releaseSelection();
+        if (this.personalOnly()) this.libraryScope.set('personal');
         this.selected.set({ token, url });
         token = undefined;
         this.removed.set(false);
