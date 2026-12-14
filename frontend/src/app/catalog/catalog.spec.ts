@@ -20,6 +20,7 @@ import type {
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
+import { CoverClient } from './cover-client';
 
 describe('catalog', () => {
   const profile: ProfileContext = { profile_id: 'profile-id', generation: '1' };
@@ -77,6 +78,7 @@ describe('catalog', () => {
     confirmExternal: vi.fn(),
     listExternalSources: vi.fn(),
   };
+  const cover = { prepare: vi.fn(), preview: vi.fn(), discard: vi.fn() };
   const reference = { provider: 'open_library', namespace: 'work', external_id: 'OL1W' } as const;
   const candidate: ExternalSearchCandidate = {
     reference,
@@ -139,6 +141,7 @@ describe('catalog', () => {
         { provide: ActivatedRoute, useValue: route },
         { provide: CatalogClient, useValue: client },
         { provide: NativeClient, useValue: native },
+        { provide: CoverClient, useValue: cover },
       ],
     });
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -732,6 +735,25 @@ describe('catalog', () => {
     return { fixture, root, query };
   }
 
+  async function openExternalReview(path?: string, edition?: string) {
+    const { fixture, root, query } = await showDiscovery(path);
+    enter(query, 'Book');
+    fixture.detectChanges();
+    button(root, 'Search Open Library').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('.external-list button')!.click();
+    fixture.detectChanges();
+    if (edition) {
+      enter(root.querySelector<HTMLSelectElement>('.edition-panel select')!, edition);
+      fixture.detectChanges();
+    }
+    button(root, 'Preview work').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, root };
+  }
+
   it('prefills the manual form from discovery and keeps external search book-only', async () => {
     const { fixture, root, query } = await showDiscovery();
     root.querySelector<HTMLInputElement>('input[value="FILM"]')!.click();
@@ -858,19 +880,7 @@ describe('catalog', () => {
       outcome: 'reused',
       cover_applied: false,
     });
-    const { fixture, root, query } = await showDiscovery('catalog/new');
-    enter(query, 'Book');
-    fixture.detectChanges();
-    button(root, 'Search Open Library').click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    root.querySelector<HTMLButtonElement>('.external-list button')!.click();
-    fixture.detectChanges();
-    enter(root.querySelector<HTMLSelectElement>('.edition-panel select')!, 'OL2M');
-    fixture.detectChanges();
-    button(root, 'Preview edition').click();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    const { fixture, root } = await openExternalReview('catalog/new', 'OL2M');
     expect(native.previewExternal).toHaveBeenCalledWith({
       media_type: 'BOOK',
       reference,
@@ -892,8 +902,12 @@ describe('catalog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.textContent).toContain('Reuse Existing Book');
-    expect(root.textContent).toContain('Your edits are still in the form.');
-    expect(title.value).toBe('My edited title');
+    expect(root.textContent).toContain('Previously Create a new catalog work');
+    expect(root.textContent).toContain('Your edits have been kept.');
+    expect(root.querySelector<HTMLInputElement>('.catalog-form input[required]')?.value).toBe(
+      'My edited title',
+    );
+    expect(root.querySelector('.catalog-form select')).toBeNull();
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
     button(root, 'Confirm in catalog').click();
     await fixture.whenStable();
@@ -911,6 +925,155 @@ describe('catalog', () => {
     expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
       ['/catalog', 'book-id'],
       expect.objectContaining({ info: 'catalog:reused' }),
+    );
+  });
+
+  it('reuses a local book with an optional personal cover and preserves the draft if creation is required', async () => {
+    const localPreview: ExternalPreview = {
+      ...externalPreview,
+      resolution: {
+        target: { id: 'book-id', title: 'Local catalog title', in_my_library: false },
+        new_references: [reference],
+      },
+    };
+    native.previewExternal.mockResolvedValue(localPreview);
+    native.confirmExternal
+      .mockResolvedValueOnce({
+        kind: 'reconfirm',
+        reason: 'provider_changed',
+        preview: {
+          ...externalPreview,
+          revision: 'renewed',
+          offered: { ...externalPreview.offered, author: 'Updated author' },
+        },
+      })
+      .mockResolvedValueOnce({
+        kind: 'saved',
+        media: work,
+        outcome: 'created',
+        cover_applied: true,
+      });
+    cover.prepare.mockResolvedValue({ token: 'personal-token', width: 200, height: 300 });
+    cover.preview.mockResolvedValue('blob:personal-cover');
+    const { fixture, root } = await openExternalReview();
+    const form = root.querySelector('.catalog-form')!;
+    expect(form.textContent).toContain('Local catalog title');
+    expect(form.textContent).toContain('My library · Alice');
+    expect(form.textContent).toContain('Work OL1W');
+    expect(form.textContent).toContain('Personal cover (optional)');
+    expect(form.querySelector('#specific-heading')).toBeNull();
+    expect(form.querySelector('[name="cover-scope"]')).toBeNull();
+    const original = [...form.querySelectorAll('details')].find(
+      (details) =>
+        details.querySelector('summary')?.textContent?.trim() === 'Open Library source values',
+    );
+    expect(original?.open).toBe(false);
+    const matching = [...form.querySelectorAll('details')].find(
+      (details) =>
+        details.querySelector('summary')?.textContent?.trim() === 'Edit matching details',
+    )!;
+    matching.open = true;
+    expect(matching.querySelector<HTMLInputElement>('input[required]')?.value).toBe('Book');
+    enter(matching.querySelector<HTMLInputElement>('input[type="date"]')!, '2000-01-01');
+    button(root, 'Choose cover').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    button(root, 'Confirm and add').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(native.confirmExternal).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        expected_media_id: 'book-id',
+        destination: { kind: 'library', expected: profile },
+        input: expect.objectContaining({ title: 'Book', release_date: '2000-01-01' }),
+        cover: { token: 'personal-token', scope: 'personal' },
+      }),
+    );
+    expect(form.textContent).toContain('Open Library result updated');
+    expect(form.textContent).toContain('Previously Book Author');
+    expect(form.textContent).toContain('Now Updated author');
+    expect(form.textContent).toContain('Now Create a new catalog work');
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    expect(form.querySelector<HTMLSelectElement>('select[required]')?.value).toBe('');
+    button(root, 'Confirm and add').click();
+    fixture.detectChanges();
+    expect(native.confirmExternal).toHaveBeenCalledTimes(1);
+    expect(root.textContent).toContain('Choose a publication status.');
+    enter(form.querySelector<HTMLSelectElement>('select[required]')!, 'COMPLETE');
+    button(root, 'Confirm and add').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        expected_media_id: null,
+        revision: 'renewed',
+        input: expect.objectContaining({
+          release_state: 'COMPLETE',
+          release_date: '2000-01-01',
+          details: expect.objectContaining({ author: 'Book Author' }),
+        }),
+        cover: { token: 'personal-token', scope: 'personal' },
+      }),
+    );
+  });
+
+  it('suspends compact reuse and its cover option after the active profile changes', async () => {
+    native.previewExternal.mockResolvedValue({
+      ...externalPreview,
+      resolution: {
+        target: { id: 'book-id', title: 'Local catalog title', in_my_library: false },
+        new_references: [reference],
+      },
+    });
+    const { fixture, root } = await openExternalReview();
+    activeContext.set({ profile_id: 'other', generation: '2' });
+    fixture.detectChanges();
+    expect(button(root, 'Confirm and add').disabled).toBe(true);
+    expect(button(root, 'Choose cover').disabled).toBe(true);
+    expect(native.confirmExternal).not.toHaveBeenCalled();
+  });
+
+  it('keeps a staged shared cover out of a renewed reuse request', async () => {
+    native.confirmExternal
+      .mockResolvedValueOnce({
+        kind: 'reconfirm',
+        reason: 'local_resolution_changed',
+        preview: {
+          ...externalPreview,
+          resolution: {
+            target: { id: work.id, title: work.input.title, in_my_library: false },
+            new_references: [],
+          },
+        },
+      })
+      .mockResolvedValueOnce({ kind: 'saved', ...addedWork });
+    cover.prepare.mockResolvedValue({ token: 'shared-token', width: 200, height: 300 });
+    cover.preview.mockResolvedValue('blob:shared-cover');
+    const { fixture, root } = await openExternalReview();
+    const form = root.querySelector('.catalog-form')!;
+    enter(form.querySelector<HTMLSelectElement>('select[required]')!, 'COMPLETE');
+    [...form.querySelectorAll<HTMLInputElement>('[name="cover-scope"]')][1].click();
+    button(root, 'Choose cover').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    button(root, 'Confirm and add').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(native.confirmExternal).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ cover: { token: 'shared-token', scope: 'shared' } }),
+    );
+    expect(form.textContent).toContain(
+      'The selected shared cover is available for creating a catalog work.',
+    );
+    expect(cover.discard).not.toHaveBeenCalled();
+    button(root, 'Confirm and add').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal.mock.calls[1][0]).not.toHaveProperty('cover');
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
+      ['/library', work.id],
+      expect.objectContaining({ info: 'library:reused:cover-ignored' }),
     );
   });
 
@@ -938,7 +1101,7 @@ describe('catalog', () => {
       expect(root.textContent).toContain('Edited in Vault');
     });
     expect(root.textContent).toContain('Vault factual metadata policy');
-    expect(root.textContent).toContain('Used to match this work.');
+    expect(root.textContent).toContain('Identification reference');
     expect(native.searchExternal).not.toHaveBeenCalled();
   });
 });

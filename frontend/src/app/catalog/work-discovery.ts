@@ -76,6 +76,7 @@ export class WorkDiscovery implements OnDestroy {
   protected readonly externalError = signal('');
   protected readonly selected = signal<ExternalSearchCandidate | null>(null);
   protected readonly editionId = signal('');
+  protected readonly customEdition = signal(false);
   protected readonly previewing = signal(false);
   protected readonly previewError = signal('');
   protected readonly adding = signal<string | null>(null);
@@ -199,6 +200,11 @@ export class WorkDiscovery implements OnDestroy {
     this.previewError.set('');
   }
 
+  protected chooseEdition(value: string): void {
+    this.customEdition.set(value === 'custom');
+    this.changeEdition(value === 'custom' ? '' : value);
+  }
+
   protected async preview(): Promise<void> {
     const candidate = this.selected();
     if (!candidate || this.previewing()) return;
@@ -266,5 +272,6 @@ export class WorkDiscovery implements OnDestroy {
     this.previewError.set('');
     this.selected.set(null);
     this.editionId.set('');
+    this.customEdition.set(false);
   }
 }

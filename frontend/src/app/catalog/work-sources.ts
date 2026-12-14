@@ -10,10 +10,12 @@ import type {
   selector: 'app-work-sources',
   template: `
     <ul class="sources">
-      @for (source of sources(); track source.reference.external_id) {
+      @for (source of sources(); track source.canonical_url) {
         <li>
-          <strong>Open Library {{ source.reference.namespace }}</strong>
-          <span class="source-url">{{ source.canonical_url }}</span>
+          <strong
+            >{{ providerLabels[source.reference.provider] }} ·
+            {{ source.reference.namespace }}</strong
+          >
           @if (source.attributions.length) {
             @let credit = commonCredit(source.attributions);
             @if (credit) {
@@ -42,8 +44,12 @@ import type {
               }
             </ul>
           } @else {
-            <p class="matching">Used to match this work.</p>
+            <span class="matching">Identification reference</span>
           }
+          <details class="source-link">
+            <summary>Source URL</summary>
+            <span class="source-url">{{ source.canonical_url }}</span>
+          </details>
         </li>
       }
     </ul>
@@ -62,7 +68,20 @@ import type {
       padding-block-start: 0.5rem;
     }
     .attributions {
-      margin-block-start: 0.45rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem 0.75rem;
+      margin-block: 0.2rem;
+    }
+    .source-link {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+    .source-link summary {
+      cursor: pointer;
+    }
+    .source-url {
+      user-select: text;
     }
     .source-url,
     .sources small,
@@ -90,6 +109,9 @@ import type {
 export class WorkSources {
   readonly sources = input.required<readonly ExternalSource[]>();
   readonly offered = input<ExternalOfferedFields | null>(null);
+  protected readonly providerLabels: Record<ExternalSource['reference']['provider'], string> = {
+    open_library: 'Open Library',
+  };
   protected readonly labels: Record<ExternalFieldCode, string> = {
     title: 'Title',
     author: 'Author',

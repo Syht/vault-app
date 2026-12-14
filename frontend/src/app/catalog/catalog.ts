@@ -15,6 +15,8 @@ import {
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
 import type {
   CatalogPage,
+  CoverScope,
+  LibraryCreationCover,
   LibraryAddResult,
   CatalogQuery,
   ConsumptionStatus,
@@ -27,6 +29,9 @@ import type {
   EpisodeFormat,
   AdaptedFrom,
   Demographic,
+  ExternalPreview,
+  ExternalReconfirmationReason,
+  ExternalReference,
   ExternalSource,
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
@@ -48,6 +53,12 @@ type Field = {
   label: string;
   kind?: 'integer' | 'decimal' | 'enum';
   options?: readonly string[];
+};
+type ReviewChange = { label: string; before: string | null; after: string | null };
+type ReviewRenewal = {
+  reason: ExternalReconfirmationReason;
+  changes: ReviewChange[];
+  sources: { before: ExternalSource[]; after: ExternalSource[] } | null;
 };
 const types: MediaType[] = ['BOOK', 'FILM', 'SERIES', 'ANIME', 'MANGA', 'COMICS'];
 const states: ReleaseState[] = ['UPCOMING', 'ONGOING', 'HIATUS', 'COMPLETE', 'CANCELED'];
@@ -185,6 +196,8 @@ export class Catalog implements OnInit, OnDestroy {
   private readonly discovery = viewChild(WorkDiscovery);
   private readonly formHeading = viewChild<ElementRef<HTMLElement>>('formHeading');
   private readonly reviewNotice = viewChild<ElementRef<HTMLElement>>('reviewNotice');
+  private readonly matchingDetails = viewChild<ElementRef<HTMLDetailsElement>>('matchingDetails');
+  private readonly matchingTitle = viewChild<ElementRef<HTMLInputElement>>('matchingTitle');
   private readonly publicationStatus =
     viewChild<ElementRef<HTMLSelectElement>>('publicationStatus');
   private observer?: ResizeObserver;
@@ -206,7 +219,7 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly newForm = signal(false);
   protected readonly externalReview = signal<ExternalReview | null>(null);
   protected readonly confirmationSuspended = signal(false);
-  protected readonly renewal = signal('');
+  protected readonly renewal = signal<ReviewRenewal | null>(null);
   protected readonly primaryMetadata = primaryMetadata;
   protected view: 'list' | 'detail' | 'new' | 'edit' = 'list';
   protected get grid(): boolean {
@@ -615,10 +628,83 @@ export class Catalog implements OnInit, OnDestroy {
     return active ? `My library · ${active.name}` : 'My library';
   }
 
+  protected referenceLabel(reference: ExternalReference): string {
+    return `${this.label(reference.namespace)} ${reference.external_id}`;
+  }
+
+  protected stagedReviewCover(review: ExternalReview): LibraryCreationCover | undefined {
+    if (review.destination.kind === 'library') return this.coverEditor()?.libraryCover();
+    const change = this.coverEditor()?.change();
+    return change?.kind === 'replace' ? { token: change.token, scope: 'shared' } : undefined;
+  }
+
+  protected canApplyReviewCover(review: ExternalReview, scope: CoverScope): boolean {
+    const target = review.preview.resolution.target;
+    return (
+      !target ||
+      (review.destination.kind === 'library' && !target.in_my_library && scope === 'personal')
+    );
+  }
+
+  private compareReviews(
+    before: ExternalPreview,
+    after: ExternalPreview,
+    reason: ExternalReconfirmationReason,
+    library: boolean,
+  ): ReviewRenewal {
+    const changes: ReviewChange[] = [];
+    const add = (label: string, previous: string | number | null, current: typeof previous) => {
+      if (previous !== current)
+        changes.push({
+          label,
+          before: previous === null ? null : String(previous),
+          after: current === null ? null : String(current),
+        });
+    };
+    add('Title', before.offered.title, after.offered.title);
+    add('Author', before.offered.author, after.offered.author);
+    add('Edition', before.offered.edition, after.offered.edition);
+    add('Pages', before.offered.page_count, after.offered.page_count);
+    add('First published', before.first_publish_year, after.first_publish_year);
+    add(
+      'Work reference',
+      this.referenceLabel(before.reference),
+      this.referenceLabel(after.reference),
+    );
+    add('Selected edition', before.edition_id, after.edition_id);
+    const references = (preview: ExternalPreview) =>
+      preview.resolution.new_references
+        .map((reference) => this.referenceLabel(reference))
+        .sort()
+        .join(', ');
+    add('References to link', references(before) || 'None', references(after) || 'None');
+
+    const previousTarget = before.resolution.target;
+    const currentTarget = after.resolution.target;
+    const showId =
+      previousTarget?.id !== currentTarget?.id && previousTarget?.title === currentTarget?.title;
+    const targetLabel = (target: ExternalPreview['resolution']['target']) => {
+      if (!target) return 'Create a new catalog work';
+      const membership = library
+        ? target.in_my_library
+          ? ' · Already in your library'
+          : ' · Add to your library'
+        : '';
+      return `Reuse ${target.title}${showId ? ` (${target.id})` : ''}${membership}`;
+    };
+    add('Catalog match', targetLabel(previousTarget), targetLabel(currentTarget));
+
+    const sources =
+      JSON.stringify(before.sources) === JSON.stringify(after.sources)
+        ? null
+        : { before: before.sources, after: after.sources };
+    return { reason, changes, sources };
+  }
+
   private clearReview(): void {
     this.externalReview.set(null);
     this.confirmationSuspended.set(false);
-    this.renewal.set('');
+    this.renewal.set(null);
   }
 
   private focusForm(): void {
@@ -748,8 +834,10 @@ export class Catalog implements OnInit, OnDestroy {
     if (this.coverEditor()?.busy()) return;
     if (this.loading() || (this.view !== 'new' && this.view !== 'edit')) return;
     if (this.view === 'new' && !this.newForm()) return;
-    if (!this.validateNumericFields()) return;
-    if (!this.releaseState) {
+    const review = this.externalReview();
+    const reusing = !!review?.preview.resolution.target;
+    if (!reusing && !this.validateNumericFields()) return;
+    if (!reusing && !this.releaseState) {
       this.error.set('Choose a publication status.');
       this.publicationStatus()?.nativeElement.focus();
       return;
@@ -762,18 +850,25 @@ export class Catalog implements OnInit, OnDestroy {
     try {
       const input: MediaInput = {
         title: this.title,
-        description: this.description || null,
+        description: reusing ? null : this.description || null,
         release_date: this.releaseDate || null,
-        end_date: this.endDate || null,
-        release_state: this.releaseState,
-        genres: this.selectedGenres,
-        details: this.details(),
+        end_date: reusing ? null : this.endDate || null,
+        // The confirmation contract requires a status. Reuse cannot create the work if its target changed.
+        release_state: this.releaseState ?? 'UPCOMING',
+        genres: reusing ? [] : this.selectedGenres,
+        details: reusing
+          ? { media_type: 'BOOK', author: null, edition: null, page_count: null }
+          : this.details(),
       };
       if (!input.title.trim()) {
         this.error.set('Enter a title.');
+        const matchingDetails = this.matchingDetails()?.nativeElement;
+        if (matchingDetails) {
+          matchingDetails.open = true;
+          this.matchingTitle()?.nativeElement.focus();
+        }
         return;
       }
-      const review = this.externalReview();
       if (review) {
         await this.saveExternal(review, input);
         return;
@@ -823,13 +918,9 @@ export class Catalog implements OnInit, OnDestroy {
       operation === this.sequence &&
       navigation === this.discoveryNavigation &&
       context === this.currentContextKey();
-    const shared = this.coverEditor()?.change();
+    const stagedCover = this.stagedReviewCover(review);
     const cover =
-      review.destination.kind === 'library'
-        ? this.coverEditor()?.libraryCover()
-        : shared?.kind === 'replace'
-          ? { token: shared.token, scope: 'shared' as const }
-          : undefined;
+      stagedCover && this.canApplyReviewCover(review, stagedCover.scope) ? stagedCover : undefined;
     this.loading.set(true);
     this.error.set('');
     try {
@@ -847,16 +938,14 @@ export class Catalog implements OnInit, OnDestroy {
       if (result.kind === 'reconfirm') {
         this.externalReview.set({ ...review, preview: result.preview });
         this.renewal.set(
-          result.reason === 'provider_changed'
-            ? 'Open Library updated this result. Review the current source values before confirming again. Your edits are still in the form.'
-            : 'Vault found a different catalog destination. Review the updated match before confirming again. Your edits are still in the form.',
+          this.compareReviews(review.preview, result.preview, result.reason, this.library),
         );
         afterNextRender(() => this.reviewNotice()?.nativeElement.focus(), {
           injector: this.injector,
         });
         return;
       }
-      const ignored = cover && !result.cover_applied ? ':cover-ignored' : '';
+      const ignored = stagedCover && !result.cover_applied ? ':cover-ignored' : '';
       const info =
         review.destination.kind === 'library'
           ? `library:${result.outcome}${ignored}`

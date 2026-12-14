@@ -28,6 +28,7 @@
 .cancel {
   padding-inline: 0.25rem;
   color: var(--muted);
+  text-decoration: none;
 }
 .search-panel,
 .result-list {
@@ -215,4 +216,27 @@ select:focus-visible {
 }
 .edition-actions {
   justify-content: flex-end;
+}
+
+@media (max-width: 600px) {
+  .type-picker {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .type-picker span {
+    display: flex;
+    justify-content: center;
+  }
+  .search-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .search-actions .primary {
+    width: 100%;
+    justify-content: center;
+  }
+  .manual {
+    justify-self: center;
+    margin-inline-start: 0;
+  }
 }

@@ -30,6 +30,17 @@ export async function captureDiscovery(browser, base, output) {
         await page.getByRole('link', { name: 'Add a work' }).click();
         await page.getByRole('heading', { name: 'Add a work' }).waitFor();
         await page.getByRole('button', { name: 'Create manually' }).waitFor();
+        if (mode === 'mobile') {
+          const columns = await page
+            .locator('.type-picker')
+            .evaluate((picker) => getComputedStyle(picker).gridTemplateColumns.split(' ').length);
+          assert.equal(columns, 3);
+          const actions = (await page.locator('.search-actions').boundingBox()).width;
+          const search = (
+            await page.getByRole('button', { name: 'Search Open Library' }).boundingBox()
+          ).width;
+          assert.ok(Math.abs(search - actions) < 1, 'Expected a full-width search button');
+        }
         await page.getByRole('searchbox', { name: 'Title' }).fill('Dune');
         await page.getByRole('button', { name: 'Search Open Library' }).click();
         const local = page.getByRole('region', { name: 'Local catalog' });
@@ -39,12 +50,16 @@ export async function captureDiscovery(browser, base, output) {
         await capture('results');
 
         await external.getByRole('button', { name: /Dune Messiah/ }).click();
+        await page.locator('.edition-panel select').selectOption('custom');
+        await page.getByLabel('Open Library edition ID (optional)').waitFor();
         await page.locator('.edition-panel select').selectOption('OL27071040M');
         await capture('edition', true);
-        await page.getByRole('button', { name: 'Preview edition' }).click();
+        await page.getByRole('button', { name: 'Preview work' }).click();
         await page.getByRole('heading', { name: 'Review Open Library work' }).waitFor();
         await page.getByLabel('Publication status').selectOption('COMPLETE');
         await capture('review', true);
+        await page.locator('summary').filter({ hasText: 'Open Library source values' }).click();
+        await capture('original-values', true);
 
         await page.getByRole('button', { name: 'Confirm and add' }).click();
         await page.getByRole('heading', { name: 'Dune Messiah' }).waitFor();
@@ -56,7 +71,8 @@ export async function captureDiscovery(browser, base, output) {
         await page.getByRole('button', { name: 'Search Open Library' }).click();
         await external.getByRole('button', { name: /Dune Frank Herbert/ }).click();
         await page.getByRole('button', { name: 'Preview work' }).click();
-        await page.getByText('Reuse Dune from the local catalog.').waitFor();
+        await page.getByRole('heading', { name: 'Reuse catalog work' }).waitFor();
+        assert.equal(await page.getByLabel('Publication status').count(), 0);
         await capture('reuse', true);
       } finally {
         await page.close();

@@ -25,6 +25,6 @@ The `covers` suite writes to `.agent/screenshots/l6-8/r3/`. It generates origina
 
 The `dashboard` suite writes to `.agent/screenshots/l6-9/r3/`. It captures an empty library, a collection without in-progress works and dashboards with two or many in-progress works and original fixture artwork, at standard desktop, wide desktop and mobile widths in both themes. It checks the number of cards, resize limits, contiguous request deduplication and exact filter links.
 
-The `discovery` suite writes to `.agent/screenshots/l6-10/discovery/`. It captures the independent local and Open Library results, edition selection, library import review and saved sources at desktop and mobile widths in both themes. External search and imports use simulated IPC.
+The `discovery` suite writes to `.agent/screenshots/l6-10/r2/`. It captures independent local and Open Library results, optional edition selection, import review, compact reuse and saved sources on desktop and mobile in both themes. External search and imports use simulated IPC.
 
 The fixtures deliberately simulate Tauri IPC and supply demonstration data. These browser screenshots do not validate native runtime, SQLite, or actual IPC serialization. No browser binaries or screenshots belong in version control. Vitest remains the frontend unit and component test runner.

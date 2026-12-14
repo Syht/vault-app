@@ -212,18 +212,20 @@
                     </h3>
                     @if (result.suggested_edition; as suggestion) {
                       <label class="edition-input">
-                        Edition
+                        Edition (optional)
                         <select
-                          [value]="editionId()"
-                          (change)="changeEdition($any($event.target).value)"
+                          [value]="customEdition() ? 'custom' : editionId()"
+                          (change)="chooseEdition($any($event.target).value)"
                         >
                           <option value="">Work only</option>
                           <option [value]="suggestion.external_id">
-                            {{ suggestion.title }} ({{ suggestion.external_id }})
+                            {{ suggestion.title || suggestion.external_id }}
                           </option>
+                          <option value="custom">Enter another edition ID</option>
                         </select>
                       </label>
-                    } @else {
+                    }
+                    @if (!result.suggested_edition || customEdition()) {
                       <label class="edition-input">
                         Open Library edition ID (optional)
                         <input
@@ -254,7 +256,7 @@
                         [disabled]="previewing()"
                         (click)="preview()"
                       >
-                        {{ editionId().trim() ? 'Preview edition' : 'Preview work' }}
+                        Preview work
                       </button>
                     </div>
                   </section>
