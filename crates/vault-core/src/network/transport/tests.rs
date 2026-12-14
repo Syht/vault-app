@@ -80,6 +80,39 @@ async fn uses_json_headers_and_encodes_request_parameters() {
 }
 
 #[tokio::test]
+async fn action_cooldown_honors_retry_after_in_a_successful_http_response() {
+    let reply =
+        b"HTTP/1.1 200 OK\r\nRetry-After: 20\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+    let (url, server) = serve_once(reply.to_vec(), false).await;
+    let transport = local_transport(RESPONSE_TIMEOUT);
+    let budget = ProviderBudget::rolling(3, Duration::from_secs(60));
+    let response = fetch(&transport, &budget, &url).await.unwrap();
+    received_request(server).await;
+    let action_failure = budget
+        .action_cooldown(&response, NetworkProbeOutcome::RateLimited)
+        .await;
+    assert_eq!(action_failure.retry_after, Some(Duration::from_secs(20)));
+    let cooldown = fetch(&transport, &budget, &url).await.unwrap_err();
+    assert_eq!(cooldown.phase, NetworkProbePhase::RequestBudget);
+    assert_eq!(cooldown.outcome, NetworkProbeOutcome::RateLimited);
+    assert!(cooldown.retry_after.unwrap() <= Duration::from_secs(20));
+}
+
+#[tokio::test]
+async fn rolling_budget_rejects_additional_requests_before_transport() {
+    let reply = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+    let (url, server) = serve_once(reply.to_vec(), false).await;
+    let transport = local_transport(RESPONSE_TIMEOUT);
+    let budget = ProviderBudget::rolling(1, Duration::from_secs(60));
+    fetch(&transport, &budget, &url).await.unwrap();
+    received_request(server).await;
+    let failure = fetch(&transport, &budget, &url).await.unwrap_err();
+    assert_eq!(failure.phase, NetworkProbePhase::RequestBudget);
+    assert_eq!(failure.outcome, NetworkProbeOutcome::RateLimited);
+    assert!(failure.retry_after.unwrap() <= Duration::from_secs(60));
+}
+
+#[tokio::test]
 async fn builds_a_client_with_embedded_roots_and_refuses_plain_http() {
     let error = build_client()
         .unwrap()

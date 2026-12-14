@@ -11,6 +11,9 @@ fn destination(request: OpenExternalLinkRequest) -> Result<String, IpcError> {
         (ExternalLinkKind::License, ExternalProvider::Tvmaze) => {
             Ok("https://creativecommons.org/licenses/by-sa/4.0/".to_owned())
         }
+        (ExternalLinkKind::License, ExternalProvider::Wikidata) => {
+            Ok("https://creativecommons.org/publicdomain/zero/1.0/".into())
+        }
         (ExternalLinkKind::License, ExternalProvider::OpenLibrary) => {
             Ok("https://openlibrary.org/developers/licensing".to_owned())
         }
@@ -137,5 +140,14 @@ mod tests {
         assert!(link("tvmaze", "work", "169", "source").is_err());
         assert!(link("tvmaze", "show", "169/../../", "source").is_err());
         assert!(link("open_library", "work", "https://example.org/", "license").is_err());
+        assert_eq!(
+            link("wikidata", "item", "Q475693", "source").unwrap_or_default(),
+            "https://www.wikidata.org/wiki/Q475693"
+        );
+        assert_eq!(
+            link("wikidata", "item", "Q475693", "license").unwrap_or_default(),
+            "https://creativecommons.org/publicdomain/zero/1.0/"
+        );
+        assert!(link("wikidata", "item", "Q475693/../Q1", "license").is_err());
     }
 }

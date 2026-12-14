@@ -10,6 +10,7 @@ import { NativeClient } from '../native/native-client';
 import { externalFieldLabels, offeredValues, providerLabels } from './external-display';
 
 const TVMAZE_LICENSE = 'CC-BY-SA-4.0';
+const WIKIDATA_LICENSE = 'CC0-1.0';
 
 @Component({
   selector: 'app-work-sources',
@@ -115,7 +116,9 @@ const TVMAZE_LICENSE = 'CC-BY-SA-4.0';
       max-width: 100%;
       padding: 0.25rem 0.45rem;
       border-radius: 0.45rem;
-      background: var(--raised);
+      border: 1px solid var(--border);
+      background: var(--hover-surface);
+      color: var(--text);
       font-size: 0.82rem;
       overflow-wrap: anywhere;
     }
@@ -201,8 +204,10 @@ export class WorkSources {
 
   protected hasLicense(source: ExternalSource): boolean {
     return (
-      source.reference.provider === 'tvmaze' &&
-      source.attributions.some(({ rights_policy }) => rights_policy === TVMAZE_LICENSE)
+      (source.reference.provider === 'wikidata' &&
+        source.attributions.some(({ rights_policy }) => rights_policy === WIKIDATA_LICENSE)) ||
+      (source.reference.provider === 'tvmaze' &&
+        source.attributions.some(({ rights_policy }) => rights_policy === TVMAZE_LICENSE))
     );
   }
 
@@ -222,6 +227,8 @@ export class WorkSources {
         return 'Vault factual metadata policy';
       case TVMAZE_LICENSE:
         return 'CC BY-SA 4.0';
+      case WIKIDATA_LICENSE:
+        return 'CC0 1.0';
       default:
         return policy;
     }

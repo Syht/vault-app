@@ -265,6 +265,7 @@ async fn oversized_embedded_response_retries_once_without_episode_metadata() {
         Ok(TransportResponse {
             status: StatusCode::OK,
             body: serde_json::to_vec(&show()).unwrap(),
+            retry_after: None,
         })
     })
     .await

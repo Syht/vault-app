@@ -11,14 +11,19 @@ type ExternalProvider = ExternalReference['provider'];
 export const providerLabels: Record<ExternalProvider, string> = {
   open_library: 'Open Library',
   tvmaze: 'TVmaze',
+  wikidata: 'Wikidata',
 };
 
-const providerByType: Partial<Record<MediaType, ExternalProvider>> = {
+const providerByType: Record<MediaType, ExternalProvider> = {
   BOOK: 'open_library',
   SERIES: 'tvmaze',
+  FILM: 'wikidata',
+  ANIME: 'wikidata',
+  MANGA: 'wikidata',
+  COMICS: 'wikidata',
 };
 
-export function discoveryProvider(type: MediaType): ExternalProvider | undefined {
+export function discoveryProvider(type: MediaType): ExternalProvider {
   return providerByType[type];
 }
 
@@ -34,23 +39,36 @@ export const externalFieldLabels: Record<ExternalFieldCode, string> = {
   network: 'Network',
   seasons_count: 'Seasons',
   episodes_count: 'Episodes',
+  director: 'Director',
+  duration: 'Duration (minutes)',
+  saga: 'Saga',
+  studio: 'Studio',
+  adapted_from: 'Adapted from',
+  mangaka: 'Mangaka',
+  illustrator: 'Illustrator',
+  chapters_count: 'Chapters',
+  volume_count: 'Volumes',
+  demographic: 'Demographic',
+  scenarist: 'Writer',
+  colorist: 'Colorist',
+  publisher: 'Publisher',
 };
 
 export function offeredValues(
   offered: ExternalOfferedFields,
 ): Partial<Record<ExternalFieldCode, string | number | null>> {
   const { details, ...common } = offered;
-  const specific =
-    details.media_type === 'BOOK'
-      ? { author: details.author, edition: details.edition, page_count: details.page_count }
-      : {
-          network: details.network,
-          seasons_count: details.seasons_count,
-          episodes_count: details.episodes_count,
-        };
   return {
     ...common,
-    ...specific,
+    ...details,
+    adapted_from:
+      details.media_type === 'ANIME' && details.adapted_from
+        ? mediaLabel(details.adapted_from)
+        : null,
+    demographic:
+      details.media_type === 'MANGA' && details.demographic
+        ? mediaLabel(details.demographic)
+        : null,
     release_state: common.release_state ? mediaLabel(common.release_state) : null,
     genres: [...common.genres].sort().map(mediaLabel).join(', ') || null,
   };

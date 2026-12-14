@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::{Config, TS};
 
 use super::{
-    LibraryAddOutcome, LibraryCreationCover, Media, MediaInput, MediaType, ProfileContext,
-    ReleaseState,
+    AdaptedFrom, CoverRef, Demographic, LibraryAddOutcome, LibraryCreationCover, Media,
+    MediaDetails, MediaInput, MediaType, ProfileContext, ReleaseState,
 };
 
 #[derive(Clone, Copy, Serialize, Deserialize, TS)]
@@ -11,6 +11,7 @@ use super::{
 pub enum ExternalProvider {
     OpenLibrary,
     Tvmaze,
+    Wikidata,
 }
 
 #[derive(Serialize, Deserialize, TS)]
@@ -19,6 +20,7 @@ pub enum ExternalNamespace {
     Work,
     Edition,
     Show,
+    Item,
 }
 
 #[derive(Serialize, Deserialize, TS)]
@@ -44,6 +46,12 @@ pub struct ExternalSearchCandidate {
     pub first_publish_year: Option<u16>,
     pub suggested_edition: Option<ExternalEditionHint>,
     pub network: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct ExternalSearchResult {
+    pub candidates: Vec<ExternalSearchCandidate>,
+    pub partial: bool,
 }
 
 #[derive(Deserialize, TS)]
@@ -76,6 +84,30 @@ pub enum ExternalOfferedDetails {
         seasons_count: Option<i32>,
         episodes_count: Option<i32>,
     },
+    Film {
+        director: Option<String>,
+        duration: Option<i32>,
+        saga: Option<String>,
+    },
+    Anime {
+        studio: Option<String>,
+        episodes_count: Option<i32>,
+        adapted_from: Option<AdaptedFrom>,
+    },
+    Manga {
+        mangaka: Option<String>,
+        illustrator: Option<String>,
+        chapters_count: Option<i32>,
+        volume_count: Option<i32>,
+        demographic: Option<Demographic>,
+    },
+    Comics {
+        scenarist: Option<String>,
+        volume_count: Option<i32>,
+        illustrator: Option<String>,
+        colorist: Option<String>,
+        publisher: Option<String>,
+    },
 }
 
 #[derive(Serialize, Deserialize, TS)]
@@ -92,6 +124,19 @@ pub enum ExternalFieldCode {
     Network,
     SeasonsCount,
     EpisodesCount,
+    Director,
+    Duration,
+    Saga,
+    Studio,
+    AdaptedFrom,
+    Mangaka,
+    Illustrator,
+    ChaptersCount,
+    VolumeCount,
+    Demographic,
+    Scenarist,
+    Colorist,
+    Publisher,
 }
 
 #[derive(Serialize, Deserialize, TS)]
@@ -116,6 +161,9 @@ pub struct ExternalLocalTarget {
     pub id: String,
     pub title: String,
     pub in_my_library: bool,
+    pub release_date: Option<String>,
+    pub details: MediaDetails,
+    pub shared_cover: Option<CoverRef>,
 }
 
 #[derive(Serialize, Deserialize, TS)]
@@ -212,13 +260,14 @@ pub struct OpenExternalLinkRequest {
     pub kind: ExternalLinkKind,
 }
 
-pub(super) fn declarations(config: &Config) -> [String; 22] {
+pub(super) fn declarations(config: &Config) -> [String; 23] {
     [
         ExternalProvider::decl(config),
         ExternalNamespace::decl(config),
         ExternalReference::decl(config),
         ExternalEditionHint::decl(config),
         ExternalSearchCandidate::decl(config),
+        ExternalSearchResult::decl(config),
         ExternalDestination::decl(config),
         ExternalOfferedFields::decl(config),
         ExternalOfferedDetails::decl(config),

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { initializeFixture } from './catalog-fixture.mjs';
+import { makeCovers } from './covers.mjs';
 
 export async function captureDiscovery(browser, base, output) {
+  const covers = await makeCovers(browser);
   for (const [mode, width, height] of [
     ['desktop', 1440, 900],
     ['mobile', 390, 844],
@@ -10,7 +12,7 @@ export async function captureDiscovery(browser, base, output) {
     for (const theme of ['light', 'dark']) {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
       try {
-        await page.addInitScript(initializeFixture, { discovery: true });
+        await page.addInitScript(initializeFixture, { discovery: true, covers });
         await page.addInitScript((value) => localStorage.setItem('vault.theme', value), theme);
         const capture = async (scene, fullPage = false) => {
           const layout = await page.evaluate(() => ({
@@ -71,6 +73,11 @@ export async function captureDiscovery(browser, base, output) {
         await external.getByRole('button', { name: /Dune Frank Herbert/ }).click();
         await page.getByRole('button', { name: 'Preview work' }).click();
         await page.getByRole('heading', { name: 'Reuse catalog work' }).waitFor();
+        await page.locator('.import-target img').waitFor();
+        await page
+          .locator('.import-target')
+          .getByText(/Frank Herbert/)
+          .waitFor();
         assert.equal(await page.getByLabel('Publication status').count(), 0);
         await capture('reuse', true);
 
@@ -117,8 +124,52 @@ export async function captureDiscovery(browser, base, output) {
         await tvmaze.getByRole('button', { name: /The Simpsons/ }).click();
         await page.getByRole('heading', { name: 'Review TVmaze series' }).waitFor();
         assert.equal(await page.getByLabel('Episodes', { exact: true }).inputValue(), '');
-        await page.getByText('TVmaze did not provide aired season and episode counts').waitFor();
+        await page
+          .getByText('Aired season and episode counts are unavailable for this preview.')
+          .waitFor();
         await capture('tvmaze-review-without-counts', true);
+
+        for (const [type, title, field, value] of [
+          ['Film', 'Oldboy', 'director', 'Park Chan-wook'],
+          ['Anime', 'Frieren', 'adapted_from', 'MANGA'],
+          ['Manga', 'Berserk', 'demographic', 'SEINEN'],
+          ['Comics', 'La Foire aux immortels', 'scenarist', 'Enki Bilal'],
+        ]) {
+          await page.goto(base + 'library/new');
+          await page.locator('.type-picker label').filter({ hasText: type }).click();
+          await page.getByRole('searchbox', { name: 'Title' }).fill(title);
+          await page.getByRole('button', { name: 'Search online' }).click();
+          const wikidata = page.getByRole('region', { name: 'Wikidata results' });
+          const matches = wikidata.getByRole('button', { name: new RegExp(title, 'i') });
+          await matches.first().waitFor();
+          if (type === 'Film') {
+            assert.equal(await matches.count(), 2);
+            await wikidata
+              .getByText('Some results could not be retrieved.', { exact: false })
+              .waitFor();
+            await local.getByText('No matching works in the local catalog.').waitFor();
+            await capture('wikidata-partial-results');
+          }
+          await matches.first().click();
+          await page.getByRole('heading', { name: 'Review Wikidata work' }).waitFor();
+          assert.equal(await page.locator('.edition-panel').count(), 0);
+          assert.equal(await page.locator(`#field-${field}`).inputValue(), value);
+          await page.getByLabel('Publication status').selectOption('COMPLETE');
+          await capture(`wikidata-${type.toLowerCase()}-review`, true);
+          if (type === 'Film') {
+            await page.getByLabel('Director', { exact: true }).fill('Park Chan-Wook');
+          }
+          await page.getByRole('button', { name: 'Confirm and add' }).click();
+          const wikidataSources = page.getByRole('region', { name: 'Sources' });
+          await wikidataSources.getByText(/Metadata provided by Wikidata · CC0 1.0/).waitFor();
+          if (type === 'Film') {
+            await wikidataSources.getByText('Edited in Vault').waitFor();
+            await wikidataSources.getByRole('button', { name: 'View license' }).click();
+            await page.waitForFunction(() => globalThis.fixtureExternalLinks.length === 1);
+            await page.mouse.move(0, 0);
+            await capture('wikidata-sources', true);
+          }
+        }
       } finally {
         await page.close();
       }

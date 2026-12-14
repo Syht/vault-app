@@ -327,6 +327,27 @@ export class Catalog implements OnInit, OnDestroy {
   protected displayDate(isoDate: string): string {
     return this.dateFormatter.format(new Date(isoDate + 'T00:00:00Z'));
   }
+  protected reuseMetadata(details: MediaDetails): string {
+    let secondary: string | null = null;
+    switch (details.media_type) {
+      case 'BOOK':
+        secondary = details.edition;
+        break;
+      case 'FILM':
+        secondary = details.saga;
+        break;
+      case 'SERIES':
+        secondary = details.network;
+        break;
+      case 'MANGA':
+        secondary = details.illustrator;
+        break;
+      case 'COMICS':
+        secondary = details.illustrator ?? details.publisher;
+        break;
+    }
+    return [...new Set([primaryMetadata(details), secondary].filter(Boolean))].join(' · ');
+  }
   protected detailFields(details: MediaDetails): { label: string; value: string }[] {
     const values = details as unknown as Record<string, string | number | null>;
     const primaryFields: Record<MediaType, string> = {
@@ -600,7 +621,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.endDate = offered.end_date ?? '';
     this.releaseState = offered.release_state;
     this.selectedGenres = [...offered.genres];
-    const values = offeredValues(offered);
+    const values = details as unknown as Partial<Record<string, string | number | null>>;
     this.values = Object.fromEntries(
       fields[this.type].map(({ key }) => [key, String(values[key as ExternalFieldCode] ?? '')]),
     );
@@ -769,65 +790,62 @@ export class Catalog implements OnInit, OnDestroy {
       ? [...this.selectedGenres, genre]
       : this.selectedGenres.filter((value) => value !== genre);
   }
-  private number(key: string): number | null {
-    const v = this.values[key]?.trim();
-    if (!v) return null;
-    return Number(v);
-  }
-  private text(key: string): string | null {
-    return this.values[key]?.trim() || null;
-  }
-  private details(): MediaDetails {
+  private details(values = this.values): MediaDetails {
+    const text = (key: string) => values[key]?.trim() || null;
+    const number = (key: string) => {
+      const value = text(key);
+      return value === null ? null : Number(value);
+    };
     switch (this.type) {
       case 'BOOK':
         return {
           media_type: 'BOOK',
-          author: this.text('author'),
-          edition: this.text('edition'),
-          page_count: this.number('page_count'),
+          author: text('author'),
+          edition: text('edition'),
+          page_count: number('page_count'),
         };
       case 'FILM':
         return {
           media_type: 'FILM',
-          director: this.text('director'),
-          duration: this.number('duration'),
-          box_office: this.text('box_office'),
-          budget: this.text('budget'),
-          saga: this.text('saga'),
+          director: text('director'),
+          duration: number('duration'),
+          box_office: text('box_office'),
+          budget: text('budget'),
+          saga: text('saga'),
         };
       case 'SERIES':
         return {
           media_type: 'SERIES',
-          seasons_count: this.number('seasons_count'),
-          episodes_count: this.number('episodes_count'),
-          showrunner: this.text('showrunner'),
-          network: this.text('network'),
-          episode_format: this.text('episode_format') as EpisodeFormat | null,
+          seasons_count: number('seasons_count'),
+          episodes_count: number('episodes_count'),
+          showrunner: text('showrunner'),
+          network: text('network'),
+          episode_format: text('episode_format') as EpisodeFormat | null,
         };
       case 'ANIME':
         return {
           media_type: 'ANIME',
-          studio: this.text('studio'),
-          episodes_count: this.number('episodes_count'),
-          adapted_from: this.text('adapted_from') as AdaptedFrom | null,
+          studio: text('studio'),
+          episodes_count: number('episodes_count'),
+          adapted_from: text('adapted_from') as AdaptedFrom | null,
         };
       case 'MANGA':
         return {
           media_type: 'MANGA',
-          mangaka: this.text('mangaka'),
-          illustrator: this.text('illustrator'),
-          chapters_count: this.number('chapters_count'),
-          volume_count: this.number('volume_count'),
-          demographic: this.text('demographic') as Demographic | null,
+          mangaka: text('mangaka'),
+          illustrator: text('illustrator'),
+          chapters_count: number('chapters_count'),
+          volume_count: number('volume_count'),
+          demographic: text('demographic') as Demographic | null,
         };
       case 'COMICS':
         return {
           media_type: 'COMICS',
-          scenarist: this.text('scenarist'),
-          volume_count: this.number('volume_count'),
-          illustrator: this.text('illustrator'),
-          colorist: this.text('colorist'),
-          publisher: this.text('publisher'),
+          scenarist: text('scenarist'),
+          volume_count: number('volume_count'),
+          illustrator: text('illustrator'),
+          colorist: text('colorist'),
+          publisher: text('publisher'),
         };
     }
   }
@@ -860,18 +878,7 @@ export class Catalog implements OnInit, OnDestroy {
         // The confirmation contract requires a status. Reuse cannot create the work if its target changed.
         release_state: this.releaseState ?? 'UPCOMING',
         genres: reusing ? [] : this.selectedGenres,
-        details: reusing
-          ? this.type === 'SERIES'
-            ? {
-                media_type: 'SERIES',
-                network: null,
-                seasons_count: null,
-                episodes_count: null,
-                showrunner: null,
-                episode_format: null,
-              }
-            : { media_type: 'BOOK', author: null, edition: null, page_count: null }
-          : this.details(),
+        details: this.details(reusing ? {} : this.values),
       };
       if (!input.title.trim()) {
         this.error.set('Enter a title.');

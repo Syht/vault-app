@@ -2,6 +2,7 @@
 
 mod open_library;
 mod tvmaze;
+mod wikidata;
 #[cfg(test)]
 pub(crate) use open_library::test_preview;
 #[cfg(test)]
@@ -14,28 +15,42 @@ use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 
 use crate::catalog::{
-    CatalogError, LibraryAddOutcome, Media, MediaDetails, MediaInput, MediaType, ReleaseState,
+    AdaptedFrom, CatalogError, Demographic, LibraryAddOutcome, Media, MediaDetails, MediaInput,
+    MediaType, ReleaseState,
 };
-use crate::covers::{CoverScope, PreparedCover};
+use crate::covers::{CoverRef, CoverScope, PreparedCover};
 use crate::network::transport::{Transport, TransportFailure, TransportResponse};
 use crate::network::{NetworkProbeOutcome, NetworkProbePhase, as_u64};
 use crate::profiles::{ProfileContext, ProfileError, Profiles};
 
 use open_library::OpenLibrary;
 use tvmaze::Tvmaze;
+use wikidata::Wikidata;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExternalProvider {
     OpenLibrary,
     Tvmaze,
+    Wikidata,
 }
 
 impl ExternalProvider {
+    pub fn for_media_type(media_type: MediaType) -> Self {
+        match media_type {
+            MediaType::Book => Self::OpenLibrary,
+            MediaType::Series => Self::Tvmaze,
+            MediaType::Film | MediaType::Anime | MediaType::Manga | MediaType::Comics => {
+                Self::Wikidata
+            }
+        }
+    }
+
     pub(crate) fn code(self) -> &'static str {
         match self {
             Self::OpenLibrary => "open_library",
             Self::Tvmaze => "tvmaze",
+            Self::Wikidata => "wikidata",
         }
     }
 
@@ -43,6 +58,7 @@ impl ExternalProvider {
         match value {
             "open_library" => Some(Self::OpenLibrary),
             "tvmaze" => Some(Self::Tvmaze),
+            "wikidata" => Some(Self::Wikidata),
             _ => None,
         }
     }
@@ -54,6 +70,7 @@ pub enum ExternalNamespace {
     Work,
     Edition,
     Show,
+    Item,
 }
 
 impl ExternalNamespace {
@@ -62,6 +79,7 @@ impl ExternalNamespace {
             Self::Work => "work",
             Self::Edition => "edition",
             Self::Show => "show",
+            Self::Item => "item",
         }
     }
 
@@ -70,13 +88,14 @@ impl ExternalNamespace {
             "work" => Some(Self::Work),
             "edition" => Some(Self::Edition),
             "show" => Some(Self::Show),
+            "item" => Some(Self::Item),
             _ => None,
         }
     }
 
     pub(crate) fn granularity(self) -> ExternalGranularity {
         match self {
-            Self::Work | Self::Show => ExternalGranularity::Work,
+            Self::Work | Self::Show | Self::Item => ExternalGranularity::Work,
             Self::Edition => ExternalGranularity::Edition,
         }
     }
@@ -110,6 +129,7 @@ impl ExternalReference {
         match self.provider {
             ExternalProvider::OpenLibrary => open_library::public_url(self),
             ExternalProvider::Tvmaze => tvmaze::public_url(self),
+            ExternalProvider::Wikidata => wikidata::public_url(self),
         }
     }
 }
@@ -129,6 +149,12 @@ pub struct ExternalSearchCandidate {
     pub first_publish_year: Option<u16>,
     pub suggested_edition: Option<ExternalEditionHint>,
     pub network: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExternalSearchResult {
+    pub candidates: Vec<ExternalSearchCandidate>,
+    pub partial: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,10 +186,34 @@ pub enum ExternalOfferedDetails {
         seasons_count: Option<i32>,
         episodes_count: Option<i32>,
     },
+    Film {
+        director: Option<String>,
+        duration: Option<i32>,
+        saga: Option<String>,
+    },
+    Anime {
+        studio: Option<String>,
+        episodes_count: Option<i32>,
+        adapted_from: Option<AdaptedFrom>,
+    },
+    Manga {
+        mangaka: Option<String>,
+        illustrator: Option<String>,
+        chapters_count: Option<i32>,
+        volume_count: Option<i32>,
+        demographic: Option<Demographic>,
+    },
+    Comics {
+        scenarist: Option<String>,
+        volume_count: Option<i32>,
+        illustrator: Option<String>,
+        colorist: Option<String>,
+        publisher: Option<String>,
+    },
 }
 
 impl ExternalOfferedFields {
-    pub(crate) fn from_input(input: &MediaInput) -> Option<Self> {
+    pub(crate) fn from_input(input: &MediaInput) -> Self {
         let details = match &input.details {
             MediaDetails::Book {
                 author,
@@ -184,16 +234,60 @@ impl ExternalOfferedFields {
                 seasons_count: *seasons_count,
                 episodes_count: *episodes_count,
             },
-            _ => return None,
+            MediaDetails::Film {
+                director,
+                duration,
+                saga,
+                ..
+            } => ExternalOfferedDetails::Film {
+                director: director.clone(),
+                duration: *duration,
+                saga: saga.clone(),
+            },
+            MediaDetails::Anime {
+                studio,
+                episodes_count,
+                adapted_from,
+            } => ExternalOfferedDetails::Anime {
+                studio: studio.clone(),
+                episodes_count: *episodes_count,
+                adapted_from: *adapted_from,
+            },
+            MediaDetails::Manga {
+                mangaka,
+                illustrator,
+                chapters_count,
+                volume_count,
+                demographic,
+            } => ExternalOfferedDetails::Manga {
+                mangaka: mangaka.clone(),
+                illustrator: illustrator.clone(),
+                chapters_count: *chapters_count,
+                volume_count: *volume_count,
+                demographic: *demographic,
+            },
+            MediaDetails::Comics {
+                scenarist,
+                volume_count,
+                illustrator,
+                colorist,
+                publisher,
+            } => ExternalOfferedDetails::Comics {
+                scenarist: scenarist.clone(),
+                volume_count: *volume_count,
+                illustrator: illustrator.clone(),
+                colorist: colorist.clone(),
+                publisher: publisher.clone(),
+            },
         };
-        Some(Self {
+        Self {
             title: input.title.clone(),
             release_date: input.release_date.clone(),
             end_date: input.end_date.clone(),
             release_state: Some(input.release_state),
             genres: input.genres.clone(),
             details,
-        })
+        }
     }
 
     pub(crate) fn value(&self, field: ExternalFieldCode) -> Option<ExternalFieldValue<'_>> {
@@ -217,8 +311,42 @@ impl ExternalOfferedFields {
             (Field::SeasonsCount, Details::Series { seasons_count, .. }) => {
                 seasons_count.map(Value::Count)
             }
-            (Field::EpisodesCount, Details::Series { episodes_count, .. }) => {
-                episodes_count.map(Value::Count)
+            (Field::Director, Details::Film { director, .. }) => {
+                director.as_deref().map(Value::Text)
+            }
+            (Field::Duration, Details::Film { duration, .. }) => duration.map(Value::Count),
+            (Field::Saga, Details::Film { saga, .. }) => saga.as_deref().map(Value::Text),
+            (Field::Studio, Details::Anime { studio, .. }) => studio.as_deref().map(Value::Text),
+            (
+                Field::EpisodesCount,
+                Details::Series { episodes_count, .. } | Details::Anime { episodes_count, .. },
+            ) => episodes_count.map(Value::Count),
+            (Field::AdaptedFrom, Details::Anime { adapted_from, .. }) => {
+                adapted_from.map(Value::AdaptedFrom)
+            }
+            (Field::Mangaka, Details::Manga { mangaka, .. }) => mangaka.as_deref().map(Value::Text),
+            (
+                Field::Illustrator,
+                Details::Manga { illustrator, .. } | Details::Comics { illustrator, .. },
+            ) => illustrator.as_deref().map(Value::Text),
+            (Field::ChaptersCount, Details::Manga { chapters_count, .. }) => {
+                chapters_count.map(Value::Count)
+            }
+            (
+                Field::VolumeCount,
+                Details::Manga { volume_count, .. } | Details::Comics { volume_count, .. },
+            ) => volume_count.map(Value::Count),
+            (Field::Demographic, Details::Manga { demographic, .. }) => {
+                demographic.map(Value::Demographic)
+            }
+            (Field::Scenarist, Details::Comics { scenarist, .. }) => {
+                scenarist.as_deref().map(Value::Text)
+            }
+            (Field::Colorist, Details::Comics { colorist, .. }) => {
+                colorist.as_deref().map(Value::Text)
+            }
+            (Field::Publisher, Details::Comics { publisher, .. }) => {
+                publisher.as_deref().map(Value::Text)
             }
             _ => None,
         }
@@ -238,6 +366,8 @@ pub(crate) enum ExternalFieldValue<'a> {
     Text(&'a str),
     Count(i32),
     State(ReleaseState),
+    AdaptedFrom(AdaptedFrom),
+    Demographic(Demographic),
     Genres(BTreeSet<&'a str>),
 }
 
@@ -255,10 +385,23 @@ pub enum ExternalFieldCode {
     Network,
     SeasonsCount,
     EpisodesCount,
+    Director,
+    Duration,
+    Saga,
+    Studio,
+    AdaptedFrom,
+    Mangaka,
+    Illustrator,
+    ChaptersCount,
+    VolumeCount,
+    Demographic,
+    Scenarist,
+    Colorist,
+    Publisher,
 }
 
 impl ExternalFieldCode {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 24] = [
         Self::Title,
         Self::Author,
         Self::Edition,
@@ -270,6 +413,19 @@ impl ExternalFieldCode {
         Self::Network,
         Self::SeasonsCount,
         Self::EpisodesCount,
+        Self::Director,
+        Self::Duration,
+        Self::Saga,
+        Self::Studio,
+        Self::AdaptedFrom,
+        Self::Mangaka,
+        Self::Illustrator,
+        Self::ChaptersCount,
+        Self::VolumeCount,
+        Self::Demographic,
+        Self::Scenarist,
+        Self::Colorist,
+        Self::Publisher,
     ];
 
     pub(crate) fn code(self) -> &'static str {
@@ -285,6 +441,19 @@ impl ExternalFieldCode {
             Self::Network => "network",
             Self::SeasonsCount => "seasons_count",
             Self::EpisodesCount => "episodes_count",
+            Self::Director => "director",
+            Self::Duration => "duration",
+            Self::Saga => "saga",
+            Self::Studio => "studio",
+            Self::AdaptedFrom => "adapted_from",
+            Self::Mangaka => "mangaka",
+            Self::Illustrator => "illustrator",
+            Self::ChaptersCount => "chapters_count",
+            Self::VolumeCount => "volume_count",
+            Self::Demographic => "demographic",
+            Self::Scenarist => "scenarist",
+            Self::Colorist => "colorist",
+            Self::Publisher => "publisher",
         }
     }
 
@@ -331,6 +500,9 @@ pub struct ExternalLocalTarget {
     pub id: String,
     pub title: String,
     pub in_my_library: bool,
+    pub release_date: Option<String>,
+    pub details: MediaDetails,
+    pub shared_cover: Option<CoverRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -431,6 +603,7 @@ pub struct ExternalNetworkError {
 pub struct Discovery {
     open_library: OpenLibrary,
     tvmaze: Tvmaze,
+    wikidata: Wikidata,
 }
 
 impl Discovery {
@@ -438,12 +611,16 @@ impl Discovery {
         &self,
         media_type: MediaType,
         query: &str,
-    ) -> Result<Vec<ExternalSearchCandidate>, ExternalError> {
-        match media_type {
-            MediaType::Book => self.open_library.search(query).await,
-            MediaType::Series => self.tvmaze.search(query).await,
-            _ => Err(ExternalError::UnsupportedType),
-        }
+    ) -> Result<ExternalSearchResult, ExternalError> {
+        let (candidates, partial) = match ExternalProvider::for_media_type(media_type) {
+            ExternalProvider::OpenLibrary => (self.open_library.search(query).await?, false),
+            ExternalProvider::Tvmaze => (self.tvmaze.search(query).await?, false),
+            ExternalProvider::Wikidata => self.wikidata.search(media_type, query).await?,
+        };
+        Ok(ExternalSearchResult {
+            candidates,
+            partial,
+        })
     }
 
     pub async fn preview(
@@ -490,14 +667,17 @@ impl Discovery {
         reference: &ExternalReference,
         edition_id: Option<&str>,
     ) -> Result<VerifiedPreview, ExternalError> {
-        match (media_type, reference.provider) {
-            (MediaType::Book, ExternalProvider::OpenLibrary) => {
-                self.open_library.preview(reference, edition_id).await
+        if ExternalProvider::for_media_type(media_type) != reference.provider {
+            return Err(ExternalError::UnsupportedType);
+        }
+        match reference.provider {
+            ExternalProvider::OpenLibrary => self.open_library.preview(reference, edition_id).await,
+            ExternalProvider::Tvmaze => self.tvmaze.preview(reference, edition_id).await,
+            ExternalProvider::Wikidata => {
+                self.wikidata
+                    .preview(media_type, reference, edition_id)
+                    .await
             }
-            (MediaType::Series, ExternalProvider::Tvmaze) => {
-                self.tvmaze.preview(reference, edition_id).await
-            }
-            _ => Err(ExternalError::UnsupportedType),
         }
     }
 }
@@ -520,6 +700,7 @@ impl VerifiedPreview {
                 .all(|source| match source.reference.provider {
                     ExternalProvider::OpenLibrary => open_library::rights_allowed(source),
                     ExternalProvider::Tvmaze => tvmaze::rights_allowed(source),
+                    ExternalProvider::Wikidata => wikidata::rights_allowed(source),
                 });
         if !allowed {
             return Err(ExternalError::RightsUnavailable);

@@ -27,9 +27,22 @@
   color: var(--accent);
 }
 .import-target {
-  font-size: 1.15rem;
-  font-weight: 700;
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: center;
+  margin-block: 0.55rem;
   overflow-wrap: anywhere;
+}
+.import-target app-media-portrait {
+  border-radius: 0.35rem;
+}
+.import-target strong {
+  font-size: 1.15rem;
+}
+.import-target p {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 .import-cover-note {
   color: var(--muted);

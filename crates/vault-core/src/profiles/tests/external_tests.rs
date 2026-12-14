@@ -2,9 +2,10 @@ use super::{TestDatabase, cover_tests::cover, work};
 use crate::catalog::{CatalogError, LibraryAddOutcome, Media, MediaDetails};
 use crate::covers::{CoverChange, CoverScope};
 use crate::discovery::{
-    ExternalConfirmation, ExternalConfirmationResult, ExternalDestination, ExternalError,
-    ExternalFieldCode, ExternalOfferedDetails, ExternalPreview, ExternalReconfirmationReason,
-    ExternalSource, test_preview, test_series_preview,
+    ExternalAttribution, ExternalConfirmation, ExternalConfirmationResult, ExternalDestination,
+    ExternalError, ExternalFieldCode, ExternalNamespace, ExternalOfferedDetails,
+    ExternalOfferedFields, ExternalPreview, ExternalProvider, ExternalReconfirmationReason,
+    ExternalReference, ExternalSource, VerifiedPreview, test_preview, test_series_preview,
 };
 use crate::profiles::{ProfileContext, ProfileError, Profiles};
 
@@ -46,6 +47,18 @@ fn request(preview: &ExternalPreview, destination: ExternalDestination) -> Exter
             showrunner: None,
             episode_format: None,
         },
+        ExternalOfferedDetails::Film {
+            director,
+            duration,
+            saga,
+        } => MediaDetails::Film {
+            director: director.clone(),
+            duration: *duration,
+            saga: saga.clone(),
+            budget: None,
+            box_office: None,
+        },
+        _ => panic!("Unexpected media type in transaction fixture"),
     };
     ExternalConfirmation {
         media_type: input.details.media_type(),
@@ -61,6 +74,99 @@ fn request(preview: &ExternalPreview, destination: ExternalDestination) -> Exter
             .map(|target| target.id.clone()),
         cover_context: None,
     }
+}
+
+#[tokio::test]
+async fn wikidata_import_reconfirms_changes_and_tracks_retained_film_fields() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let fixture = |duration| {
+        let reference = ExternalReference {
+            provider: ExternalProvider::Wikidata,
+            namespace: ExternalNamespace::Item,
+            external_id: "Q475693".into(),
+        };
+        let url = reference.public_url().unwrap();
+        let offered = ExternalOfferedFields {
+            title: "Oldboy".into(),
+            release_date: Some("2003-11-21".into()),
+            end_date: None,
+            release_state: None,
+            genres: vec![],
+            details: ExternalOfferedDetails::Film {
+                director: Some("Park Chan-wook".into()),
+                duration: Some(duration),
+                saga: None,
+            },
+        };
+        let attributions = offered
+            .values()
+            .map(|(field, _)| ExternalAttribution {
+                field,
+                source_url: url.clone(),
+                rights_policy: "CC0-1.0".into(),
+                credit: "Wikidata".into(),
+                modified: false,
+            })
+            .collect();
+        VerifiedPreview {
+            media_type: crate::catalog::MediaType::Film,
+            reference: reference.clone(),
+            edition_id: None,
+            offered,
+            first_publish_year: Some(2003),
+            sources: vec![ExternalSource {
+                reference,
+                canonical_url: url,
+                verified_at: None,
+                attributions,
+            }],
+        }
+    };
+    let preview = profiles
+        .resolve_external(fixture(120), ExternalDestination::Catalog)
+        .await
+        .unwrap();
+    let updated = renewed(
+        profiles
+            .confirm_external(
+                request(&preview, ExternalDestination::Catalog),
+                fixture(119),
+                None,
+            )
+            .await
+            .unwrap(),
+        ExternalReconfirmationReason::ProviderChanged,
+    );
+    assert_eq!(
+        count(&database, "SELECT count(*) FROM external_reference"),
+        0
+    );
+    let media = saved(
+        profiles
+            .confirm_external(
+                request(&updated, ExternalDestination::Catalog),
+                fixture(119),
+                None,
+            )
+            .await
+            .unwrap(),
+        LibraryAddOutcome::Created,
+        false,
+    );
+    let mut edit = media.input;
+    let MediaDetails::Film {
+        ref mut duration, ..
+    } = edit.details
+    else {
+        unreachable!()
+    };
+    *duration = Some(120);
+    profiles.update_media(media.id.clone(), edit).await.unwrap();
+    let sources = profiles.list_external_sources(media.id).await.unwrap();
+    assert_eq!(sources[0].reference, updated.reference);
+    assert!(fields(&sources).contains(&(ExternalFieldCode::Director, false)));
+    assert!(fields(&sources).contains(&(ExternalFieldCode::Duration, true)));
 }
 
 #[tokio::test]

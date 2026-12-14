@@ -140,15 +140,25 @@ fn resolve(
         }
     }
 
-    let target = existing.map(|id| {
-        let active = profile.as_ref().map(|id| id.as_bytes().as_slice());
-        connection.query_row(
-            "SELECT m.title, EXISTS(SELECT 1 FROM library_entry l WHERE l.media_id = m.id AND l.profile_id = ?2)
-             FROM media m WHERE m.id = ?1",
-            (id.as_bytes().as_slice(), active),
-            |row| Ok(ExternalLocalTarget { id: id.to_string(), title: row.get(0)?, in_my_library: row.get(1)? }),
-        )
-    }).transpose()?;
+    let target = existing
+        .map(|id| -> Result<_, CatalogError> {
+            let media = read_media(connection, id)?;
+            let active = profile.as_ref().map(|id| id.as_bytes().as_slice());
+            let in_my_library = connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM library_entry WHERE media_id = ?1 AND profile_id = ?2)",
+                (id.as_bytes().as_slice(), active),
+                |row| row.get(0),
+            )?;
+            Ok(ExternalLocalTarget {
+                id: media.id,
+                title: media.input.title,
+                in_my_library,
+                release_date: media.input.release_date,
+                details: media.input.details,
+                shared_cover: media.shared_cover,
+            })
+        })
+        .transpose()?;
     Ok((
         existing,
         ExternalResolution {
@@ -197,9 +207,7 @@ fn save_sources(
     input: &MediaInput,
     created: bool,
 ) -> Result<(), ExternalError> {
-    let imported = created
-        .then(|| ExternalOfferedFields::from_input(input))
-        .flatten();
+    let imported = created.then(|| ExternalOfferedFields::from_input(input));
     for source in &preview.sources {
         if !preview
             .resolution
@@ -257,12 +265,8 @@ pub(super) fn mark_modified(
         return Ok(());
     }
     let current = read_media(connection, id)?;
-    let (Some(before), Some(after)) = (
-        ExternalOfferedFields::from_input(&current.input),
-        ExternalOfferedFields::from_input(input),
-    ) else {
-        return Ok(());
-    };
+    let before = ExternalOfferedFields::from_input(&current.input);
+    let after = ExternalOfferedFields::from_input(input);
     let mut statement = connection.prepare_cached(
         "UPDATE field_attribution SET modified = 1 WHERE modified = 0 AND field_code = ?2
          AND reference_id IN (SELECT id FROM external_reference WHERE media_id = ?1)",

@@ -102,9 +102,9 @@ export type ConnectivityOutcome = "success" | "no_results" | "client_unavailable
 
 export type ConnectivityReport = { phase: ConnectivityPhase, outcome: ConnectivityOutcome, http_status: number | null, retry_after_ms: number | null, elapsed_ms: number, };
 
-export type ExternalProvider = "open_library" | "tvmaze";
+export type ExternalProvider = "open_library" | "tvmaze" | "wikidata";
 
-export type ExternalNamespace = "work" | "edition" | "show";
+export type ExternalNamespace = "work" | "edition" | "show" | "item";
 
 export type ExternalReference = { provider: ExternalProvider, namespace: ExternalNamespace, external_id: string, };
 
@@ -112,19 +112,21 @@ export type ExternalEditionHint = { external_id: string, title: string, language
 
 export type ExternalSearchCandidate = { reference: ExternalReference, title: string, authors: Array<string>, first_publish_year: number | null, suggested_edition: ExternalEditionHint | null, network: string | null, };
 
+export type ExternalSearchResult = { candidates: Array<ExternalSearchCandidate>, partial: boolean, };
+
 export type ExternalDestination = { "kind": "catalog" } | { "kind": "library", expected: ProfileContext, };
 
 export type ExternalOfferedFields = { title: string, release_date: string | null, end_date: string | null, release_state: ReleaseState | null, genres: Array<string>, details: ExternalOfferedDetails, };
 
-export type ExternalOfferedDetails = { "media_type": "BOOK", author: string | null, edition: string | null, page_count: number | null, } | { "media_type": "SERIES", network: string | null, seasons_count: number | null, episodes_count: number | null, };
+export type ExternalOfferedDetails = { "media_type": "BOOK", author: string | null, edition: string | null, page_count: number | null, } | { "media_type": "SERIES", network: string | null, seasons_count: number | null, episodes_count: number | null, } | { "media_type": "FILM", director: string | null, duration: number | null, saga: string | null, } | { "media_type": "ANIME", studio: string | null, episodes_count: number | null, adapted_from: AdaptedFrom | null, } | { "media_type": "MANGA", mangaka: string | null, illustrator: string | null, chapters_count: number | null, volume_count: number | null, demographic: Demographic | null, } | { "media_type": "COMICS", scenarist: string | null, volume_count: number | null, illustrator: string | null, colorist: string | null, publisher: string | null, };
 
-export type ExternalFieldCode = "title" | "author" | "edition" | "page_count" | "release_date" | "end_date" | "release_state" | "genres" | "network" | "seasons_count" | "episodes_count";
+export type ExternalFieldCode = "title" | "author" | "edition" | "page_count" | "release_date" | "end_date" | "release_state" | "genres" | "network" | "seasons_count" | "episodes_count" | "director" | "duration" | "saga" | "studio" | "adapted_from" | "mangaka" | "illustrator" | "chapters_count" | "volume_count" | "demographic" | "scenarist" | "colorist" | "publisher";
 
 export type ExternalAttribution = { field: ExternalFieldCode, source_url: string, rights_policy: string, credit: string, modified: boolean, };
 
 export type ExternalSource = { reference: ExternalReference, canonical_url: string, verified_at: string | null, attributions: Array<ExternalAttribution>, };
 
-export type ExternalLocalTarget = { id: string, title: string, in_my_library: boolean, };
+export type ExternalLocalTarget = { id: string, title: string, in_my_library: boolean, release_date: string | null, details: MediaDetails, shared_cover: CoverRef | null, };
 
 export type ExternalResolution = { target: ExternalLocalTarget | null, new_references: Array<ExternalReference>, };
 

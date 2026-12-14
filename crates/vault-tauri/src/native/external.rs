@@ -11,8 +11,8 @@ use vault_core::{
 use crate::contracts::{
     ConfirmExternalRequest, CoverScope, CoverTarget, ExternalConfirmationResult,
     ExternalDestination, ExternalNetworkCategory, ExternalPreview, ExternalProvider,
-    ExternalSearchCandidate, ExternalSource, IpcError, MediaIdRequest, MediaType,
-    PreviewExternalRequest, SearchExternalRequest,
+    ExternalSearchResult, ExternalSource, IpcError, MediaIdRequest, PreviewExternalRequest,
+    SearchExternalRequest,
 };
 
 use super::{
@@ -50,6 +50,7 @@ fn map_error(
             let provider = match provider {
                 ExternalProvider::OpenLibrary => "open_library",
                 ExternalProvider::Tvmaze => "tvmaze",
+                ExternalProvider::Wikidata => "wikidata",
             };
             let _ = writeln!(
                 std::io::stderr(),
@@ -83,16 +84,13 @@ fn map_error(
 pub(super) async fn search_external(
     discovery: State<'_, Discovery>,
     request: Option<serde_json::Value>,
-) -> Result<Vec<ExternalSearchCandidate>, IpcError> {
+) -> Result<ExternalSearchResult, IpcError> {
     let request: SearchExternalRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
-    let provider = match request.media_type {
-        MediaType::Book => ExternalProvider::OpenLibrary,
-        MediaType::Series => ExternalProvider::Tvmaze,
-        _ => return Err(IpcError::ExternalUnsupportedType),
-    };
+    let media_type = convert(request.media_type)?;
+    let provider = convert(discovery::ExternalProvider::for_media_type(media_type))?;
     convert(
         discovery
-            .search(convert(request.media_type)?, &request.query)
+            .search(media_type, &request.query)
             .await
             .map_err(|error| map_error(provider, "search", error))?,
     )

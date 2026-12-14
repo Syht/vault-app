@@ -356,7 +356,7 @@ pub(super) fn public_url(reference: &ExternalReference) -> Option<String> {
     let (path, id) = match reference.namespace {
         ExternalNamespace::Work => ("works", work_id(&reference.external_id)),
         ExternalNamespace::Edition => ("books", edition_id(&reference.external_id)),
-        ExternalNamespace::Show => return None,
+        ExternalNamespace::Show | ExternalNamespace::Item => return None,
     };
     let id = id.filter(|id| *id == reference.external_id)?;
     Some(format!("{BASE_URL}/{path}/{id}"))

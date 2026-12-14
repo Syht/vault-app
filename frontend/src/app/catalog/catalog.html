@@ -586,7 +586,28 @@
               }
               <p class="import-destination">{{ destinationLabel(review) }}</p>
               @if (target) {
-                <p class="import-target">{{ target.title }}</p>
+                <div class="import-target">
+                  <app-media-portrait
+                    [type]="target.details.media_type"
+                    [mediaId]="target.id"
+                    [shared]="target.shared_cover"
+                  />
+                  <div>
+                    <strong>{{ target.title }}</strong>
+                    @let metadata = reuseMetadata(target.details);
+                    @if (target.release_date || metadata) {
+                      <p>
+                        @if (target.release_date; as date) {
+                          <time [attr.datetime]="date">{{ displayDate(date) }}</time>
+                        }
+                        @if (target.release_date && metadata) {
+                          ·
+                        }
+                        {{ metadata }}
+                      </p>
+                    }
+                  </div>
+                </div>
                 @if (library && target.in_my_library) {
                   <p>This work is already in your library.</p>
                 } @else if (library) {
@@ -764,7 +785,7 @@
                   <p class="import-cover-note">
                     {{
                       offeredDetails.episodes_count === null
-                        ? 'TVmaze did not provide aired season and episode counts for this preview.'
+                        ? 'Aired season and episode counts are unavailable for this preview.'
                         : 'Season and episode counts reflect regular episodes aired at preview time.'
                     }}
                   </p>

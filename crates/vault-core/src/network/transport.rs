@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::time::{Duration, SystemTime};
 
 use reqwest::header::{ACCEPT, RETRY_AFTER, USER_AGENT};
@@ -20,6 +21,7 @@ pub(crate) struct Transport {
 
 pub(crate) struct ProviderBudget {
     interval: Duration,
+    rolling_limit: Option<(usize, Duration)>,
     state: Mutex<BudgetState>,
 }
 
@@ -27,6 +29,7 @@ pub(crate) struct ProviderBudget {
 struct BudgetState {
     next_request: Option<Instant>,
     cooldown: Option<Cooldown>,
+    requests: VecDeque<Instant>,
 }
 
 struct Cooldown {
@@ -39,7 +42,34 @@ impl ProviderBudget {
     pub(crate) fn new(interval: Duration) -> Self {
         Self {
             interval,
+            rolling_limit: None,
             state: Mutex::default(),
+        }
+    }
+
+    pub(crate) fn rolling(maximum: usize, window: Duration) -> Self {
+        Self {
+            rolling_limit: Some((maximum, window)),
+            ..Self::new(Duration::ZERO)
+        }
+    }
+
+    pub(crate) async fn action_cooldown(
+        &self,
+        response: &TransportResponse,
+        outcome: NetworkProbeOutcome,
+    ) -> TransportFailure {
+        let delay = response.retry_after.unwrap_or(DEFAULT_RETRY_AFTER);
+        self.state.lock().await.cooldown = Some(Cooldown {
+            started: Instant::now(),
+            delay,
+            outcome,
+        });
+        TransportFailure {
+            phase: NetworkProbePhase::Body,
+            outcome,
+            status: Some(response.status),
+            retry_after: Some(delay),
         }
     }
 }
@@ -78,6 +108,7 @@ impl TransportFailure {
 pub(crate) struct TransportResponse {
     pub(crate) status: StatusCode,
     pub(crate) body: Vec<u8>,
+    pub(crate) retry_after: Option<Duration>,
 }
 
 impl Transport {
@@ -128,6 +159,25 @@ impl Transport {
                 NetworkProbeOutcome::TimedOut,
             ));
         }
+        if let Some((maximum, window)) = budget.rolling_limit {
+            let now = Instant::now();
+            state
+                .requests
+                .retain(|instant| now.duration_since(*instant) < window);
+            if state.requests.len() >= maximum {
+                return Err(TransportFailure {
+                    retry_after: state
+                        .requests
+                        .front()
+                        .map(|instant| window.saturating_sub(now.duration_since(*instant))),
+                    ..TransportFailure::new(
+                        NetworkProbePhase::RequestBudget,
+                        NetworkProbeOutcome::RateLimited,
+                    )
+                });
+            }
+            state.requests.push_back(now);
+        }
         state.next_request = Some(Instant::now() + budget.interval);
 
         let request = client
@@ -162,12 +212,17 @@ impl Transport {
             status: Some(status),
             ..TransportFailure::new(NetworkProbePhase::Body, outcome)
         };
+        let retry_after = retry_after(&response);
         let body = timeout_at(deadline, read_body(response))
             .await
             .map_err(|_| failure(NetworkProbeOutcome::TimedOut))?
             .map_err(failure)?;
 
-        Ok(TransportResponse { status, body })
+        Ok(TransportResponse {
+            status,
+            body,
+            retry_after,
+        })
     }
 }
 
@@ -208,14 +263,9 @@ fn response_failure(response: &Response) -> TransportFailure {
         _ => NetworkProbeOutcome::HttpRejected,
     };
     let retry_after = match status {
-        StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => Some(
-            response
-                .headers()
-                .get(RETRY_AFTER)
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| parse_retry_after(value, SystemTime::now()))
-                .unwrap_or(DEFAULT_RETRY_AFTER),
-        ),
+        StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => {
+            Some(retry_after(response).unwrap_or(DEFAULT_RETRY_AFTER))
+        }
         _ => None,
     };
 
@@ -225,6 +275,14 @@ fn response_failure(response: &Response) -> TransportFailure {
         status: Some(status),
         retry_after,
     }
+}
+
+fn retry_after(response: &Response) -> Option<Duration> {
+    response
+        .headers()
+        .get(RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| parse_retry_after(value, SystemTime::now()))
 }
 
 fn parse_retry_after(value: &str, now: SystemTime) -> Option<Duration> {

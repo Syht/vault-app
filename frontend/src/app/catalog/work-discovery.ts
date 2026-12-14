@@ -20,6 +20,7 @@ import type {
   ExternalDestination,
   ExternalPreview,
   ExternalSearchCandidate,
+  ExternalSearchResult,
   Media,
   MediaType,
 } from '../native/generated/contracts';
@@ -73,10 +74,10 @@ export class WorkDiscovery implements OnDestroy {
   protected readonly type = signal<MediaType>('BOOK');
   protected readonly provider = computed(() => {
     const provider = discoveryProvider(this.type());
-    return provider ? providerLabels[provider] : null;
+    return providerLabels[provider];
   });
   protected readonly primaryMetadata = primaryMetadata;
-  protected readonly external = signal<ExternalSearchCandidate[] | null>(null);
+  protected readonly external = signal<ExternalSearchResult | null>(null);
   protected readonly searching = signal(false);
   protected readonly externalError = signal('');
   protected readonly selected = signal<ExternalSearchCandidate | null>(null);
@@ -183,7 +184,7 @@ export class WorkDiscovery implements OnDestroy {
   }
 
   protected select(candidate: ExternalSearchCandidate): void {
-    if (this.type() === 'SERIES' && this.selected() === candidate) {
+    if (this.type() !== 'BOOK' && this.selected() === candidate) {
       void this.preview();
       return;
     }
@@ -193,7 +194,7 @@ export class WorkDiscovery implements OnDestroy {
     }
     this.clearPreview();
     this.selected.set(candidate);
-    if (this.type() === 'SERIES') {
+    if (this.type() !== 'BOOK') {
       void this.preview();
       return;
     }
@@ -259,9 +260,13 @@ export class WorkDiscovery implements OnDestroy {
 
   protected candidateMetadata(candidate: ExternalSearchCandidate): string {
     const year = candidate.first_publish_year;
-    return (
-      this.type() === 'SERIES' ? [year, candidate.network] : [candidate.authors.join(', '), year]
-    )
+    const credits = candidate.authors.join(', ');
+    const metadata = {
+      open_library: [credits, year],
+      tvmaze: [year, candidate.network],
+      wikidata: [year, credits],
+    };
+    return metadata[candidate.reference.provider]
       .filter((value) => value !== null && value !== '')
       .join(' · ');
   }

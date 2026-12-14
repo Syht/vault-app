@@ -15,6 +15,7 @@ import type {
   ExternalOfferedDetails,
   ExternalPreview,
   ExternalSearchCandidate,
+  ExternalSearchResult,
   LibraryAddResult,
   Media,
   ProfileContext,
@@ -96,6 +97,14 @@ describe('catalog', () => {
     edition: null,
     page_count: null,
   } satisfies ExternalOfferedDetails;
+  const localTarget = {
+    id: work.id,
+    title: work.input.title,
+    in_my_library: false,
+    release_date: '1965-08-01',
+    details: bookDetails,
+    shared_cover: null,
+  } as const;
   const externalPreview: ExternalPreview = {
     reference,
     edition_id: null,
@@ -185,7 +194,7 @@ describe('catalog', () => {
     vi.resetAllMocks();
     client.genres.mockResolvedValue(['ACTION']);
     client.list.mockResolvedValue({ items: [], total: 0 });
-    native.searchExternal.mockResolvedValue([candidate]);
+    native.searchExternal.mockResolvedValue({ candidates: [candidate], partial: false });
     native.previewExternal.mockResolvedValue(externalPreview);
     native.listExternalSources.mockResolvedValue([]);
     activeContext.set(null);
@@ -812,7 +821,7 @@ describe('catalog', () => {
   }
 
   async function findSeries() {
-    native.searchExternal.mockResolvedValue([seriesCandidate]);
+    native.searchExternal.mockResolvedValue({ candidates: [seriesCandidate], partial: false });
     const discovery = await showDiscovery();
     const { fixture, root, query } = discovery;
     root.querySelector<HTMLInputElement>('input[value="SERIES"]')!.click();
@@ -917,7 +926,7 @@ describe('catalog', () => {
     expect(root.textContent).toContain('TVmaze result updated');
     expect(root.textContent).toMatch(/Previously\s*62/);
     expect(root.textContent).toMatch(/Now\s*Not provided/);
-    expect(root.textContent).toContain('TVmaze did not provide aired season and episode counts');
+    expect(root.textContent).toContain('Aired season and episode counts are unavailable');
     expect(episodes.value).toBe('61');
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
   });
@@ -938,12 +947,13 @@ describe('catalog', () => {
     expect(root.querySelector('.external-list')).toBeNull();
   });
 
-  it('prefills the manual form for a type without online search', async () => {
+  it('offers Wikidata for films while keeping manual creation immediately accessible', async () => {
     const { fixture, root, query } = await showDiscovery();
     root.querySelector<HTMLInputElement>('input[value="FILM"]')!.click();
     enter(query, 'Unlisted film');
     fixture.detectChanges();
-    expect(button(root, 'Search online')).toBeUndefined();
+    expect(button(root, 'Search online')).toBeDefined();
+    expect(root.textContent).toContain('via Wikidata');
     openManual(root);
     fixture.detectChanges();
     client.createAndAdd.mockResolvedValue(addedWork);
@@ -992,11 +1002,50 @@ describe('catalog', () => {
     );
   });
 
+  it('distinguishes partial Wikidata results from an empty search and a provider failure', async () => {
+    const film = {
+      ...candidate,
+      reference: { provider: 'wikidata', namespace: 'item', external_id: 'Q475693' },
+      title: 'Oldboy',
+      authors: ['Park Chan-wook'],
+      first_publish_year: 2003,
+      suggested_edition: null,
+    } satisfies ExternalSearchCandidate;
+    native.searchExternal
+      .mockResolvedValueOnce({ candidates: [film], partial: true })
+      .mockResolvedValueOnce({ candidates: [], partial: false })
+      .mockRejectedValueOnce({ code: 'external_network', category: 'unavailable' });
+    const { fixture, root, query } = await showDiscovery();
+    root.querySelector<HTMLInputElement>('input[value="FILM"]')!.click();
+    enter(query, 'Oldboy');
+    const search = async () => {
+      fixture.detectChanges();
+      button(root, 'Search online').click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    await search();
+    expect(root.querySelector('.external-list')?.textContent).toContain('2003 · Park Chan-wook');
+    expect(root.textContent).toContain('Some results could not be retrieved.');
+    expect(root.textContent).not.toContain('No matching works in Wikidata.');
+    await search();
+    expect(root.querySelector('.external-list')).toBeNull();
+    expect(root.textContent).toContain('No matching works in Wikidata.');
+    expect(root.textContent).not.toContain('Some results could not be retrieved.');
+    await search();
+    expect(
+      root.querySelector('[aria-labelledby="external-results-heading"] [role="alert"]')
+        ?.textContent,
+    ).toContain('Wikidata is temporarily unavailable.');
+    expect(root.textContent).not.toContain('No matching works in Wikidata.');
+  });
+
   it('drops external results after changing the query or the active profile generation', async () => {
-    let resolve!: (results: ExternalSearchCandidate[]) => void;
+    let resolve!: (results: ExternalSearchResult) => void;
     native.searchExternal.mockImplementation(
       () =>
-        new Promise<ExternalSearchCandidate[]>((done) => {
+        new Promise<ExternalSearchResult>((done) => {
           resolve = done;
         }),
     );
@@ -1005,14 +1054,14 @@ describe('catalog', () => {
     fixture.detectChanges();
     button(root, 'Search online').click();
     enter(query, 'Changed');
-    resolve([candidate]);
+    resolve({ candidates: [candidate], partial: false });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('.external-list')).toBeNull();
     button(root, 'Search online').click();
     activeContext.set({ profile_id: 'other', generation: '2' });
     activeContext.set({ ...profile, generation: '3' });
-    resolve([candidate]);
+    resolve({ candidates: [candidate], partial: false });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('.external-list')).toBeNull();
@@ -1053,7 +1102,7 @@ describe('catalog', () => {
         edition_id: 'OL2M',
         revision: 'renewed',
         resolution: {
-          target: { id: 'book-id', title: 'Existing Book', in_my_library: false },
+          target: { ...localTarget, title: 'Existing Book' },
           new_references: [reference],
         },
       },
@@ -1116,7 +1165,7 @@ describe('catalog', () => {
     const localPreview: ExternalPreview = {
       ...externalPreview,
       resolution: {
-        target: { id: 'book-id', title: 'Local catalog title', in_my_library: false },
+        target: { ...localTarget, title: 'Local catalog title' },
         new_references: [reference],
       },
     };
@@ -1209,7 +1258,7 @@ describe('catalog', () => {
     native.previewExternal.mockResolvedValue({
       ...externalPreview,
       resolution: {
-        target: { id: 'book-id', title: 'Local catalog title', in_my_library: false },
+        target: { ...localTarget, title: 'Local catalog title' },
         new_references: [reference],
       },
     });
@@ -1229,7 +1278,7 @@ describe('catalog', () => {
         preview: {
           ...externalPreview,
           resolution: {
-            target: { id: work.id, title: work.input.title, in_my_library: false },
+            target: localTarget,
             new_references: [],
           },
         },

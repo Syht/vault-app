@@ -239,8 +239,13 @@ export function initializeFixture({
   const dune = structuredClone(works[0]);
   dune.id = '00000000-0000-4000-8000-000000000910';
   dune.input.title = 'Dune';
+  dune.input.release_date = '1965-08-01';
   dune.input.details.author = 'Frank Herbert';
-  if (discovery) works.push(dune);
+  if (discovery) {
+    works.push(dune);
+    const shared = covers.find((cover) => cover.id === works[0].id && cover.scope === 'shared');
+    if (shared) covers.push({ ...shared, id: dune.id });
+  }
   const books = [
     ['OL89357W', 'Dune', 1965, null],
     ['OL2036654W', 'Dune Messiah', 1969, 'OL27071040M'],
@@ -263,13 +268,79 @@ export function initializeFixture({
     authors: [],
     suggested_edition: null,
   }));
-  const candidates = { BOOK: books, SERIES: series };
+  const wikidataEntries = {
+    FILM: [
+      [
+        'Q475693',
+        'Oldboy',
+        '2003-11-21',
+        { director: 'Park Chan-wook', duration: 120, saga: null },
+      ],
+      ['Q1529637', 'Oldboy', '2013-11-27', { director: 'Spike Lee', duration: 104, saga: null }],
+    ],
+    ANIME: [
+      [
+        'Q115792176',
+        'Frieren',
+        '2023-09-29',
+        { studio: 'Madhouse', episodes_count: 28, adapted_from: 'MANGA' },
+      ],
+    ],
+    MANGA: [
+      [
+        'Q18558978',
+        'Berserk',
+        '1989-08-25',
+        {
+          mangaka: 'Kentaro Miura',
+          illustrator: null,
+          chapters_count: null,
+          volume_count: null,
+          demographic: 'SEINEN',
+        },
+      ],
+    ],
+    COMICS: [
+      [
+        'Q2261631',
+        'La Foire aux immortels',
+        '1980-01-01',
+        {
+          scenarist: 'Enki Bilal',
+          illustrator: 'Enki Bilal',
+          colorist: null,
+          publisher: null,
+          volume_count: null,
+        },
+      ],
+    ],
+  };
+  const candidates = {
+    BOOK: books,
+    SERIES: series,
+    ...Object.fromEntries(
+      Object.entries(wikidataEntries).map(([type, entries]) => [
+        type,
+        entries.map(([external_id, title, releaseDate, details]) => ({
+          reference: { external_id, provider: 'wikidata', namespace: 'item' },
+          title,
+          first_publish_year: Number(releaseDate.slice(0, 4)),
+          authors: [Object.values(details)[0]],
+          network: null,
+          suggested_edition: null,
+        })),
+      ]),
+    ),
+  };
   const source = (reference, fields) => {
     const tvmaze = reference.provider === 'tvmaze';
+    const wikidata = reference.provider === 'wikidata';
     const path = reference.namespace === 'work' ? 'works' : 'books';
     const canonical_url = tvmaze
       ? `https://www.tvmaze.com/shows/${reference.external_id}`
-      : `https://openlibrary.org/${path}/${reference.external_id}`;
+      : wikidata
+        ? `https://www.wikidata.org/wiki/${reference.external_id}`
+        : `https://openlibrary.org/${path}/${reference.external_id}`;
     return {
       reference,
       canonical_url,
@@ -277,8 +348,12 @@ export function initializeFixture({
       attributions: fields.map((field) => ({
         field,
         source_url: canonical_url,
-        rights_policy: tvmaze ? 'CC-BY-SA-4.0' : 'LicenseRef-OpenLibrary-Factual-Metadata',
-        credit: tvmaze ? 'TVmaze' : 'Open Library',
+        rights_policy: tvmaze
+          ? 'CC-BY-SA-4.0'
+          : wikidata
+            ? 'CC0-1.0'
+            : 'LicenseRef-OpenLibrary-Factual-Metadata',
+        credit: tvmaze ? 'TVmaze' : wikidata ? 'Wikidata' : 'Open Library',
         modified: false,
       })),
     };
@@ -290,6 +365,29 @@ export function initializeFixture({
         ref.provider === reference.provider && ref.external_id === reference.external_id,
     );
     if (!candidate) throw { code: 'external_not_found' };
+    if (reference.provider === 'wikidata') {
+      if (edition_id) throw { code: 'external_invalid_edition' };
+      const [, title, release_date, details] = wikidataEntries[media_type].find(
+        ([id]) => id === reference.external_id,
+      );
+      const fields = Object.keys(details).filter((key) => details[key] !== null);
+      return {
+        reference,
+        edition_id: null,
+        revision: 'simulated-wikidata-revision',
+        offered: {
+          title,
+          release_date,
+          end_date: null,
+          release_state: null,
+          genres: [],
+          details: { media_type, ...details },
+        },
+        first_publish_year: candidate.first_publish_year,
+        sources: [source(reference, ['title', 'release_date', ...fields])],
+        resolution: { target: null, new_references: [reference] },
+      };
+    }
     if (media_type === 'SERIES') {
       if (edition_id) throw { code: 'external_invalid_edition' };
       const completed = reference.external_id === '169';
@@ -359,7 +457,14 @@ export function initializeFixture({
       resolution: {
         target:
           candidate.title === dune.input.title
-            ? { id: dune.id, title: dune.input.title, in_my_library: membership.has(dune.id) }
+            ? {
+                id: dune.id,
+                title: dune.input.title,
+                in_my_library: membership.has(dune.id),
+                release_date: dune.input.release_date,
+                details: dune.input.details,
+                shared_cover: withLibrary(dune).shared_cover,
+              }
             : null,
         new_references: sources.map((item) => item.reference),
       },
@@ -454,13 +559,16 @@ export function initializeFixture({
         }
         case 'list_external_sources':
           return structuredClone(sourceRecords.get(args.request.id) ?? []);
-        case 'search_external':
+        case 'search_external': {
           if (!discovery) throw new Error('Discovery fixture is disabled');
-          return structuredClone(
-            (candidates[args.request.media_type] ?? []).filter(({ title }) =>
-              title.toLowerCase().includes(args.request.query.toLowerCase()),
+          const query = args.request.query.toLowerCase();
+          return structuredClone({
+            candidates: (candidates[args.request.media_type] ?? []).filter(({ title }) =>
+              title.toLowerCase().includes(query),
             ),
-          );
+            partial: args.request.media_type === 'FILM' && query === 'oldboy',
+          });
+        }
         case 'preview_external':
           if (!discovery) throw new Error('Discovery fixture is disabled');
           return structuredClone(preview(args.request));

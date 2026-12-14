@@ -4,7 +4,7 @@ import type {
   ConfirmExternalRequest,
   ExternalConfirmationResult,
   ExternalPreview,
-  ExternalSearchCandidate,
+  ExternalSearchResult,
   ExternalSource,
   MediaIdRequest,
   OpenExternalLinkRequest,
@@ -15,7 +15,7 @@ import type {
 } from './generated/contracts';
 
 type ExternalCommands = {
-  search_external: { request: SearchExternalRequest; response: ExternalSearchCandidate[] };
+  search_external: { request: SearchExternalRequest; response: ExternalSearchResult };
   preview_external: { request: PreviewExternalRequest; response: ExternalPreview };
   confirm_external: { request: ConfirmExternalRequest; response: ExternalConfirmationResult };
   list_external_sources: { request: MediaIdRequest; response: ExternalSource[] };
@@ -57,7 +57,7 @@ export class NativeClient {
     return isTauri();
   }
 
-  searchExternal(request: SearchExternalRequest): Promise<ExternalSearchCandidate[]> {
+  searchExternal(request: SearchExternalRequest): Promise<ExternalSearchResult> {
     return invokeExternal('search_external', request);
   }
 

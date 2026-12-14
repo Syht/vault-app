@@ -166,7 +166,8 @@
         <h2 id="external-results-heading">{{ provider() }} results</h2>
         @if (external(); as results) {
           <span class="count" role="status"
-            >{{ results.length }} {{ results.length === 1 ? 'result' : 'results' }}</span
+            >{{ results.candidates.length }}
+            {{ results.candidates.length === 1 ? 'result' : 'results' }}</span
           >
         }
       </header>
@@ -175,9 +176,14 @@
       } @else if (externalError(); as message) {
         <p class="notice" role="alert">{{ message }}</p>
       } @else if (external(); as results) {
-        @if (results.length) {
+        @if (results.partial) {
+          <p class="muted" role="status">
+            Some results could not be retrieved. Try refining your search.
+          </p>
+        }
+        @if (results.candidates.length) {
           <ul class="result-list external-list">
-            @for (result of results; track result.reference.external_id) {
+            @for (result of results.candidates; track result.reference.external_id) {
               <li>
                 <button
                   type="button"
@@ -269,10 +275,8 @@
               </li>
             }
           </ul>
-        } @else {
-          <p class="muted">
-            No matching {{ type() === 'BOOK' ? 'books' : 'series' }} in {{ provider() }}.
-          </p>
+        } @else if (!results.partial) {
+          <p class="muted">No matching works in {{ provider() }}.</p>
         }
       }
     </section>
