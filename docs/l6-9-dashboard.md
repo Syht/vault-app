@@ -1,6 +1,6 @@
 # L6.9 — Dashboard
 
-Status: implementation for Windows acceptance. Tracking issue [#44](https://github.com/Syht/vault-app/issues/44).
+Status: completed. Tracking issue [#44](https://github.com/Syht/vault-app/issues/44).
 
 The dashboard is the home for the active profile. It opens at startup, after first profile creation or profile selection, and from the Vault logo. Welcome and profile selection remain available when needed. Add a work opens the personal-library creation form. Browse catalog opens the existing catalog search.
 
@@ -19,7 +19,7 @@ The dashboard Playwright suite writes to `.agent/screenshots/l6-9/` with simulat
 - 76 Angular tests and 64 Rust tests passed. One existing subprocess fixture was ignored. Formatting, lint, Clippy and generated contract checks passed.
 - The 12 browser captures verify all three collection states, both themes, mobile and desktop layout, and replacement of existing filter parameters.
 - The Windows release SHA-256 is `57c3524772decad7ecbba72dd981ed4612fd5b21ca8938ffacbe0ba5d75c7171`.
-- The isolated packaged Windows WebView2 regression passed: command permissions, exact progress, first three of four ordered works, profile isolation, stale generations, populated startup after restart, and SQLite v6 integrity and foreign keys. Independent frontend and backend reviews passed. Manual platform acceptance is pending.
+- The isolated packaged Windows WebView2 regression passed: command permissions, exact progress, first three of four ordered works, profile isolation, stale generations, populated startup after restart, and SQLite v6 integrity and foreign keys. Independent frontend and backend reviews passed.
 
 ## Windows r2
 
@@ -41,4 +41,8 @@ The 24 browser captures under `.agent/screenshots/l6-9/r3/` show empty, inactive
 
 The Windows r3 release SHA-256 is `28a5941cac63c4bf97bda45f084068a0be723de6dcce752418e6919656de87a3`. Targeted Rust and IPC tests, lint, formatting, Clippy, generated contracts and independent review passed.
 
-The final packaged Windows WebView2 regression passed on isolated data. It checked valid and invalid limits, stable order, exact counts and progress, stale profile generations, restart and SQLite integrity. Manual r3 acceptance remains pending.
+The final packaged Windows WebView2 regression passed on isolated data. It checked valid and invalid limits, stable order, exact counts and progress, stale profile generations, restart and SQLite integrity.
+
+## Final acceptance
+
+On 2026-12-14, the owner confirmed all eight r3 checks and final functional and visual acceptance on Windows, Linux/WSLg and Android. Both [Foundation jobs](https://github.com/Syht/vault-app/actions/runs/49304681178) passed on `6d81f8713ecac0e515c4d9059c0da64ed5015fc8`. [Issue #44](https://github.com/Syht/vault-app/issues/44) is closed as completed.

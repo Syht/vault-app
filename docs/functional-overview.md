@@ -1,6 +1,6 @@
 # Vault – Functional Overview
 
-> **Status:** Functional overview through [L6.8](l6-8-covers.md), accepted on Windows, Linux/WSLg and Android. Vault provides local profiles, a shared catalog, personal libraries with progress and ratings, and manually selected shared and personal covers. The [dashboard](l6-9-dashboard.md) is in Windows acceptance. External provider discovery remains future behavior. See the [roadmap](roadmap.md) and [target architecture](l6-2a-target-architecture.md).
+> **Status:** Functional overview through [L6.9](l6-9-dashboard.md), accepted on Windows, Linux/WSLg and Android. Vault provides local profiles, a shared catalog, personal libraries with progress and ratings, and manually selected shared and personal covers. Dashboard is the active profile’s home. External provider discovery remains future behavior. See the [roadmap](roadmap.md) and [target architecture](l6-2a-target-architecture.md).
 
 ## 1. Product Vision
 
@@ -114,6 +114,12 @@ Neither user's personal information should overwrite or affect the other's.
 ### Personal and shared covers
 
 The catalog supports a shared cover per work. A personal cover belongs only to its library entry and is deleted with that entry; adding, replacing or deleting it never changes the shared cover. For the active profile, display the personal cover first, then the shared cover, then a placeholder. Personal changes from the work detail save immediately. Changes in a work form save with the rest of the form. Catalog creation uses a shared cover. Library creation defaults to a personal cover and offers a shared-cover choice. Reusing an existing work preserves its shared cover, and a chosen personal cover applies only to a newly created library entry. Every local profile can edit the shared catalog and its covers. Users remain responsible for their rights to manually selected images. Vault accepts these images without a rights checkbox. No provider image may be downloaded automatically when its rights are unknown, even for personal storage. Provider images in the shared catalog require verified sharing rights and preserved provenance, license and attribution. Verified-rights provider artwork import remains future work.
+
+### 2.4. Dashboard
+
+Continue your journey displays the first in-progress works in My library order, with their covers and exact personal progress when recorded. Desktop fits a single row to the available width, up to 12 works. Mobile shows up to three in a compact vertical list.
+
+My collection shows the active profile’s total and distributions by consumption status and media type. View all and nonempty categories open the corresponding My library filter and replace any previous criteria. Browse library opens the unfiltered library. Add a work opens personal-library creation, and Browse catalog opens the shared catalog. A genuinely empty library offers both actions in its empty state. A library with works but no in-progress entries keeps its collection statistics.
 
 ## 3. Work Discovery and Addition
 
