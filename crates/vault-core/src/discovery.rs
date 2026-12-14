@@ -1,35 +1,48 @@
 //! User-initiated external discovery and confirmation.
 
 mod open_library;
+mod tvmaze;
 #[cfg(test)]
 pub(crate) use open_library::test_preview;
+#[cfg(test)]
+pub(crate) use tvmaze::test_series_preview;
+
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tokio::time::Instant;
 
-use crate::catalog::{CatalogError, LibraryAddOutcome, Media, MediaInput, MediaType};
+use crate::catalog::{
+    CatalogError, LibraryAddOutcome, Media, MediaDetails, MediaInput, MediaType, ReleaseState,
+};
 use crate::covers::{CoverScope, PreparedCover};
-use crate::network::NetworkProbePhase;
+use crate::network::transport::{Transport, TransportFailure, TransportResponse};
+use crate::network::{NetworkProbeOutcome, NetworkProbePhase, as_u64};
 use crate::profiles::{ProfileContext, ProfileError, Profiles};
 
 use open_library::OpenLibrary;
+use tvmaze::Tvmaze;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExternalProvider {
     OpenLibrary,
+    Tvmaze,
 }
 
 impl ExternalProvider {
     pub(crate) fn code(self) -> &'static str {
         match self {
             Self::OpenLibrary => "open_library",
+            Self::Tvmaze => "tvmaze",
         }
     }
 
     pub(crate) fn from_code(value: &str) -> Option<Self> {
         match value {
             "open_library" => Some(Self::OpenLibrary),
+            "tvmaze" => Some(Self::Tvmaze),
             _ => None,
         }
     }
@@ -37,7 +50,40 @@ impl ExternalProvider {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ExternalGranularity {
+pub enum ExternalNamespace {
+    Work,
+    Edition,
+    Show,
+}
+
+impl ExternalNamespace {
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::Work => "work",
+            Self::Edition => "edition",
+            Self::Show => "show",
+        }
+    }
+
+    pub(crate) fn from_code(value: &str) -> Option<Self> {
+        match value {
+            "work" => Some(Self::Work),
+            "edition" => Some(Self::Edition),
+            "show" => Some(Self::Show),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn granularity(self) -> ExternalGranularity {
+        match self {
+            Self::Work | Self::Show => ExternalGranularity::Work,
+            Self::Edition => ExternalGranularity::Edition,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ExternalGranularity {
     Work,
     Edition,
 }
@@ -49,22 +95,23 @@ impl ExternalGranularity {
             Self::Edition => "edition",
         }
     }
-
-    pub(crate) fn from_code(value: &str) -> Option<Self> {
-        match value {
-            "work" => Some(Self::Work),
-            "edition" => Some(Self::Edition),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExternalReference {
     pub provider: ExternalProvider,
-    pub namespace: ExternalGranularity,
+    pub namespace: ExternalNamespace,
     pub external_id: String,
+}
+
+impl ExternalReference {
+    pub fn public_url(&self) -> Option<String> {
+        match self.provider {
+            ExternalProvider::OpenLibrary => open_library::public_url(self),
+            ExternalProvider::Tvmaze => tvmaze::public_url(self),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -81,6 +128,7 @@ pub struct ExternalSearchCandidate {
     pub authors: Vec<String>,
     pub first_publish_year: Option<u16>,
     pub suggested_edition: Option<ExternalEditionHint>,
+    pub network: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,9 +140,105 @@ pub enum ExternalDestination {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ExternalOfferedFields {
     pub title: String,
-    pub author: Option<String>,
-    pub edition: Option<String>,
-    pub page_count: Option<i32>,
+    pub release_date: Option<String>,
+    pub end_date: Option<String>,
+    pub release_state: Option<ReleaseState>,
+    pub genres: Vec<String>,
+    pub details: ExternalOfferedDetails,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "media_type", rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ExternalOfferedDetails {
+    Book {
+        author: Option<String>,
+        edition: Option<String>,
+        page_count: Option<i32>,
+    },
+    Series {
+        network: Option<String>,
+        seasons_count: Option<i32>,
+        episodes_count: Option<i32>,
+    },
+}
+
+impl ExternalOfferedFields {
+    pub(crate) fn from_input(input: &MediaInput) -> Option<Self> {
+        let details = match &input.details {
+            MediaDetails::Book {
+                author,
+                edition,
+                page_count,
+            } => ExternalOfferedDetails::Book {
+                author: author.clone(),
+                edition: edition.clone(),
+                page_count: *page_count,
+            },
+            MediaDetails::Series {
+                network,
+                seasons_count,
+                episodes_count,
+                ..
+            } => ExternalOfferedDetails::Series {
+                network: network.clone(),
+                seasons_count: *seasons_count,
+                episodes_count: *episodes_count,
+            },
+            _ => return None,
+        };
+        Some(Self {
+            title: input.title.clone(),
+            release_date: input.release_date.clone(),
+            end_date: input.end_date.clone(),
+            release_state: Some(input.release_state),
+            genres: input.genres.clone(),
+            details,
+        })
+    }
+
+    pub(crate) fn value(&self, field: ExternalFieldCode) -> Option<ExternalFieldValue<'_>> {
+        use ExternalFieldCode as Field;
+        use ExternalFieldValue as Value;
+        use ExternalOfferedDetails as Details;
+
+        match (field, &self.details) {
+            (Field::Title, _) => Some(Value::Text(&self.title)),
+            (Field::ReleaseDate, _) => self.release_date.as_deref().map(Value::Text),
+            (Field::EndDate, _) => self.end_date.as_deref().map(Value::Text),
+            (Field::ReleaseState, _) => self.release_state.map(Value::State),
+            (Field::Genres, _) => (!self.genres.is_empty())
+                .then(|| Value::Genres(self.genres.iter().map(String::as_str).collect())),
+            (Field::Author, Details::Book { author, .. }) => author.as_deref().map(Value::Text),
+            (Field::Edition, Details::Book { edition, .. }) => edition.as_deref().map(Value::Text),
+            (Field::PageCount, Details::Book { page_count, .. }) => page_count.map(Value::Count),
+            (Field::Network, Details::Series { network, .. }) => {
+                network.as_deref().map(Value::Text)
+            }
+            (Field::SeasonsCount, Details::Series { seasons_count, .. }) => {
+                seasons_count.map(Value::Count)
+            }
+            (Field::EpisodesCount, Details::Series { episodes_count, .. }) => {
+                episodes_count.map(Value::Count)
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn values(
+        &self,
+    ) -> impl Iterator<Item = (ExternalFieldCode, ExternalFieldValue<'_>)> {
+        ExternalFieldCode::ALL
+            .into_iter()
+            .filter_map(|field| self.value(field).map(|value| (field, value)))
+    }
+}
+
+#[derive(PartialEq, Eq, Serialize)]
+pub(crate) enum ExternalFieldValue<'a> {
+    Text(&'a str),
+    Count(i32),
+    State(ReleaseState),
+    Genres(BTreeSet<&'a str>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -104,26 +248,48 @@ pub enum ExternalFieldCode {
     Author,
     Edition,
     PageCount,
+    ReleaseDate,
+    EndDate,
+    ReleaseState,
+    Genres,
+    Network,
+    SeasonsCount,
+    EpisodesCount,
 }
 
 impl ExternalFieldCode {
+    const ALL: [Self; 11] = [
+        Self::Title,
+        Self::Author,
+        Self::Edition,
+        Self::PageCount,
+        Self::ReleaseDate,
+        Self::EndDate,
+        Self::ReleaseState,
+        Self::Genres,
+        Self::Network,
+        Self::SeasonsCount,
+        Self::EpisodesCount,
+    ];
+
     pub(crate) fn code(self) -> &'static str {
         match self {
             Self::Title => "title",
             Self::Author => "author",
             Self::Edition => "edition",
             Self::PageCount => "page_count",
+            Self::ReleaseDate => "release_date",
+            Self::EndDate => "end_date",
+            Self::ReleaseState => "release_state",
+            Self::Genres => "genres",
+            Self::Network => "network",
+            Self::SeasonsCount => "seasons_count",
+            Self::EpisodesCount => "episodes_count",
         }
     }
 
     pub(crate) fn from_code(value: &str) -> Option<Self> {
-        match value {
-            "title" => Some(Self::Title),
-            "author" => Some(Self::Author),
-            "edition" => Some(Self::Edition),
-            "page_count" => Some(Self::PageCount),
-            _ => None,
-        }
+        Self::ALL.into_iter().find(|field| field.code() == value)
     }
 }
 
@@ -142,6 +308,16 @@ pub struct ExternalSource {
     pub canonical_url: String,
     pub verified_at: Option<String>,
     pub attributions: Vec<ExternalAttribution>,
+}
+
+impl ExternalSource {
+    pub fn public_url(&self) -> Option<&str> {
+        let fixed_url = self.reference.public_url()?;
+        (self.canonical_url == fixed_url
+            || self.reference.provider == ExternalProvider::Tvmaze
+                && tvmaze::valid_slug_url(&self.canonical_url, &fixed_url))
+        .then_some(self.canonical_url.as_str())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -254,6 +430,7 @@ pub struct ExternalNetworkError {
 #[derive(Default)]
 pub struct Discovery {
     open_library: OpenLibrary,
+    tvmaze: Tvmaze,
 }
 
 impl Discovery {
@@ -264,6 +441,7 @@ impl Discovery {
     ) -> Result<Vec<ExternalSearchCandidate>, ExternalError> {
         match media_type {
             MediaType::Book => self.open_library.search(query).await,
+            MediaType::Series => self.tvmaze.search(query).await,
             _ => Err(ExternalError::UnsupportedType),
         }
     }
@@ -316,12 +494,14 @@ impl Discovery {
             (MediaType::Book, ExternalProvider::OpenLibrary) => {
                 self.open_library.preview(reference, edition_id).await
             }
+            (MediaType::Series, ExternalProvider::Tvmaze) => {
+                self.tvmaze.preview(reference, edition_id).await
+            }
             _ => Err(ExternalError::UnsupportedType),
         }
     }
 }
 
-#[derive(Serialize)]
 pub(crate) struct VerifiedPreview {
     pub(crate) media_type: MediaType,
     pub(crate) reference: ExternalReference,
@@ -339,6 +519,7 @@ impl VerifiedPreview {
                 .iter()
                 .all(|source| match source.reference.provider {
                     ExternalProvider::OpenLibrary => open_library::rights_allowed(source),
+                    ExternalProvider::Tvmaze => tvmaze::rights_allowed(source),
                 });
         if !allowed {
             return Err(ExternalError::RightsUnavailable);
@@ -350,7 +531,15 @@ impl VerifiedPreview {
         self,
         resolution: ExternalResolution,
     ) -> Result<ExternalPreview, ExternalError> {
-        let bytes = serde_json::to_vec(&self).map_err(|_| ProfileError::Internal)?;
+        let bytes = serde_json::to_vec(&(
+            self.media_type,
+            &self.reference,
+            &self.edition_id,
+            self.offered.values().collect::<Vec<_>>(),
+            self.first_publish_year,
+            &self.sources,
+        ))
+        .map_err(|_| ProfileError::Internal)?;
         Ok(ExternalPreview {
             revision: Sha256::digest(bytes)
                 .iter()
@@ -364,4 +553,83 @@ impl VerifiedPreview {
             resolution,
         })
     }
+}
+
+struct ProviderResponse {
+    data: serde_json::Value,
+    status: u16,
+    started: Instant,
+}
+
+impl ProviderResponse {
+    fn decode(response: TransportResponse, started: Instant) -> Result<Self, ExternalError> {
+        let status = response.status.as_u16();
+        let data = serde_json::from_slice(&response.body)
+            .map_err(|_| invalid_response(status, started))?;
+        Ok(Self {
+            data,
+            status,
+            started,
+        })
+    }
+
+    fn invalid(&self) -> ExternalError {
+        invalid_response(self.status, self.started)
+    }
+}
+
+fn network_failure(failure: TransportFailure, started: Instant, lookup: bool) -> ExternalError {
+    let status = failure.status.map(|status| status.as_u16());
+    if lookup && status == Some(404) {
+        return ExternalError::NotFound;
+    }
+    let category = match failure.outcome {
+        NetworkProbeOutcome::Busy => ExternalNetworkCategory::Busy,
+        NetworkProbeOutcome::ConnectionFailed => ExternalNetworkCategory::ConnectionFailed,
+        NetworkProbeOutcome::TimedOut => ExternalNetworkCategory::TimedOut,
+        NetworkProbeOutcome::RateLimited => ExternalNetworkCategory::RateLimited,
+        NetworkProbeOutcome::BodyReadFailed
+        | NetworkProbeOutcome::ResponseTooLarge
+        | NetworkProbeOutcome::InvalidResponse => ExternalNetworkCategory::InvalidResponse,
+        _ => ExternalNetworkCategory::Unavailable,
+    };
+    ExternalError::Network(ExternalNetworkError {
+        category,
+        phase: failure.phase,
+        http_status: status,
+        retry_after_ms: failure
+            .retry_after
+            .map(|duration| as_u64(duration.as_nanos().div_ceil(1_000_000))),
+        elapsed_ms: as_u64(started.elapsed().as_millis()),
+    })
+}
+
+fn invalid_response(status: u16, started: Instant) -> ExternalError {
+    ExternalError::Network(ExternalNetworkError {
+        category: ExternalNetworkCategory::InvalidResponse,
+        phase: NetworkProbePhase::Decode,
+        http_status: Some(status),
+        retry_after_ms: None,
+        elapsed_ms: as_u64(started.elapsed().as_millis()),
+    })
+}
+
+fn busy(started: Instant) -> ExternalError {
+    ExternalError::Network(ExternalNetworkError {
+        category: ExternalNetworkCategory::Busy,
+        phase: NetworkProbePhase::RequestBudget,
+        http_status: None,
+        retry_after_ms: None,
+        elapsed_ms: as_u64(started.elapsed().as_millis()),
+    })
+}
+
+fn constrained_text(value: &str, limit: usize) -> Option<&str> {
+    let trimmed = value.trim();
+    (!trimmed.is_empty() && !trimmed.contains('\0') && trimmed.chars().count() <= limit)
+        .then_some(trimmed)
+}
+
+fn text(value: &serde_json::Value, limit: usize) -> Option<&str> {
+    constrained_text(value.as_str()?, limit)
 }

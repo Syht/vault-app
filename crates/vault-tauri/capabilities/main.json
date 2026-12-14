@@ -24,6 +24,7 @@
     "allow-preview-external",
     "allow-confirm-external",
     "allow-list-external-sources",
+    "allow-open-external-link",
     "allow-add-to-library",
     "allow-create-and-add-to-library",
     "allow-remove-from-library",

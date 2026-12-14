@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::covers::CoverRef;
 use crate::profiles::ProfileError;
 pub use tracking::{Tracking, TrackingChange, TrackingProgress};
+pub(crate) use validation::is_date;
 
 macro_rules! catalog_enum {
     ($name:ident { $($variant:ident => $code:literal),+ $(,)? }) => {

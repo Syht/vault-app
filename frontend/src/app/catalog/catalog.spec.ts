@@ -12,6 +12,7 @@ import { Catalog } from './catalog';
 import type {
   CatalogQuery,
   ExternalConfirmationResult,
+  ExternalOfferedDetails,
   ExternalPreview,
   ExternalSearchCandidate,
   LibraryAddResult,
@@ -77,6 +78,7 @@ describe('catalog', () => {
     previewExternal: vi.fn(),
     confirmExternal: vi.fn(),
     listExternalSources: vi.fn(),
+    openExternalLink: vi.fn(),
   };
   const cover = { prepare: vi.fn(), preview: vi.fn(), discard: vi.fn() };
   const reference = { provider: 'open_library', namespace: 'work', external_id: 'OL1W' } as const;
@@ -86,12 +88,26 @@ describe('catalog', () => {
     authors: ['Book Author'],
     first_publish_year: 1965,
     suggested_edition: { external_id: 'OL2M', title: 'Paperback', language: 'eng' },
+    network: null,
   };
+  const bookDetails = {
+    media_type: 'BOOK',
+    author: 'Book Author',
+    edition: null,
+    page_count: null,
+  } satisfies ExternalOfferedDetails;
   const externalPreview: ExternalPreview = {
     reference,
     edition_id: null,
     revision: 'original',
-    offered: { title: 'Book', author: 'Book Author', edition: null, page_count: null },
+    offered: {
+      title: 'Book',
+      release_date: null,
+      end_date: null,
+      release_state: null,
+      genres: [],
+      details: bookDetails,
+    },
     first_publish_year: 1965,
     sources: [
       {
@@ -110,6 +126,47 @@ describe('catalog', () => {
       },
     ],
     resolution: { target: null, new_references: [reference] },
+  };
+  const showReference = { provider: 'tvmaze', namespace: 'show', external_id: '169' } as const;
+  const seriesCandidate: ExternalSearchCandidate = {
+    reference: showReference,
+    title: 'Breaking Bad',
+    authors: [],
+    first_publish_year: 2008,
+    suggested_edition: null,
+    network: 'AMC',
+  };
+  const canonicalUrl = 'https://www.tvmaze.com/shows/169/breaking-bad';
+  const seriesPreview: ExternalPreview = {
+    reference: showReference,
+    edition_id: null,
+    revision: 'series-original',
+    first_publish_year: 2008,
+    offered: {
+      title: seriesCandidate.title,
+      release_date: '2008-01-20',
+      end_date: '2013-09-29',
+      release_state: 'COMPLETE',
+      genres: ['DRAMA'],
+      details: { media_type: 'SERIES', episodes_count: 62, seasons_count: 5, network: 'AMC' },
+    },
+    sources: [
+      {
+        reference: showReference,
+        canonical_url: canonicalUrl,
+        verified_at: null,
+        attributions: [
+          {
+            field: 'network',
+            source_url: canonicalUrl,
+            rights_policy: 'CC-BY-SA-4.0',
+            credit: 'TVmaze',
+            modified: false,
+          },
+        ],
+      },
+    ],
+    resolution: { target: null, new_references: [showReference] },
   };
 
   function button(root: HTMLElement, label: string): HTMLButtonElement {
@@ -739,7 +796,7 @@ describe('catalog', () => {
     const { fixture, root, query } = await showDiscovery(path);
     enter(query, 'Book');
     fixture.detectChanges();
-    button(root, 'Search Open Library').click();
+    button(root, 'Search online').click();
     await fixture.whenStable();
     fixture.detectChanges();
     root.querySelector<HTMLButtonElement>('.external-list button')!.click();
@@ -754,12 +811,139 @@ describe('catalog', () => {
     return { fixture, root };
   }
 
-  it('prefills the manual form from discovery and keeps external search book-only', async () => {
+  async function findSeries() {
+    native.searchExternal.mockResolvedValue([seriesCandidate]);
+    const discovery = await showDiscovery();
+    const { fixture, root, query } = discovery;
+    root.querySelector<HTMLInputElement>('input[value="SERIES"]')!.click();
+    enter(query, 'Breaking Bad');
+    fixture.detectChanges();
+    button(root, 'Search online').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const result = root.querySelector<HTMLButtonElement>('.external-list button')!;
+    return { ...discovery, result };
+  }
+
+  it('reviews a TVmaze series directly and confirms editable facts with typed links', async () => {
+    native.previewExternal.mockResolvedValue(seriesPreview);
+    native.openExternalLink.mockResolvedValue(undefined);
+    native.confirmExternal.mockResolvedValue({ ...addedWork, kind: 'saved' });
+    const { fixture, root, result } = await findSeries();
+    expect(root.textContent).toContain('via TVmaze');
+    expect(root.textContent).toContain('TVmaze results');
+    expect(result.textContent).toContain('2008 · AMC');
+    expect(native.searchExternal).toHaveBeenCalledWith({
+      media_type: 'SERIES',
+      query: 'Breaking Bad',
+    });
+    result.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.edition-panel')).toBeNull();
+    expect(root.textContent).toContain('Review TVmaze series');
+    expect(root.textContent).toContain('regular episodes aired at preview time');
+    expect(native.previewExternal).toHaveBeenCalledWith({
+      media_type: 'SERIES',
+      reference: showReference,
+      edition_id: null,
+      destination: { kind: 'library', expected: profile },
+    });
+    expect(root.querySelector<HTMLInputElement>('#field-episodes_count')?.value).toBe('62');
+    expect(root.querySelector<HTMLInputElement>('#field-seasons_count')?.value).toBe('5');
+    expect(root.textContent).toContain('CC BY-SA 4.0');
+    button(root, 'View source').click();
+    button(root, 'View license').click();
+    await fixture.whenStable();
+    expect(native.openExternalLink.mock.calls).toEqual([
+      [{ reference: showReference, kind: 'source' }],
+      [{ reference: showReference, kind: 'license' }],
+    ]);
+
+    const network = root.querySelector<HTMLInputElement>('#field-network')!;
+    expect(network.value).toBe('AMC');
+    enter(network, 'AMC Networks');
+    button(root, 'Confirm and add').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        media_type: 'SERIES',
+        edition_id: null,
+        reference: showReference,
+        input: {
+          ...seriesPreview.offered,
+          description: null,
+          details: {
+            ...seriesPreview.offered.details,
+            network: 'AMC Networks',
+            showrunner: null,
+            episode_format: null,
+          },
+        },
+      }),
+    );
+  });
+
+  it('keeps the series draft when renewed TVmaze data omits aired counts', async () => {
+    const sparsePreview: ExternalPreview = {
+      ...seriesPreview,
+      revision: 'series-renewed',
+      offered: {
+        ...seriesPreview.offered,
+        end_date: null,
+        details: {
+          media_type: 'SERIES',
+          network: 'AMC',
+          seasons_count: null,
+          episodes_count: null,
+        },
+      },
+    };
+    native.previewExternal.mockResolvedValue(seriesPreview);
+    native.confirmExternal.mockResolvedValue({
+      kind: 'reconfirm',
+      reason: 'provider_changed',
+      preview: sparsePreview,
+    } satisfies ExternalConfirmationResult);
+    const { fixture, root, result } = await findSeries();
+    result.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const episodes = root.querySelector<HTMLInputElement>('#field-episodes_count')!;
+    enter(episodes, '61');
+    button(root, 'Confirm and add').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('TVmaze result updated');
+    expect(root.textContent).toMatch(/Previously\s*62/);
+    expect(root.textContent).toMatch(/Now\s*Not provided/);
+    expect(root.textContent).toContain('TVmaze did not provide aired season and episode counts');
+    expect(episodes.value).toBe('61');
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+  });
+
+  it('ignores a TVmaze preview after switching the media type', async () => {
+    let resolve!: (preview: ExternalPreview) => void;
+    native.previewExternal.mockImplementation(
+      () => new Promise<ExternalPreview>((done) => (resolve = done)),
+    );
+    const { fixture, root, result } = await findSeries();
+    result.click();
+    root.querySelector<HTMLInputElement>('input[value="BOOK"]')!.click();
+    resolve(seriesPreview);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('via Open Library');
+    expect(root.textContent).not.toContain('Review TVmaze');
+    expect(root.querySelector('.external-list')).toBeNull();
+  });
+
+  it('prefills the manual form for a type without online search', async () => {
     const { fixture, root, query } = await showDiscovery();
     root.querySelector<HTMLInputElement>('input[value="FILM"]')!.click();
     enter(query, 'Unlisted film');
     fixture.detectChanges();
-    expect(button(root, 'Search Open Library')).toBeUndefined();
+    expect(button(root, 'Search online')).toBeUndefined();
     openManual(root);
     fixture.detectChanges();
     client.createAndAdd.mockResolvedValue(addedWork);
@@ -790,7 +974,7 @@ describe('catalog', () => {
     enter(query, 'Book');
     fixture.detectChanges();
     expect(native.searchExternal).not.toHaveBeenCalled();
-    button(root, 'Search Open Library').click();
+    button(root, 'Search online').click();
     await vi.waitFor(() =>
       expect(client.list).toHaveBeenCalledWith(
         expect.objectContaining({ title: 'Book', media_type: 'BOOK' }),
@@ -819,13 +1003,13 @@ describe('catalog', () => {
     const { fixture, root, query } = await showDiscovery();
     enter(query, 'Original');
     fixture.detectChanges();
-    button(root, 'Search Open Library').click();
+    button(root, 'Search online').click();
     enter(query, 'Changed');
     resolve([candidate]);
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('.external-list')).toBeNull();
-    button(root, 'Search Open Library').click();
+    button(root, 'Search online').click();
     activeContext.set({ profile_id: 'other', generation: '2' });
     activeContext.set({ ...profile, generation: '3' });
     resolve([candidate]);
@@ -944,7 +1128,10 @@ describe('catalog', () => {
         preview: {
           ...externalPreview,
           revision: 'renewed',
-          offered: { ...externalPreview.offered, author: 'Updated author' },
+          offered: {
+            ...externalPreview.offered,
+            details: { ...bookDetails, author: 'Updated author' },
+          },
         },
       })
       .mockResolvedValueOnce({

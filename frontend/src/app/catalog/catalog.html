@@ -515,6 +515,7 @@
     @if ((view === 'new' && newForm()) || (view === 'edit' && media())) {
       @let review = externalReview();
       @let target = review?.preview.resolution.target;
+      @let provider = review ? providerLabels[review.preview.reference.provider] : '';
       @let personalCover = target && library && !target.in_my_library;
       <section class="catalog-form">
         @if (view === 'new') {
@@ -532,7 +533,7 @@
             target
               ? 'Reuse catalog work'
               : review
-                ? 'Review Open Library work'
+                ? 'Review ' + provider + (type === 'SERIES' ? ' series' : ' work')
                 : view === 'new'
                   ? library
                     ? 'Create and add a work'
@@ -552,7 +553,7 @@
                   <h3>
                     {{
                       updated.reason === 'provider_changed'
-                        ? 'Open Library result updated'
+                        ? provider + ' result updated'
                         : 'Catalog match updated'
                     }}
                   </h3>
@@ -605,7 +606,7 @@
                   }
                 }
                 @if (review.preview.resolution.new_references.length) {
-                  <p>Open Library references to link</p>
+                  <p>{{ provider }} references to link</p>
                   <ul>
                     @for (
                       reference of review.preview.resolution.new_references;
@@ -629,7 +630,7 @@
           @if (target) {
             <details class="form-section form-disclosure" #matchingDetails>
               <summary>Edit matching details</summary>
-              <p>Vault checks the title and release date to match the book in the catalog.</p>
+              <p>Vault checks the title and release date to match the work in the catalog.</p>
               <div class="catalog-form-grid">
                 <label
                   >Title <span aria-hidden="true">*</span>
@@ -758,6 +759,17 @@
           @if (!target) {
             <section class="form-section" aria-labelledby="specific-heading">
               <h2 id="specific-heading">{{ label(type) }} details</h2>
+              @if (review?.preview.offered?.details; as offeredDetails) {
+                @if (offeredDetails.media_type === 'SERIES') {
+                  <p class="import-cover-note">
+                    {{
+                      offeredDetails.episodes_count === null
+                        ? 'TVmaze did not provide aired season and episode counts for this preview.'
+                        : 'Season and episode counts reflect regular episodes aired at preview time.'
+                    }}
+                  </p>
+                }
+              }
               <div class="catalog-form-grid">
                 @for (f of fields[type]; track f.key) {
                   <label [attr.for]="'field-' + f.key"
@@ -807,7 +819,7 @@
           }
           @if (review) {
             <details class="form-section form-disclosure">
-              <summary>Open Library source values</summary>
+              <summary>{{ provider }} source values</summary>
               <app-work-sources
                 [sources]="review.preview.sources"
                 [offered]="review.preview.offered"

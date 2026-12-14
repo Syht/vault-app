@@ -10,6 +10,7 @@ pub(crate) mod transport;
 
 pub(crate) const OPEN_LIBRARY_SEARCH_URL: &str = "https://openlibrary.org/search.json";
 pub(crate) const OPEN_LIBRARY_SEARCH_FIELDS: &str = "key,title,author_name,first_publish_year,editions,editions.key,editions.title,editions.language";
+pub(crate) const PROJECT_CONTACT: &str = "vault-app@outlook.fr";
 const OPEN_LIBRARY_PROBE_QUERY: &[(&str, &str)] = &[
     ("title", "The Hobbit"),
     ("fields", OPEN_LIBRARY_SEARCH_FIELDS),
@@ -119,7 +120,7 @@ impl OpenLibraryProbe {
     }
 }
 
-const fn application_user_agent() -> &'static str {
+pub(crate) const fn application_user_agent() -> &'static str {
     concat!("Vault/", env!("CARGO_PKG_VERSION"))
 }
 

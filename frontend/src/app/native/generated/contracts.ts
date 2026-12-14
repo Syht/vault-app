@@ -14,7 +14,7 @@ export type SelectProfileRequest = { profile_id: string, expected: ProfileContex
 
 export type DeleteProfileRequest = { profile_id: string, expected: ProfileContext | null, confirmed: boolean, };
 
-export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" } | { "code": "invalid_field", field: string, } | { "code": "missing_media" } | { "code": "missing_library_entry" } | { "code": "duplicate_media" } | { "code": "immutable_type" } | { "code": "media_referenced" } | { "code": "cover_changed" } | { "code": "cover_token_unavailable" } | { "code": "cover_read_failed" } | { "code": "cover_input_too_large" } | { "code": "cover_unsupported_format" } | { "code": "cover_invalid_image" } | { "code": "cover_invalid_dimensions" } | { "code": "cover_output_too_large" } | { "code": "external_network", category: ExternalNetworkCategory, http_status: number | null, retry_after_ms: number | null, } | { "code": "external_unconfigured" } | { "code": "external_not_found" } | { "code": "external_invalid_edition" } | { "code": "external_rights_unavailable" } | { "code": "external_reference_conflict" } | { "code": "external_unsupported_type" };
+export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" } | { "code": "invalid_field", field: string, } | { "code": "missing_media" } | { "code": "missing_library_entry" } | { "code": "duplicate_media" } | { "code": "immutable_type" } | { "code": "media_referenced" } | { "code": "cover_changed" } | { "code": "cover_token_unavailable" } | { "code": "cover_read_failed" } | { "code": "cover_input_too_large" } | { "code": "cover_unsupported_format" } | { "code": "cover_invalid_image" } | { "code": "cover_invalid_dimensions" } | { "code": "cover_output_too_large" } | { "code": "external_network", category: ExternalNetworkCategory, http_status: number | null, retry_after_ms: number | null, } | { "code": "external_unconfigured" } | { "code": "external_not_found" } | { "code": "external_invalid_edition" } | { "code": "external_rights_unavailable" } | { "code": "external_reference_conflict" } | { "code": "external_unsupported_type" } | { "code": "external_link_unavailable" };
 
 export type MediaType = "BOOK" | "FILM" | "SERIES" | "ANIME" | "MANGA" | "COMICS";
 
@@ -102,21 +102,23 @@ export type ConnectivityOutcome = "success" | "no_results" | "client_unavailable
 
 export type ConnectivityReport = { phase: ConnectivityPhase, outcome: ConnectivityOutcome, http_status: number | null, retry_after_ms: number | null, elapsed_ms: number, };
 
-export type ExternalProvider = "open_library";
+export type ExternalProvider = "open_library" | "tvmaze";
 
-export type ExternalGranularity = "work" | "edition";
+export type ExternalNamespace = "work" | "edition" | "show";
 
-export type ExternalReference = { provider: ExternalProvider, namespace: ExternalGranularity, external_id: string, };
+export type ExternalReference = { provider: ExternalProvider, namespace: ExternalNamespace, external_id: string, };
 
 export type ExternalEditionHint = { external_id: string, title: string, language: string | null, };
 
-export type ExternalSearchCandidate = { reference: ExternalReference, title: string, authors: Array<string>, first_publish_year: number | null, suggested_edition: ExternalEditionHint | null, };
+export type ExternalSearchCandidate = { reference: ExternalReference, title: string, authors: Array<string>, first_publish_year: number | null, suggested_edition: ExternalEditionHint | null, network: string | null, };
 
 export type ExternalDestination = { "kind": "catalog" } | { "kind": "library", expected: ProfileContext, };
 
-export type ExternalOfferedFields = { title: string, author: string | null, edition: string | null, page_count: number | null, };
+export type ExternalOfferedFields = { title: string, release_date: string | null, end_date: string | null, release_state: ReleaseState | null, genres: Array<string>, details: ExternalOfferedDetails, };
 
-export type ExternalFieldCode = "title" | "author" | "edition" | "page_count";
+export type ExternalOfferedDetails = { "media_type": "BOOK", author: string | null, edition: string | null, page_count: number | null, } | { "media_type": "SERIES", network: string | null, seasons_count: number | null, episodes_count: number | null, };
+
+export type ExternalFieldCode = "title" | "author" | "edition" | "page_count" | "release_date" | "end_date" | "release_state" | "genres" | "network" | "seasons_count" | "episodes_count";
 
 export type ExternalAttribution = { field: ExternalFieldCode, source_url: string, rights_policy: string, credit: string, modified: boolean, };
 
@@ -139,3 +141,7 @@ export type ExternalReconfirmationReason = "provider_changed" | "local_resolutio
 export type ExternalConfirmationResult = { "kind": "saved", media: Media, outcome: LibraryAddOutcome, cover_applied: boolean, } | { "kind": "reconfirm", preview: ExternalPreview, reason: ExternalReconfirmationReason, };
 
 export type ExternalNetworkCategory = "busy" | "connection_failed" | "timed_out" | "rate_limited" | "unavailable" | "invalid_response";
+
+export type ExternalLinkKind = "source" | "license";
+
+export type OpenExternalLinkRequest = { reference: ExternalReference, kind: ExternalLinkKind, };

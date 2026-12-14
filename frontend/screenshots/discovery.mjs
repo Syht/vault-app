@@ -36,13 +36,12 @@ export async function captureDiscovery(browser, base, output) {
             .evaluate((picker) => getComputedStyle(picker).gridTemplateColumns.split(' ').length);
           assert.equal(columns, 3);
           const actions = (await page.locator('.search-actions').boundingBox()).width;
-          const search = (
-            await page.getByRole('button', { name: 'Search Open Library' }).boundingBox()
-          ).width;
+          const search = (await page.getByRole('button', { name: 'Search online' }).boundingBox())
+            .width;
           assert.ok(Math.abs(search - actions) < 1, 'Expected a full-width search button');
         }
         await page.getByRole('searchbox', { name: 'Title' }).fill('Dune');
-        await page.getByRole('button', { name: 'Search Open Library' }).click();
+        await page.getByRole('button', { name: 'Search online' }).click();
         const local = page.getByRole('region', { name: 'Local catalog' });
         const external = page.getByRole('region', { name: 'Open Library results' });
         await local.getByRole('button', { name: 'Add Dune to my library' }).waitFor();
@@ -68,12 +67,58 @@ export async function captureDiscovery(browser, base, output) {
 
         await page.goto(base + 'catalog/new');
         await page.getByRole('searchbox', { name: 'Title' }).fill('Dune');
-        await page.getByRole('button', { name: 'Search Open Library' }).click();
+        await page.getByRole('button', { name: 'Search online' }).click();
         await external.getByRole('button', { name: /Dune Frank Herbert/ }).click();
         await page.getByRole('button', { name: 'Preview work' }).click();
         await page.getByRole('heading', { name: 'Reuse catalog work' }).waitFor();
         assert.equal(await page.getByLabel('Publication status').count(), 0);
         await capture('reuse', true);
+
+        await page.goto(base + 'library/new');
+        await page.locator('.type-picker label').filter({ hasText: 'Series' }).click();
+        await page.getByRole('searchbox', { name: 'Title' }).fill('Breaking Bad');
+        await page.getByRole('button', { name: 'Search online' }).click();
+        const tvmaze = page.getByRole('region', { name: 'TVmaze results' });
+        const breakingBad = tvmaze.getByRole('button', { name: /Breaking Bad.*2008 · AMC/ });
+        await breakingBad.waitFor();
+        await local.getByText('No matching works in the local catalog.').waitFor();
+        await capture('tvmaze-results');
+
+        await breakingBad.click();
+        await page.getByRole('heading', { name: 'Review TVmaze series' }).waitFor();
+        assert.equal(await page.locator('.edition-panel').count(), 0);
+        assert.equal(await page.getByLabel('Episodes', { exact: true }).inputValue(), '62');
+        assert.equal(
+          await page.getByLabel('Release date', { exact: true }).inputValue(),
+          '2008-01-20',
+        );
+        await page.locator('summary').filter({ hasText: 'TVmaze source values' }).click();
+        await capture('tvmaze-review', true);
+
+        await page.getByLabel('Network', { exact: true }).fill('AMC Networks');
+        await page.getByRole('button', { name: 'Confirm and add' }).click();
+        await page.getByRole('heading', { name: 'Breaking Bad' }).waitFor();
+        const sources = page.getByRole('region', { name: 'Sources' });
+        await sources.getByText('Edited in Vault').waitFor();
+        await sources.getByRole('button', { name: 'View source' }).click();
+        await sources.getByRole('button', { name: 'View license' }).click();
+        await page.waitForFunction(() => globalThis.fixtureExternalLinks.length === 2);
+        const reference = { provider: 'tvmaze', namespace: 'show', external_id: '169' };
+        assert.deepEqual(await page.evaluate(() => globalThis.fixtureExternalLinks), [
+          { reference, kind: 'source' },
+          { reference, kind: 'license' },
+        ]);
+        await capture('tvmaze-sources', true);
+
+        await page.goto(base + 'catalog/new');
+        await page.locator('.type-picker label').filter({ hasText: 'Series' }).click();
+        await page.getByRole('searchbox', { name: 'Title' }).fill('The Simpsons');
+        await page.getByRole('button', { name: 'Search online' }).click();
+        await tvmaze.getByRole('button', { name: /The Simpsons/ }).click();
+        await page.getByRole('heading', { name: 'Review TVmaze series' }).waitFor();
+        assert.equal(await page.getByLabel('Episodes', { exact: true }).inputValue(), '');
+        await page.getByText('TVmaze did not provide aired season and episode counts').waitFor();
+        await capture('tvmaze-review-without-counts', true);
       } finally {
         await page.close();
       }

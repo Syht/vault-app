@@ -6,20 +6,20 @@ use serde_json::Value;
 use tokio::time::Instant;
 
 use crate::catalog::MediaType;
-use crate::network::transport::{ProviderBudget, Transport, TransportFailure};
+use crate::network::transport::ProviderBudget;
 use crate::network::{
-    NetworkProbeOutcome, NetworkProbePhase, OPEN_LIBRARY_SEARCH_FIELDS, OPEN_LIBRARY_SEARCH_URL,
-    as_u64, identified_open_library_client, open_library_id,
+    OPEN_LIBRARY_SEARCH_FIELDS, OPEN_LIBRARY_SEARCH_URL, PROJECT_CONTACT,
+    identified_open_library_client, open_library_id,
 };
 
 use super::{
-    ExternalAttribution, ExternalEditionHint, ExternalError, ExternalFieldCode,
-    ExternalGranularity, ExternalNetworkCategory, ExternalNetworkError, ExternalOfferedFields,
-    ExternalProvider, ExternalReference, ExternalSearchCandidate, ExternalSource, VerifiedPreview,
+    ExternalAttribution, ExternalEditionHint, ExternalError, ExternalFieldCode, ExternalNamespace,
+    ExternalOfferedDetails, ExternalOfferedFields, ExternalProvider, ExternalReference,
+    ExternalSearchCandidate, ExternalSource, ProviderResponse, Transport, VerifiedPreview, busy,
+    constrained_text, network_failure, text,
 };
 
 const BASE_URL: &str = "https://openlibrary.org";
-const PROJECT_CONTACT: &str = "vault-app@outlook.fr";
 const POLICY: &str = "LicenseRef-OpenLibrary-Factual-Metadata";
 const CREDIT: &str = "Open Library";
 const WORK_FIELDS: &str = "key,title,author_name,first_publish_year";
@@ -131,7 +131,7 @@ impl OpenLibrary {
         edition_id: Option<&str>,
     ) -> Result<VerifiedPreview, ExternalError> {
         let work_id = work_id(&reference.external_id)
-            .filter(|_| reference.namespace == ExternalGranularity::Work)
+            .filter(|_| reference.namespace == ExternalNamespace::Work)
             .ok_or(ExternalError::InvalidInput("reference"))?;
         let edition_id = edition_id
             .map(|id| self::edition_id(id).ok_or(ExternalError::InvalidEdition))
@@ -194,14 +194,7 @@ impl OpenLibrary {
             .get(&client.budget, endpoint, query, &client.user_agent, started)
             .await
             .map_err(|failure| network_failure(failure, started, lookup))?;
-        let status = response.status.as_u16();
-        let data = serde_json::from_slice(&response.body)
-            .map_err(|_| invalid_response(status, started))?;
-        Ok(ProviderResponse {
-            data,
-            status,
-            started,
-        })
+        ProviderResponse::decode(response, started)
     }
 }
 
@@ -227,64 +220,6 @@ impl SearchCache {
     }
 }
 
-struct ProviderResponse {
-    data: Value,
-    status: u16,
-    started: Instant,
-}
-
-impl ProviderResponse {
-    fn invalid(&self) -> ExternalError {
-        invalid_response(self.status, self.started)
-    }
-}
-
-fn network_failure(failure: TransportFailure, started: Instant, lookup: bool) -> ExternalError {
-    let status = failure.status.map(|status| status.as_u16());
-    if lookup && status == Some(404) {
-        return ExternalError::NotFound;
-    }
-    let category = match failure.outcome {
-        NetworkProbeOutcome::Busy => ExternalNetworkCategory::Busy,
-        NetworkProbeOutcome::ConnectionFailed => ExternalNetworkCategory::ConnectionFailed,
-        NetworkProbeOutcome::TimedOut => ExternalNetworkCategory::TimedOut,
-        NetworkProbeOutcome::RateLimited => ExternalNetworkCategory::RateLimited,
-        NetworkProbeOutcome::BodyReadFailed
-        | NetworkProbeOutcome::ResponseTooLarge
-        | NetworkProbeOutcome::InvalidResponse => ExternalNetworkCategory::InvalidResponse,
-        _ => ExternalNetworkCategory::Unavailable,
-    };
-    ExternalError::Network(ExternalNetworkError {
-        category,
-        phase: failure.phase,
-        http_status: status,
-        retry_after_ms: failure
-            .retry_after
-            .map(|duration| as_u64(duration.as_nanos().div_ceil(1_000_000))),
-        elapsed_ms: as_u64(started.elapsed().as_millis()),
-    })
-}
-
-fn invalid_response(status: u16, started: Instant) -> ExternalError {
-    ExternalError::Network(ExternalNetworkError {
-        category: ExternalNetworkCategory::InvalidResponse,
-        phase: NetworkProbePhase::Decode,
-        http_status: Some(status),
-        retry_after_ms: None,
-        elapsed_ms: as_u64(started.elapsed().as_millis()),
-    })
-}
-
-fn busy(started: Instant) -> ExternalError {
-    ExternalError::Network(ExternalNetworkError {
-        category: ExternalNetworkCategory::Busy,
-        phase: NetworkProbePhase::RequestBudget,
-        http_status: None,
-        retry_after_ms: None,
-        elapsed_ms: as_u64(started.elapsed().as_millis()),
-    })
-}
-
 fn documents(value: &Value, limit: usize) -> Option<&[Value]> {
     value
         .get("docs")?
@@ -295,14 +230,12 @@ fn documents(value: &Value, limit: usize) -> Option<&[Value]> {
 
 fn search_candidate(document: &Value) -> Option<ExternalSearchCandidate> {
     Some(ExternalSearchCandidate {
-        reference: reference(
-            work_id(document["key"].as_str()?)?,
-            ExternalGranularity::Work,
-        ),
+        reference: reference(work_id(document["key"].as_str()?)?, ExternalNamespace::Work),
         title: text(&document["title"], 255)?.to_owned(),
         authors: authors(document),
         first_publish_year: year(document),
         suggested_edition: suggested_edition(&document["editions"]["docs"][0]),
+        network: None,
     })
 }
 
@@ -321,21 +254,27 @@ fn work_preview(document: &Value, expected: &str) -> Option<VerifiedPreview> {
     let title = text(&document["title"], 255)?.to_owned();
     let names = authors(document).join(", ");
     let author = constrained_text(&names, 255).map(str::to_owned);
-    let reference = reference(expected, ExternalGranularity::Work);
+    let reference = reference(expected, ExternalNamespace::Work);
     let mut fields = vec![ExternalFieldCode::Title];
     if author.is_some() {
         fields.push(ExternalFieldCode::Author);
     }
-    let source = source(reference.clone(), fields);
+    let source = source(reference.clone(), fields)?;
     Some(VerifiedPreview {
         media_type: MediaType::Book,
         reference,
         edition_id: None,
         offered: ExternalOfferedFields {
             title,
-            author,
-            edition: None,
-            page_count: None,
+            release_date: None,
+            end_date: None,
+            release_state: None,
+            genres: Vec::new(),
+            details: ExternalOfferedDetails::Book {
+                author,
+                edition: None,
+                page_count: None,
+            },
         },
         first_publish_year: year(document),
         sources: vec![source],
@@ -358,30 +297,31 @@ fn add_edition(
         return Err(ExternalError::InvalidEdition);
     }
     preview.edition_id = Some(expected.to_owned());
-    preview.offered.edition = text(&edition["edition_name"], 255).map(str::to_owned);
-    preview.offered.page_count = edition["number_of_pages"]
+    let ExternalOfferedDetails::Book {
+        edition: offered_edition,
+        page_count,
+        ..
+    } = &mut preview.offered.details
+    else {
+        return Err(response.invalid());
+    };
+    *offered_edition = text(&edition["edition_name"], 255).map(str::to_owned);
+    *page_count = edition["number_of_pages"]
         .as_i64()
         .and_then(|pages| i32::try_from(pages).ok())
         .filter(|&pages| pages > 0);
-    let reference = reference(expected, ExternalGranularity::Edition);
+    let reference = reference(expected, ExternalNamespace::Edition);
     let fields = [
-        preview
-            .offered
-            .edition
-            .as_ref()
-            .map(|_| ExternalFieldCode::Edition),
-        preview
-            .offered
-            .page_count
-            .map(|_| ExternalFieldCode::PageCount),
+        offered_edition.as_ref().map(|_| ExternalFieldCode::Edition),
+        page_count.map(|_| ExternalFieldCode::PageCount),
     ];
     preview
         .sources
-        .push(source(reference, fields.into_iter().flatten()));
+        .push(source(reference, fields.into_iter().flatten()).ok_or_else(|| response.invalid())?);
     Ok(())
 }
 
-fn reference(id: &str, namespace: ExternalGranularity) -> ExternalReference {
+fn reference(id: &str, namespace: ExternalNamespace) -> ExternalReference {
     ExternalReference {
         provider: ExternalProvider::OpenLibrary,
         namespace,
@@ -392,8 +332,8 @@ fn reference(id: &str, namespace: ExternalGranularity) -> ExternalReference {
 fn source(
     reference: ExternalReference,
     fields: impl IntoIterator<Item = ExternalFieldCode>,
-) -> ExternalSource {
-    let canonical_url = source_url(&reference);
+) -> Option<ExternalSource> {
+    let canonical_url = public_url(&reference)?;
     let attributions = fields
         .into_iter()
         .map(|field| ExternalAttribution {
@@ -404,30 +344,27 @@ fn source(
             modified: false,
         })
         .collect();
-    ExternalSource {
+    Some(ExternalSource {
         reference,
         canonical_url,
         verified_at: None,
         attributions,
-    }
+    })
 }
 
-fn source_url(reference: &ExternalReference) -> String {
-    let path = match reference.namespace {
-        ExternalGranularity::Work => "works",
-        ExternalGranularity::Edition => "books",
+pub(super) fn public_url(reference: &ExternalReference) -> Option<String> {
+    let (path, id) = match reference.namespace {
+        ExternalNamespace::Work => ("works", work_id(&reference.external_id)),
+        ExternalNamespace::Edition => ("books", edition_id(&reference.external_id)),
+        ExternalNamespace::Show => return None,
     };
-    format!("{BASE_URL}/{path}/{}", reference.external_id)
+    let id = id.filter(|id| *id == reference.external_id)?;
+    Some(format!("{BASE_URL}/{path}/{id}"))
 }
 
 pub(super) fn rights_allowed(source: &ExternalSource) -> bool {
     let reference = &source.reference;
-    let valid_key = match reference.namespace {
-        ExternalGranularity::Work => work_id(&reference.external_id),
-        ExternalGranularity::Edition => edition_id(&reference.external_id),
-    };
-    valid_key == Some(reference.external_id.as_str())
-        && source.canonical_url == source_url(reference)
+    source.public_url().is_some()
         && source.attributions.iter().all(|attribution| {
             attribution.rights_policy == POLICY
                 && attribution.credit == CREDIT
@@ -435,10 +372,10 @@ pub(super) fn rights_allowed(source: &ExternalSource) -> bool {
                 && matches!(
                     (reference.namespace, attribution.field),
                     (
-                        ExternalGranularity::Work,
+                        ExternalNamespace::Work,
                         ExternalFieldCode::Title | ExternalFieldCode::Author
                     ) | (
-                        ExternalGranularity::Edition,
+                        ExternalNamespace::Edition,
                         ExternalFieldCode::Edition | ExternalFieldCode::PageCount
                     )
                 )
@@ -462,16 +399,6 @@ fn year(work: &Value) -> Option<u16> {
         .as_u64()
         .filter(|year| (1..=9999).contains(year))
         .map(|year| year as u16)
-}
-
-fn text(value: &Value, limit: usize) -> Option<&str> {
-    constrained_text(value.as_str()?, limit)
-}
-
-fn constrained_text(value: &str, limit: usize) -> Option<&str> {
-    let trimmed = value.trim();
-    (!trimmed.is_empty() && !trimmed.contains('\0') && trimmed.chars().count() <= limit)
-        .then_some(trimmed)
 }
 
 fn work_id(key: &str) -> Option<&str> {

@@ -241,7 +241,7 @@ export function initializeFixture({
   dune.input.title = 'Dune';
   dune.input.details.author = 'Frank Herbert';
   if (discovery) works.push(dune);
-  const candidates = [
+  const books = [
     ['OL89357W', 'Dune', 1965, null],
     ['OL2036654W', 'Dune Messiah', 1969, 'OL27071040M'],
   ].map(([external_id, title, first_publish_year, edition]) => ({
@@ -249,13 +249,27 @@ export function initializeFixture({
     title,
     first_publish_year,
     authors: ['Frank Herbert'],
+    network: null,
     suggested_edition: edition
       ? { external_id: edition, title: 'Ace paperback', language: 'eng' }
       : null,
   }));
+  const series = [
+    { external_id: '169', title: 'Breaking Bad', first_publish_year: 2008, network: 'AMC' },
+    { external_id: '83', title: 'The Simpsons', first_publish_year: 1989, network: 'FOX' },
+  ].map(({ external_id, ...facts }) => ({
+    ...facts,
+    reference: { external_id, provider: 'tvmaze', namespace: 'show' },
+    authors: [],
+    suggested_edition: null,
+  }));
+  const candidates = { BOOK: books, SERIES: series };
   const source = (reference, fields) => {
+    const tvmaze = reference.provider === 'tvmaze';
     const path = reference.namespace === 'work' ? 'works' : 'books';
-    const canonical_url = `https://openlibrary.org/${path}/${reference.external_id}`;
+    const canonical_url = tvmaze
+      ? `https://www.tvmaze.com/shows/${reference.external_id}`
+      : `https://openlibrary.org/${path}/${reference.external_id}`;
     return {
       reference,
       canonical_url,
@@ -263,18 +277,55 @@ export function initializeFixture({
       attributions: fields.map((field) => ({
         field,
         source_url: canonical_url,
-        rights_policy: 'LicenseRef-OpenLibrary-Factual-Metadata',
-        credit: 'Open Library',
+        rights_policy: tvmaze ? 'CC-BY-SA-4.0' : 'LicenseRef-OpenLibrary-Factual-Metadata',
+        credit: tvmaze ? 'TVmaze' : 'Open Library',
         modified: false,
       })),
     };
   };
-  const preview = ({ reference, edition_id, destination }) => {
+  const preview = ({ media_type, reference, edition_id, destination }) => {
     if (destination.kind === 'library') checkProfile(destination.expected);
-    const candidate = candidates.find(
-      ({ reference: ref }) => ref.external_id === reference.external_id,
+    const candidate = (candidates[media_type] ?? []).find(
+      ({ reference: ref }) =>
+        ref.provider === reference.provider && ref.external_id === reference.external_id,
     );
     if (!candidate) throw { code: 'external_not_found' };
+    if (media_type === 'SERIES') {
+      if (edition_id) throw { code: 'external_invalid_edition' };
+      const completed = reference.external_id === '169';
+      const sources = [
+        source(reference, [
+          'title',
+          'release_date',
+          ...(completed ? ['end_date'] : []),
+          'release_state',
+          'genres',
+          'network',
+          ...(completed ? ['seasons_count', 'episodes_count'] : []),
+        ]),
+      ];
+      return {
+        reference,
+        edition_id: null,
+        revision: 'simulated-tvmaze-revision',
+        offered: {
+          title: candidate.title,
+          release_date: completed ? '2008-01-20' : '1989-12-17',
+          end_date: completed ? '2013-09-29' : null,
+          release_state: completed ? 'COMPLETE' : 'ONGOING',
+          genres: completed ? ['DRAMA', 'THRILLER'] : ['COMEDY'],
+          details: {
+            media_type,
+            network: candidate.network,
+            seasons_count: completed ? 5 : null,
+            episodes_count: completed ? 62 : null,
+          },
+        },
+        first_publish_year: candidate.first_publish_year,
+        sources,
+        resolution: { target: null, new_references: [reference] },
+      };
+    }
     const sources = [source(candidate.reference, ['title', 'author'])];
     if (edition_id) {
       if (edition_id !== candidate.suggested_edition?.external_id)
@@ -292,9 +343,16 @@ export function initializeFixture({
       revision: 'simulated-open-library-revision',
       offered: {
         title: candidate.title,
-        author: candidate.authors[0],
-        edition: edition_id ? candidate.suggested_edition.title : null,
-        page_count: edition_id ? 352 : null,
+        release_date: null,
+        end_date: null,
+        release_state: null,
+        genres: [],
+        details: {
+          media_type,
+          author: candidate.authors[0],
+          edition: edition_id ? candidate.suggested_edition.title : null,
+          page_count: edition_id ? 352 : null,
+        },
       },
       first_publish_year: candidate.first_publish_year,
       sources,
@@ -310,6 +368,7 @@ export function initializeFixture({
   const unexpected = [];
   globalThis.fixtureUnexpected = unexpected;
   globalThis.fixtureCoverWrites = [];
+  globalThis.fixtureExternalLinks = [];
   globalThis.isTauri = true;
   globalThis.__TAURI_INTERNALS__ = {
     async invoke(command, args) {
@@ -398,13 +457,17 @@ export function initializeFixture({
         case 'search_external':
           if (!discovery) throw new Error('Discovery fixture is disabled');
           return structuredClone(
-            candidates.filter(({ title }) =>
+            (candidates[args.request.media_type] ?? []).filter(({ title }) =>
               title.toLowerCase().includes(args.request.query.toLowerCase()),
             ),
           );
         case 'preview_external':
           if (!discovery) throw new Error('Discovery fixture is disabled');
           return structuredClone(preview(args.request));
+        case 'open_external_link':
+          if (!discovery) throw new Error('Discovery fixture is disabled');
+          globalThis.fixtureExternalLinks.push(structuredClone(args.request));
+          return;
         case 'confirm_external': {
           if (!discovery) throw new Error('Discovery fixture is disabled');
           const current = preview(args.request);
@@ -415,7 +478,7 @@ export function initializeFixture({
           const work = target
             ? dune
             : {
-                id: '00000000-0000-4000-8000-000000000911',
+                id: `00000000-0000-4000-8000-${(works.length + 1000).toString().padStart(12, '0')}`,
                 created_at: '2026-12-14T08:30:00Z',
                 input: structuredClone(args.request.input),
               };
@@ -424,11 +487,20 @@ export function initializeFixture({
             args.request.destination.kind === 'library' && membership.has(work.id);
           if (args.request.destination.kind === 'library' && !alreadyPresent)
             addMembership(work.id);
+          const value = (data, field) => data[field] ?? data.details[field];
           sourceRecords.set(
             work.id,
-            target
-              ? current.sources.map((item) => ({ ...item, attributions: [] }))
-              : current.sources,
+            current.sources.map((item) => ({
+              ...item,
+              attributions: target
+                ? []
+                : item.attributions.map((attribution) => ({
+                    ...attribution,
+                    modified:
+                      JSON.stringify(value(current.offered, attribution.field)) !==
+                      JSON.stringify(value(work.input, attribution.field)),
+                  })),
+            })),
           );
           return structuredClone({
             kind: 'saved',

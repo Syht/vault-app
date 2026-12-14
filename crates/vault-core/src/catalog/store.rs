@@ -260,7 +260,7 @@ fn save_work(
     updating: bool,
 ) -> Result<(), CatalogError> {
     if updating {
-        external::mark_modified(connection, id, input, details)?;
+        external::mark_modified(connection, id, input)?;
     }
     write_media(connection, id, input, normalized_title, details, updating)?;
     connection.execute(

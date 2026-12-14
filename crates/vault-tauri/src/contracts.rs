@@ -421,6 +421,7 @@ pub enum IpcError {
     ExternalRightsUnavailable,
     ExternalReferenceConflict,
     ExternalUnsupportedType,
+    ExternalLinkUnavailable,
 }
 
 #[derive(Serialize, TS)]

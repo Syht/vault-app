@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::discovery::{ExternalNetworkCategory, ExternalNetworkError};
 
 #[test]
 fn search_mapping_accepts_documented_keys_and_ignores_unusable_data() {
@@ -78,8 +79,14 @@ fn edition_import_uses_only_valid_edition_facts() {
     }));
     add_edition(&mut verified, response, "OL55M").unwrap();
     assert_eq!(verified.offered.title, "Work");
-    assert_eq!(verified.offered.edition.as_deref(), Some("Edition"));
-    assert_eq!(verified.offered.page_count, Some(240));
+    assert_eq!(
+        verified.offered.details,
+        ExternalOfferedDetails::Book {
+            author: Some("A. Writer".into()),
+            edition: Some("Edition".into()),
+            page_count: Some(240),
+        }
+    );
     assert_eq!(
         verified.sources[1].canonical_url,
         "https://openlibrary.org/books/OL55M"
@@ -106,7 +113,13 @@ fn edition_import_uses_only_valid_edition_facts() {
             json!({"key": "OL55M", "works": [{"key": "OL23W"}], "number_of_pages": pages}),
         );
         add_edition(&mut verified, response, "OL55M").unwrap();
-        assert_eq!(verified.offered.page_count, None);
+        assert!(matches!(
+            verified.offered.details,
+            ExternalOfferedDetails::Book {
+                page_count: None,
+                ..
+            }
+        ));
         assert!(verified.sources[1].attributions.is_empty());
     }
 }
@@ -139,12 +152,12 @@ async fn unavailable_contact_and_invalid_inputs_return_without_http() {
         provider.search(" \n").await,
         Err(ExternalError::InvalidInput("query"))
     );
-    let work = reference(" /works/OL23W ", ExternalGranularity::Work);
+    let work = reference(" /works/OL23W ", ExternalNamespace::Work);
     assert!(matches!(
         provider.preview(&work, Some("/books/OL55M")).await,
         Err(ExternalError::ProviderUnconfigured)
     ));
-    let invalid = reference("/books/OL55M", ExternalGranularity::Work);
+    let invalid = reference("/books/OL55M", ExternalNamespace::Work);
     assert!(matches!(
         provider.preview(&invalid, None).await,
         Err(ExternalError::InvalidInput("reference"))

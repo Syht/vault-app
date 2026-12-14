@@ -50,18 +50,22 @@
       </p>
     }
     <div class="search-actions">
-      @if (type() === 'BOOK') {
-        <button
-          class="primary"
-          type="submit"
-          [disabled]="!title().trim() || titleTooLong() || searching()"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-            <circle cx="10.8" cy="10.8" r="5.8" />
-            <path d="m15 15 4 4" />
-          </svg>
-          Search Open Library
-        </button>
+      @if (provider(); as name) {
+        <div class="online-search">
+          <button
+            class="primary"
+            type="submit"
+            aria-describedby="discovery-provider"
+            [disabled]="!title().trim() || titleTooLong() || searching()"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="10.8" cy="10.8" r="5.8" />
+              <path d="m15 15 4 4" />
+            </svg>
+            Search online
+          </button>
+          <span class="muted" id="discovery-provider">via {{ name }}</span>
+        </div>
       }
       <button class="secondary manual" type="button" (click)="createManually()">
         <span aria-hidden="true">+</span> Create manually
@@ -156,10 +160,10 @@
     </section>
   }
 
-  @if (type() === 'BOOK' && (searching() || externalError() || external())) {
+  @if (provider() && (searching() || externalError() || external())) {
     <section class="result-group" aria-labelledby="external-results-heading">
       <header class="group-heading">
-        <h2 id="external-results-heading">Open Library results</h2>
+        <h2 id="external-results-heading">{{ provider() }} results</h2>
         @if (external(); as results) {
           <span class="count" role="status"
             >{{ results.length }} {{ results.length === 1 ? 'result' : 'results' }}</span
@@ -167,7 +171,7 @@
         }
       </header>
       @if (searching()) {
-        <p class="muted" role="status">Searching Open Library…</p>
+        <p class="muted" role="status">Searching {{ provider() }}…</p>
       } @else if (externalError(); as message) {
         <p class="notice" role="alert">{{ message }}</p>
       } @else if (external(); as results) {
@@ -179,20 +183,15 @@
                   type="button"
                   class="result-content"
                   [id]="'external-' + result.reference.external_id"
-                  [attr.aria-expanded]="selected() === result"
-                  (click)="selected() === result ? closeEdition() : select(result)"
+                  [attr.aria-expanded]="type() === 'BOOK' ? selected() === result : null"
+                  [attr.aria-busy]="selected() === result && previewing() ? true : null"
+                  (click)="select(result)"
                 >
-                  <app-media-portrait type="BOOK" />
+                  <app-media-portrait [type]="type()" />
                   <span class="result-copy">
                     <strong>{{ result.title }}</strong>
-                    @if (result.authors.length || result.first_publish_year !== null) {
-                      <span>
-                        {{ result.authors.join(', ') }}
-                        @if (result.authors.length && result.first_publish_year !== null) {
-                          ·
-                        }
-                        {{ result.first_publish_year }}
-                      </span>
+                    @if (candidateMetadata(result); as metadata) {
+                      <span>{{ metadata }}</span>
                     }
                   </span>
                   <svg
@@ -205,7 +204,7 @@
                     <path d="m9 6 6 6-6 6" />
                   </svg>
                 </button>
-                @if (selected() === result) {
+                @if (selected() === result && type() === 'BOOK') {
                   <section class="edition-panel" aria-labelledby="edition-heading">
                     <h3 #editionHeading id="edition-heading" tabindex="-1">
                       Preview {{ result.title }}
@@ -260,12 +259,20 @@
                       </button>
                     </div>
                   </section>
+                } @else if (selected() === result) {
+                  @if (previewError(); as message) {
+                    <p class="notice result-feedback" role="alert">{{ message }}</p>
+                  } @else if (previewing()) {
+                    <p class="muted result-feedback" role="status">Loading the preview…</p>
+                  }
                 }
               </li>
             }
           </ul>
         } @else {
-          <p class="muted">No matching books in Open Library.</p>
+          <p class="muted">
+            No matching {{ type() === 'BOOK' ? 'books' : 'series' }} in {{ provider() }}.
+          </p>
         }
       }
     </section>

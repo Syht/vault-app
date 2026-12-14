@@ -7,6 +7,7 @@ import type {
   ExternalSearchCandidate,
   ExternalSource,
   MediaIdRequest,
+  OpenExternalLinkRequest,
   PreviewExternalRequest,
   ProfileContext,
   ProfileState,
@@ -18,6 +19,7 @@ type ExternalCommands = {
   preview_external: { request: PreviewExternalRequest; response: ExternalPreview };
   confirm_external: { request: ConfirmExternalRequest; response: ExternalConfirmationResult };
   list_external_sources: { request: MediaIdRequest; response: ExternalSource[] };
+  open_external_link: { request: OpenExternalLinkRequest; response: void };
 };
 
 function invokeExternal<K extends keyof ExternalCommands>(
@@ -69,6 +71,10 @@ export class NativeClient {
 
   listExternalSources(id: string): Promise<ExternalSource[]> {
     return invokeExternal('list_external_sources', { id });
+  }
+
+  openExternalLink(request: OpenExternalLinkRequest): Promise<void> {
+    return invokeExternal('open_external_link', request);
   }
 
   getProfileState(): Promise<ProfileState> {

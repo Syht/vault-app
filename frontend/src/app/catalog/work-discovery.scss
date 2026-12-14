@@ -126,6 +126,12 @@ select:focus-visible {
 .search-actions svg {
   width: 1rem;
 }
+.online-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.45rem;
+}
 .manual {
   margin-inline-start: auto;
 }
@@ -142,6 +148,9 @@ select:focus-visible {
   margin-block-start: 0.3rem;
   padding-block-start: 0.3rem;
   border-block-start: 1px solid var(--border);
+}
+.result-feedback {
+  margin: 0.35rem 0.12rem 0.12rem;
 }
 .local-row {
   display: flex;
@@ -233,6 +242,9 @@ select:focus-visible {
   }
   .search-actions .primary {
     width: 100%;
+    justify-content: center;
+  }
+  .online-search {
     justify-content: center;
   }
   .manual {

@@ -30,6 +30,7 @@ import type {
   AdaptedFrom,
   Demographic,
   ExternalPreview,
+  ExternalFieldCode,
   ExternalReconfirmationReason,
   ExternalReference,
   ExternalSource,
@@ -43,8 +44,9 @@ import { LibraryTracking } from './library-tracking';
 import { RatingSummary } from './rating-summary';
 import { consumptionLabels, consumptionStatuses, progressLabel } from './tracking-display';
 import { CatalogLayoutPreference } from './catalog-layout-preference';
+import { externalFieldLabels, offeredValues, providerLabels } from './external-display';
 import { discoveryError } from './external-feedback';
-import { primaryMetadata } from './media-display';
+import { mediaLabel, primaryMetadata } from './media-display';
 import { ExternalReview, WorkDiscovery } from './work-discovery';
 import { WorkSources } from './work-sources';
 
@@ -289,13 +291,8 @@ export class Catalog implements OnInit, OnDestroy {
     this.cancelTitleSearch();
     this.subscriptions.unsubscribe();
   }
-  protected label(value: string): string {
-    if (value === 'SCI-FI') return 'Sci-Fi';
-    return value
-      .toLowerCase()
-      .replaceAll('_', ' ')
-      .replace(/(^|[ -])[a-z]/g, (start) => start.toUpperCase());
-  }
+  protected readonly label = mediaLabel;
+  protected readonly providerLabels = providerLabels;
   protected get filterCount(): number {
     return [
       this.query.media_type,
@@ -596,13 +593,17 @@ export class Catalog implements OnInit, OnDestroy {
     this.reset();
     this.clearReview();
     const offered = review.preview.offered;
+    const { details } = offered;
     this.title = offered.title;
-    this.releaseState = null;
-    this.values = {
-      author: offered.author ?? '',
-      edition: offered.edition ?? '',
-      page_count: offered.page_count === null ? '' : String(offered.page_count),
-    };
+    this.type = details.media_type;
+    this.releaseDate = offered.release_date ?? '';
+    this.endDate = offered.end_date ?? '';
+    this.releaseState = offered.release_state;
+    this.selectedGenres = [...offered.genres];
+    const values = offeredValues(offered);
+    this.values = Object.fromEntries(
+      fields[this.type].map(({ key }) => [key, String(values[key as ExternalFieldCode] ?? '')]),
+    );
     this.externalReview.set(review);
     this.error.set('');
     this.newForm.set(true);
@@ -661,11 +662,14 @@ export class Catalog implements OnInit, OnDestroy {
           after: current === null ? null : String(current),
         });
     };
-    add('Title', before.offered.title, after.offered.title);
-    add('Author', before.offered.author, after.offered.author);
-    add('Edition', before.offered.edition, after.offered.edition);
-    add('Pages', before.offered.page_count, after.offered.page_count);
-    add('First published', before.first_publish_year, after.first_publish_year);
+    const previousValues = offeredValues(before.offered);
+    const currentValues = offeredValues(after.offered);
+    for (const field of Object.keys(externalFieldLabels) as ExternalFieldCode[]) {
+      add(externalFieldLabels[field], previousValues[field] ?? null, currentValues[field] ?? null);
+    }
+    if (after.offered.details.media_type === 'BOOK') {
+      add('First published', before.first_publish_year, after.first_publish_year);
+    }
     add(
       'Work reference',
       this.referenceLabel(before.reference),
@@ -857,7 +861,16 @@ export class Catalog implements OnInit, OnDestroy {
         release_state: this.releaseState ?? 'UPCOMING',
         genres: reusing ? [] : this.selectedGenres,
         details: reusing
-          ? { media_type: 'BOOK', author: null, edition: null, page_count: null }
+          ? this.type === 'SERIES'
+            ? {
+                media_type: 'SERIES',
+                network: null,
+                seasons_count: null,
+                episodes_count: null,
+                showrunner: null,
+                episode_format: null,
+              }
+            : { media_type: 'BOOK', author: null, edition: null, page_count: null }
           : this.details(),
       };
       if (!input.title.trim()) {
@@ -958,7 +971,7 @@ export class Catalog implements OnInit, OnDestroy {
       });
     } catch (error: unknown) {
       if (!current()) return;
-      const message = discoveryError(error);
+      const message = discoveryError(error, providerLabels[review.preview.reference.provider]);
       if (message) {
         this.error.set(message);
         if (

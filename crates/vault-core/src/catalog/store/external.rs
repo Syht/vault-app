@@ -9,9 +9,9 @@ use super::{
 use crate::catalog::titles::normalize_title;
 use crate::discovery::{
     ExternalAttribution, ExternalConfirmation, ExternalConfirmationResult, ExternalError,
-    ExternalFieldCode, ExternalGranularity, ExternalLocalTarget, ExternalOfferedFields,
-    ExternalPreview, ExternalProvider, ExternalReconfirmationReason, ExternalReference,
-    ExternalResolution, ExternalSource, VerifiedPreview,
+    ExternalFieldCode, ExternalGranularity, ExternalLocalTarget, ExternalNamespace,
+    ExternalOfferedFields, ExternalPreview, ExternalProvider, ExternalReconfirmationReason,
+    ExternalReference, ExternalResolution, ExternalSource, VerifiedPreview,
 };
 
 pub(crate) fn preview(
@@ -25,7 +25,7 @@ pub(crate) fn preview(
         profile,
         &verified,
         &normalize_title(&verified.offered.title),
-        None,
+        verified.offered.release_date.as_deref(),
     )?;
     verified.resolve(resolution)
 }
@@ -76,14 +76,7 @@ pub(crate) fn confirm(
         save_work(connection, id, &input, &normalized_title, &details, false)?;
         (id, LibraryAddOutcome::Created)
     };
-    save_sources(
-        connection,
-        id,
-        &preview,
-        &input,
-        &details,
-        existing.is_none(),
-    )?;
+    save_sources(connection, id, &preview, &input, existing.is_none())?;
 
     if let Some(profile) = profile {
         let result = attach_work(connection, profile, id, outcome, cover)?;
@@ -135,7 +128,7 @@ fn resolve(
         new_references.push(verified.reference.clone());
     }
     for source in &verified.sources {
-        if source.reference.namespace == ExternalGranularity::Edition {
+        if source.reference.namespace.granularity() == ExternalGranularity::Edition {
             let edition = reference_owner(connection, &source.reference, verified.media_type)?;
             match edition {
                 Some(edition) if Some(edition) != existing => {
@@ -202,9 +195,11 @@ fn save_sources(
     id: Uuid,
     preview: &ExternalPreview,
     input: &MediaInput,
-    details: &Columns<'_>,
     created: bool,
 ) -> Result<(), ExternalError> {
+    let imported = created
+        .then(|| ExternalOfferedFields::from_input(input))
+        .flatten();
     for source in &preview.sources {
         if !preview
             .resolution
@@ -216,13 +211,24 @@ fn save_sources(
         let reference = &source.reference;
         let reference_id: i64 = connection.query_row(
             "INSERT INTO external_reference (media_id, provider, namespace, external_id, granularity, canonical_url)
-             VALUES (?1, ?2, ?3, ?4, ?3, ?5) RETURNING id",
-            (id.as_bytes().as_slice(), reference.provider.code(), reference.namespace.code(), &reference.external_id, &source.canonical_url),
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id",
+            (
+                id.as_bytes().as_slice(),
+                reference.provider.code(),
+                reference.namespace.code(),
+                &reference.external_id,
+                reference.namespace.granularity().code(),
+                &source.canonical_url,
+            ),
             |row| row.get(0),
         )?;
-        if created {
+        if let Some(imported) = &imported {
             for attribution in &source.attributions {
-                if retained(attribution.field, &preview.offered, input, details) {
+                if preview
+                    .offered
+                    .value(attribution.field)
+                    .is_some_and(|offered| Some(offered) == imported.value(attribution.field))
+                {
                     connection.execute(
                         "INSERT INTO field_attribution (reference_id, field_code, source_url, rights_policy, credit) VALUES (?1, ?2, ?3, ?4, ?5)",
                         (reference_id, attribution.field.code(), &attribution.source_url, &attribution.rights_policy, &attribution.credit),
@@ -234,53 +240,41 @@ fn save_sources(
     Ok(())
 }
 
-fn retained(
-    code: ExternalFieldCode,
-    offered: &ExternalOfferedFields,
-    input: &MediaInput,
-    details: &Columns<'_>,
-) -> bool {
-    match code {
-        ExternalFieldCode::Title => input.title == offered.title,
-        ExternalFieldCode::Author => offered
-            .author
-            .as_deref()
-            .is_some_and(|value| Some(value) == details.author),
-        ExternalFieldCode::Edition => offered
-            .edition
-            .as_deref()
-            .is_some_and(|value| Some(value) == details.edition),
-        ExternalFieldCode::PageCount => offered
-            .page_count
-            .is_some_and(|value| Some(value) == details.page_count),
-    }
-}
-
 pub(super) fn mark_modified(
     connection: &Connection,
     id: Uuid,
     input: &MediaInput,
-    details: &Columns<'_>,
 ) -> Result<(), CatalogError> {
-    connection.execute(
-        "UPDATE field_attribution AS a SET modified = 1
-         FROM external_reference r JOIN media m ON m.id = r.media_id
-         WHERE m.id = ?1 AND r.id = a.reference_id AND a.modified = 0
-           AND CASE a.field_code
-               WHEN 'title' THEN m.title IS NOT ?2
-               WHEN 'author' THEN m.author IS NOT ?3
-               WHEN 'edition' THEN m.edition IS NOT ?4
-               WHEN 'page_count' THEN m.page_count IS NOT ?5
-               ELSE 0
-           END",
-        (
-            id.as_bytes().as_slice(),
-            &input.title,
-            details.author,
-            details.edition,
-            details.page_count,
-        ),
+    let fields = connection
+        .prepare_cached(
+            "SELECT DISTINCT a.field_code FROM field_attribution a
+             JOIN external_reference r ON r.id = a.reference_id
+             WHERE r.media_id = ?1 AND a.modified = 0",
+        )?
+        .query_map([id.as_bytes().as_slice()], |row| row.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    if fields.is_empty() {
+        return Ok(());
+    }
+    let current = read_media(connection, id)?;
+    let (Some(before), Some(after)) = (
+        ExternalOfferedFields::from_input(&current.input),
+        ExternalOfferedFields::from_input(input),
+    ) else {
+        return Ok(());
+    };
+    let mut statement = connection.prepare_cached(
+        "UPDATE field_attribution SET modified = 1 WHERE modified = 0 AND field_code = ?2
+         AND reference_id IN (SELECT id FROM external_reference WHERE media_id = ?1)",
     )?;
+    for field in fields
+        .iter()
+        .filter_map(|field| ExternalFieldCode::from_code(field))
+    {
+        if before.value(field) != after.value(field) {
+            statement.execute((id.as_bytes().as_slice(), field.code()))?;
+        }
+    }
     Ok(())
 }
 
@@ -309,7 +303,7 @@ pub(crate) fn list_sources(
                 sources.push(ExternalSource {
                     reference: ExternalReference {
                         provider: read_code(row, "provider", ExternalProvider::from_code)?,
-                        namespace: read_code(row, "namespace", ExternalGranularity::from_code)?,
+                        namespace: read_code(row, "namespace", ExternalNamespace::from_code)?,
                         external_id: row.get("external_id")?,
                     },
                     canonical_url: row.get("canonical_url")?,

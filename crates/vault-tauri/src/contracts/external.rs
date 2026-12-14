@@ -3,26 +3,29 @@ use ts_rs::{Config, TS};
 
 use super::{
     LibraryAddOutcome, LibraryCreationCover, Media, MediaInput, MediaType, ProfileContext,
+    ReleaseState,
 };
 
-#[derive(Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ExternalProvider {
     OpenLibrary,
+    Tvmaze,
 }
 
 #[derive(Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
-pub enum ExternalGranularity {
+pub enum ExternalNamespace {
     Work,
     Edition,
+    Show,
 }
 
 #[derive(Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct ExternalReference {
     pub provider: ExternalProvider,
-    pub namespace: ExternalGranularity,
+    pub namespace: ExternalNamespace,
     pub external_id: String,
 }
 
@@ -40,6 +43,7 @@ pub struct ExternalSearchCandidate {
     pub authors: Vec<String>,
     pub first_publish_year: Option<u16>,
     pub suggested_edition: Option<ExternalEditionHint>,
+    pub network: Option<String>,
 }
 
 #[derive(Deserialize, TS)]
@@ -52,9 +56,26 @@ pub enum ExternalDestination {
 #[derive(Serialize, Deserialize, TS)]
 pub struct ExternalOfferedFields {
     pub title: String,
-    pub author: Option<String>,
-    pub edition: Option<String>,
-    pub page_count: Option<i32>,
+    pub release_date: Option<String>,
+    pub end_date: Option<String>,
+    pub release_state: Option<ReleaseState>,
+    pub genres: Vec<String>,
+    pub details: ExternalOfferedDetails,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "media_type", rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ExternalOfferedDetails {
+    Book {
+        author: Option<String>,
+        edition: Option<String>,
+        page_count: Option<i32>,
+    },
+    Series {
+        network: Option<String>,
+        seasons_count: Option<i32>,
+        episodes_count: Option<i32>,
+    },
 }
 
 #[derive(Serialize, Deserialize, TS)]
@@ -64,6 +85,13 @@ pub enum ExternalFieldCode {
     Author,
     Edition,
     PageCount,
+    ReleaseDate,
+    EndDate,
+    ReleaseState,
+    Genres,
+    Network,
+    SeasonsCount,
+    EpisodesCount,
 }
 
 #[derive(Serialize, Deserialize, TS)]
@@ -170,15 +198,30 @@ pub enum ExternalNetworkCategory {
     InvalidResponse,
 }
 
-pub(super) fn declarations(config: &Config) -> [String; 19] {
+#[derive(Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalLinkKind {
+    Source,
+    License,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct OpenExternalLinkRequest {
+    pub reference: ExternalReference,
+    pub kind: ExternalLinkKind,
+}
+
+pub(super) fn declarations(config: &Config) -> [String; 22] {
     [
         ExternalProvider::decl(config),
-        ExternalGranularity::decl(config),
+        ExternalNamespace::decl(config),
         ExternalReference::decl(config),
         ExternalEditionHint::decl(config),
         ExternalSearchCandidate::decl(config),
         ExternalDestination::decl(config),
         ExternalOfferedFields::decl(config),
+        ExternalOfferedDetails::decl(config),
         ExternalFieldCode::decl(config),
         ExternalAttribution::decl(config),
         ExternalSource::decl(config),
@@ -191,6 +234,8 @@ pub(super) fn declarations(config: &Config) -> [String; 19] {
         ExternalReconfirmationReason::decl(config),
         ExternalConfirmationResult::decl(config),
         ExternalNetworkCategory::decl(config),
+        ExternalLinkKind::decl(config),
+        OpenExternalLinkRequest::decl(config),
     ]
 }
 

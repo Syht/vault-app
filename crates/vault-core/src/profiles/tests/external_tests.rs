@@ -1,9 +1,10 @@
 use super::{TestDatabase, cover_tests::cover, work};
-use crate::catalog::{CatalogError, LibraryAddOutcome, Media, MediaDetails, MediaType};
+use crate::catalog::{CatalogError, LibraryAddOutcome, Media, MediaDetails};
 use crate::covers::{CoverChange, CoverScope};
 use crate::discovery::{
     ExternalConfirmation, ExternalConfirmationResult, ExternalDestination, ExternalError,
-    ExternalFieldCode, ExternalPreview, ExternalReconfirmationReason, ExternalSource, test_preview,
+    ExternalFieldCode, ExternalOfferedDetails, ExternalPreview, ExternalReconfirmationReason,
+    ExternalSource, test_preview, test_series_preview,
 };
 use crate::profiles::{ProfileContext, ProfileError, Profiles};
 
@@ -13,13 +14,41 @@ const EDITION_ID: &str = "OL55M";
 
 fn request(preview: &ExternalPreview, destination: ExternalDestination) -> ExternalConfirmation {
     let mut input = work(&preview.offered.title, "BOOK");
-    input.details = MediaDetails::Book {
-        author: preview.offered.author.clone(),
-        edition: preview.offered.edition.clone(),
-        page_count: preview.offered.page_count,
+    input.release_date.clone_from(&preview.offered.release_date);
+    input.end_date.clone_from(&preview.offered.end_date);
+    if matches!(
+        preview.offered.details,
+        ExternalOfferedDetails::Series { .. }
+    ) {
+        input.genres.clone_from(&preview.offered.genres);
+    }
+    if let Some(state) = preview.offered.release_state {
+        input.release_state = state;
+    }
+    input.details = match &preview.offered.details {
+        ExternalOfferedDetails::Book {
+            author,
+            edition,
+            page_count,
+        } => MediaDetails::Book {
+            author: author.clone(),
+            edition: edition.clone(),
+            page_count: *page_count,
+        },
+        ExternalOfferedDetails::Series {
+            network,
+            seasons_count,
+            episodes_count,
+        } => MediaDetails::Series {
+            network: network.clone(),
+            seasons_count: *seasons_count,
+            episodes_count: *episodes_count,
+            showrunner: None,
+            episode_format: None,
+        },
     };
     ExternalConfirmation {
-        media_type: MediaType::Book,
+        media_type: input.details.media_type(),
         reference: preview.reference.clone(),
         edition_id: preview.edition_id.clone(),
         revision: preview.revision.clone(),
@@ -32,6 +61,45 @@ fn request(preview: &ExternalPreview, destination: ExternalDestination) -> Exter
             .map(|target| target.id.clone()),
         cover_context: None,
     }
+}
+
+#[tokio::test]
+async fn series_preview_resolves_the_dated_work_and_keeps_reuse_unattributed() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let fixture = || {
+        test_series_preview(serde_json::json!({
+            "id": 169, "name": "A series", "status": "Ended", "premiered": "2008-01-20",
+            "network": {"name": "AMC"}
+        }))
+    };
+    let mut existing = work("A series", "SERIES");
+    existing.release_date = Some("2008-01-20".into());
+    let media = profiles.create_media(existing.clone()).await.unwrap();
+    let preview = profiles
+        .resolve_external(fixture(), ExternalDestination::Catalog)
+        .await
+        .unwrap();
+    assert_eq!(preview.resolution.target.as_ref().unwrap().id, media.id);
+    saved(
+        profiles
+            .confirm_external(
+                request(&preview, ExternalDestination::Catalog),
+                fixture(),
+                None,
+            )
+            .await
+            .unwrap(),
+        LibraryAddOutcome::Reused,
+        false,
+    );
+    let sources = profiles
+        .list_external_sources(media.id.clone())
+        .await
+        .unwrap();
+    assert_eq!(sources.len(), 1);
+    assert!(sources[0].attributions.is_empty());
+    assert_eq!(profiles.get_media(media.id).await.unwrap().input, existing);
 }
 
 fn saved(result: ExternalConfirmationResult, expected: LibraryAddOutcome, applied: bool) -> Media {

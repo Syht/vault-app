@@ -18,6 +18,7 @@ fn main() {
         "preview_external",
         "confirm_external",
         "list_external_sources",
+        "open_external_link",
         "add_to_library",
         "create_and_add_to_library",
         "remove_from_library",

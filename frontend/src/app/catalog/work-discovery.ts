@@ -25,6 +25,7 @@ import type {
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
+import { discoveryProvider, providerLabels } from './external-display';
 import { discoveryError } from './external-feedback';
 import { MAX_TITLE_CHARACTERS, primaryMetadata } from './media-display';
 import { MediaPortrait } from './media-portrait';
@@ -70,6 +71,10 @@ export class WorkDiscovery implements OnDestroy {
     () => [...this.title().trim()].length > MAX_TITLE_CHARACTERS,
   );
   protected readonly type = signal<MediaType>('BOOK');
+  protected readonly provider = computed(() => {
+    const provider = discoveryProvider(this.type());
+    return provider ? providerLabels[provider] : null;
+  });
   protected readonly primaryMetadata = primaryMetadata;
   protected readonly external = signal<ExternalSearchCandidate[] | null>(null);
   protected readonly searching = signal(false);
@@ -155,19 +160,21 @@ export class WorkDiscovery implements OnDestroy {
 
   protected async search(): Promise<void> {
     const query = this.title().trim();
-    if (!query || this.titleTooLong() || this.type() !== 'BOOK' || this.searching()) return;
+    const media_type = this.type();
+    const provider = this.provider();
+    if (!query || this.titleTooLong() || !provider || this.searching()) return;
     this.clearExternal();
     const request = this.searchRequest;
     const context = this.context();
     const current = () => request === this.searchRequest && context === this.context();
     this.searching.set(true);
     try {
-      const results = await this.native.searchExternal({ media_type: 'BOOK', query });
+      const results = await this.native.searchExternal({ media_type, query });
       if (current()) this.external.set(results);
     } catch (error: unknown) {
       if (current()) {
         this.externalError.set(
-          discoveryError(error) || 'Could not search Open Library. Try again.',
+          discoveryError(error, provider) || `Could not search ${provider}. Try again.`,
         );
       }
     } finally {
@@ -176,8 +183,20 @@ export class WorkDiscovery implements OnDestroy {
   }
 
   protected select(candidate: ExternalSearchCandidate): void {
+    if (this.type() === 'SERIES' && this.selected() === candidate) {
+      void this.preview();
+      return;
+    }
+    if (this.selected() === candidate) {
+      this.closeEdition();
+      return;
+    }
     this.clearPreview();
     this.selected.set(candidate);
+    if (this.type() === 'SERIES') {
+      void this.preview();
+      return;
+    }
     afterNextRender(() => this.editionHeading()?.nativeElement.focus(), {
       injector: this.injector,
     });
@@ -207,7 +226,9 @@ export class WorkDiscovery implements OnDestroy {
 
   protected async preview(): Promise<void> {
     const candidate = this.selected();
-    if (!candidate || this.previewing()) return;
+    const media_type = this.type();
+    const provider = this.provider();
+    if (!candidate || !provider || this.previewing()) return;
     const expected = this.native.activeContext();
     if (this.library() && !expected) return;
     const destination: ExternalDestination =
@@ -219,19 +240,30 @@ export class WorkDiscovery implements OnDestroy {
     this.previewError.set('');
     try {
       const result = await this.native.previewExternal({
-        media_type: 'BOOK',
+        media_type,
         reference: candidate.reference,
-        edition_id: this.editionId().trim() || null,
+        edition_id: media_type === 'BOOK' ? this.editionId().trim() || null : null,
         destination,
       });
       if (current()) this.review.emit({ preview: result, destination });
     } catch (error: unknown) {
       if (current()) {
-        this.previewError.set(discoveryError(error) || 'Could not preview this work. Try again.');
+        this.previewError.set(
+          discoveryError(error, provider) || 'Could not preview this work. Try again.',
+        );
       }
     } finally {
       if (current()) this.previewing.set(false);
     }
+  }
+
+  protected candidateMetadata(candidate: ExternalSearchCandidate): string {
+    const year = candidate.first_publish_year;
+    return (
+      this.type() === 'SERIES' ? [year, candidate.network] : [candidate.authors.join(', '), year]
+    )
+      .filter((value) => value !== null && value !== '')
+      .join(' · ');
   }
 
   protected async add(item: Media): Promise<void> {

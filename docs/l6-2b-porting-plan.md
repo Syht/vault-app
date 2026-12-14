@@ -68,7 +68,7 @@ The final L6.6 navigation opens My library with the active profile. Active profi
 
 ### L6.10 — Network diagnostics, shared discovery and Open Library
 
-**Validation sequence for L6.10–L6.12:** Verify each increment technically, including feasible autonomous native tests. Technical clearance lets the next approved increment proceed. Run owner-led manual acceptance of all three providers together after L6.12, at the provider portion of the L6.13 validation gate. Keep provider issues open through the joint acceptance. The platform and functional criteria below apply to that acceptance.
+**Validation sequence for L6.10–L6.12:** Verify each increment technically, including feasible autonomous native tests. Technical clearance lets the next approved increment proceed. After L6.12, run owner-led manual acceptance of all three providers. Keep provider issues open through the joint acceptance. Integrate `feature/external-discovery` into `main` after that acceptance and the integration checks. Then start L6.13 from updated `main` and reuse still-applicable evidence. The platform and functional criteria below apply to the joint acceptance.
 
 Extend Catalog's **New work** and My library's **Add a work** entry points with shared provider search, preview and manual or prefilled metadata entry. In L6.6 both buttons open the manual form directly. Confirmation keeps the entry point's destination. Catalog confirms the shared work alone, while My library also confirms the association with the active profile in the same transaction.
 
@@ -90,7 +90,7 @@ Extend Catalog's **New work** and My library's **Add a work** entry points with 
 
 ### L6.13 — Integrated multiplatform parity validation
 
-**Prerequisites:** L6.4–L6.12. Run complete local and provider journeys on Windows, Linux and Android, including a physical Android device: initialization/restart, profiles, six types, shared catalog and two-profile isolation/deletion, tracking/means, covers, dashboard and all providers. Check native paths, pickers, desktop single-instance and physical touch gestures. Disable outbound network for the whole application including Rust, verify edits and restart, then reconnect and search; a browser-only DNS block is insufficient.
+**Prerequisites:** L6.4–L6.12, the joint manual provider acceptance and integration of `feature/external-discovery` into `main`. Validate complete local and provider journeys on Windows, Linux and Android, including a physical Android device: initialization/restart, profiles, six types, shared catalog and two-profile isolation/deletion, tracking/means, covers, dashboard and all providers. Reuse earlier evidence where it covers the integrated revision and rerun affected or uncovered checks. Check native paths, pickers, desktop single-instance and physical touch gestures. Disable outbound network for the whole application including Rust, verify edits and restart, then reconnect and search; a browser-only DNS block is insufficient.
 
 **Acceptance and validation:** full approved functional parity, including actual provider search, preview and confirmed addition on all three targets. Run combined Rust, real SQLite, IPC, Angular, contract and platform build checks, then record manual platform versions, steps, evidence and defects. A mock, build, HTTPS probe or another platform's result does not prove native search. Fix defects and rerun affected checks; device availability and provider/network access are scheduling risks.
 

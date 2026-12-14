@@ -10,8 +10,9 @@ use vault_core::{
 
 use crate::contracts::{
     ConfirmExternalRequest, CoverScope, CoverTarget, ExternalConfirmationResult,
-    ExternalDestination, ExternalNetworkCategory, ExternalPreview, ExternalSearchCandidate,
-    ExternalSource, IpcError, MediaIdRequest, PreviewExternalRequest, SearchExternalRequest,
+    ExternalDestination, ExternalNetworkCategory, ExternalPreview, ExternalProvider,
+    ExternalSearchCandidate, ExternalSource, IpcError, MediaIdRequest, MediaType,
+    PreviewExternalRequest, SearchExternalRequest,
 };
 
 use super::{
@@ -29,7 +30,11 @@ impl From<ExternalDestination> for discovery::ExternalDestination {
     }
 }
 
-fn map_error(operation: &'static str, error: ExternalError) -> IpcError {
+fn map_error(
+    provider: ExternalProvider,
+    operation: &'static str,
+    error: ExternalError,
+) -> IpcError {
     match error {
         ExternalError::Catalog(error) => map_catalog_error(error),
         ExternalError::InvalidInput(field) => IpcError::InvalidField {
@@ -42,9 +47,13 @@ fn map_error(operation: &'static str, error: ExternalError) -> IpcError {
         ExternalError::RightsUnavailable => IpcError::ExternalRightsUnavailable,
         ExternalError::ReferenceConflict => IpcError::ExternalReferenceConflict,
         ExternalError::Network(error) => {
+            let provider = match provider {
+                ExternalProvider::OpenLibrary => "open_library",
+                ExternalProvider::Tvmaze => "tvmaze",
+            };
             let _ = writeln!(
                 std::io::stderr(),
-                "provider=open_library operation={operation} phase={:?} category={:?} http_status={:?} elapsed_ms={}",
+                "provider={provider} operation={operation} phase={:?} category={:?} http_status={:?} elapsed_ms={}",
                 error.phase,
                 error.category,
                 error.http_status,
@@ -76,11 +85,16 @@ pub(super) async fn search_external(
     request: Option<serde_json::Value>,
 ) -> Result<Vec<ExternalSearchCandidate>, IpcError> {
     let request: SearchExternalRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let provider = match request.media_type {
+        MediaType::Book => ExternalProvider::OpenLibrary,
+        MediaType::Series => ExternalProvider::Tvmaze,
+        _ => return Err(IpcError::ExternalUnsupportedType),
+    };
     convert(
         discovery
             .search(convert(request.media_type)?, &request.query)
             .await
-            .map_err(|error| map_error("search", error))?,
+            .map_err(|error| map_error(provider, "search", error))?,
     )
 }
 
@@ -91,6 +105,7 @@ pub(super) async fn preview_external(
     request: Option<serde_json::Value>,
 ) -> Result<ExternalPreview, IpcError> {
     let request: PreviewExternalRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let provider = request.reference.provider;
     convert(
         discovery
             .preview(
@@ -101,7 +116,7 @@ pub(super) async fn preview_external(
                 request.destination.into(),
             )
             .await
-            .map_err(|error| map_error("preview", error))?,
+            .map_err(|error| map_error(provider, "preview", error))?,
     )
 }
 
@@ -113,6 +128,7 @@ pub(super) async fn confirm_external(
     request: Option<serde_json::Value>,
 ) -> Result<ExternalConfirmationResult, IpcError> {
     let request: ConfirmExternalRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let provider = request.reference.provider;
     let (cover, lease, cover_context) = if let Some(cover) = request.cover {
         let (target, context) = match &request.destination {
             ExternalDestination::Catalog if matches!(cover.scope, CoverScope::Shared) => {
@@ -153,7 +169,7 @@ pub(super) async fn confirm_external(
             cover,
         )
         .await
-        .map_err(|error| map_error("confirm", error))?;
+        .map_err(|error| map_error(provider, "confirm", error))?;
     if matches!(&result, discovery::ExternalConfirmationResult::Saved { .. }) {
         consume(&lease);
     }
@@ -198,6 +214,7 @@ mod tests {
     #[test]
     fn network_error_preserves_retry_information_without_response_details() {
         let error = map_error(
+            ExternalProvider::Tvmaze,
             "search",
             ExternalError::Network(discovery::ExternalNetworkError {
                 category: Network::RateLimited,
