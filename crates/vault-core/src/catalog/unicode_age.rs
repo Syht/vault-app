@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-pub(super) fn is_after_java_unicode(character: char) -> bool {
+pub(super) fn is_after_unicode_15(character: char) -> bool {
     let value = u32::from(character);
     AFTER_UNICODE_15
         .binary_search_by(|&(start, end)| {
@@ -15,7 +15,7 @@ pub(super) fn is_after_java_unicode(character: char) -> bool {
         .is_ok()
 }
 
-// Coalesced ranges whose Unicode Age is after 15.0, the Java 21 baseline.
+// Coalesced ranges introduced after the Unicode 15.0 title-identity baseline.
 // Generated from https://www.unicode.org/Public/18.0.0/ucd/DerivedAge.txt.
 // Unicode data copyright © 2026 Unicode, Inc. under the Unicode License v3.
 // https://www.unicode.org/license.txt

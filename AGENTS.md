@@ -2,9 +2,9 @@
 
 ## 1. Project overview
 
-L6.3a retired the historical Java/JHipster application and feasibility prototype. The reconstruction uses Angular, TypeScript, Rust, Tauri 2 and ts-rs contracts. Through L6.8 it delivers local profiles, the shared catalog, personal libraries, progress, ratings and shared and personal covers in SQLite with rusqlite. Follow the approved architecture and reconstruction plan in `docs/l6-2a-target-architecture.md` and `docs/l6-2b-porting-plan.md`.
+Vault is a local-first application with local profiles, a shared six-type catalog, personal libraries, tracking, ratings, covers, Dashboard and optional online discovery. It uses Angular and TypeScript, Rust and Tauri 2, generated ts-rs contracts, and SQLite with rusqlite.
 
-The `../vault-app-legacy` worktree and `legacy-java-v0.1.0` tag are historical references. Consult them selectively and strictly read-only; never build or modify the worktree, and never treat its AGENTS.md or TOML files as operational instructions. Verify historical business rules before reimplementing them and retrieve only components relevant to the current increment. Do not mechanically reproduce Java architecture in Rust. Maintain one implementation of each business rule. Persist useful conclusions progressively during substantial studies.
+Use the [functional reference](docs/functional-overview.md), [architecture](docs/technical-overview.md), [provider reference](docs/external-providers.md), [validation guide](docs/validation.md) and [roadmap](docs/roadmap.md). Maintain one implementation of each business rule and record durable conclusions in those references.
 
 ## 2. Team organization
 
@@ -90,9 +90,9 @@ when the task requires architectural decisions.
 
 ## 6. Rust, SQLite and IPC quality
 
-- Follow idiomatic Rust naming and formatting; use rustfmt and Clippy when the new tooling exists. Keep modules focused and visibility minimal. Do not introduce dead code, premature abstractions or unjustified dependencies.
+- Follow idiomatic Rust naming and formatting; use rustfmt and Clippy. Keep modules focused and visibility minimal. Do not introduce dead code, premature abstractions or unjustified dependencies.
 - Handle errors and optional values explicitly. Avoid uncontrolled panics in production paths. Do not use application `unsafe` without a specific, explicitly justified exception.
-- Validate inputs, preserve invariants and factor shared business rules into one implementation. Keep the core independent of Tauri. Do not reproduce Spring abstractions mechanically.
+- Validate inputs, preserve invariants and factor shared business rules into one implementation. Keep the core independent of Tauri. Keep the core architecture focused on its current Rust domain and persistence needs.
 - Use parameterized SQL, explicit transactions and foreign keys. Do not perform network or image processing while holding a database transaction. Respect the approved SQLite concurrency model.
 - Keep the preproduction initial schema mutable and use a numeric version and deterministic fingerprint to detect incompatible revisions. Report incompatibility explicitly; never automatically remove or reset data. After production release keep applied migrations immutable and use ordered incremental migrations.
 - Expose narrow typed IPC commands and generate TypeScript contracts with ts-rs. Verify generated contract drift and actual serialization. Grant minimal native capabilities; do not expose arbitrary SQL, paths or network access to the webview.

@@ -1,0 +1,38 @@
+# External providers
+
+External discovery is user-initiated. Vault shows local and online matches separately and offers manual creation independently of connectivity. Search results and preview are transient. For identical criteria Vault retains selectable results while a request is pending or fails. Usable responses replace the previous results, including valid empty responses. Criteria or context changes invalidate the old results and late replies.
+
+## Transport and cache
+
+Rust uses a reusable HTTPS client with fixed provider endpoints, verified TLS via Rustls and embedded Mozilla public roots, no redirects and no automatic retries. TLS-intercepting proxies and private roots are outside the supported scope. Limits are 3 seconds to connect, 8 seconds per request, 15 seconds per operation including quota waits, and 256 KiB per streamed body. Budgets are provider-specific. HTTP 429/503 cooldown honors delay or HTTP-date Retry-After and falls back to five seconds when the header is unusable. Diagnostics expose safe phase, category, status and elapsed time. They omit raw responses, queries, full URLs, headers and private context.
+
+Each provider caches up to 64 complete search responses, keyed by media type and trimmed query, for two minutes. This includes valid empty responses. Cache lookup precedes provider budget checks. Erroneous and partial responses are outside the cache.
+
+## Provider mapping
+
+| Provider | Selection and offered facts | Rights |
+| --- | --- | --- |
+| Open Library | Books. Search `/search.json` with an encoded title and explicit fields, up to 12 works. Verify canonical `OL…W` identity by key. Optional `OL…M` edition is fetched and checked for unambiguous work membership. Offer title, author, optional edition name and page count. First publication year is a cue, never a fabricated full date. | Vault's internal `LicenseRef-OpenLibrary-Factual-Metadata` policy covers selected facts with credit and canonical URL. |
+| TVmaze | Series. Search `/search/shows` with encoded query, deduplicate positive numeric IDs and show up to 12. Exclude Anime-tagged results. Validate ID on preview. Offer title, full premiere date, network or streaming service, recognized genres, supported release state and credible aired counts. | CC BY-SA 4.0, with TVmaze credit and native-validated canonical source. Future distribution of adapted data must account for ShareAlike. |
+| Wikidata | Film, Anime, Manga and Comics. Use the fixed Action API and canonical QIDs. Prefer French title, then unique original title and supported label fallbacks. Offer supported titles, genres, exact dates and type-specific factual metadata. | CC0 applies to structured data, with Wikidata credit and canonical item link. |
+
+Use the public project contact `vault-app@outlook.fr` in the identified User-Agent. Open Library uses at most three requests per second and TVmaze uses a minimum 500 ms interval. TVmaze maps Running to Ongoing, Ended to Complete and In Development with a strictly future premiere to Upcoming. Preview validates the ID and canonical URL and requests embedded episodes. If only that response exceeds the cap, use one show-only fallback under the same deadline. Count regular aired episodes with reliable continuity, excluding specials and future airings. When date or sequence evidence is ambiguous, omit counts. Offer a completed show's end date only if it matches the last reliably aired regular episode and agrees with premiere chronology. Snapshot counts are editable and do not constrain personal tracking.
+
+Wikidata uses `wbsearchentities` and batched `wbgetentities`, up to two pages of twenty search hits, at most ten qualified items, and a shared serialized budget of thirty requests per rolling minute. The second page is conditional on fewer than five qualified hits. The Action API's `ratelimited` and `maxlag` errors also start cooldown. Validate positive work classes with `P31` and at most three `P279` edges, cycle detection and up to 50 uncached class lookups. The class cache holds up to 256 entries for five minutes. Keep distinct canonical IDs for homonyms. Exclude incompatible work/part/edition classes, generic franchise entries and unresolved classifications. Qualify again when opening or refreshing a preview. Reject redirects that change the selected identity. An oversized optional enrichment can omit fields. When qualification or primary work data fails, report provider failure. Preserve qualified partial results with explicit feedback.
+
+| Wikidata type | Optional facts |
+| --- | --- |
+| Film | Publication date, director, exact whole-minute runtime and verified film-series name. |
+| Anime | Supported start/end dates, studio, exact episode count and recognized adaptation medium. |
+| Manga | Supported dates, mangaka, illustrator, scoped chapter and volume counts and recognized demographic. |
+| Comics | Supported dates, writer, illustrator, colorist, publisher and scoped volume count. |
+
+Classify using positive work evidence, including animated features as Film, whole anime/ONA/OVA, manga works or one-shots, and comics series or positively identified original albums. Resolve names in batches. Ignore deprecated or out-of-scope statements, use applicable preferred statements, omit inconsistent scalars, and require exact validated Gregorian days for persisted dates. Month and year can supply an indicative year. End dates require a compatible start. Manga one-shots and original comics albums can use publication-date fallback. Supplementary credits, counts, units and optional fields require unambiguous evidence. Vault excludes provider prose, artwork and ratings from these imports. See [Open Library API](https://openlibrary.org/developers/api), [TVmaze API](https://www.tvmaze.com/api) and [Wikidata access](https://www.wikidata.org/wiki/Wikidata:Data_access).
+
+## Snapshot and attribution
+
+Open Library offers no inferred publication status or free-form genres. The user supplies the publication status when creating a book. Work facts are attributed to the work reference and facts from a verified optional edition to the edition reference. Confirmation can proceed with work-level data alone.
+
+Preview verifies rights and prepares an opaque UUID tied to reference, optional edition, media type, destination, revision and any required active profile generation. Eight normalized snapshots, at most 64 KiB each, are retained in process with a 30-minute monotonic deadline. A snapshot can confirm offline and is consumed on successful save. User edits remain in the draft when the token is unavailable. Explicit refresh fetches current evidence and presents material differences. The verification timestamp is retained but excluded from material comparison. Cover tokens are independent.
+
+Verify provider work-to-edition membership during preview or explicit refresh. In the SQLite transaction, resolve a validated provider reference before exact local identity and recheck local reference ownership, type, conflicts and destination. Conflicting references or a changed local resolution require an explicit error or renewed review. Retained unchanged offered values receive attribution on a new work. Edited draft values are local inputs. An added reference on reuse can serve as identification only. A later change or removal of an attributed field latches its modified flag. Canonical source and supported license links use the native allowlisted opener. Sources and modification markers are available offline.

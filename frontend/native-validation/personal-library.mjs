@@ -12,7 +12,7 @@ const ownTitle = 'Native personal library book';
 function checkDatabase(databasePath) {
   const database = new DatabaseSync(databasePath, { readOnly: true });
   try {
-    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 5);
+    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 7);
     assert.equal(database.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
     assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
     assert.deepEqual(
@@ -29,7 +29,7 @@ function checkDatabase(databasePath) {
   } finally {
     database.close();
   }
-  console.log('SQLite schema v5, integrity, foreign keys and persisted tracking verified');
+  console.log('SQLite schema v7, integrity, foreign keys and persisted tracking verified');
 }
 
 async function checkWebview() {
@@ -493,19 +493,20 @@ async function checkWebview() {
     console.log('Real Windows quick add persisted membership without navigating');
     await evaluate(() => document.querySelector('nav a[href$="/library"]').click());
     await waitFor(
-      (title) =>
-        [...document.querySelectorAll('main .catalog-results a')].some((link) =>
-          link.textContent.includes(title),
-        ),
+      (title) => {
+        const card = [
+          ...document.querySelectorAll('main[aria-busy="false"] .catalog-results a'),
+        ].find(
+          (link) =>
+            new URL(link.href).pathname.startsWith('/library/') &&
+            link.querySelector('.card-title')?.textContent.trim() === title,
+        );
+        if (!card) return false;
+        card.click();
+        return true;
+      },
       ownTitle,
-      'Persisted work was not rendered in the library',
-    );
-    await evaluate(
-      (title) =>
-        [...document.querySelectorAll('main .catalog-results a')]
-          .find((link) => link.textContent.includes(title))
-          .click(),
-      ownTitle,
+      'Persisted work was not available to open in the library',
     );
     await waitFor(
       () =>

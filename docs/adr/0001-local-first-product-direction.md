@@ -1,14 +1,9 @@
 # ADR 0001 — Local-first product direction
 
-**Status: Accepted for product direction.** Technology selection was subsequently accepted in ADRs 0002 and 0003.
+**Status:** Accepted.
 
-The Java 21, Spring Boot, Angular and PostgreSQL application integrated through PR #36 is the validated behavioral reference. Its documentation and implementation remain available in Git. Migration of experimental data from that application is outside scope.
+Vault runs in its own application window on Windows, Linux and Android. Core catalog and library workflows use local data and work offline. Optional network discovery supplements manual creation and preserves the provenance of imported data.
 
-- Vault will be a personal, standalone application on Windows, Linux and Android. It will open in its own application window without an external browser. Core workflows will work offline with local data.
-- Local profiles have no password or email confirmation. Users can switch profiles freely, and Vault opens the library automatically when exactly one profile exists. Profiles organize libraries and do not authenticate users or isolate them from other people using the same installation. Native operations and data integrity still require protection.
-- Profiles share a catalog and retain separate libraries, ratings, statuses, progress and personal covers. Optional external discovery and metadata provenance remain supported.
-- Users can export the complete collection or select profiles. The portable exchange format is versioned and independent of the database engine. Replacement imports require validation, a preview, a warning, explicit confirmation and a prior backup. UUID v4 identifiers are approved for portable business entities. Future cross-device matching and exchange mechanisms remain to be designed.
-- Vault supports manual and automatic local backups. Remote synchronization is optional future work.
-- The first public release will be a 0.x beta, with UI and UX refinements completed before publication.
+Profiles are local organizational contexts without accounts, passwords or email confirmation. Profiles can switch freely and share the catalog. Each has independent library membership, statuses, progress, ratings and personal covers. Vault persists the last active profile, protects the last profile from deletion and removes a deleted profile's personal data atomically. See [functional behavior](../functional-overview.md) and [technical architecture](../technical-overview.md).
 
-At L6.2a closure, profile creation, last-used selection and confirmed deletion semantics were approved, including protection of the last profile and atomic removal of personal data. See the [approved target design](../l6-2a-target-architecture.md) for the complete rules. This decision does not authorize implementation.
+Approved future scope includes versioned, database-independent portable exchange of a whole collection or selected profiles. Replacement imports require validation, preview, warning, explicit confirmation and a prior backup. UUID v4 identifiers support portable business entities. Cross-device matching and optional synchronization require their own design. Manual and automatic local backups and the first 0.x desktop beta belong to [future delivery](../roadmap.md).

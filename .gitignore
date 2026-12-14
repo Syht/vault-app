@@ -14,37 +14,13 @@ npm-debug.log.*
 .sass-cache/
 
 ######################
-# Eclipse
+# Local scratch files and SDK settings
 ######################
-*.pydevproject
-.project
-.metadata
 tmp/
-tmp/**/*
 *.tmp
 *.bak
 *.swp
-*~.nib
 local.properties
-.classpath
-.settings/
-.loadpath
-.factorypath
-
-# External tool builders
-.externalToolBuilders/**
-
-# Locally stored "Eclipse launch configurations"
-*.launch
-
-# CDT-specific
-.cproject
-
-# PDT-specific
-.buildpath
-
-# STS-specific
-/.sts4-cache/*
 
 ######################
 # IntelliJ
@@ -69,7 +45,7 @@ out/
 *.code-workspace
 
 ######################
-# Maven
+# Rust build output
 ######################
 /log/
 /target/
@@ -135,11 +111,6 @@ Desktop.ini
 # Gradle Wrapper
 ######################
 !gradle/wrapper/gradle-wrapper.jar
-
-######################
-# Maven Wrapper
-######################
-!.mvn/wrapper/maven-wrapper.jar
 
 ######################
 # ESLint

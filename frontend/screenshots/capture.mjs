@@ -15,13 +15,16 @@ const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const assets = resolve(frontend, process.env.VAULT_SCREENSHOT_ASSETS ?? 'dist/vault-app/browser');
 const suite = process.argv[2] ?? 'all';
 const screenshotPaths = {
-  library: '../.agent/screenshots/l6-6/final',
-  tracking: '../.agent/screenshots/l6-7/r3',
-  covers: '../.agent/screenshots/l6-8/r3',
-  dashboard: '../.agent/screenshots/l6-9/r3',
-  discovery: '../.agent/screenshots/l6-12/r2',
+  library: '../.agent/screenshots/library',
+  tracking: '../.agent/screenshots/tracking',
+  covers: '../.agent/screenshots/covers',
+  dashboard: '../.agent/screenshots/dashboard',
+  discovery: '../.agent/screenshots/discovery',
 };
-const output = resolve(frontend, screenshotPaths[suite] ?? '../.agent/screenshots/l6-5');
+const output = resolve(
+  frontend,
+  screenshotPaths[suite] ?? '../.agent/screenshots/catalog-and-profiles',
+);
 const {
   app: { security },
 } = JSON.parse(await readFile(resolve(frontend, '../crates/vault-tauri/tauri.conf.json'), 'utf8'));

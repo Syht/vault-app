@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 export function checkDashboardDatabase(path) {
   const database = new DatabaseSync(path, { readOnly: true });
   try {
-    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 6);
+    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 7);
     assert.equal(database.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
     assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
   } finally {
