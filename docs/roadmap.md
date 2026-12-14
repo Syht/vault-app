@@ -24,7 +24,7 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.7       | Completed                                   | [Personal tracking and ratings](l6-7-personal-tracking.md) ([#42](https://github.com/Syht/vault-app/issues/42)).                                 |
 | L6.8       | Completed                                   | [Shared and personal covers](l6-8-covers.md) ([#43](https://github.com/Syht/vault-app/issues/43)).                                               |
 | L6.9       | Completed                                   | [Dashboard](l6-9-dashboard.md) ([#44](https://github.com/Syht/vault-app/issues/44)). |
-| L6.10      | Not started                                 | Network diagnostics, shared discovery and Open Library.                                                                                          |
+| L6.10      | Not started                                 | [Design proposal](l6-10-external-discovery.md) for network diagnostics, shared discovery and Open Library.                                         |
 | L6.11      | Not started                                 | TVmaze integration.                                                                                                                              |
 | L6.12      | Not started                                 | Wikidata integration.                                                                                                                            |
 | L6.13      | Not started                                 | Integrated parity validation on Windows, Linux and Android.                                                                                      |
@@ -42,7 +42,7 @@ Portable exchange, backup, restoration and synchronization are excluded from Lot
 | Branch                               | Scope                                | Target integration into `main`                                                  |
 | ------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------- |
 | `feature/distribution-and-hardening` | Existing reconstruction through L6.7 | Merged in [PR #49](https://github.com/Syht/vault-app/pull/49).                  |
-| `feature/covers-and-dashboard`       | L6.8 and L6.9                        | Reached. L6.8 and L6.9 completed. PR pending.                                           |
+| `feature/covers-and-dashboard`       | L6.8 and L6.9                        | Merged in [PR #53](https://github.com/Syht/vault-app/pull/53).                    |
 | `feature/external-discovery`         | L6.10, L6.11 and L6.12               | After acceptance of the shared discovery flow and all three provider increments |
 | `feature/multiplatform-integration`  | L6.13 and L6.14                      | After integrated parity validation and port closure                             |
 

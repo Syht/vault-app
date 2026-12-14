@@ -46,3 +46,5 @@ The final packaged Windows WebView2 regression passed on isolated data. It check
 ## Final acceptance
 
 On 2026-12-14, the owner confirmed all eight r3 checks and final functional and visual acceptance on Windows, Linux/WSLg and Android. Both [Foundation jobs](https://github.com/Syht/vault-app/actions/runs/49304681178) passed on `6d81f8713ecac0e515c4d9059c0da64ed5015fc8`. [Issue #44](https://github.com/Syht/vault-app/issues/44) is closed as completed.
+
+L6.8 and L6.9 reached the second reconstruction integration point in [PR #53](https://github.com/Syht/vault-app/pull/53), integrated into `main` at `bada1e0`.
