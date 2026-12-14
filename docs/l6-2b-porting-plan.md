@@ -96,9 +96,11 @@ See the [proposed execution and owner acceptance plan](l6-13-multiplatform-valid
 
 **Acceptance and validation:** full approved functional parity, including actual provider search, preview and confirmed addition on all three targets. Run combined Rust, real SQLite, IPC, Angular, contract and platform build checks, then record manual platform versions, steps, evidence and defects. A mock, build, HTTPS probe or another platform's result does not prove native search. Fix defects and rerun affected checks; device availability and provider/network access are scheduling risks.
 
+After technical parity is established, propose a standalone cleanup for explicit owner approval. Keep it separate from parity fixes and preserve durable requirements, decisions and relevant validation evidence. Recheck affected behavior after cleanup. The owner's final L6.13 manual acceptance uses the cleaned candidate.
+
 ### L6.14 — Port closure and integration
 
-**Prerequisite:** L6.13 passes and remaining defects are resolved or explicitly accepted. Reconcile delivered behavior and documentation, evidence, intentional adaptations, CI and dependencies; confirm there is no legacy backend, obsolete REST adapter, mock business journey or Java data migration. Independent review and user acceptance close the port; document any deferred behavior instead of calling it parity. This step does not authorize distribution or a new beta release.
+**Prerequisite:** L6.13 technical parity and final manual acceptance of the cleaned candidate, with remaining defects resolved or explicitly accepted. Reconcile delivered behavior, standalone documentation, retained evidence, CI and dependencies. Verify that tracked source and documentation are independent of the retired stack and its worktree. Preserve the historical tag and Git history. Worktree removal requires separate explicit approval. Independent review and user acceptance close the port. Record deferred behavior and keep distribution in its designated lot.
 
 ## Shared components and sequencing
 

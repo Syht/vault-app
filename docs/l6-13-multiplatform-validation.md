@@ -1,10 +1,10 @@
 # L6.13 — Integrated multiplatform validation
 
-**Status:** Proposed for owner approval. Execution starts after approval on `feature/multiplatform-integration` from updated `main`. L6.14 is a separate milestone. See the [roadmap](roadmap.md) and [approved porting plan](l6-2b-porting-plan.md#l613--integrated-multiplatform-parity-validation).
+**Status:** Autonomous technical baseline established on `feature/multiplatform-integration`. Standalone cleanup awaits owner approval. Final manual acceptance on the cleaned candidate covers the physical Android interactions and remaining native visual checks. L6.14 is a separate milestone. See the [roadmap](roadmap.md) and [approved porting plan](l6-2b-porting-plan.md#l613--integrated-multiplatform-parity-validation).
 
 ## Integrated baseline and evidence
 
-[PR #54](https://github.com/Syht/vault-app/pull/54) integrated L6.10–L6.12 into `main` at `e7d6f0c`. Its source tree matches the accepted PR head `3d33552`. The [post-merge Foundation workflow](https://github.com/Syht/vault-app/actions/runs/49397583380) is the relevant Windows and Ubuntu CI gate. Use the actual packaged candidate, its revision, configuration and artifact hashes for further native evidence.
+[PR #54](https://github.com/Syht/vault-app/pull/54) integrated L6.10–L6.12 into `main` at `e7d6f0c`. Its source tree matches the accepted PR head `3d33552`. The [post-merge Foundation workflow](https://github.com/Syht/vault-app/actions/runs/49397583380) passed on Windows and Ubuntu. Candidate `ef3473a` adds documentation only over that baseline. The executable evidence below uses isolated recipe configurations.
 
 | Existing evidence | Reuse in L6.13 |
 | --- | --- |
@@ -34,7 +34,25 @@ Data loss, cross-profile changes, incorrect identity or provenance, a blocked of
 3. Run a combined journey on real SQLite and IPC. Import or reuse a work, attach it to two profiles, edit a retained field, set different progress and ratings, and verify personal/shared cover fallback plus Dashboard. Check restart, deletion and mean recalculation. Use deterministic controlled tests for timing, rollback, quota and expiry cases that cannot be reliably staged by the owner. Verify integrity and foreign keys read-only at the end.
 4. On Windows, Linux/WSLg and physical Android, verify actual offline/reconnect behavior and one live search, preview and confirmed addition per platform. Record evidence by stage and keep the already accepted provider/type matrix for the remaining combinations. Automate desktop journeys when the native harness can observe the real UI or IPC. Report device or provider failures with the exact missing proof. Rerun only impacted checks after a fix and obtain independent review of the evidence.
 
+## Technical evidence
+
+- **Linux/WSLg core and storage.** On candidate `ef3473a`, real TVmaze 618 preview and offline confirmation with a shared cover passed on a new SQLite v7 database. A local proxy closed the native HTTPS tunnel and rejected a deliberate cold request. The second profile reused the work with its shared cover while the first profile retained its personal cover and progress. Independent ratings produced a shared mean of 3.75, then 3.50 after deletion of the second profile. Stale context and catalog deletion were refused, and an offline restart retained Dashboard, edits and sources. Reconnection produced a new real search, preview and confirmed import for TVmaze 169. SQLite integrity and foreign-key checks passed.
+- **Linux/WSLg packaged app.** Actual Wikidata results, preview, confirmation and persisted Sources were exercised from Dashboard. The native startup harness exercised a path with spaces, same-directory second-instance rejection and reopen. A disposable L6.9 v6 copy was rejected and retained its byte hash.
+- **Linux/WSL profile follow-up.** A separate copy of the integrated v7 database verified distinct episode progress and a personal cover in each profile, then cascading deletion of the second profile's cover. The first profile retained its tracking and cover. Foreign-key checks passed.
+- **Windows packaged WebView2 IPC.** The final isolated executable passed the live Open Library preview, offline confirmation and edits, restart, and a fresh live import after reconnecting. The scoped proxy recorded exactly one denied CONNECT, from the deliberate uncached query. The run verified independent tracking, cross-profile reuse, mean recalculation, stale context, protected deletion, and persisted Sources. The second instance was rejected, SQLite v7 integrity and foreign keys passed, and the incompatible v6 copy retained its byte hash.
+- **Physical Android 17.** The isolated ARM64 APK passed signature and manifest checks and installed and launched on the device. Real Wikidata search, preview and confirmed import of `Q475693`, verification timestamp and consumed-token rejection passed via packaged WebView IPC. After restart the v7 database retained its Wikidata reference and CC0 attribution, with integrity and foreign keys verified. The picker, physical navigation and new integrated offline/reconnect cycle remain in final manual acceptance. Earlier accepted Android offline and local confirmation evidence remains applicable.
+
+| Technical candidate | SHA-256 |
+| --- | --- |
+| Windows x64 | `23ad23712c73cf00f393a5e486a410f8674285cf9ee8f34d06fb6f843d8a8e01` |
+| Linux x64 | `5549063943a32fa3a98c0f890788ed267c826eeb63f50d7214172fcc9a65ac70` |
+| Android ARM64 | `db146f8daf81e75bb882c306ab93942ae96c6387c6f74b57d5ace2e255541a86` |
+
+Independent review identified an overly broad description of the WSL two-profile evidence and v5/v6 assumptions in versioned native scripts. The profile follow-up supplied the missing assertions. The cleanup inventory now requires adapting or replacing those scripts before publishing current v7 validation instructions. No blocking application defect was observed in the executed scenarios.
+
 ## Proposed owner recipe
+
+The [proposed cleanup](l6-13-standalone-cleanup-proposal.md) is a separate, identifiable change after the technical baseline is established and the owner approves its scope. Review the cleanup diff and recheck affected contracts, fixtures, entry points and builds before presenting the final owner candidate. Carry forward evidence for unaffected behavior.
 
 The coordinator prepares the three candidates and runs technical and autonomous native checks first. The owner performs the following remaining physical or visual controls, plus any desktop step whose native evidence could not be collected.
 
