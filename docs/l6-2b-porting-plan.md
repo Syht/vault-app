@@ -84,9 +84,9 @@ Extend Catalog's **New work** and My library's **Add a work** entry points with 
 
 ### L6.12 — Wikidata integration
 
-**Prerequisite:** Technical clearance of L6.11. Add Wikidata anime, manga, comics and films using the same discovery foundation. Reference: `WikidataProviderTest` and external resource tests.
+**Prerequisite:** Technical clearance of L6.11, granted on 2026-12-14. Add Wikidata anime, manga, comics and films using the same discovery foundation after owner approval of the [L6.12 design](l6-12-wikidata.md). Reference: `WikidataProviderTest` and external resource tests.
 
-**Acceptance and validation:** each supported type has real search, preview and confirmed create/reuse with correct mapping, attribution, conflicts and failures. Test controlled responses and shared transaction/IPC/UI behavior; validate real provider flows on Windows, Linux and Android. Confirm provider-specific mappings and rights before implementation.
+**Acceptance and validation:** each supported type has real search, preview and confirmed create/reuse with correct mapping, attribution, conflicts and failures. Test controlled responses and shared transaction/IPC/UI behavior; validate real provider flows on Windows, Linux/WSLg and physical Android using the [joint acceptance plan](l6-12-wikidata.md#joint-manual-acceptance). Confirm provider-specific mappings and rights before implementation.
 
 ### L6.13 — Integrated multiplatform parity validation
 

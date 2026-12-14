@@ -25,8 +25,8 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.8       | Completed                                   | [Shared and personal covers](l6-8-covers.md) ([#43](https://github.com/Syht/vault-app/issues/43)).                                               |
 | L6.9       | Completed                                   | [Dashboard](l6-9-dashboard.md) ([#44](https://github.com/Syht/vault-app/issues/44)). |
 | L6.10      | Technically and visually approved            | [Connectivity and r2 approved](l6-10-external-discovery-validation.md). Joint manual provider acceptance pending ([#45](https://github.com/Syht/vault-app/issues/45)). |
-| L6.11      | Implemented, technically verified           | [TVmaze integration and validation](l6-11-tvmaze.md). Joint manual provider acceptance pending ([#46](https://github.com/Syht/vault-app/issues/46)). |
-| L6.12      | Not started                                 | Wikidata integration.                                                                                                                            |
+| L6.11      | Technically and visually approved            | [TVmaze integration and validation](l6-11-tvmaze.md). Joint manual provider acceptance pending ([#46](https://github.com/Syht/vault-app/issues/46)). |
+| L6.12      | Design proposed                              | [Wikidata integration and joint acceptance plan](l6-12-wikidata.md). Owner approval pending ([#47](https://github.com/Syht/vault-app/issues/47)). |
 | L6.13      | Not started                                 | Integrated parity validation on Windows, Linux and Android.                                                                                      |
 | L6.14      | Not started                                 | Port closure and integration.                                                                                                                    |
 | Lot 7      | Future                                      | New local features, portable exchange, backup and restoration, user configuration, UX and first desktop beta.                                    |
