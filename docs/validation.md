@@ -30,6 +30,26 @@ The autonomous integrated runs used source revision `ef3473a` with isolated reci
 | Linux x64 | `5549063943a32fa3a98c0f890788ed267c826eeb63f50d7214172fcc9a65ac70` |
 | Android ARM64 | `db146f8daf81e75bb882c306ab93942ae96c6387c6f74b57d5ace2e255541a86` |
 
+## Standalone candidate validation
+
+The [Foundation run for f48567f](https://github.com/Syht/vault-app/actions/runs/49409623704) passed the frontend build, Rust formatting, Clippy, Rust tests, generated contract check and frontend lint on Windows and Ubuntu. Frontend formatting failed on both jobs and skipped frontend tests and native builds. The local Prettier correction passes the formatting check.
+
+The standalone application sources match the integrated baseline after accounting for private Unicode normalizer renames and comments. The fixture inputs and expected keys, SQLite schema and fingerprint code, generated IPC, native configuration and dependency locks match the baseline. This supports reuse of the accepted integrated workflows.
+
+The standalone Linux x64 build passed WSLg startup with a path containing spaces, lock contention, reopen, SQLite v7 integrity and foreign-key checks, and rejection of an incompatible v6 copy with its byte hash preserved. The fresh WSLg schema fingerprint matched the integrated Android v7 database at `aa1433fd22c481aa016edf01cdd5a3e29fdc85417fd7f688db255e4be6ec0000`.
+
+The isolated Android ARM64 debug APK passed signature and ABI checks. Its manifest permissions matched the integrated APK after substituting its application ID. Installation and launch passed on physical Android 17 with WebView 158.0.8127.92. A read-only copy of its database passed SQLite v7 integrity and foreign-key checks.
+
+The standard Windows x64 native build and the isolated acceptance build passed. The isolated executable initialized a v7 database that passed integrity and foreign-key checks after shutdown. The local Angular suite passed all 94 tests.
+
+The Windows WebView2 library, Dashboard and binary cover IPC suites passed with isolated v7 data. The library runner now opens the loaded library card in the same poll that identifies it, avoiding a race during navigation. Interactive cover selection remains a manual check because UI Automation could not open the picker on the validation desktop.
+
+| Standalone acceptance artifact | SHA-256 |
+| --- | --- |
+| Windows x64 | `8500056ca10e57f4e95d8e822cedf6513e2a2887498a63e7cbd363203780a320` |
+| Linux x64 | `8677ae32b44f4c258ed61fa89f935c2c86840b0161501b2ff737aa66adaa78ca` |
+| Android ARM64 debug APK | `6ad6139d5d1876a242a21452daceff63a9d4f70ad99003571ad2c46f16a226f2` |
+
 ## Reproducible native procedure
 
 1. Build an isolated candidate using the [development environment](development-environment.md). Use a new v7 database for fresh initialization. For compatibility rejection, use a disposable copy and compare the file hash before and after the rejection. Launch a second desktop process against the same directory to verify lock contention, then close and reopen.
@@ -48,4 +68,10 @@ npm --prefix frontend run tauri -- android build --debug --apk --target aarch64 
 
 ## Final L6.13 manual checks
 
-Use the exact reviewed candidate and record hashes. On Android verify the picker, touch and Back navigation, activity resume and one integrated offline/reconnect scenario. Desktop effort is reserved for native visual or interaction checks with missing evidence. The 42 provider checks and follow-up recipes remain evidence for unchanged behavior. Re-run each affected check after a fix. Data loss, cross-profile changes, incorrect identity or provenance and failure of core local offline behavior block acceptance. A missing device or provider result leaves the corresponding check pending.
+Use the isolated final artifacts and record the artifact SHA-256, OS or Android version, WebView version and each result. Start with disposable profiles and data. Launch the Windows executable from a disposable folder. Copy the Linux executable to a disposable directory in WSL, set its executable bit and launch it under WSLg. Install the Android APK on the physical device as a separate application.
+
+1. **Android picker and profile isolation.** Create two local profiles and add the same series to both. Assign a shared cover, then select a different personal cover in profile A using the system picker. Cancel a second selection with Back and verify the cover stays in place. Enter season and episode, wait for autosave, then drag the rating control and release on a half step. Switch to profile B and verify shared cover fallback and independent progress and rating. Return to A and verify its saved values.
+2. **Android offline and reconnect.** Prepare a live provider preview for My library. Use Back from a preview once, reopen it, disconnect both Wi-Fi and mobile data, and confirm while the preview is valid. Edit local tracking, switch the theme, background and resume the app, then restart offline. Verify the selected profile, theme, progress, Sources and Dashboard. A different uncached search must report the connection failure. Reconnect and complete a fresh live search, preview and addition.
+3. **Windows picker.** Open the cover picker on the final Windows executable, cancel once, select a JPEG or PNG and verify the result after reopening. Reuse the accepted Linux/WSLg and Windows provider journeys and visual coverage for the equivalent application behavior.
+
+Record each affected check again after a fix. Data loss, cross-profile changes, incorrect identity or provenance and failure of core local offline behavior block acceptance. A missing device or provider result leaves the corresponding check pending. The 42 provider checks and follow-up recipes remain evidence for unchanged behavior.

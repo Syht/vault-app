@@ -16,6 +16,10 @@ The development identifier `com.syht.vault.dev` has separate data from the ordin
 
 Generate Android scaffolding with `npm --prefix frontend run tauri -- android init` when needed. After configuring the SDK, NDK and JDK, use `npm --prefix frontend run tauri -- android dev` or `npm --prefix frontend run tauri -- android build --debug --apk --target aarch64`. Keep the maintained Android source inputs and permissions when regenerating scaffolding. Verify the APK independently on physical hardware.
 
+On Windows, confirm Node and npm versions from the build shell and use PowerShell 7.4 or newer for the native WebView2 validation harness. In WSL2, keep the Linux checkout, dependency installation and Cargo target on the Linux filesystem. Access Windows artifacts via the mounted drive when needed. Run the Linux binary under WSLg and record the WebKitGTK environment.
+
+On Android, set JAVA_HOME, ANDROID_HOME and NDK_HOME for the build shell. Use a dedicated application ID for acceptance and check the APK signature and ARM64 ABI before installing with adb. A physical-device pass covers touch, system picker content URIs, Back and activity resume.
+
 ## Checks
 
 Build the frontend before native-feature Cargo commands so Tauri can embed the assets. The Windows and Ubuntu CI matrix runs the checks below and native desktop builds.

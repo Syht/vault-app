@@ -46,6 +46,10 @@ Progress positions are whole numbers from 1 to 2,147,483,647. Catalog totals do 
 
 Personal ratings range from 1 to 10 in steps of 0.5 and display one decimal place. Users may change or clear them. The shared arithmetic mean uses only recorded local ratings and rounds to two decimal places using HALF_UP. Vault displays no average with zero votes. Removing an entry or profile and changing or clearing a rating updates the mean.
 
+Valid progress edits autosave after 500 ms of inactivity. Leaving a field or pressing Enter flushes the edit, and the step buttons save immediately. Use Clear progress to remove a saved position.
+
+The rating control previews half-star steps on hover or drag and saves on pointer release. Arrow keys adjust by half a point, and Home and End select the minimum and maximum. The separate clear action removes the rating.
+
 ## Publication status and numeric fields
 
 Publication status describes the whole shared work independently of personal tracking. `UPCOMING` means expected to be released, `ONGOING` means publication is in progress, `HIATUS` means paused, `COMPLETE` means publication is complete, and `CANCELED` applies to works canceled before or after their first release. A user can finish all available parts of a work that is still ongoing.
@@ -59,6 +63,8 @@ A catalog work may have a shared cover. A personal cover belongs to one library 
 Catalog creation uses a shared cover. Library creation defaults to a personal cover and also offers the shared scope. Reusing an existing work preserves the shared cover and applies a selected personal cover only to a newly created library entry. Vault accepts manually selected images without a rights checkbox. Users remain responsible for their rights to use those images. Future provider artwork requires verified rights, provenance and attribution.
 
 ## Offline use and scope
+
+The light/dark theme follows the system until the user chooses a theme. The explicit choice is stored in the local WebView and is shared across profiles.
 
 Profiles, catalog, library, tracking, ratings, covers and saved sources persist locally and remain available after restart without an application server or Internet access. Users can browse, search, create, edit and remove local entries offline. Fetching new provider data requires connectivity. Separate installations maintain independent data.
 

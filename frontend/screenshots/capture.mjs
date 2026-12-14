@@ -21,7 +21,10 @@ const screenshotPaths = {
   dashboard: '../.agent/screenshots/dashboard',
   discovery: '../.agent/screenshots/discovery',
 };
-const output = resolve(frontend, screenshotPaths[suite] ?? '../.agent/screenshots/catalog-and-profiles');
+const output = resolve(
+  frontend,
+  screenshotPaths[suite] ?? '../.agent/screenshots/catalog-and-profiles',
+);
 const {
   app: { security },
 } = JSON.parse(await readFile(resolve(frontend, '../crates/vault-tauri/tauri.conf.json'), 'utf8'));

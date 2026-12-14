@@ -90,7 +90,7 @@ when the task requires architectural decisions.
 
 ## 6. Rust, SQLite and IPC quality
 
-- Follow idiomatic Rust naming and formatting; use rustfmt and Clippy when the new tooling exists. Keep modules focused and visibility minimal. Do not introduce dead code, premature abstractions or unjustified dependencies.
+- Follow idiomatic Rust naming and formatting; use rustfmt and Clippy. Keep modules focused and visibility minimal. Do not introduce dead code, premature abstractions or unjustified dependencies.
 - Handle errors and optional values explicitly. Avoid uncontrolled panics in production paths. Do not use application `unsafe` without a specific, explicitly justified exception.
 - Validate inputs, preserve invariants and factor shared business rules into one implementation. Keep the core independent of Tauri. Keep the core architecture focused on its current Rust domain and persistence needs.
 - Use parameterized SQL, explicit transactions and foreign keys. Do not perform network or image processing while holding a database transaction. Respect the approved SQLite concurrency model.

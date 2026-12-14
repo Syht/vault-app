@@ -493,19 +493,20 @@ async function checkWebview() {
     console.log('Real Windows quick add persisted membership without navigating');
     await evaluate(() => document.querySelector('nav a[href$="/library"]').click());
     await waitFor(
-      (title) =>
-        [...document.querySelectorAll('main .catalog-results a')].some((link) =>
-          link.textContent.includes(title),
-        ),
+      (title) => {
+        const card = [
+          ...document.querySelectorAll('main[aria-busy="false"] .catalog-results a'),
+        ].find(
+          (link) =>
+            new URL(link.href).pathname.startsWith('/library/') &&
+            link.querySelector('.card-title')?.textContent.trim() === title,
+        );
+        if (!card) return false;
+        card.click();
+        return true;
+      },
       ownTitle,
-      'Persisted work was not rendered in the library',
-    );
-    await evaluate(
-      (title) =>
-        [...document.querySelectorAll('main .catalog-results a')]
-          .find((link) => link.textContent.includes(title))
-          .click(),
-      ownTitle,
+      'Persisted work was not available to open in the library',
     );
     await waitFor(
       () =>
