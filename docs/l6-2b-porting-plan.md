@@ -68,7 +68,7 @@ The final L6.6 navigation opens My library with the active profile. Active profi
 
 ### L6.10 — Network diagnostics, shared discovery and Open Library
 
-**Validation sequence for L6.10–L6.12:** Verify each increment technically, including feasible autonomous native tests. Technical clearance lets the next approved increment proceed. After L6.12, run owner-led manual acceptance of all three providers. The owner passed all 42 joint checks, the local confirmation recipe on all three platforms and all four targeted Windows search retention checks. See the [acceptance record](l6-12-joint-acceptance.md). Integrate `feature/external-discovery` into `main` after that acceptance and the integration checks. Then start L6.13 from updated `main` and reuse still-applicable evidence. The platform and functional criteria below apply to the joint acceptance.
+**Validation sequence for L6.10–L6.12:** Verify each increment technically, including feasible autonomous native tests. Technical clearance lets the next approved increment proceed. After L6.12, run owner-led manual acceptance of all three providers. The owner passed all 42 joint checks, the local confirmation recipe on all three platforms and all four targeted Windows search retention checks. See the [acceptance record](l6-12-joint-acceptance.md). [PR #54](https://github.com/Syht/vault-app/pull/54) integrated `feature/external-discovery` into `main` at `e7d6f0c`. Start L6.13 from updated `main` after approval and reuse applicable evidence. The platform and functional criteria below apply to the joint acceptance.
 
 Extend Catalog's **New work** and My library's **Add a work** entry points with shared provider search, preview and manual or prefilled metadata entry. In L6.6 both buttons open the manual form directly. Confirmation keeps the entry point's destination. Catalog confirms the shared work alone, while My library also confirms the association with the active profile in the same transaction.
 
@@ -89,6 +89,8 @@ Extend Catalog's **New work** and My library's **Add a work** entry points with 
 **Acceptance and validation:** each supported type has real search, preview and confirmed create/reuse with correct mapping, attribution, conflicts and failures. Test controlled responses and shared transaction/IPC/UI behavior; validate real provider flows on Windows, Linux/WSLg and physical Android using the [joint acceptance plan](l6-12-wikidata.md#joint-manual-acceptance). Confirm provider-specific mappings and rights before implementation.
 
 ### L6.13 — Integrated multiplatform parity validation
+
+See the [proposed execution and owner acceptance plan](l6-13-multiplatform-validation.md).
 
 **Prerequisites:** L6.4–L6.12, the joint manual provider acceptance and integration of `feature/external-discovery` into `main`. Validate complete local and provider journeys on Windows, Linux and Android, including a physical Android device: initialization/restart, profiles, six types, shared catalog and two-profile isolation/deletion, tracking/means, covers, dashboard and all providers. Reuse earlier evidence where it covers the integrated revision and rerun affected or uncovered checks. Check native paths, pickers, desktop single-instance and physical touch gestures. Disable outbound network for the whole application including Rust, verify edits and restart, then reconnect and search; a browser-only DNS block is insufficient.
 

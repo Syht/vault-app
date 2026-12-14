@@ -1,6 +1,6 @@
 # Vault Technical Overview
 
-> **Status:** The reconstruction is complete through L6.12. [Joint discovery and import acceptance](l6-12-joint-acceptance.md) passed on Windows, Linux/WSLg and physical Android. The third integration into `main` is pending.
+> **Status:** The reconstruction is complete through L6.12. [Joint discovery and import acceptance](l6-12-joint-acceptance.md) passed on Windows, Linux/WSLg and physical Android. The third integration into `main` is complete via [PR #54](https://github.com/Syht/vault-app/pull/54).
 
 The [functional overview](functional-overview.md) defines product behavior. [L6.2a](l6-2a-target-architecture.md) is the authoritative approved target architecture and data model; [L6.2b](l6-2b-porting-plan.md) defines the reconstruction and validation plan. ADRs record the product, runtime and persistence decisions. The tag `legacy-java-v0.1.0` and the read-only `../vault-app-legacy` worktree preserve the historical source, contracts and tests.
 

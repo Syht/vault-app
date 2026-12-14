@@ -1,6 +1,6 @@
 # L6.12 — Joint provider acceptance
 
-**Owner result:** All 42 manual checks passed on Windows, Linux/WSLg and physical Android, covering the six media types, complementary scenarios, persistence and offline/reconnect cycles. The Wikidata cooldown finding was resolved by [confirmation from a prepared preview](external-preview-confirmation.md), accepted on all three platforms. The subsequent [search-results retention refinement](external-search-retention.md) passed all four targeted Windows checks. L6.10–L6.12 are accepted and ready for integration checks.
+**Owner result:** All 42 manual checks passed on Windows, Linux/WSLg and physical Android, covering the six media types, complementary scenarios, persistence and offline/reconnect cycles. The Wikidata cooldown finding was resolved by [confirmation from a prepared preview](external-preview-confirmation.md), accepted on all three platforms. The subsequent [search-results retention refinement](external-search-retention.md) passed all four targeted Windows checks. L6.10–L6.12 are accepted and integrated into `main` through [PR #54](https://github.com/Syht/vault-app/pull/54) at `e7d6f0c`.
 
 Use the [L6.12 candidate and validation record](l6-12-wikidata.md) for all three platforms. Start with an isolated recipe database and two test profiles. Keep the candidate revision and platform, OS, WebView and device details in the acceptance record.
 
