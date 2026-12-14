@@ -1,6 +1,10 @@
 export function discoveryError(error: unknown, provider = 'Open Library'): string {
   if (!error || typeof error !== 'object' || !('code' in error)) return '';
   switch (error.code) {
+    case 'external_preview_unavailable':
+      return 'This preview is no longer available. Refresh it to continue. Your edits have been kept.';
+    case 'external_preview_in_use':
+      return 'This preview is already being confirmed. Try again shortly.';
     case 'external_network': {
       const delay = 'retry_after_ms' in error ? error.retry_after_ms : null;
       const retry =

@@ -46,6 +46,8 @@ fn map_error(
         ExternalError::InvalidEdition => IpcError::ExternalInvalidEdition,
         ExternalError::RightsUnavailable => IpcError::ExternalRightsUnavailable,
         ExternalError::ReferenceConflict => IpcError::ExternalReferenceConflict,
+        ExternalError::PreviewUnavailable => IpcError::ExternalPreviewUnavailable,
+        ExternalError::PreviewInUse => IpcError::ExternalPreviewInUse,
         ExternalError::Network(error) => {
             let provider = match provider {
                 ExternalProvider::OpenLibrary => "open_library",
@@ -127,6 +129,17 @@ pub(super) async fn confirm_external(
 ) -> Result<ExternalConfirmationResult, IpcError> {
     let request: ConfirmExternalRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
     let provider = request.reference.provider;
+    let mut confirmation = ExternalConfirmation {
+        media_type: convert(request.media_type)?,
+        reference: convert(request.reference)?,
+        edition_id: request.edition_id,
+        revision: request.revision,
+        preview_token: request.preview_token,
+        input: convert(request.input)?,
+        destination: request.destination.clone().into(),
+        expected_media_id: request.expected_media_id,
+        cover_context: None,
+    };
     let (cover, lease, cover_context) = if let Some(cover) = request.cover {
         let (target, context) = match &request.destination {
             ExternalDestination::Catalog if matches!(cover.scope, CoverScope::Shared) => {
@@ -137,7 +150,15 @@ pub(super) async fn confirm_external(
                 (CoverTarget::CreateLibrary, Some(expected.clone()))
             }
         };
-        let lease = covers.lease(&cover.token, &target, &context)?;
+        let lease = match covers.lease(&cover.token, &target, &context) {
+            Ok(lease) => lease,
+            Err(error) => {
+                discovery
+                    .check_preview(&confirmation)
+                    .map_err(|error| map_error(provider, "confirm", error))?;
+                return Err(error);
+            }
+        };
         let cover_context = if matches!(target, CoverTarget::CreateCatalog) {
             context.map(Into::into)
         } else {
@@ -151,21 +172,9 @@ pub(super) async fn confirm_external(
     } else {
         (None, None, None)
     };
+    confirmation.cover_context = cover_context;
     let result = discovery
-        .confirm(
-            &profiles,
-            ExternalConfirmation {
-                media_type: convert(request.media_type)?,
-                reference: convert(request.reference)?,
-                edition_id: request.edition_id,
-                revision: request.revision,
-                input: convert(request.input)?,
-                destination: request.destination.into(),
-                expected_media_id: request.expected_media_id,
-                cover_context,
-            },
-            cover,
-        )
+        .confirm(&profiles, confirmation, cover)
         .await
         .map_err(|error| map_error(provider, "confirm", error))?;
     if matches!(&result, discovery::ExternalConfirmationResult::Saved { .. }) {

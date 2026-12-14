@@ -1,6 +1,7 @@
 //! User-initiated external discovery and confirmation.
 
 mod open_library;
+mod snapshots;
 mod tvmaze;
 mod wikidata;
 #[cfg(test)]
@@ -24,6 +25,8 @@ use crate::network::{NetworkProbeOutcome, NetworkProbePhase, as_u64};
 use crate::profiles::{ProfileContext, ProfileError, Profiles};
 
 use open_library::OpenLibrary;
+pub(crate) use snapshots::Lease as PreviewLease;
+use snapshots::Snapshots;
 use tvmaze::Tvmaze;
 use wikidata::Wikidata;
 
@@ -510,6 +513,7 @@ pub struct ExternalPreview {
     pub reference: ExternalReference,
     pub edition_id: Option<String>,
     pub revision: String,
+    pub preview_token: String,
     pub offered: ExternalOfferedFields,
     pub first_publish_year: Option<u16>,
     pub sources: Vec<ExternalSource>,
@@ -522,6 +526,7 @@ pub struct ExternalConfirmation {
     pub reference: ExternalReference,
     pub edition_id: Option<String>,
     pub revision: String,
+    pub preview_token: String,
     pub input: MediaInput,
     pub destination: ExternalDestination,
     pub expected_media_id: Option<String>,
@@ -560,6 +565,8 @@ pub enum ExternalError {
     InvalidEdition,
     RightsUnavailable,
     ReferenceConflict,
+    PreviewUnavailable,
+    PreviewInUse,
 }
 
 impl From<ProfileError> for ExternalError {
@@ -604,6 +611,7 @@ pub struct Discovery {
     open_library: OpenLibrary,
     tvmaze: Tvmaze,
     wikidata: Wikidata,
+    snapshots: Snapshots,
 }
 
 impl Discovery {
@@ -634,7 +642,42 @@ impl Discovery {
         let verified = self
             .verify(media_type, &reference, edition_id.as_deref())
             .await?;
-        profiles.resolve_external(verified, destination).await
+        self.prepare_preview(profiles, verified, destination).await
+    }
+
+    pub(crate) async fn prepare_preview(
+        &self,
+        profiles: &Profiles,
+        verified: VerifiedPreview,
+        destination: ExternalDestination,
+    ) -> Result<ExternalPreview, ExternalError> {
+        let verified_at = Instant::now();
+        let utc = time::OffsetDateTime::now_utc();
+        let timestamp = format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
+            utc.year(),
+            u8::from(utc.month()),
+            utc.day(),
+            utc.hour(),
+            utc.minute(),
+            utc.second(),
+            utc.millisecond()
+        );
+        let mut verified = verified;
+        for source in &mut verified.sources {
+            source.verified_at = Some(timestamp.clone());
+        }
+        let mut preview = profiles
+            .resolve_external(verified.clone(), destination.clone())
+            .await?;
+        preview.preview_token =
+            self.snapshots
+                .insert(verified, destination, preview.revision.clone(), verified_at)?;
+        Ok(preview)
+    }
+
+    pub fn check_preview(&self, request: &ExternalConfirmation) -> Result<(), ExternalError> {
+        self.snapshots.check(request)
     }
 
     pub async fn confirm(
@@ -651,14 +694,10 @@ impl Discovery {
         {
             return Err(ExternalError::InvalidInput("cover_scope"));
         }
-        let verified = self
-            .verify(
-                request.media_type,
-                &request.reference,
-                request.edition_id.as_deref(),
-            )
-            .await?;
-        profiles.confirm_external(request, verified, cover).await
+        let (lease, verified) = self.snapshots.lease(&request)?;
+        profiles
+            .confirm_prepared_external(request, verified, cover, Some(lease))
+            .await
     }
 
     async fn verify(
@@ -682,6 +721,7 @@ impl Discovery {
     }
 }
 
+#[derive(Clone, Serialize)]
 pub(crate) struct VerifiedPreview {
     pub(crate) media_type: MediaType,
     pub(crate) reference: ExternalReference,
@@ -718,10 +758,20 @@ impl VerifiedPreview {
             &self.edition_id,
             self.offered.values().collect::<Vec<_>>(),
             self.first_publish_year,
-            &self.sources,
+            self.sources
+                .iter()
+                .map(|source| {
+                    (
+                        &source.reference,
+                        &source.canonical_url,
+                        &source.attributions,
+                    )
+                })
+                .collect::<Vec<_>>(),
         ))
         .map_err(|_| ProfileError::Internal)?;
         Ok(ExternalPreview {
+            preview_token: String::new(),
             revision: Sha256::digest(bytes)
                 .iter()
                 .map(|byte| format!("{byte:02x}"))

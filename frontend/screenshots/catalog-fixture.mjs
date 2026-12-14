@@ -375,6 +375,7 @@ export function initializeFixture({
         reference,
         edition_id: null,
         revision: 'simulated-wikidata-revision',
+        preview_token: 'simulated-wikidata-token',
         offered: {
           title,
           release_date,
@@ -406,6 +407,7 @@ export function initializeFixture({
         reference,
         edition_id: null,
         revision: 'simulated-tvmaze-revision',
+        preview_token: 'simulated-tvmaze-token',
         offered: {
           title: candidate.title,
           release_date: completed ? '2008-01-20' : '1989-12-17',
@@ -439,6 +441,7 @@ export function initializeFixture({
       reference,
       edition_id,
       revision: 'simulated-open-library-revision',
+      preview_token: 'simulated-open-library-token',
       offered: {
         title: candidate.title,
         release_date: null,

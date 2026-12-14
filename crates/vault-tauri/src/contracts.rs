@@ -420,6 +420,8 @@ pub enum IpcError {
     ExternalInvalidEdition,
     ExternalRightsUnavailable,
     ExternalReferenceConflict,
+    ExternalPreviewUnavailable,
+    ExternalPreviewInUse,
     ExternalUnsupportedType,
     ExternalLinkUnavailable,
 }

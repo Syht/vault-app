@@ -54,7 +54,7 @@ pub struct ExternalSearchResult {
     pub partial: bool,
 }
 
-#[derive(Deserialize, TS)]
+#[derive(Clone, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ExternalDestination {
     Catalog,
@@ -177,6 +177,7 @@ pub struct ExternalPreview {
     pub reference: ExternalReference,
     pub edition_id: Option<String>,
     pub revision: String,
+    pub preview_token: String,
     pub offered: ExternalOfferedFields,
     pub first_publish_year: Option<u16>,
     pub sources: Vec<ExternalSource>,
@@ -208,6 +209,7 @@ pub struct ConfirmExternalRequest {
     pub destination: ExternalDestination,
     pub input: MediaInput,
     pub revision: String,
+    pub preview_token: String,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub expected_media_id: Option<String>,
     #[ts(optional)]
@@ -306,9 +308,16 @@ mod tests {
                 "details": {"media_type": "BOOK"}
             },
             "revision": "verified",
+            "preview_token": "prepared",
             "expected_media_id": null
         });
         assert!(serde_json::from_value::<ConfirmExternalRequest>(wire.clone()).is_ok());
+        let mut missing_token = wire.clone();
+        missing_token
+            .as_object_mut()
+            .unwrap()
+            .remove("preview_token");
+        assert!(serde_json::from_value::<ConfirmExternalRequest>(missing_token).is_err());
         wire["sources"] = json!([]);
         assert!(serde_json::from_value::<ConfirmExternalRequest>(wire.clone()).is_err());
         wire.as_object_mut().unwrap().remove("sources");

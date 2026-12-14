@@ -109,6 +109,7 @@ describe('catalog', () => {
     reference,
     edition_id: null,
     revision: 'original',
+    preview_token: 'original-token',
     offered: {
       title: 'Book',
       release_date: null,
@@ -150,6 +151,7 @@ describe('catalog', () => {
     reference: showReference,
     edition_id: null,
     revision: 'series-original',
+    preview_token: 'series-token',
     first_publish_year: 2008,
     offered: {
       title: seriesCandidate.title,
@@ -1268,6 +1270,64 @@ describe('catalog', () => {
     expect(button(root, 'Confirm and add').disabled).toBe(true);
     expect(button(root, 'Choose cover').disabled).toBe(true);
     expect(native.confirmExternal).not.toHaveBeenCalled();
+  });
+
+  it('keeps edits and the staged cover while refreshing an unavailable preview', async () => {
+    native.previewExternal
+      .mockResolvedValueOnce(externalPreview)
+      .mockRejectedValueOnce({ code: 'external_network', category: 'connection_failed' })
+      .mockResolvedValueOnce({
+        ...externalPreview,
+        preview_token: 'replacement-token',
+        revision: 'updated-source',
+        offered: { ...externalPreview.offered, title: 'Updated provider title' },
+      });
+    native.confirmExternal
+      .mockRejectedValueOnce({ code: 'external_preview_unavailable' })
+      .mockResolvedValueOnce({ kind: 'saved', ...addedWork });
+    cover.prepare.mockResolvedValue({ token: 'shared-token', width: 200, height: 300 });
+    cover.preview.mockResolvedValue('blob:shared-cover');
+    const { fixture, root } = await openExternalReview();
+    const form = root.querySelector('.catalog-form')!;
+    const title = form.querySelector<HTMLInputElement>('input[required]')!;
+    enter(title, 'My edited title');
+    enter(form.querySelector<HTMLSelectElement>('select[required]')!, 'COMPLETE');
+    [...form.querySelectorAll<HTMLInputElement>('[name="cover-scope"]')][1].click();
+    button(root, 'Choose cover').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    button(root, 'Confirm and add').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('This preview is no longer available.');
+    expect(native.previewExternal).toHaveBeenCalledTimes(1);
+    expect(native.confirmExternal).toHaveBeenCalledWith(
+      expect.objectContaining({ preview_token: 'original-token' }),
+    );
+
+    button(root, 'Refresh preview').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Could not connect to Open Library');
+    expect(title.value).toBe('My edited title');
+    button(root, 'Refresh preview').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Updated provider title');
+    expect(title.value).toBe('My edited title');
+    expect(native.confirmExternal).toHaveBeenCalledTimes(1);
+    expect(cover.discard).not.toHaveBeenCalled();
+
+    button(root, 'Confirm and add').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        preview_token: 'replacement-token',
+        cover: { token: 'shared-token', scope: 'shared' },
+        input: expect.objectContaining({ title: 'My edited title', release_state: 'COMPLETE' }),
+      }),
+    );
   });
 
   it('keeps a staged shared cover out of a renewed reuse request', async () => {

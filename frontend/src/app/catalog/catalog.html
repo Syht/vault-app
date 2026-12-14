@@ -904,6 +904,16 @@
           }
           <div class="dialog-actions">
             @if (review) {
+              @if (previewUnavailable()) {
+                <button
+                  type="button"
+                  class="primary"
+                  [disabled]="loading() || coverEditor()?.busy()"
+                  (click)="refreshExternalPreview()"
+                >
+                  Refresh preview
+                </button>
+              }
               <button
                 type="button"
                 class="secondary"
@@ -916,23 +926,25 @@
             <a class="secondary" [routerLink]="formBackLink" queryParamsHandling="preserve"
               >Cancel</a
             >
-            <button
-              type="submit"
-              class="primary"
-              [disabled]="loading() || coverEditor()?.busy() || confirmationSuspended()"
-            >
-              @if (review) {
-                {{
-                  library
-                    ? target?.in_my_library
-                      ? 'Confirm in library'
-                      : 'Confirm and add'
-                    : 'Confirm in catalog'
-                }}
-              } @else {
-                {{ library && view === 'new' ? 'Create and add' : 'Save work' }}
-              }
-            </button>
+            @if (!previewUnavailable()) {
+              <button
+                type="submit"
+                class="primary"
+                [disabled]="loading() || coverEditor()?.busy() || confirmationSuspended()"
+              >
+                @if (review) {
+                  {{
+                    library
+                      ? target?.in_my_library
+                        ? 'Confirm in library'
+                        : 'Confirm and add'
+                      : 'Confirm in catalog'
+                  }}
+                } @else {
+                  {{ library && view === 'new' ? 'Create and add' : 'Save work' }}
+                }
+              </button>
+            }
           </div>
         </form>
       </section>

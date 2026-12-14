@@ -14,7 +14,7 @@ export type SelectProfileRequest = { profile_id: string, expected: ProfileContex
 
 export type DeleteProfileRequest = { profile_id: string, expected: ProfileContext | null, confirmed: boolean, };
 
-export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" } | { "code": "invalid_field", field: string, } | { "code": "missing_media" } | { "code": "missing_library_entry" } | { "code": "duplicate_media" } | { "code": "immutable_type" } | { "code": "media_referenced" } | { "code": "cover_changed" } | { "code": "cover_token_unavailable" } | { "code": "cover_read_failed" } | { "code": "cover_input_too_large" } | { "code": "cover_unsupported_format" } | { "code": "cover_invalid_image" } | { "code": "cover_invalid_dimensions" } | { "code": "cover_output_too_large" } | { "code": "external_network", category: ExternalNetworkCategory, http_status: number | null, retry_after_ms: number | null, } | { "code": "external_unconfigured" } | { "code": "external_not_found" } | { "code": "external_invalid_edition" } | { "code": "external_rights_unavailable" } | { "code": "external_reference_conflict" } | { "code": "external_unsupported_type" } | { "code": "external_link_unavailable" };
+export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" } | { "code": "invalid_field", field: string, } | { "code": "missing_media" } | { "code": "missing_library_entry" } | { "code": "duplicate_media" } | { "code": "immutable_type" } | { "code": "media_referenced" } | { "code": "cover_changed" } | { "code": "cover_token_unavailable" } | { "code": "cover_read_failed" } | { "code": "cover_input_too_large" } | { "code": "cover_unsupported_format" } | { "code": "cover_invalid_image" } | { "code": "cover_invalid_dimensions" } | { "code": "cover_output_too_large" } | { "code": "external_network", category: ExternalNetworkCategory, http_status: number | null, retry_after_ms: number | null, } | { "code": "external_unconfigured" } | { "code": "external_not_found" } | { "code": "external_invalid_edition" } | { "code": "external_rights_unavailable" } | { "code": "external_reference_conflict" } | { "code": "external_preview_unavailable" } | { "code": "external_preview_in_use" } | { "code": "external_unsupported_type" } | { "code": "external_link_unavailable" };
 
 export type MediaType = "BOOK" | "FILM" | "SERIES" | "ANIME" | "MANGA" | "COMICS";
 
@@ -130,13 +130,13 @@ export type ExternalLocalTarget = { id: string, title: string, in_my_library: bo
 
 export type ExternalResolution = { target: ExternalLocalTarget | null, new_references: Array<ExternalReference>, };
 
-export type ExternalPreview = { reference: ExternalReference, edition_id: string | null, revision: string, offered: ExternalOfferedFields, first_publish_year: number | null, sources: Array<ExternalSource>, resolution: ExternalResolution, };
+export type ExternalPreview = { reference: ExternalReference, edition_id: string | null, revision: string, preview_token: string, offered: ExternalOfferedFields, first_publish_year: number | null, sources: Array<ExternalSource>, resolution: ExternalResolution, };
 
 export type SearchExternalRequest = { media_type: MediaType, query: string, };
 
 export type PreviewExternalRequest = { media_type: MediaType, reference: ExternalReference, edition_id: string | null, destination: ExternalDestination, };
 
-export type ConfirmExternalRequest = { media_type: MediaType, reference: ExternalReference, edition_id: string | null, destination: ExternalDestination, input: MediaInput, revision: string, expected_media_id: string | null, cover?: LibraryCreationCover, };
+export type ConfirmExternalRequest = { media_type: MediaType, reference: ExternalReference, edition_id: string | null, destination: ExternalDestination, input: MediaInput, revision: string, preview_token: string, expected_media_id: string | null, cover?: LibraryCreationCover, };
 
 export type ExternalReconfirmationReason = "provider_changed" | "local_resolution_changed";
 

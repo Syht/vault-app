@@ -183,6 +183,7 @@ export class Catalog implements OnInit, OnDestroy {
             this.loading.set(false);
             if (this.externalReview()) {
               this.confirmationSuspended.set(true);
+              this.previewUnavailable.set(false);
               this.error.set('The active profile changed. Search again or continue manually.');
             }
           } else {
@@ -221,6 +222,7 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly newForm = signal(false);
   protected readonly externalReview = signal<ExternalReview | null>(null);
   protected readonly confirmationSuspended = signal(false);
+  protected readonly previewUnavailable = signal(false);
   protected readonly renewal = signal<ReviewRenewal | null>(null);
   protected readonly primaryMetadata = primaryMetadata;
   protected view: 'list' | 'detail' | 'new' | 'edit' = 'list';
@@ -644,6 +646,60 @@ export class Catalog implements OnInit, OnDestroy {
     this.focusForm();
   }
 
+  protected async refreshExternalPreview(): Promise<void> {
+    const review = this.externalReview();
+    if (!review || !this.previewUnavailable() || this.loading()) return;
+    const operation = this.sequence;
+    const navigation = this.discoveryNavigation;
+    const context = this.currentContextKey();
+    if (context !== this.contextKey) return;
+    const current = () =>
+      operation === this.sequence &&
+      navigation === this.discoveryNavigation &&
+      context === this.currentContextKey() &&
+      this.externalReview() === review;
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      const { preview, destination } = review;
+      const updated = await this.native.previewExternal({
+        media_type: preview.offered.details.media_type,
+        reference: preview.reference,
+        edition_id: preview.edition_id,
+        destination,
+      });
+      if (!current()) return;
+      this.externalReview.set({ ...review, preview: updated });
+      this.previewUnavailable.set(false);
+      this.confirmationSuspended.set(false);
+      const renewal = this.compareReviews(
+        preview,
+        updated,
+        preview.revision === updated.revision ? 'local_resolution_changed' : 'provider_changed',
+        this.library,
+      );
+      this.renewal.set(
+        renewal.changes.length || renewal.sources || preview.revision !== updated.revision
+          ? renewal
+          : null,
+      );
+      afterNextRender(
+        () => {
+          if (this.renewal()) this.reviewNotice()?.nativeElement.focus();
+          else this.formHeading()?.nativeElement.focus();
+        },
+        { injector: this.injector },
+      );
+    } catch (error: unknown) {
+      if (!current()) return;
+      const message = discoveryError(error, providerLabels[review.preview.reference.provider]);
+      if (message) this.error.set(message);
+      else this.fail(error);
+    } finally {
+      if (operation === this.sequence) this.loading.set(false);
+    }
+  }
+
   protected destinationLabel(review: ExternalReview): string {
     if (review.destination.kind === 'catalog') return 'Shared catalog';
     const active = this.native.activeProfile();
@@ -720,7 +776,8 @@ export class Catalog implements OnInit, OnDestroy {
     add('Catalog match', targetLabel(previousTarget), targetLabel(currentTarget));
 
     const sources =
-      JSON.stringify(before.sources) === JSON.stringify(after.sources)
+      JSON.stringify(before.sources.map((source) => ({ ...source, verified_at: null }))) ===
+      JSON.stringify(after.sources.map((source) => ({ ...source, verified_at: null })))
         ? null
         : { before: before.sources, after: after.sources };
     return { reason, changes, sources };
@@ -729,6 +786,7 @@ export class Catalog implements OnInit, OnDestroy {
   private clearReview(): void {
     this.externalReview.set(null);
     this.confirmationSuspended.set(false);
+    this.previewUnavailable.set(false);
     this.renewal.set(null);
   }
 
@@ -949,6 +1007,7 @@ export class Catalog implements OnInit, OnDestroy {
         reference: review.preview.reference,
         edition_id: review.preview.edition_id,
         revision: review.preview.revision,
+        preview_token: review.preview.preview_token,
         expected_media_id: review.preview.resolution.target?.id ?? null,
         destination: review.destination,
         input,
@@ -981,6 +1040,15 @@ export class Catalog implements OnInit, OnDestroy {
       const message = discoveryError(error, providerLabels[review.preview.reference.provider]);
       if (message) {
         this.error.set(message);
+        if (
+          error &&
+          typeof error === 'object' &&
+          'code' in error &&
+          error.code === 'external_preview_unavailable'
+        ) {
+          this.previewUnavailable.set(true);
+          this.confirmationSuspended.set(true);
+        }
         if (
           error &&
           typeof error === 'object' &&

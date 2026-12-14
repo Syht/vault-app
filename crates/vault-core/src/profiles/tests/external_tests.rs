@@ -2,16 +2,144 @@ use super::{TestDatabase, cover_tests::cover, work};
 use crate::catalog::{CatalogError, LibraryAddOutcome, Media, MediaDetails};
 use crate::covers::{CoverChange, CoverScope};
 use crate::discovery::{
-    ExternalAttribution, ExternalConfirmation, ExternalConfirmationResult, ExternalDestination,
-    ExternalError, ExternalFieldCode, ExternalNamespace, ExternalOfferedDetails,
-    ExternalOfferedFields, ExternalPreview, ExternalProvider, ExternalReconfirmationReason,
-    ExternalReference, ExternalSource, VerifiedPreview, test_preview, test_series_preview,
+    Discovery, ExternalAttribution, ExternalConfirmation, ExternalConfirmationResult,
+    ExternalDestination, ExternalError, ExternalFieldCode, ExternalNamespace,
+    ExternalOfferedDetails, ExternalOfferedFields, ExternalPreview, ExternalProvider,
+    ExternalReconfirmationReason, ExternalReference, ExternalSource, VerifiedPreview, test_preview,
+    test_series_preview,
 };
 use crate::profiles::{ProfileContext, ProfileError, Profiles};
 
 const TITLE: &str = "An external work";
 const WORK_ID: &str = "OL23W";
 const EDITION_ID: &str = "OL55M";
+
+#[tokio::test]
+async fn prepared_import_confirms_all_providers_from_verified_snapshots() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let discovery = Discovery::default();
+    let destination = ExternalDestination::Catalog;
+    for snapshot in [
+        test_preview(WORK_ID, TITLE, Some(EDITION_ID)),
+        test_series_preview(serde_json::json!({
+            "id": 169, "name": "A series", "status": "Ended", "premiered": "2008-01-20",
+            "network": {"name": "AMC"}
+        })),
+        wikidata_film(120),
+    ] {
+        let preview = discovery
+            .prepare_preview(&profiles, snapshot, destination.clone())
+            .await
+            .unwrap();
+        let confirmation = request(&preview, destination.clone());
+        assert_eq!(
+            Discovery::default().check_preview(&confirmation),
+            Err(ExternalError::PreviewUnavailable)
+        );
+        let mut tampered = confirmation.clone();
+        tampered.edition_id = Some("different-edition".into());
+        assert_eq!(
+            discovery.check_preview(&tampered),
+            Err(ExternalError::PreviewUnavailable)
+        );
+        let media = saved(
+            discovery
+                .confirm(&profiles, confirmation.clone(), None)
+                .await
+                .unwrap(),
+            LibraryAddOutcome::Created,
+            false,
+        );
+        assert!(
+            profiles
+                .list_external_sources(media.id)
+                .await
+                .unwrap()
+                .iter()
+                .any(|source| source.reference == preview.reference
+                    && source.verified_at.is_some()
+                    && source.verified_at
+                        == preview
+                            .sources
+                            .iter()
+                            .find(|candidate| candidate.reference == source.reference)
+                            .and_then(|candidate| candidate.verified_at.clone())
+                    && !source.attributions.is_empty())
+        );
+        assert_eq!(
+            discovery.confirm(&profiles, confirmation, None).await,
+            Err(ExternalError::PreviewUnavailable)
+        );
+    }
+}
+
+#[tokio::test]
+async fn prepared_import_keeps_snapshot_and_cover_after_reconfirmation_and_rollback() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let discovery = Discovery::default();
+    let alpha = create_profile(&profiles, "Alpha", None).await;
+    let destination = ExternalDestination::Library(alpha.clone());
+    let preview = discovery
+        .prepare_preview(
+            &profiles,
+            test_preview(WORK_ID, TITLE, None),
+            destination.clone(),
+        )
+        .await
+        .unwrap();
+    let mut confirmation = request(&preview, destination.clone());
+    confirmation.cover_context = Some(alpha);
+    let local = profiles
+        .create_media(confirmation.input.clone())
+        .await
+        .unwrap();
+    let personal_cover = || Some((CoverScope::Personal, cover([23, 24, 25])));
+    let renewed_preview = renewed(
+        discovery
+            .confirm(&profiles, confirmation.clone(), personal_cover())
+            .await
+            .unwrap(),
+        ExternalReconfirmationReason::LocalResolutionChanged,
+    );
+    assert_eq!(renewed_preview.preview_token, preview.preview_token);
+    confirmation.expected_media_id = Some(local.id);
+    database
+        .inspect()
+        .execute_batch(
+            "CREATE TRIGGER reject_test_cover BEFORE INSERT ON personal_cover
+         BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END;",
+        )
+        .unwrap();
+    assert!(
+        discovery
+            .confirm(&profiles, confirmation.clone(), personal_cover())
+            .await
+            .is_err()
+    );
+    assert_eq!(count(&database, "SELECT count(*) FROM library_entry"), 0);
+    assert_eq!(
+        count(&database, "SELECT count(*) FROM external_reference"),
+        0
+    );
+    database
+        .inspect()
+        .execute_batch("DROP TRIGGER reject_test_cover")
+        .unwrap();
+    saved(
+        discovery
+            .confirm(&profiles, confirmation.clone(), personal_cover())
+            .await
+            .unwrap(),
+        LibraryAddOutcome::Reused,
+        true,
+    );
+    assert_eq!(
+        discovery.check_preview(&confirmation),
+        Err(ExternalError::PreviewUnavailable)
+    );
+}
 
 fn request(preview: &ExternalPreview, destination: ExternalDestination) -> ExternalConfirmation {
     let mut input = work(&preview.offered.title, "BOOK");
@@ -65,6 +193,7 @@ fn request(preview: &ExternalPreview, destination: ExternalDestination) -> Exter
         reference: preview.reference.clone(),
         edition_id: preview.edition_id.clone(),
         revision: preview.revision.clone(),
+        preview_token: preview.preview_token.clone(),
         input,
         destination,
         expected_media_id: preview
@@ -76,62 +205,63 @@ fn request(preview: &ExternalPreview, destination: ExternalDestination) -> Exter
     }
 }
 
+fn wikidata_film(duration: i32) -> VerifiedPreview {
+    let reference = ExternalReference {
+        provider: ExternalProvider::Wikidata,
+        namespace: ExternalNamespace::Item,
+        external_id: "Q475693".into(),
+    };
+    let url = reference.public_url().unwrap();
+    let offered = ExternalOfferedFields {
+        title: "Oldboy".into(),
+        release_date: Some("2003-11-21".into()),
+        end_date: None,
+        release_state: None,
+        genres: vec![],
+        details: ExternalOfferedDetails::Film {
+            director: Some("Park Chan-wook".into()),
+            duration: Some(duration),
+            saga: None,
+        },
+    };
+    let attributions = offered
+        .values()
+        .map(|(field, _)| ExternalAttribution {
+            field,
+            source_url: url.clone(),
+            rights_policy: "CC0-1.0".into(),
+            credit: "Wikidata".into(),
+            modified: false,
+        })
+        .collect();
+    VerifiedPreview {
+        media_type: crate::catalog::MediaType::Film,
+        reference: reference.clone(),
+        edition_id: None,
+        offered,
+        first_publish_year: Some(2003),
+        sources: vec![ExternalSource {
+            reference,
+            canonical_url: url,
+            verified_at: None,
+            attributions,
+        }],
+    }
+}
+
 #[tokio::test]
 async fn wikidata_import_reconfirms_changes_and_tracks_retained_film_fields() {
     let database = TestDatabase::new();
     let profiles = database.start().unwrap();
-    let fixture = |duration| {
-        let reference = ExternalReference {
-            provider: ExternalProvider::Wikidata,
-            namespace: ExternalNamespace::Item,
-            external_id: "Q475693".into(),
-        };
-        let url = reference.public_url().unwrap();
-        let offered = ExternalOfferedFields {
-            title: "Oldboy".into(),
-            release_date: Some("2003-11-21".into()),
-            end_date: None,
-            release_state: None,
-            genres: vec![],
-            details: ExternalOfferedDetails::Film {
-                director: Some("Park Chan-wook".into()),
-                duration: Some(duration),
-                saga: None,
-            },
-        };
-        let attributions = offered
-            .values()
-            .map(|(field, _)| ExternalAttribution {
-                field,
-                source_url: url.clone(),
-                rights_policy: "CC0-1.0".into(),
-                credit: "Wikidata".into(),
-                modified: false,
-            })
-            .collect();
-        VerifiedPreview {
-            media_type: crate::catalog::MediaType::Film,
-            reference: reference.clone(),
-            edition_id: None,
-            offered,
-            first_publish_year: Some(2003),
-            sources: vec![ExternalSource {
-                reference,
-                canonical_url: url,
-                verified_at: None,
-                attributions,
-            }],
-        }
-    };
     let preview = profiles
-        .resolve_external(fixture(120), ExternalDestination::Catalog)
+        .resolve_external(wikidata_film(120), ExternalDestination::Catalog)
         .await
         .unwrap();
     let updated = renewed(
         profiles
             .confirm_external(
                 request(&preview, ExternalDestination::Catalog),
-                fixture(119),
+                wikidata_film(119),
                 None,
             )
             .await
@@ -146,7 +276,7 @@ async fn wikidata_import_reconfirms_changes_and_tracks_retained_film_fields() {
         profiles
             .confirm_external(
                 request(&updated, ExternalDestination::Catalog),
-                fixture(119),
+                wikidata_film(119),
                 None,
             )
             .await
@@ -633,13 +763,25 @@ async fn existing_references_cannot_override_conflicting_title_date_or_edition_m
 async fn library_and_catalog_cover_confirmations_reject_a_b_a_context_changes() {
     let database = TestDatabase::new();
     let profiles = database.start().unwrap();
+    let discovery = Discovery::default();
     let alpha = create_profile(&profiles, "Alpha", None).await;
     let destination = ExternalDestination::Library(alpha.clone());
-    let library = profiles
-        .resolve_external(test_preview(WORK_ID, TITLE, None), destination.clone())
+    let library = discovery
+        .prepare_preview(
+            &profiles,
+            test_preview(WORK_ID, TITLE, None),
+            destination.clone(),
+        )
         .await
         .unwrap();
-    let catalog = catalog_preview(&profiles, WORK_ID, TITLE, None).await;
+    let catalog = discovery
+        .prepare_preview(
+            &profiles,
+            test_preview(WORK_ID, TITLE, None),
+            ExternalDestination::Catalog,
+        )
+        .await
+        .unwrap();
     let beta = create_profile(&profiles, "Beta", Some(alpha.clone())).await;
     let again = profiles
         .select(alpha.profile_id.clone(), Some(beta))
@@ -653,22 +795,18 @@ async fn library_and_catalog_cover_confirmations_reject_a_b_a_context_changes() 
         ProfileError::StaleContext,
     )));
     assert_eq!(
-        profiles
-            .confirm_external(
-                request(&library, destination),
-                test_preview(WORK_ID, TITLE, None),
-                None
-            )
+        discovery
+            .confirm(&profiles, request(&library, destination), None)
             .await,
         stale
     );
     let mut catalog_request = request(&catalog, ExternalDestination::Catalog);
     catalog_request.cover_context = Some(alpha);
     assert_eq!(
-        profiles
-            .confirm_external(
+        discovery
+            .confirm(
+                &profiles,
                 catalog_request.clone(),
-                test_preview(WORK_ID, TITLE, None),
                 Some((CoverScope::Shared, cover([23, 24, 25])))
             )
             .await,
@@ -676,8 +814,8 @@ async fn library_and_catalog_cover_confirmations_reject_a_b_a_context_changes() 
     );
     assert_eq!(count(&database, "SELECT count(*) FROM media"), 0);
     saved(
-        profiles
-            .confirm_external(catalog_request, test_preview(WORK_ID, TITLE, None), None)
+        discovery
+            .confirm(&profiles, catalog_request, None)
             .await
             .unwrap(),
         LibraryAddOutcome::Created,

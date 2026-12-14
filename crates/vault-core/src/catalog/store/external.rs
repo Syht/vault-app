@@ -53,7 +53,8 @@ pub(crate) fn confirm(
         &normalized_title,
         input.release_date.as_deref(),
     )?;
-    let preview = verified.resolve(resolution)?;
+    let mut preview = verified.resolve(resolution)?;
+    preview.preview_token = request.preview_token;
 
     let renewed = if request.revision != preview.revision {
         Some(ExternalReconfirmationReason::ProviderChanged)
@@ -218,8 +219,8 @@ fn save_sources(
         }
         let reference = &source.reference;
         let reference_id: i64 = connection.query_row(
-            "INSERT INTO external_reference (media_id, provider, namespace, external_id, granularity, canonical_url)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id",
+            "INSERT INTO external_reference (media_id, provider, namespace, external_id, granularity, canonical_url, verified_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, coalesce(?7, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))) RETURNING id",
             (
                 id.as_bytes().as_slice(),
                 reference.provider.code(),
@@ -227,6 +228,7 @@ fn save_sources(
                 &reference.external_id,
                 reference.namespace.granularity().code(),
                 &source.canonical_url,
+                &source.verified_at,
             ),
             |row| row.get(0),
         )?;
