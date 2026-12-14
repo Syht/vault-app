@@ -24,8 +24,8 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.7       | Completed                                   | [Personal tracking and ratings](l6-7-personal-tracking.md) ([#42](https://github.com/Syht/vault-app/issues/42)).                                 |
 | L6.8       | Completed                                   | [Shared and personal covers](l6-8-covers.md) ([#43](https://github.com/Syht/vault-app/issues/43)).                                               |
 | L6.9       | Completed                                   | [Dashboard](l6-9-dashboard.md) ([#44](https://github.com/Syht/vault-app/issues/44)). |
-| L6.10      | Phase 1 accepted, Phase 2 awaiting acceptance | [Native connectivity accepted](l6-10-connectivity-validation.md#owner-acceptance) on all three platforms. [Windows import acceptance build available](l6-10-external-discovery-validation.md) ([#45](https://github.com/Syht/vault-app/issues/45)). |
-| L6.11      | Not started                                 | TVmaze integration.                                                                                                                              |
+| L6.10      | Technically and visually approved            | [Connectivity and r2 approved](l6-10-external-discovery-validation.md). Joint manual provider acceptance pending ([#45](https://github.com/Syht/vault-app/issues/45)). |
+| L6.11      | Design proposed                             | [TVmaze integration proposal](l6-11-tvmaze.md) ([#46](https://github.com/Syht/vault-app/issues/46)). |
 | L6.12      | Not started                                 | Wikidata integration.                                                                                                                            |
 | L6.13      | Not started                                 | Integrated parity validation on Windows, Linux and Android.                                                                                      |
 | L6.14      | Not started                                 | Port closure and integration.                                                                                                                    |
@@ -47,6 +47,8 @@ Portable exchange, backup, restoration and synchronization are excluded from Lot
 | `feature/multiplatform-integration`  | L6.13 and L6.14                      | After integrated parity validation and port closure                             |
 
 Each group is planned as one integration Pull Request. The next branch starts from updated `main`. The grouping may be revised with the owner if the actual work calls for it. The coordinator explicitly signals each merge point when reached, following [the Git workflow](../AGENTS.md#4-git-workflow).
+
+L6.10–L6.12 each receive technical verification and feasible native smoke checks during implementation. The owner performs joint manual acceptance of Open Library, TVmaze and Wikidata after L6.12 on Windows, Linux/WSLg and physical Android, at the L6.13 provider validation gate. The issues remain open until that acceptance, which gates integration of the delivery group.
 
 The first integration replaces the Java application on `main` with the native reconstruction. The historical tag remains the reference for the Java baseline. The candidate must include the L6.7 closure record and pass the project review and CI gates. Linux and Android manual acceptance remain separate from the desktop CI matrix. This integration is a source milestone and does not authorize release or distribution.
 

@@ -70,6 +70,8 @@ Generate DTOs with ts-rs, extend the typed Angular command map, register command
 
 ## Validation
 
+The owner approved the technical and visual results for r2. The Phase 2 manual matrix below runs in the joint provider acceptance after L6.12. See the [acceptance record](l6-10-external-discovery-validation.md).
+
 | Level | Evidence |
 | ----- | -------- |
 | Phase 1 native connectivity | Build for Windows, Linux/WSLg and a physical Android target. Execute the fixed real request in the packaged app through the diagnostic IPC and UI on all three platforms. Record revision, artifact, OS, WebView, result, elapsed time and any failing phase. Inspect the APK manifest and verify the feature is absent from ordinary application IPC and UI. |

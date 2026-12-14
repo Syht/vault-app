@@ -68,6 +68,8 @@ The final L6.6 navigation opens My library with the active profile. Active profi
 
 ### L6.10 — Network diagnostics, shared discovery and Open Library
 
+**Validation sequence for L6.10–L6.12:** Verify each increment technically, including feasible autonomous native tests. Technical clearance lets the next approved increment proceed. Run owner-led manual acceptance of all three providers together after L6.12, at the provider portion of the L6.13 validation gate. Keep provider issues open through the joint acceptance. The platform and functional criteria below apply to that acceptance.
+
 Extend Catalog's **New work** and My library's **Add a work** entry points with shared provider search, preview and manual or prefilled metadata entry. In L6.6 both buttons open the manual form directly. Confirmation keeps the entry point's destination. Catalog confirms the shared work alone, while My library also confirms the association with the active profile in the same transaction.
 
 **Prerequisites:** L6.6–L6.8. Investigate the POC failure first using minimal real native requests and safe diagnostic categories. Manual online search failed on all three platforms although an automated Windows HTTPS check succeeded; the cause remains unknown. Introduce the shared provider dispatch, reference resolution and field attribution only with the first real Open Library book/work/edition search, preview and confirmation. Reuse identity, create-or-reuse, profile generation, cover and transaction rules. Reference: Open Library provider, `ExternalMediaServiceTest` and `ExternalMediaResourceIT`.
@@ -76,13 +78,13 @@ Extend Catalog's **New work** and My library's **Add a work** entry points with 
 
 ### L6.11 — TVmaze integration
 
-**Prerequisite:** L6.10. Add TVmaze series through the same shared discovery, reference, provenance and confirmation paths; no duplicate resolution framework. Reference: `TvmazeProviderTest` and external resource tests.
+**Prerequisite:** Technical clearance of L6.10. Add TVmaze series through the same shared discovery, reference, provenance and confirmation paths; no duplicate resolution framework. Reference: `TvmazeProviderTest` and external resource tests.
 
 **Acceptance and validation:** real series search, preview and confirmed create/reuse, errors and offline fallback work using the shared invariants. Test controlled responses, conflicts/rollback, IPC and Angular; validate real provider flow on Windows, Linux and Android. Recheck provider-specific mapping and rights before implementation.
 
 ### L6.12 — Wikidata integration
 
-**Prerequisite:** L6.11. Add Wikidata anime, manga, comics and films using the same discovery foundation. Reference: `WikidataProviderTest` and external resource tests.
+**Prerequisite:** Technical clearance of L6.11. Add Wikidata anime, manga, comics and films using the same discovery foundation. Reference: `WikidataProviderTest` and external resource tests.
 
 **Acceptance and validation:** each supported type has real search, preview and confirmed create/reuse with correct mapping, attribution, conflicts and failures. Test controlled responses and shared transaction/IPC/UI behavior; validate real provider flows on Windows, Linux and Android. Confirm provider-specific mappings and rights before implementation.
 
@@ -128,6 +130,6 @@ Additional evidence: legacy suites are under `src/test/java/com/syht/vaultapp/`,
 - Validate the desktop file lock, clean contention behavior, platform paths and permissions in L6.3b; automatic foreground activation is deferred to Lot 7.
 - Before L6.3a removal, verify historical access, retain POC evidence and identify its last immutable commit; correct links and preserve agent configurations and useful documentation. Do not touch databases, volumes or installations.
 - Profile separation is organizational, not authentication. Preserve confidentiality, safe native permissions and data integrity when obsolete security and launcher tests are retired.
-- Real external search remains a hard gate for each provider on Windows, Linux and Android and for L6.13. Device and network availability are required; the earlier Windows HTTPS success does not resolve the POC failure.
+- Real external search, preview and confirmed addition remain required for each provider on Windows, Linux/WSLg and physical Android in the joint manual session after L6.12. Technical smoke checks during development supplement the joint session.
 
 This approved plan does not modify the official roadmap or GitHub tracking; L6.2c addresses those separately.
