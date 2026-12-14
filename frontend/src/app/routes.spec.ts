@@ -35,13 +35,13 @@ describe('initial destination', () => {
   });
   it('opens the library for an active profile', async () => {
     native.getProfileState.mockResolvedValue({ profiles: [alice], active });
-    expect(await destination()).toBe('/library');
+    expect(await destination()).toBe('/dashboard');
     expect(native.selectProfile).not.toHaveBeenCalled();
   });
   it('selects a sole inactive profile using the expected empty context', async () => {
     native.getProfileState.mockResolvedValue({ profiles: [alice], active: null });
     native.selectProfile.mockResolvedValue({ profiles: [alice], active });
-    expect(await destination()).toBe('/library');
+    expect(await destination()).toBe('/dashboard');
     expect(native.selectProfile).toHaveBeenCalledWith('alice', null);
   });
   it('returns to profiles when automatic selection fails', async () => {

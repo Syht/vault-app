@@ -40,7 +40,7 @@
         </svg>
       </button>
       <a
-        routerLink="/library"
+        routerLink="/dashboard"
         [attr.inert]="native.profilePending() ? '' : null"
         class="shell-brand"
         (click)="closeMenu()"
@@ -66,7 +66,7 @@
     >
       <div class="sidebar-heading">
         <a
-          routerLink="/library"
+          routerLink="/dashboard"
           [attr.inert]="native.profilePending() ? '' : null"
           class="shell-brand desktop-brand"
           (click)="closeMenu()"
@@ -91,6 +91,17 @@
         [attr.inert]="native.profilePending() ? '' : null"
         [attr.aria-busy]="native.profilePending()"
       >
+        <a
+          routerLink="/dashboard"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          (click)="closeMenu()"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z" />
+          </svg>
+          <span>Dashboard</span></a
+        >
         <a
           routerLink="/library"
           routerLinkActive="active"

@@ -1,10 +1,10 @@
 # Vault Project Roadmap
 
-> **Status:** Approved direction and current delivery status, 2026-12-13. This roadmap is an overview; the [functional overview](functional-overview.md), ADRs, [L6.2a](l6-2a-target-architecture.md) and [L6.2b](l6-2b-porting-plan.md) define behavior, architecture and detailed acceptance. Approval does not authorize implementation or Git operations.
+> **Status:** Approved direction and current delivery status, 2026-12-14. This roadmap is an overview; the [functional overview](functional-overview.md), ADRs, [L6.2a](l6-2a-target-architecture.md) and [L6.2b](l6-2b-porting-plan.md) define behavior, architecture and detailed acceptance. Approval does not authorize implementation or Git operations.
 
 ## Baseline and target
 
-Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional heritage, preserved by `legacy-java-v0.1.0`. Their code was retired in L6.3a; it is not the target architecture. The Angular/Rust/Tauri 2 foundation is complete through L6.7. SQLite stores local profiles, the shared six-type catalog, personal libraries, progress and ratings. Later features remain to be reconstructed. Reconstruction preserves functional guarantees with approved local profiles without authentication. No experimental Java data migration is planned.
+Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional heritage, preserved by `legacy-java-v0.1.0`. Their code was retired in L6.3a; it is not the target architecture. The Angular/Rust/Tauri 2 reconstruction is accepted through L6.9. SQLite stores local profiles, the shared six-type catalog, personal libraries, progress, ratings and shared and personal covers. Later features remain to be reconstructed. Reconstruction preserves functional guarantees with approved local profiles without authentication. No experimental Java data migration is planned.
 
 ## Delivery
 
@@ -20,10 +20,10 @@ Lots 1–5 are completed Java/Spring Boot, Angular and PostgreSQL functional her
 | L6.3b      | Completed                                   | Initialize fresh Rust/Tauri/Angular foundation after version approval.                                                                           |
 | L6.4       | Completed                                   | SQLite persistence and local profiles.                                                                                                           |
 | L6.5       | Completed                                   | Shared catalog and six media types.                                                                                                              |
-| L6.6       | Completed                                    | [Personal libraries](l6-6-personal-libraries.md).                                                                                                 |
-| L6.7       | Completed                                   | [Personal tracking and ratings](l6-7-personal-tracking.md) ([#42](https://github.com/Syht/vault-app/issues/42)).                                    |
-| L6.8       | Not started                                 | Shared and personal covers.                                                                                                                      |
-| L6.9       | Not started                                 | Dashboard.                                                                                                                                       |
+| L6.6       | Completed                                   | [Personal libraries](l6-6-personal-libraries.md).                                                                                                |
+| L6.7       | Completed                                   | [Personal tracking and ratings](l6-7-personal-tracking.md) ([#42](https://github.com/Syht/vault-app/issues/42)).                                 |
+| L6.8       | Completed                                   | [Shared and personal covers](l6-8-covers.md) ([#43](https://github.com/Syht/vault-app/issues/43)).                                               |
+| L6.9       | Completed                                   | [Dashboard](l6-9-dashboard.md) ([#44](https://github.com/Syht/vault-app/issues/44)). |
 | L6.10      | Not started                                 | Network diagnostics, shared discovery and Open Library.                                                                                          |
 | L6.11      | Not started                                 | TVmaze integration.                                                                                                                              |
 | L6.12      | Not started                                 | Wikidata integration.                                                                                                                            |
@@ -39,12 +39,12 @@ Portable exchange, backup, restoration and synchronization are excluded from Lot
 
 ## Planned integration points
 
-| Branch | Scope | Target integration into `main` |
-| --- | --- | --- |
-| `feature/distribution-and-hardening` | Existing reconstruction through L6.7 | Reached: L6.7 accepted and closed. Integration PR pending. |
-| `feature/covers-and-dashboard` | L6.8 and L6.9 | After covers and dashboard acceptance |
-| `feature/external-discovery` | L6.10, L6.11 and L6.12 | After acceptance of the shared discovery flow and all three provider increments |
-| `feature/multiplatform-integration` | L6.13 and L6.14 | After integrated parity validation and port closure |
+| Branch                               | Scope                                | Target integration into `main`                                                  |
+| ------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------- |
+| `feature/distribution-and-hardening` | Existing reconstruction through L6.7 | Merged in [PR #49](https://github.com/Syht/vault-app/pull/49).                  |
+| `feature/covers-and-dashboard`       | L6.8 and L6.9                        | Reached. L6.8 and L6.9 completed. PR pending.                                           |
+| `feature/external-discovery`         | L6.10, L6.11 and L6.12               | After acceptance of the shared discovery flow and all three provider increments |
+| `feature/multiplatform-integration`  | L6.13 and L6.14                      | After integrated parity validation and port closure                             |
 
 Each group is planned as one integration Pull Request. The next branch starts from updated `main`. The grouping may be revised with the owner if the actual work calls for it. The coordinator explicitly signals each merge point when reached, following [the Git workflow](../AGENTS.md#4-git-workflow).
 

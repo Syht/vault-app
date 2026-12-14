@@ -1,0 +1,150 @@
+<main #dashboard id="vault-main" class="page dashboard" [class.mobile-device]="mobileDevice">
+  <ng-template #actions>
+    <div class="actions">
+      <a class="secondary" routerLink="/catalog">Browse catalog</a>
+      <a class="primary" routerLink="/library/new"><span aria-hidden="true">+</span> Add a work</a>
+    </div>
+  </ng-template>
+  <header class="heading dashboard-heading">
+    <h1>Dashboard</h1>
+    @if (result()?.data?.total) {
+      <ng-container [ngTemplateOutlet]="actions" />
+    }
+  </header>
+
+  @if (result(); as result) {
+    @if (result.data; as data) {
+      @if (data.total === 0) {
+        <section class="empty library-empty" aria-labelledby="empty-heading">
+          <div class="empty-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <path d="M4 4h4v16H4zm5 0h4v16H9zm5 1 4-1 4 15-4 1z" />
+            </svg>
+          </div>
+          <h2 id="empty-heading">Your library is empty</h2>
+          <p>Add your first work to start building your collection.</p>
+          <ng-container [ngTemplateOutlet]="actions" />
+        </section>
+      } @else {
+        <section aria-labelledby="journey-heading">
+          <div class="heading">
+            <h2 id="journey-heading">Continue your journey</h2>
+            @if (data.in_progress.length) {
+              <a
+                class="library-link"
+                routerLink="/library"
+                [queryParams]="{ status: 'IN_PROGRESS' }"
+                >View all <span class="visually-hidden">works in progress</span></a
+              >
+            }
+          </div>
+          @if (data.in_progress.length) {
+            <ul class="journey">
+              @for (work of data.in_progress; track work.id) {
+                <li>
+                  <a
+                    class="work"
+                    [routerLink]="['/library', work.id]"
+                    [queryParams]="{ status: 'IN_PROGRESS' }"
+                  >
+                    <app-media-portrait
+                      [type]="work.input.details.media_type"
+                      [mediaId]="work.id"
+                      [shared]="work.shared_cover"
+                      [personal]="work.personal_cover"
+                    />
+                    <div class="work-info">
+                      <strong>{{ work.input.title }}</strong>
+                      <span>{{ types[work.input.details.media_type] }}</span>
+                      @if (work.my_tracking?.progress; as progress) {
+                        <span class="position">{{ progressLabel(progress) }}</span>
+                      }
+                      @if (work.my_tracking?.rating_half_points; as rating) {
+                        <app-rating-summary kind="personal" [value]="rating" />
+                      }
+                    </div>
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="empty">No works are in progress yet.</p>
+          }
+        </section>
+        <section aria-labelledby="collection-heading">
+          <div class="heading">
+            <h2 id="collection-heading">My collection</h2>
+            <a class="library-link" routerLink="/library">Browse library</a>
+          </div>
+          <div class="collection">
+            <div class="panel">
+              <h3>Total works</h3>
+              <strong class="total">{{ data.total }}</strong>
+              <div class="status-bar" aria-hidden="true">
+                @for (item of data.by_status; track item.status) {
+                  <span
+                    [attr.data-status]="item.status"
+                    [style.width.%]="(100 * item.count) / data.total"
+                  ></span>
+                }
+              </div>
+              <ul>
+                @for (item of data.by_status; track item.status) {
+                  <li class="status-line" [attr.data-status]="item.status">
+                    @if (item.count) {
+                      <a
+                        class="count"
+                        routerLink="/library"
+                        [queryParams]="{ status: item.status }"
+                      >
+                        <span>{{ consumptionLabels[item.status] }}</span><span>{{
+                          item.count
+                        }}</span>
+                      </a>
+                    } @else {
+                      <span class="count"
+                        ><span>{{ consumptionLabels[item.status] }}</span
+                        ><span>0</span></span
+                      >
+                    }
+                  </li>
+                }
+              </ul>
+            </div>
+            <div class="panel">
+              <h3>By media type</h3>
+              <ul>
+                @for (item of data.by_media_type; track item.media_type) {
+                  <li class="type">
+                    @if (item.count) {
+                      <a
+                        class="count"
+                        routerLink="/library"
+                        [queryParams]="{ media_type: item.media_type }"
+                      >
+                        <span>{{ types[item.media_type] }}</span><span>{{ item.count }}</span>
+                      </a>
+                    } @else {
+                      <span class="count"
+                        ><span>{{ types[item.media_type] }}</span
+                        ><span>0</span></span
+                      >
+                    }
+                    <div class="bar" aria-hidden="true">
+                      <span [style.width.%]="(100 * item.count) / data.total"></span>
+                    </div>
+                  </li>
+                }
+              </ul>
+            </div>
+          </div>
+        </section>
+      }
+    } @else {
+      <p role="alert">Could not load your dashboard.</p>
+      <button type="button" class="secondary" (click)="retry()">Retry</button>
+    }
+  } @else {
+    <p role="status">Loading your dashboard…</p>
+  }
+</main>

@@ -6,12 +6,16 @@ use rusqlite::{
 };
 use uuid::Uuid;
 
-use crate::profiles::ProfileError;
+use crate::{
+    covers::{CoverChange, CoverRef, CoverScope, PreparedCover},
+    profiles::ProfileError,
+};
 
 use super::{
-    AdaptedFrom, CatalogError, CatalogPage, CatalogQuery, ConsumptionStatus, Demographic,
-    EpisodeFormat, GENRES, LibraryAddOutcome, LibraryAddResult, LibraryQuery, Media, MediaDetails,
-    MediaInput, MediaType, ReleaseState, Tracking, TrackingChange, TrackingProgress,
+    AdaptedFrom, CatalogError, CatalogPage, CatalogQuery, ConsumptionStatus,
+    DashboardMediaTypeCount, DashboardStatusCount, DashboardSummary, Demographic, EpisodeFormat,
+    GENRES, LibraryAddOutcome, LibraryAddResult, LibraryQuery, Media, MediaDetails, MediaInput,
+    MediaType, ReleaseState, Tracking, TrackingChange, TrackingProgress,
     titles::normalize_title,
     tracking::{average_rating_hundredths, validate_rating},
     validation::{
@@ -24,6 +28,9 @@ const MEDIA_SOURCE: &str = "FROM media m
     LEFT JOIN library_entry mine ON mine.media_id = m.id
         AND mine.profile_id = (SELECT profile_id FROM active_profile)";
 
+const COVER_JOINS: &str = "LEFT JOIN media_cover shared ON shared.media_id = m.id
+    LEFT JOIN personal_cover personal ON personal.entry_id = mine.id";
+
 const FILTER: &str = "WHERE (:title IS NULL OR instr(m.normalized_title, :title) > 0)
       AND (:media_type IS NULL OR m.media_type = :media_type)
       AND (:release_state IS NULL OR m.release_state = :release_state)
@@ -33,14 +40,16 @@ const FILTER: &str = "WHERE (:title IS NULL OR instr(m.normalized_title, :title)
 
 const MEDIA_FIELDS: &str = "m.*,
     mine.id AS entry_id, mine.status, mine.rating_half_points,
-    mine.page, mine.volume, mine.chapter, mine.season, mine.episode";
+    mine.page, mine.volume, mine.chapter, mine.season, mine.episode,
+    shared.revision AS shared_revision, shared.width AS shared_width, shared.height AS shared_height,
+    personal.revision AS personal_revision, personal.width AS personal_width, personal.height AS personal_height";
 
 pub(crate) fn list(
     connection: &mut Connection,
     query: CatalogQuery,
 ) -> Result<CatalogPage, CatalogError> {
     let transaction = connection.transaction()?;
-    let result = list_filtered(&transaction, query, None, None)?;
+    let result = list_filtered(&transaction, query, None, None, None)?;
     transaction.commit()?;
     Ok(result)
 }
@@ -51,7 +60,84 @@ pub(crate) fn list_library(
     profile: Uuid,
 ) -> Result<CatalogPage, CatalogError> {
     let status = query.status;
-    list_filtered(connection, query.into(), Some(profile), status)
+    list_filtered(connection, query.into(), Some(profile), status, None)
+}
+
+pub(crate) fn dashboard(
+    transaction: &Transaction<'_>,
+    profile: Uuid,
+    limit: u32,
+) -> Result<DashboardSummary, CatalogError> {
+    if !super::DASHBOARD_LIMIT.contains(&limit) {
+        return Err(CatalogError::InvalidField("limit"));
+    }
+    let mut by_status = [
+        ConsumptionStatus::ToConsume,
+        ConsumptionStatus::InProgress,
+        ConsumptionStatus::Finished,
+        ConsumptionStatus::Dropped,
+    ]
+    .map(|status| DashboardStatusCount { status, count: 0 });
+    let mut by_media_type = [
+        MediaType::Book,
+        MediaType::Film,
+        MediaType::Series,
+        MediaType::Anime,
+        MediaType::Manga,
+        MediaType::Comics,
+    ]
+    .map(|media_type| DashboardMediaTypeCount {
+        media_type,
+        count: 0,
+    });
+    let mut total = 0;
+    let mut statement = transaction.prepare(
+        "SELECT entry.status, m.media_type, count(*)
+         FROM library_entry entry JOIN media m ON m.id = entry.media_id
+         WHERE entry.profile_id = ?1 GROUP BY entry.status, m.media_type",
+    )?;
+    let mut rows = statement.query([profile.as_bytes().as_slice()])?;
+    while let Some(row) = rows.next()? {
+        let status: String = row.get(0)?;
+        let media_type: String = row.get(1)?;
+        let count = u64::try_from(row.get::<_, i64>(2)?).map_err(|_| ProfileError::Internal)?;
+        by_status
+            .iter_mut()
+            .find(|item| item.status.code() == status)
+            .ok_or(ProfileError::Internal)?
+            .count += count;
+        by_media_type
+            .iter_mut()
+            .find(|item| item.media_type.code() == media_type)
+            .ok_or(ProfileError::Internal)?
+            .count += count;
+        total += count;
+    }
+    let in_progress_count = by_status
+        .iter()
+        .find(|item| item.status == ConsumptionStatus::InProgress)
+        .map_or(0, |item| item.count);
+    let in_progress = list_filtered(
+        transaction,
+        CatalogQuery {
+            title: None,
+            media_type: None,
+            release_state: None,
+            genre: None,
+            page: 0,
+            size: limit,
+        },
+        Some(profile),
+        Some(ConsumptionStatus::InProgress),
+        Some(in_progress_count),
+    )?
+    .items;
+    Ok(DashboardSummary {
+        total,
+        by_status: by_status.into(),
+        by_media_type: by_media_type.into(),
+        in_progress,
+    })
 }
 
 fn list_filtered(
@@ -59,6 +145,7 @@ fn list_filtered(
     query: CatalogQuery,
     library_profile: Option<Uuid>,
     status: Option<ConsumptionStatus>,
+    known_total: Option<u64>,
 ) -> Result<CatalogPage, CatalogError> {
     let offset = u64::from(query.page) * u64::from(query.size);
     if !(1..=100).contains(&query.size) || offset > i32::MAX as u64 {
@@ -77,15 +164,17 @@ fn list_filtered(
     let release_state = query.release_state.map(ReleaseState::code);
     let library_profile = library_profile.as_ref().map(|id| id.as_bytes().as_slice());
     let status = status.map(ConsumptionStatus::code);
-    let total = connection.query_row(
-        &format!("SELECT count(*) {MEDIA_SOURCE} {FILTER}"),
-        named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status},
-        |row| row.get::<_, i64>(0),
-    )?;
-    let total = u64::try_from(total).map_err(|_| ProfileError::Internal)?;
+    let total = match known_total {
+        Some(total) => total,
+        None => u64::try_from(connection.query_row(
+            &format!("SELECT count(*) {MEDIA_SOURCE} {FILTER}"),
+            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status},
+            |row| row.get::<_, i64>(0),
+        )?).map_err(|_| ProfileError::Internal)?,
+    };
     let mut items = {
         let mut statement = connection.prepare(&format!(
-            "SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {FILTER} ORDER BY m.normalized_title COLLATE BINARY, m.id LIMIT :size OFFSET :offset"
+            "SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} {FILTER} ORDER BY m.normalized_title COLLATE BINARY, m.id LIMIT :size OFFSET :offset"
         ))?;
         let rows = statement.query_map(
             named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status, ":size": query.size, ":offset": offset},
@@ -108,14 +197,26 @@ pub(crate) fn get(connection: &mut Connection, id: &str) -> Result<Media, Catalo
     Ok(media)
 }
 
+#[cfg(test)]
 pub(crate) fn save(
     connection: &mut Connection,
     id: Option<&str>,
     input: MediaInput,
 ) -> Result<Media, CatalogError> {
+    save_with_cover(connection, id, input, CoverChange::Keep, |_| Ok(()))
+}
+
+pub(crate) fn save_with_cover(
+    connection: &mut Connection,
+    id: Option<&str>,
+    input: MediaInput,
+    cover: CoverChange,
+    validate_context: impl FnOnce(&Transaction<'_>) -> Result<(), ProfileError>,
+) -> Result<Media, CatalogError> {
     let normalized_title = title_key(&input)?;
     let details = Columns::from_details(&input.details)?;
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    validate_context(&transaction)?;
     let updating = id.is_some();
     let id = if let Some(id) = id {
         let id = media_id(id)?;
@@ -142,6 +243,7 @@ pub(crate) fn save(
         &details,
         updating,
     )?;
+    change_cover(&transaction, CoverScope::Shared, id, cover)?;
     let media = read_media(&transaction, id)?;
     transaction.commit()?;
     Ok(media)
@@ -205,13 +307,14 @@ pub(crate) fn add_to_library(
     if !exists {
         return Err(CatalogError::MissingMedia);
     }
-    attach_work(connection, profile, id, LibraryAddOutcome::Reused)
+    attach_work(connection, profile, id, LibraryAddOutcome::Reused, None)
 }
 
 pub(crate) fn create_and_add_to_library(
     connection: &Transaction<'_>,
     profile: Uuid,
     input: MediaInput,
+    cover: Option<(CoverScope, PreparedCover)>,
 ) -> Result<LibraryAddResult, CatalogError> {
     let normalized_title = title_key(&input)?;
     let details = Columns::from_details(&input.details)?;
@@ -221,11 +324,11 @@ pub(crate) fn create_and_add_to_library(
         |row| row.get(0).map(Uuid::from_bytes),
     ).optional()?;
     if let Some(id) = existing {
-        return attach_work(connection, profile, id, LibraryAddOutcome::Reused);
+        return attach_work(connection, profile, id, LibraryAddOutcome::Reused, cover);
     }
     let id = Uuid::new_v4();
     save_work(connection, id, &input, &normalized_title, &details, false)?;
-    attach_work(connection, profile, id, LibraryAddOutcome::Created)
+    attach_work(connection, profile, id, LibraryAddOutcome::Created, cover)
 }
 
 fn attach_work(
@@ -233,16 +336,30 @@ fn attach_work(
     profile: Uuid,
     id: Uuid,
     outcome: LibraryAddOutcome,
+    cover: Option<(CoverScope, PreparedCover)>,
 ) -> Result<LibraryAddResult, CatalogError> {
+    let entry_id = Uuid::new_v4();
     let changed = connection.execute(
         "INSERT INTO library_entry (id, profile_id, media_id) VALUES (?1, ?2, ?3)
          ON CONFLICT(profile_id, media_id) DO NOTHING",
         (
-            Uuid::new_v4().as_bytes().as_slice(),
+            entry_id.as_bytes().as_slice(),
             profile.as_bytes().as_slice(),
             id.as_bytes().as_slice(),
         ),
     )?;
+    let cover_owner = cover.and_then(|(scope, cover)| {
+        match scope {
+            CoverScope::Shared if outcome == LibraryAddOutcome::Created => Some(id),
+            CoverScope::Personal if changed != 0 => Some(entry_id),
+            _ => None,
+        }
+        .map(|owner| (owner, scope, cover))
+    });
+    let cover_applied = cover_owner.is_some();
+    if let Some((owner, scope, cover)) = cover_owner {
+        change_cover(connection, scope, owner, CoverChange::Replace(cover))?;
+    }
     Ok(LibraryAddResult {
         media: read_media(connection, id)?,
         outcome: if changed == 0 {
@@ -250,7 +367,100 @@ fn attach_work(
         } else {
             outcome
         },
+        cover_applied,
     })
+}
+
+pub(crate) fn set_personal_cover(
+    connection: &Transaction<'_>,
+    profile: Uuid,
+    entry_id: &str,
+    cover: CoverChange,
+) -> Result<Media, CatalogError> {
+    let entry_id = entity_id(entry_id, "entry_id")?;
+    let media_id = connection
+        .query_row(
+            "SELECT media_id FROM library_entry WHERE id = ?1 AND profile_id = ?2",
+            (
+                entry_id.as_bytes().as_slice(),
+                profile.as_bytes().as_slice(),
+            ),
+            |row| row.get(0).map(Uuid::from_bytes),
+        )
+        .optional()?
+        .ok_or(CatalogError::MissingLibraryEntry)?;
+    change_cover(connection, CoverScope::Personal, entry_id, cover)?;
+    read_media(connection, media_id)
+}
+
+fn change_cover(
+    connection: &Transaction<'_>,
+    scope: CoverScope,
+    owner: Uuid,
+    change: CoverChange,
+) -> Result<(), CatalogError> {
+    let (table, owner_column) = match scope {
+        CoverScope::Shared => ("media_cover", "media_id"),
+        CoverScope::Personal => ("personal_cover", "entry_id"),
+    };
+    match change {
+        CoverChange::Keep => (),
+        CoverChange::Remove => {
+            connection.execute(
+                &format!("DELETE FROM {table} WHERE {owner_column} = ?1"),
+                [owner.as_bytes().as_slice()],
+            )?;
+        }
+        CoverChange::Replace(cover) => {
+            let revision = Uuid::new_v4();
+            connection.execute(
+                &format!(
+                    "INSERT INTO {table} ({owner_column}, revision, width, height, jpeg)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT ({owner_column}) DO UPDATE SET revision = excluded.revision,
+                         width = excluded.width, height = excluded.height, jpeg = excluded.jpeg"
+                ),
+                (
+                    owner.as_bytes().as_slice(),
+                    revision.as_bytes().as_slice(),
+                    cover.width(),
+                    cover.height(),
+                    cover.bytes(),
+                ),
+            )?;
+        }
+    };
+    Ok(())
+}
+
+pub(crate) fn read_cover(
+    connection: &Connection,
+    media: &str,
+    revision: &str,
+    profile: Option<Uuid>,
+) -> Result<Vec<u8>, CatalogError> {
+    let media = media_id(media)?;
+    let revision = entity_id(revision, "revision")?;
+    let media = media.as_bytes().as_slice();
+    let revision = revision.as_bytes().as_slice();
+    let jpeg = match profile.as_ref() {
+        Some(profile) => connection
+            .query_row(
+                "SELECT c.jpeg FROM personal_cover c JOIN library_entry l ON l.id = c.entry_id
+                 WHERE l.media_id = ?1 AND c.revision = ?2 AND l.profile_id = ?3",
+                (media, revision, profile.as_bytes().as_slice()),
+                |row| row.get(0),
+            )
+            .optional()?,
+        None => connection
+            .query_row(
+                "SELECT jpeg FROM media_cover WHERE media_id = ?1 AND revision = ?2",
+                (media, revision),
+                |row| row.get(0),
+            )
+            .optional()?,
+    };
+    jpeg.ok_or(CatalogError::CoverChanged)
 }
 
 pub(crate) fn remove_from_library(
@@ -337,7 +547,7 @@ pub(crate) fn update_library_tracking(
 fn read_media(connection: &Connection, id: Uuid) -> Result<Media, CatalogError> {
     let mut item = connection
         .query_row(
-            &format!("SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} WHERE m.id = ?1"),
+            &format!("SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} WHERE m.id = ?1"),
             [id.as_bytes().as_slice()],
             read_row,
         )
@@ -463,6 +673,13 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<(Uuid, Media)> {
             referenced_by_library: false,
             average_rating_hundredths: None,
             my_tracking,
+            shared_cover: read_cover_ref(row, "shared_revision", "shared_width", "shared_height")?,
+            personal_cover: read_cover_ref(
+                row,
+                "personal_revision",
+                "personal_width",
+                "personal_height",
+            )?,
             input: MediaInput {
                 title: row.get("title")?,
                 description: row.get("description")?,
@@ -474,6 +691,23 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<(Uuid, Media)> {
             },
         },
     ))
+}
+
+fn read_cover_ref(
+    row: &Row<'_>,
+    revision: &str,
+    width: &str,
+    height: &str,
+) -> rusqlite::Result<Option<CoverRef>> {
+    row.get::<_, Option<[u8; 16]>>(revision)?
+        .map(|revision| {
+            Ok(CoverRef {
+                revision: Uuid::from_bytes(revision).to_string(),
+                width: row.get(width)?,
+                height: row.get(height)?,
+            })
+        })
+        .transpose()
 }
 
 #[derive(Default)]

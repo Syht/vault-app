@@ -320,8 +320,25 @@
 .detail-hero {
   display: grid;
   grid-template-columns: clamp(5rem, 24%, 10rem) minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: clamp(0.8rem, 3vw, 1.5rem);
+}
+.general-cover-layout {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+}
+.general-cover-layout > app-cover-editor {
+  width: min(100%, 10rem);
+  justify-self: center;
+}
+@media (min-width: 46rem) {
+  .general-cover-layout {
+    grid-template-columns: clamp(9rem, 24%, 11.5rem) minmax(0, 1fr);
+  }
+  .general-cover-layout > app-cover-editor {
+    width: 100%;
+  }
 }
 .detail-hero app-media-portrait {
   border-radius: var(--radius);
@@ -537,13 +554,4 @@
 .tracking-summary {
   color: var(--muted);
   font-size: 0.83rem;
-}
-.status-pill[data-status='FINISHED'] {
-  --status-tone: #62af92;
-}
-.status-pill[data-status='IN_PROGRESS'] {
-  --status-tone: var(--accent);
-}
-.status-pill[data-status='DROPPED'] {
-  --status-tone: #c77988;
 }

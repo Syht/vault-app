@@ -57,10 +57,7 @@ impl Store {
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let previous = active_profile(&transaction)?;
-        if context(previous, self.generation).as_ref() != expected {
-            return Err(ProfileError::StaleContext);
-        }
+        let previous = check_context(&transaction, self.generation, expected)?;
         let active = apply(&transaction, previous, mutation)?;
         let generation = if previous == active {
             self.generation
@@ -86,13 +83,24 @@ impl Store {
         run: impl FnOnce(&Transaction<'_>, Uuid) -> Result<T, CatalogError>,
     ) -> Result<T, CatalogError> {
         let transaction = self.connection.transaction_with_behavior(behavior)?;
-        let active = active_profile(&transaction)?;
-        let profile = active
-            .filter(|_| context(active, self.generation).as_ref() == Some(expected))
+        let profile = check_context(&transaction, self.generation, Some(expected))?
             .ok_or(ProfileError::StaleContext)?;
         let result = run(&transaction, profile)?;
         transaction.commit()?;
         Ok(result)
+    }
+
+    pub(super) fn cover_context_validator(
+        &self,
+        expected: Option<Option<ProfileContext>>,
+    ) -> impl FnOnce(&Transaction<'_>) -> Result<(), ProfileError> + use<> {
+        let generation = self.generation;
+        move |transaction| {
+            if let Some(expected) = expected {
+                check_context(transaction, generation, expected.as_ref())?;
+            }
+            Ok(())
+        }
     }
 }
 
@@ -103,6 +111,18 @@ fn active_profile(connection: &Connection) -> Result<Option<Uuid>, ProfileError>
         })
         .optional()?;
     Ok(active.map(Uuid::from_bytes))
+}
+
+fn check_context(
+    connection: &Connection,
+    generation: u64,
+    expected: Option<&ProfileContext>,
+) -> Result<Option<Uuid>, ProfileError> {
+    let active = active_profile(connection)?;
+    if context(active, generation).as_ref() != expected {
+        return Err(ProfileError::StaleContext);
+    }
+    Ok(active)
 }
 
 fn context(active: Option<Uuid>, generation: u64) -> Option<ProfileContext> {

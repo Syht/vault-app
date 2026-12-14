@@ -173,7 +173,12 @@
               queryParamsHandling="preserve"
               class="catalog-card"
             >
-              <app-media-portrait [type]="item.input.details.media_type" />
+              <app-media-portrait
+                [type]="item.input.details.media_type"
+                [mediaId]="item.id"
+                [shared]="item.shared_cover"
+                [personal]="item.personal_cover"
+              />
               <div class="card-copy">
                 <p class="card-context">
                   {{ label(item.input.details.media_type) }}
@@ -282,7 +287,25 @@
       @let details = detailFields(info.details);
       <article class="catalog-detail">
         <header class="detail-hero">
-          <app-media-portrait [type]="info.details.media_type" />
+          <div class="detail-cover">
+            @if (item.my_tracking; as entry) {
+              <app-cover-editor
+                [target]="{ kind: 'edit_personal', entry_id: entry.entry_id }"
+                [type]="info.details.media_type"
+                [media]="item"
+                [disabled]="loading()"
+                (updated)="acceptCover($event)"
+              />
+            } @else {
+              <app-media-portrait
+                [type]="info.details.media_type"
+                [mediaId]="item.id"
+                [shared]="item.shared_cover"
+                [personal]="item.personal_cover"
+                [eager]="true"
+              />
+            }
+          </div>
           <div class="detail-identity">
             <p class="card-context">
               {{ label(info.details.media_type) }}
@@ -369,6 +392,11 @@
         }
         <section class="detail-section" aria-labelledby="personal-library-heading">
           <h2 id="personal-library-heading">Personal library</h2>
+          @if (coverIgnored()) {
+            <p role="status">
+              The selected cover was not applied to the existing work or library entry.
+            </p>
+          }
           @if (item.in_my_library) {
             <button
               type="button"
@@ -475,76 +503,90 @@
         <form (submit)="$event.preventDefault(); save()" novalidate>
           <section class="form-section" aria-labelledby="general-heading">
             <h2 id="general-heading">General information</h2>
-            <div class="catalog-form-grid">
-              @if (view === 'edit') {
-                <div class="readonly-field" [attr.data-media-type]="type">
-                  <span>Type</span>
-                  <p>{{ label(type) }}</p>
-                </div>
-              } @else {
+            <div class="general-cover-layout">
+              <app-cover-editor
+                [target]="
+                  view === 'edit'
+                    ? { kind: 'edit_catalog', media_id: media()!.id }
+                    : library
+                      ? { kind: 'create_library' }
+                      : { kind: 'create_catalog' }
+                "
+                [type]="type"
+                [media]="media()"
+                [disabled]="loading()"
+              />
+              <div class="catalog-form-grid">
+                @if (view === 'edit') {
+                  <div class="readonly-field" [attr.data-media-type]="type">
+                    <span>Type</span>
+                    <p>{{ label(type) }}</p>
+                  </div>
+                } @else {
+                  <label
+                    >Type <span aria-hidden="true">*</span>
+                    <select
+                      required
+                      [value]="type"
+                      [disabled]="loading()"
+                      (change)="setType($any($event.target).value)"
+                    >
+                      @for (t of types; track t) {
+                        <option [value]="t" [selected]="type === t">{{ label(t) }}</option>
+                      }
+                    </select>
+                  </label>
+                }
                 <label
-                  >Type <span aria-hidden="true">*</span>
+                  >Publication status <span aria-hidden="true">*</span>
                   <select
                     required
-                    [value]="type"
+                    [value]="releaseState"
                     [disabled]="loading()"
-                    (change)="setType($any($event.target).value)"
+                    (change)="releaseState = $any($event.target).value"
                   >
-                    @for (t of types; track t) {
-                      <option [value]="t" [selected]="type === t">{{ label(t) }}</option>
+                    @for (s of states; track s) {
+                      <option [value]="s" [selected]="releaseState === s">{{ label(s) }}</option>
                     }
                   </select>
                 </label>
-              }
-              <label
-                >Publication status <span aria-hidden="true">*</span>
-                <select
-                  required
-                  [value]="releaseState"
-                  [disabled]="loading()"
-                  (change)="releaseState = $any($event.target).value"
-                >
-                  @for (s of states; track s) {
-                    <option [value]="s" [selected]="releaseState === s">{{ label(s) }}</option>
-                  }
-                </select>
-              </label>
-              <label class="wide-field"
-                >Title <span aria-hidden="true">*</span>
-                <input
-                  required
-                  maxlength="512"
-                  [value]="title"
-                  [disabled]="loading()"
-                  (input)="title = $any($event.target).value"
-                />
-              </label>
-              <label
-                >Release date
-                <input
-                  type="date"
-                  [value]="releaseDate"
-                  [disabled]="loading()"
-                  (input)="releaseDate = $any($event.target).value"
-                />
-              </label>
-              <label
-                >End date
-                <input
-                  type="date"
-                  [value]="endDate"
-                  [disabled]="loading()"
-                  (input)="endDate = $any($event.target).value"
-                />
-              </label>
-              <label class="wide-field"
-                >Description
-                <textarea
-                  [value]="description"
-                  [disabled]="loading()"
-                  (input)="description = $any($event.target).value"
-                ></textarea>
-              </label>
+                <label class="wide-field"
+                  >Title <span aria-hidden="true">*</span>
+                  <input
+                    required
+                    maxlength="512"
+                    [value]="title"
+                    [disabled]="loading()"
+                    (input)="title = $any($event.target).value"
+                  />
+                </label>
+                <label
+                  >Release date
+                  <input
+                    type="date"
+                    [value]="releaseDate"
+                    [disabled]="loading()"
+                    (input)="releaseDate = $any($event.target).value"
+                  />
+                </label>
+                <label
+                  >End date
+                  <input
+                    type="date"
+                    [value]="endDate"
+                    [disabled]="loading()"
+                    (input)="endDate = $any($event.target).value"
+                  />
+                </label>
+                <label class="wide-field"
+                  >Description
+                  <textarea
+                    [value]="description"
+                    [disabled]="loading()"
+                    (input)="description = $any($event.target).value"
+                  ></textarea>
+                </label>
+              </div>
             </div>
           </section>
           <section class="form-section" aria-labelledby="specific-heading">
@@ -652,7 +694,7 @@
             <a class="secondary" [routerLink]="formBackLink" queryParamsHandling="preserve"
               >Cancel</a
             >
-            <button type="submit" class="primary" [disabled]="loading()">
+            <button type="submit" class="primary" [disabled]="loading() || coverEditor()?.busy()">
               {{ library && view === 'new' ? 'Create and add' : 'Save work' }}
             </button>
           </div>

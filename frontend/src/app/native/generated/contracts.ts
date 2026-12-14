@@ -14,7 +14,7 @@ export type SelectProfileRequest = { profile_id: string, expected: ProfileContex
 
 export type DeleteProfileRequest = { profile_id: string, expected: ProfileContext | null, confirmed: boolean, };
 
-export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" } | { "code": "invalid_field", field: string, } | { "code": "missing_media" } | { "code": "missing_library_entry" } | { "code": "duplicate_media" } | { "code": "immutable_type" } | { "code": "media_referenced" };
+export type IpcError = { "code": "internal" } | { "code": "invalid_request" } | { "code": "busy" } | { "code": "unavailable" } | { "code": "incompatible" } | { "code": "corrupt" } | { "code": "invalid_name" } | { "code": "invalid_profile_id" } | { "code": "missing_profile" } | { "code": "last_profile" } | { "code": "confirmation_required" } | { "code": "stale_context" } | { "code": "invalid_field", field: string, } | { "code": "missing_media" } | { "code": "missing_library_entry" } | { "code": "duplicate_media" } | { "code": "immutable_type" } | { "code": "media_referenced" } | { "code": "cover_changed" } | { "code": "cover_token_unavailable" } | { "code": "cover_read_failed" } | { "code": "cover_input_too_large" } | { "code": "cover_unsupported_format" } | { "code": "cover_invalid_image" } | { "code": "cover_invalid_dimensions" } | { "code": "cover_output_too_large" };
 
 export type MediaType = "BOOK" | "FILM" | "SERIES" | "ANIME" | "MANGA" | "COMICS";
 
@@ -38,17 +38,47 @@ export type TrackingProgress = { "kind": "page", page: number, } | { "kind": "vo
 
 export type Tracking = { entry_id: string, status: ConsumptionStatus, progress: TrackingProgress | null, rating_half_points: number | null, };
 
-export type Media = { id: string, created_at: string, input: MediaInput, in_my_library: boolean, referenced_by_library: boolean, average_rating_hundredths: number | null, my_tracking: Tracking | null, };
+export type CoverRef = { revision: string, width: number, height: number, };
+
+export type CoverScope = "shared" | "personal";
+
+export type CoverTarget = { "kind": "create_catalog" } | { "kind": "create_library" } | { "kind": "edit_catalog", media_id: string, } | { "kind": "edit_personal", entry_id: string, };
+
+export type PrepareCoverRequest = { target: CoverTarget, expected: ProfileContext | null, };
+
+export type PreparedCover = { token: string, width: number, height: number, };
+
+export type PreparedCoverRequest = { token: string, };
+
+export type ReadCoverRequest = { media_id: string, scope: CoverScope, revision: string, expected: ProfileContext | null, };
+
+export type CoverReplacement = { "kind": "replace", token: string, };
+
+export type CoverEdit = { "kind": "replace", token: string, } | { "kind": "remove" };
+
+export type LibraryCreationCover = { token: string, scope: CoverScope, };
+
+export type UpdatePersonalCoverRequest = { entry_id: string, expected: ProfileContext, cover: CoverEdit, };
+
+export type Media = { id: string, created_at: string, input: MediaInput, in_my_library: boolean, referenced_by_library: boolean, average_rating_hundredths: number | null, my_tracking: Tracking | null, shared_cover: CoverRef | null, personal_cover: CoverRef | null, };
 
 export type CatalogPage = { items: Array<Media>, total: number, };
+
+export type DashboardStatusCount = { status: ConsumptionStatus, count: number, };
+
+export type DashboardMediaTypeCount = { media_type: MediaType, count: number, };
+
+export type DashboardSummary = { total: number, by_status: Array<DashboardStatusCount>, by_media_type: Array<DashboardMediaTypeCount>, in_progress: Array<Media>, };
+
+export type GetDashboardRequest = { expected: ProfileContext, limit: number, };
 
 export type ListCatalogRequest = { query: CatalogQuery, };
 
 export type MediaIdRequest = { id: string, };
 
-export type CreateMediaRequest = { input: MediaInput, };
+export type CreateMediaRequest = { input: MediaInput, cover?: CoverReplacement, };
 
-export type UpdateMediaRequest = { id: string, input: MediaInput, };
+export type UpdateMediaRequest = { id: string, input: MediaInput, cover?: CoverEdit, };
 
 export type LibraryQuery = { title: string | null, media_type: MediaType | null, status: ConsumptionStatus | null, page: number, size: number, };
 
@@ -56,11 +86,11 @@ export type ListLibraryRequest = { query: LibraryQuery, expected: ProfileContext
 
 export type LibraryMediaRequest = { id: string, expected: ProfileContext, };
 
-export type CreateLibraryMediaRequest = { input: MediaInput, expected: ProfileContext, };
+export type CreateLibraryMediaRequest = { input: MediaInput, expected: ProfileContext, cover?: LibraryCreationCover, };
 
 export type LibraryAddOutcome = "created" | "reused" | "already_present";
 
-export type LibraryAddResult = { media: Media, outcome: LibraryAddOutcome, };
+export type LibraryAddResult = { media: Media, outcome: LibraryAddOutcome, cover_applied: boolean, };
 
 export type TrackingChange = { "kind": "status", status: ConsumptionStatus, } | { "kind": "progress", progress: TrackingProgress | null, } | { "kind": "rating", rating_half_points: number | null, };
 

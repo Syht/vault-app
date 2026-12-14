@@ -1,4 +1,4 @@
-export function initializeFixture({ tracking = false } = {}) {
+export function initializeFixture({ tracking = false, covers = [], dashboard = null } = {}) {
   const profiles = ['Camille Martin', 'Alex Morgan'].map((name, index) => ({
     name,
     id: '00000000-0000-4000-8000-00000000000' + (index + 1),
@@ -177,8 +177,38 @@ export function initializeFixture({ tracking = false } = {}) {
     otherRatings.set(works[0].id, 16);
     otherRatings.set(works[1].id, 18);
   }
+  if (dashboard === 'empty') membership.clear();
+  if (dashboard === 'inactive') {
+    for (const entry of membership.values()) {
+      if (entry.status === 'IN_PROGRESS') entry.status = 'FINISHED';
+    }
+  }
+  if (dashboard === 'populated') {
+    addMembership(works[4].id, {
+      status: 'IN_PROGRESS',
+      progress: { kind: 'chapter', chapter: 42 },
+    });
+    addMembership(works[5].id, { status: 'DROPPED' });
+    for (let index = 0; index < 12; index++) {
+      const work = structuredClone(works[index % 3]);
+      work.id = '00000000-0000-4000-8000-' + String(index + 900).padStart(12, '0');
+      work.input.title = 'Voyage ' + String(index + 1).padStart(2, '0');
+      works.push(work);
+      const cover = covers.find(
+        (item) => item.id === works[index % 3].id && item.scope === 'shared',
+      );
+      if (cover) covers.push({ ...cover, id: work.id });
+      addMembership(work.id, { status: 'IN_PROGRESS' });
+    }
+  }
+  globalThis.dashboardRequests = [];
   const withLibrary = (work) => ({
     ...work,
+    shared_cover:
+      covers.find((cover) => cover.id === work.id && cover.scope === 'shared')?.ref ?? null,
+    personal_cover: membership.has(work.id)
+      ? (covers.find((cover) => cover.id === work.id && cover.scope === 'personal')?.ref ?? null)
+      : null,
     in_my_library: membership.has(work.id),
     referenced_by_library: membership.has(work.id) || work.id === works[1].id,
     my_tracking: membership.get(work.id) ?? null,
@@ -202,16 +232,66 @@ export function initializeFixture({ tracking = false } = {}) {
   };
   const unexpected = [];
   globalThis.fixtureUnexpected = unexpected;
+  globalThis.fixtureCoverWrites = [];
   globalThis.isTauri = true;
   globalThis.__TAURI_INTERNALS__ = {
     async invoke(command, args) {
       switch (command) {
+        case 'read_cover': {
+          const { media_id, scope, revision, expected } = args.request;
+          if (scope === 'personal') checkProfile(expected);
+          const cover = covers.find(
+            (item) =>
+              item.id === media_id && item.scope === scope && item.ref.revision === revision,
+          );
+          if (!cover) throw { code: 'cover_changed' };
+          return Uint8Array.from(cover.bytes).buffer;
+        }
+        case 'prepare_cover':
+          return {
+            token: 'cover-fixture',
+            width: covers[0].ref.width,
+            height: covers[0].ref.height,
+          };
+        case 'read_prepared_cover':
+          return Uint8Array.from(covers[0].bytes).buffer;
+        case 'discard_prepared_cover':
+          return null;
         case 'get_profile_state':
           return structuredClone(state);
         case 'list_genres':
           if (new URLSearchParams(location.search).has('slowgenres'))
             await new Promise((resolve) => setTimeout(resolve, 750));
           return structuredClone(genres);
+        case 'get_dashboard': {
+          const { expected, limit } = args.request;
+          checkProfile(expected);
+          if (!Number.isInteger(limit) || limit < 1 || limit > 12) {
+            throw { code: 'invalid_request' };
+          }
+          globalThis.dashboardRequests.push(limit);
+          const entries = works.filter(({ id }) => membership.has(id));
+          const statuses = ['TO_CONSUME', 'IN_PROGRESS', 'FINISHED', 'DROPPED'];
+          const types = ['BOOK', 'FILM', 'SERIES', 'ANIME', 'MANGA', 'COMICS'];
+          return structuredClone({
+            total: entries.length,
+            by_status: statuses.map((status) => ({
+              status,
+              count: entries.filter(({ id }) => membership.get(id).status === status).length,
+            })),
+            by_media_type: types.map((media_type) => ({
+              media_type,
+              count: entries.filter(({ input }) => input.details.media_type === media_type).length,
+            })),
+            in_progress: entries
+              .filter(({ id }) => membership.get(id).status === 'IN_PROGRESS')
+              .sort(
+                (a, b) => a.input.title.localeCompare(b.input.title) || a.id.localeCompare(b.id),
+              )
+              .slice(0, limit)
+              .map(withLibrary),
+          });
+        }
         case 'list_library':
         case 'list_catalog': {
           if (command === 'list_library') checkProfile(args.request.expected);
@@ -269,9 +349,27 @@ export function initializeFixture({ tracking = false } = {}) {
           }
           return structuredClone(withLibrary(work));
         }
+        case 'update_personal_cover': {
+          const { entry_id, expected, cover } = args.request;
+          checkProfile(expected);
+          const work = works.find(({ id }) => membership.get(id)?.entry_id === entry_id);
+          if (!work) throw { code: 'missing_library_entry' };
+          const index = covers.findIndex(({ id, scope }) => id === work.id && scope === 'personal');
+          if (index >= 0) covers.splice(index, 1);
+          if (cover.kind === 'replace') {
+            covers.push({
+              ...covers[0],
+              id: work.id,
+              scope: 'personal',
+              ref: { ...covers[0].ref, revision: 'new-personal-cover' },
+            });
+          }
+          return structuredClone(withLibrary(work));
+        }
         case 'create_and_add_to_library':
         case 'create_media': {
           if (command === 'create_and_add_to_library') checkProfile(args.request.expected);
+          if (args.request.cover) globalThis.fixtureCoverWrites.push(args.request.cover);
           const work = {
             id: '00000000-0000-4000-8000-000000000999',
             created_at: '2026-12-01T10:00:00Z',
@@ -280,7 +378,11 @@ export function initializeFixture({ tracking = false } = {}) {
           works.push(work);
           if (command === 'create_and_add_to_library') {
             addMembership(work.id);
-            return structuredClone({ media: withLibrary(work), outcome: 'created' });
+            return structuredClone({
+              media: withLibrary(work),
+              outcome: 'created',
+              cover_applied: !!args.request.cover,
+            });
           }
           return structuredClone(withLibrary(work));
         }

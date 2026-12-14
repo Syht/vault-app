@@ -531,3 +531,13 @@ button:disabled {
     justify-self: start;
   }
 }
+
+[data-status='FINISHED'] {
+  --status-tone: #62af92;
+}
+[data-status='IN_PROGRESS'] {
+  --status-tone: var(--accent);
+}
+[data-status='DROPPED'] {
+  --status-tone: #c77988;
+}

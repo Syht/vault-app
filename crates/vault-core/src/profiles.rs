@@ -18,9 +18,10 @@ use rusqlite::TransactionBehavior;
 use tokio::sync::oneshot;
 
 use crate::catalog::{
-    CatalogError, CatalogPage, CatalogQuery, LibraryAddResult, LibraryQuery, Media, MediaInput,
-    TrackingChange,
+    CatalogError, CatalogPage, CatalogQuery, DashboardSummary, LibraryAddResult, LibraryQuery,
+    Media, MediaInput, TrackingChange,
 };
+use crate::covers::{CoverChange, CoverScope, PreparedCover};
 
 use store::{Mutation, Store};
 
@@ -102,18 +103,34 @@ enum Job {
     },
     ListCatalog(CatalogQuery, CatalogReply<CatalogPage>),
     GetMedia(String, CatalogReply<Media>),
-    SaveMedia(Option<String>, Box<MediaInput>, CatalogReply<Media>),
+    SaveMedia(
+        Option<String>,
+        Box<MediaInput>,
+        CoverChange,
+        Option<Option<ProfileContext>>,
+        CatalogReply<Media>,
+    ),
     DeleteMedia(String, CatalogReply<()>),
     ListGenres(CatalogReply<Vec<String>>),
+    Dashboard(ProfileContext, u32, CatalogReply<DashboardSummary>),
     ListLibrary(LibraryQuery, ProfileContext, CatalogReply<CatalogPage>),
     AddToLibrary(String, ProfileContext, CatalogReply<LibraryAddResult>),
     CreateAndAddToLibrary(
         Box<MediaInput>,
         ProfileContext,
+        Option<(CoverScope, PreparedCover)>,
         CatalogReply<LibraryAddResult>,
     ),
     RemoveFromLibrary(String, ProfileContext, CatalogReply<()>),
     UpdateLibraryTracking(String, ProfileContext, TrackingChange, CatalogReply<Media>),
+    SetPersonalCover(String, ProfileContext, CoverChange, CatalogReply<Media>),
+    ReadCover(
+        String,
+        CoverScope,
+        String,
+        Option<ProfileContext>,
+        CatalogReply<Vec<u8>>,
+    ),
 }
 
 type CatalogReply<T> = oneshot::Sender<Result<T, CatalogError>>;
@@ -143,14 +160,28 @@ impl Job {
             Self::GetMedia(id, reply) => {
                 let _ = reply.send(catalog::get(&mut store.connection, &id));
             }
-            Self::SaveMedia(id, input, reply) => {
-                let _ = reply.send(catalog::save(&mut store.connection, id.as_deref(), *input));
+            Self::SaveMedia(id, input, cover, expected, reply) => {
+                let validate_context = store.cover_context_validator(expected);
+                let _ = reply.send(catalog::save_with_cover(
+                    &mut store.connection,
+                    id.as_deref(),
+                    *input,
+                    cover,
+                    validate_context,
+                ));
             }
             Self::DeleteMedia(id, reply) => {
                 let _ = reply.send(catalog::delete(&mut store.connection, &id));
             }
             Self::ListGenres(reply) => {
                 let _ = reply.send(Ok(catalog::genres()));
+            }
+            Self::Dashboard(expected, limit, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Deferred,
+                    |transaction, profile| catalog::dashboard(transaction, profile, limit),
+                ));
             }
             Self::ListLibrary(query, expected, reply) => {
                 let _ = reply.send(store.with_library_context(
@@ -166,12 +197,12 @@ impl Job {
                     |transaction, profile| catalog::add_to_library(transaction, profile, &id),
                 ));
             }
-            Self::CreateAndAddToLibrary(input, expected, reply) => {
+            Self::CreateAndAddToLibrary(input, expected, cover, reply) => {
                 let _ = reply.send(store.with_library_context(
                     &expected,
                     TransactionBehavior::Immediate,
                     |transaction, profile| {
-                        catalog::create_and_add_to_library(transaction, profile, *input)
+                        catalog::create_and_add_to_library(transaction, profile, *input, cover)
                     },
                 ));
             }
@@ -190,6 +221,34 @@ impl Job {
                         catalog::update_library_tracking(transaction, profile, &id, change)
                     },
                 ));
+            }
+            Self::SetPersonalCover(id, expected, cover, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| {
+                        catalog::set_personal_cover(transaction, profile, &id, cover)
+                    },
+                ));
+            }
+            Self::ReadCover(id, scope, revision, expected, reply) => {
+                let result = match scope {
+                    CoverScope::Shared => {
+                        catalog::read_cover(&store.connection, &id, &revision, None)
+                    }
+                    CoverScope::Personal => expected
+                        .ok_or(CatalogError::Storage(ProfileError::StaleContext))
+                        .and_then(|expected| {
+                            store.with_library_context(
+                                &expected,
+                                TransactionBehavior::Deferred,
+                                |transaction, profile| {
+                                    catalog::read_cover(transaction, &id, &revision, Some(profile))
+                                },
+                            )
+                        }),
+                };
+                let _ = reply.send(result);
             }
         }
     }
@@ -290,13 +349,30 @@ impl Profiles {
     }
 
     pub async fn create_media(&self, input: MediaInput) -> Result<Media, CatalogError> {
-        self.catalog_request(|reply| Job::SaveMedia(None, Box::new(input), reply))
-            .await
+        self.catalog_request(|reply| {
+            Job::SaveMedia(None, Box::new(input), CoverChange::Keep, None, reply)
+        })
+        .await
     }
 
     pub async fn update_media(&self, id: String, input: MediaInput) -> Result<Media, CatalogError> {
-        self.catalog_request(|reply| Job::SaveMedia(Some(id), Box::new(input), reply))
-            .await
+        self.catalog_request(|reply| {
+            Job::SaveMedia(Some(id), Box::new(input), CoverChange::Keep, None, reply)
+        })
+        .await
+    }
+
+    pub async fn save_media_with_cover(
+        &self,
+        id: Option<String>,
+        input: MediaInput,
+        cover: CoverChange,
+        expected: Option<ProfileContext>,
+    ) -> Result<Media, CatalogError> {
+        self.catalog_request(|reply| {
+            Job::SaveMedia(id, Box::new(input), cover, Some(expected), reply)
+        })
+        .await
     }
 
     pub async fn delete_media(&self, id: String) -> Result<(), CatalogError> {
@@ -306,6 +382,15 @@ impl Profiles {
 
     pub async fn list_genres(&self) -> Result<Vec<String>, CatalogError> {
         self.catalog_request(Job::ListGenres).await
+    }
+
+    pub async fn dashboard(
+        &self,
+        expected: ProfileContext,
+        limit: u32,
+    ) -> Result<DashboardSummary, CatalogError> {
+        self.catalog_request(|reply| Job::Dashboard(expected, limit, reply))
+            .await
     }
 
     pub async fn list_library(
@@ -331,8 +416,19 @@ impl Profiles {
         input: MediaInput,
         expected: ProfileContext,
     ) -> Result<LibraryAddResult, CatalogError> {
-        self.catalog_request(|reply| Job::CreateAndAddToLibrary(Box::new(input), expected, reply))
-            .await
+        self.create_and_add_with_cover(input, expected, None).await
+    }
+
+    pub async fn create_and_add_with_cover(
+        &self,
+        input: MediaInput,
+        expected: ProfileContext,
+        cover: Option<(CoverScope, PreparedCover)>,
+    ) -> Result<LibraryAddResult, CatalogError> {
+        self.catalog_request(|reply| {
+            Job::CreateAndAddToLibrary(Box::new(input), expected, cover, reply)
+        })
+        .await
     }
 
     pub async fn remove_from_library(
@@ -351,6 +447,27 @@ impl Profiles {
         change: TrackingChange,
     ) -> Result<Media, CatalogError> {
         self.catalog_request(|reply| Job::UpdateLibraryTracking(entry_id, expected, change, reply))
+            .await
+    }
+
+    pub async fn set_personal_cover(
+        &self,
+        entry_id: String,
+        expected: ProfileContext,
+        cover: CoverChange,
+    ) -> Result<Media, CatalogError> {
+        self.catalog_request(|reply| Job::SetPersonalCover(entry_id, expected, cover, reply))
+            .await
+    }
+
+    pub async fn read_cover(
+        &self,
+        media_id: String,
+        scope: CoverScope,
+        revision: String,
+        expected: Option<ProfileContext>,
+    ) -> Result<Vec<u8>, CatalogError> {
+        self.catalog_request(|reply| Job::ReadCover(media_id, scope, revision, expected, reply))
             .await
     }
 

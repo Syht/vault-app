@@ -28,6 +28,7 @@ import type {
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
 import { PendingIndicator } from '../pending-indicator';
+import { CoverEditor } from './cover-editor';
 import { MediaPortrait } from './media-portrait';
 import { CatalogClient } from './catalog-client';
 import { LibraryTracking } from './library-tracking';
@@ -116,7 +117,14 @@ const fields: Record<MediaType, Field[]> = {
 };
 @Component({
   selector: 'app-catalog',
-  imports: [RouterLink, PendingIndicator, MediaPortrait, LibraryTracking, RatingSummary],
+  imports: [
+    RouterLink,
+    PendingIndicator,
+    MediaPortrait,
+    LibraryTracking,
+    RatingSummary,
+    CoverEditor,
+  ],
   templateUrl: './catalog.html',
   styleUrls: ['./catalog.scss', './catalog-form.scss'],
 })
@@ -413,11 +421,17 @@ export class Catalog implements OnInit, OnDestroy {
   }
   private async loadRoute(showFeedback = true): Promise<void> {
     const path = this.route.snapshot.routeConfig?.path;
+    const navigationInfo = this.router.lastSuccessfulNavigation()?.extras.info;
+    this.coverIgnored.set(
+      showFeedback &&
+        typeof navigationInfo === 'string' &&
+        navigationInfo.endsWith(':cover-ignored'),
+    );
     this.library = path?.startsWith('library') ?? false;
     const info = this.router.lastSuccessfulNavigation()?.extras.info;
     this.feedback.set(
       showFeedback && typeof info === 'string' && info.startsWith('library:')
-        ? this.addedMessage(info.slice(8))
+        ? this.addedMessage(info.split(':')[1])
         : '',
     );
     this.view =
@@ -635,7 +649,11 @@ export class Catalog implements OnInit, OnDestroy {
         };
     }
   }
+  protected readonly coverEditor = viewChild(CoverEditor);
+  protected readonly coverIgnored = signal(false);
+
   protected async save(): Promise<void> {
+    if (this.coverEditor()?.busy()) return;
     if (this.loading() || (this.view !== 'new' && this.view !== 'edit')) return;
     if (!this.validateNumericFields()) return;
     const editing = this.view === 'edit';
@@ -662,18 +680,24 @@ export class Catalog implements OnInit, OnDestroy {
       if (this.library && !editing) {
         const expected = this.native.activeContext();
         if (!expected || context !== this.contextKey) return;
-        const result = await this.client.createAndAdd(input, expected);
+        const cover = this.coverEditor()?.libraryCover();
+        const result = await (cover
+          ? this.client.createAndAdd(input, expected, cover)
+          : this.client.createAndAdd(input, expected));
         if (operation === this.sequence && context === this.currentContextKey()) {
           await this.router.navigate(['/library', result.media.id], {
-            info: `library:${result.outcome}`,
+            info: `library:${result.outcome}${cover && !result.cover_applied ? ':cover-ignored' : ''}`,
             queryParamsHandling: 'preserve',
           });
         }
         return;
       }
+      const cover = this.coverEditor()?.change();
       const result = editing
-        ? await this.client.update(id!, input)
-        : await this.client.create(input);
+        ? await (cover ? this.client.update(id!, input, cover) : this.client.update(id!, input))
+        : await (cover?.kind === 'replace'
+            ? this.client.create(input, cover)
+            : this.client.create(input));
       if (operation === this.sequence)
         await this.router.navigate([this.listPath, result.id], {
           queryParamsHandling: 'preserve',
@@ -796,9 +820,25 @@ export class Catalog implements OnInit, OnDestroy {
     if (this.loading()) throw new Error('Membership operation in progress');
     const work = await this.client.updateTracking(entryId, expected, change);
     if (!current()) return false;
-    this.media.set(work);
+    this.media.update(
+      (currentWork) =>
+        currentWork && {
+          ...currentWork,
+          my_tracking: work.my_tracking,
+          average_rating_hundredths: work.average_rating_hundredths,
+        },
+    );
     return true;
   };
+
+  protected acceptCover(work: Media): void {
+    this.media.update((currentWork) =>
+      currentWork?.id === work.id &&
+      currentWork.my_tracking?.entry_id === work.my_tracking?.entry_id
+        ? { ...currentWork, personal_cover: work.personal_cover }
+        : currentWork,
+    );
+  }
 
   protected async changeMembership(dialog?: HTMLDialogElement): Promise<void> {
     const item = this.media();
@@ -844,6 +884,10 @@ export class Catalog implements OnInit, OnDestroy {
         this.numericErrors.set({ [field.key]: this.numericMessage(field) });
         return;
       }
+    }
+    if (code === 'cover_token_unavailable') {
+      this.error.set('The cover selection expired. Choose the image again and retry.');
+      return;
     }
     const media = this.media();
     if (code === 'media_referenced' && media) {

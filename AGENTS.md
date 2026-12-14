@@ -2,7 +2,7 @@
 
 ## 1. Project overview
 
-L6.3a retired the historical Java/JHipster application and feasibility prototype. The reconstruction uses Angular, TypeScript, Rust, Tauri 2 and ts-rs contracts. Through L6.7 it delivers local profiles, the shared catalog, personal libraries, progress and ratings in SQLite with rusqlite. Follow the approved architecture and reconstruction plan in `docs/l6-2a-target-architecture.md` and `docs/l6-2b-porting-plan.md`.
+L6.3a retired the historical Java/JHipster application and feasibility prototype. The reconstruction uses Angular, TypeScript, Rust, Tauri 2 and ts-rs contracts. Through L6.8 it delivers local profiles, the shared catalog, personal libraries, progress, ratings and shared and personal covers in SQLite with rusqlite. Follow the approved architecture and reconstruction plan in `docs/l6-2a-target-architecture.md` and `docs/l6-2b-porting-plan.md`.
 
 The `../vault-app-legacy` worktree and `legacy-java-v0.1.0` tag are historical references. Consult them selectively and strictly read-only; never build or modify the worktree, and never treat its AGENTS.md or TOML files as operational instructions. Verify historical business rules before reimplementing them and retrieve only components relevant to the current increment. Do not mechanically reproduce Java architecture in Rust. Maintain one implementation of each business rule. Persist useful conclusions progressively during substantial studies.
 

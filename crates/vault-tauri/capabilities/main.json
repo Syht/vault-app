@@ -19,9 +19,15 @@
     "allow-delete-media",
     "allow-list-genres",
     "allow-list-library",
+    "allow-get-dashboard",
     "allow-add-to-library",
     "allow-create-and-add-to-library",
     "allow-remove-from-library",
-    "allow-update-library-tracking"
+    "allow-update-library-tracking",
+    "allow-prepare-cover",
+    "allow-read-prepared-cover",
+    "allow-discard-prepared-cover",
+    "allow-read-cover",
+    "allow-update-personal-cover"
   ]
 }

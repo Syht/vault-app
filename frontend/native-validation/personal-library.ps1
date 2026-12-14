@@ -7,18 +7,24 @@ param(
     [string] $DataPath,
 
     [Parameter(Mandatory)]
-    [ValidatePattern('^com\.syht\.vault\.l67\.smoke\.[a-f0-9]{8}$')]
-    [string] $Identifier
+    [string] $Identifier,
+
+    [ValidateSet('library', 'covers', 'covers-ipc', 'dashboard')]
+    [string] $Suite = 'library'
 )
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
-$validationRoot = Join-Path $repositoryRoot '.agent/l67-native-validation'
+$validationIncrement = if ($Suite -eq 'dashboard') { 'l69' } elseif ($Suite -ne 'library') { 'l68' } else { 'l67' }
+if ($Identifier -cnotmatch "^com\.syht\.vault\.$validationIncrement\.smoke\.[a-f0-9]{8}$") {
+    throw "The smoke identifier must use the $validationIncrement smoke namespace."
+}
+$validationRoot = Join-Path $repositoryRoot ".agent/$validationIncrement-native-validation"
 $validationExe = (Resolve-Path -LiteralPath $Executable).Path
 $validationData = [IO.Path]::GetFullPath($DataPath)
 $validationDataParent = [IO.Path]::GetDirectoryName($validationData)
 if ($validationDataParent -ine $validationRoot -or (Test-Path -LiteralPath $validationData)) {
-    throw 'The smoke data path must be a fresh direct child of .agent/l67-native-validation.'
+    throw "The smoke data path must be a fresh direct child of .agent/$validationIncrement-native-validation."
 }
 foreach ($directory in @((Join-Path $repositoryRoot '.agent'), $validationRoot)) {
     if (Test-Path -LiteralPath $directory) {
@@ -49,7 +55,9 @@ function Invoke-ValidationWindow([string] $Phase) {
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=$port --no-proxy-server"
         WEBVIEW2_USER_DATA_FOLDER = $browserProfile
     }
-    $process = Start-Process -FilePath $validationExe -PassThru -WindowStyle Hidden `
+    # UI Automation must find the native file picker on the interactive desktop.
+    $windowStyle = if ($Suite -eq 'covers') { 'Normal' } else { 'Hidden' }
+    $process = Start-Process -FilePath $validationExe -PassThru -WindowStyle $windowStyle `
         -Environment $browserOptions -RedirectStandardError $stderr
     try {
         $ready = $false
@@ -76,7 +84,7 @@ function Invoke-ValidationWindow([string] $Phase) {
         }
         if (!$ready) { throw "The local WebView2 endpoint on port $port did not become ready. See $stderr." }
 
-        & node $checkScript $Phase $port
+        & node $checkScript $Phase $port $Suite $logs.FullName $process.Id (Join-Path $validationData 'vault.sqlite3')
         if ($LASTEXITCODE -ne 0) { throw "WebView2 validation failed in phase $Phase." }
     } catch {
         Write-Warning $_
@@ -97,6 +105,6 @@ function Invoke-ValidationWindow([string] $Phase) {
 
 Invoke-ValidationWindow 'fresh'
 Invoke-ValidationWindow 'restart'
-& node $checkScript 'database' 0 (Join-Path $validationData 'vault.sqlite3')
+& node $checkScript 'database' 0 $Suite (Join-Path $validationData 'vault.sqlite3')
 if ($LASTEXITCODE -ne 0) { throw 'Read-only SQLite validation failed.' }
 Write-Output "Validated isolated SQLite file at $validationData"

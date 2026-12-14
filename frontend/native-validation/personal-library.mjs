@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
+import { checkDashboardDatabase, checkDashboardWebview } from './dashboard.mjs';
+import { checkCoverDatabase, checkCoverWebview } from './covers.mjs';
 
-const [phase, port, databasePath] = process.argv.slice(2);
+const [phase, port, suite, validationPath, processId, coverDatabasePath] = process.argv.slice(2);
+const coverSuite = suite === 'covers' || suite === 'covers-ipc';
 const originalTitle = 'Native 100% library specimen';
 const ownTitle = 'Native personal library book';
 
-function checkDatabase() {
+function checkDatabase(databasePath) {
   const database = new DatabaseSync(databasePath, { readOnly: true });
   try {
     assert.equal(database.prepare('PRAGMA user_version').get().user_version, 5);
@@ -90,6 +93,29 @@ async function checkWebview() {
     null,
     'Tauri invoke unavailable',
   );
+
+  if (suite === 'dashboard') {
+    try {
+      await checkDashboardWebview({ evaluate, waitFor, phase });
+    } finally {
+      socket.close();
+    }
+    return;
+  }
+  if (coverSuite) {
+    try {
+      await checkCoverWebview({
+        evaluate,
+        phase,
+        validationPath,
+        processId,
+        seedPath: suite === 'covers-ipc' ? coverDatabasePath : undefined,
+      });
+    } finally {
+      socket.close();
+    }
+    return;
+  }
 
   const result = await evaluate(
     async ({ phase, originalTitle, ownTitle }) => {
@@ -386,13 +412,19 @@ async function checkWebview() {
 
   if (phase === 'restart') {
     await waitFor(
+      () => document.querySelector('main h1')?.textContent.trim() === 'Dashboard',
+      null,
+      'Dashboard did not render on startup',
+    );
+    await evaluate(() => document.querySelector('nav a[href$="/library"]').click());
+    await waitFor(
       (title) =>
         document.querySelector('main h1')?.textContent.trim() === 'My library' &&
         [...document.querySelectorAll('main .catalog-results a')].some((link) =>
           link.textContent.includes(title),
         ),
       ownTitle,
-      'My library did not render the persisted work on startup',
+      'My library did not render the persisted work after navigation',
     );
     await evaluate(() => document.querySelector('button[aria-label="List view"]').click());
     assert.equal(
@@ -528,16 +560,21 @@ async function checkWebview() {
 
 try {
   if (phase === 'database') {
-    checkDatabase();
+    if (suite === 'dashboard') checkDashboardDatabase(validationPath);
+    else if (coverSuite) checkCoverDatabase(validationPath);
+    else checkDatabase(validationPath);
   } else {
     assert.ok(
       ['fresh', 'restart'].includes(phase) && /^\d+$/.test(port),
       'Invalid validation phase',
     );
-    const deadline = setTimeout(() => {
-      console.error('WebView2 validation timed out');
-      process.exit(1);
-    }, 35000);
+    const deadline = setTimeout(
+      () => {
+        console.error('WebView2 validation timed out');
+        process.exit(1);
+      },
+      coverSuite ? 100000 : 35000,
+    );
     try {
       await checkWebview();
     } finally {
