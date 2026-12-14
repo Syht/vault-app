@@ -1,7 +1,3 @@
-use std::collections::VecDeque;
-use std::sync::Mutex;
-use std::time::Duration;
-
 use serde_json::Value;
 use tokio::time::Instant;
 
@@ -12,6 +8,7 @@ use crate::network::{
     identified_open_library_client, open_library_id,
 };
 
+use super::search_cache::SearchCache;
 use super::{
     ExternalAttribution, ExternalEditionHint, ExternalError, ExternalFieldCode, ExternalNamespace,
     ExternalOfferedDetails, ExternalOfferedFields, ExternalProvider, ExternalReference,
@@ -24,28 +21,17 @@ const POLICY: &str = "LicenseRef-OpenLibrary-Factual-Metadata";
 const CREDIT: &str = "Open Library";
 const WORK_FIELDS: &str = "key,title,author_name,first_publish_year";
 const SEARCH_LIMIT: usize = 12;
-const CACHE_SIZE: usize = 64;
-const CACHE_TTL: Duration = Duration::from_secs(120);
 
 pub(super) struct OpenLibrary {
     transport: Transport,
     client: Option<ClientIdentity>,
     operation: tokio::sync::Mutex<()>,
-    cache: Mutex<SearchCache>,
+    cache: SearchCache,
 }
 
 struct ClientIdentity {
     user_agent: String,
     budget: ProviderBudget,
-}
-
-#[derive(Default)]
-struct SearchCache(VecDeque<CachedSearch>);
-
-struct CachedSearch {
-    query: String,
-    stored_at: Instant,
-    candidates: Vec<ExternalSearchCandidate>,
 }
 
 impl Default for OpenLibrary {
@@ -65,7 +51,7 @@ impl OpenLibrary {
                 }
             }),
             operation: tokio::sync::Mutex::new(()),
-            cache: Mutex::default(),
+            cache: SearchCache::default(),
         }
     }
 
@@ -79,11 +65,11 @@ impl OpenLibrary {
             .client
             .as_ref()
             .ok_or(ExternalError::ProviderUnconfigured)?;
-        if let Some(candidates) = self.cached(query, started) {
+        if let Some(candidates) = self.cache.get(MediaType::Book, query, started) {
             return Ok(candidates);
         }
         let _operation = self.operation.try_lock().map_err(|_| busy(started))?;
-        if let Some(candidates) = self.cached(query, Instant::now()) {
+        if let Some(candidates) = self.cache.get(MediaType::Book, query, Instant::now()) {
             return Ok(candidates);
         }
 
@@ -112,17 +98,8 @@ impl OpenLibrary {
             return Err(response.invalid());
         }
         self.cache
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .insert(query, candidates.clone(), Instant::now());
+            .insert(MediaType::Book, query, candidates.clone(), Instant::now());
         Ok(candidates)
-    }
-
-    fn cached(&self, query: &str, now: Instant) -> Option<Vec<ExternalSearchCandidate>> {
-        self.cache
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .get(query, now)
     }
 
     pub(super) async fn preview(
@@ -195,28 +172,6 @@ impl OpenLibrary {
             .await
             .map_err(|failure| network_failure(failure, started, lookup))?;
         ProviderResponse::decode(response, started)
-    }
-}
-
-impl SearchCache {
-    fn get(&mut self, query: &str, now: Instant) -> Option<Vec<ExternalSearchCandidate>> {
-        self.0
-            .retain(|entry| now.duration_since(entry.stored_at) < CACHE_TTL);
-        self.0
-            .iter()
-            .find(|entry| entry.query == query)
-            .map(|entry| entry.candidates.clone())
-    }
-
-    fn insert(&mut self, query: &str, candidates: Vec<ExternalSearchCandidate>, now: Instant) {
-        if self.0.len() >= CACHE_SIZE {
-            self.0.pop_front();
-        }
-        self.0.push_back(CachedSearch {
-            query: query.to_owned(),
-            stored_at: now,
-            candidates,
-        });
     }
 }
 

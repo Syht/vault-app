@@ -4,6 +4,34 @@ use super::*;
 use crate::catalog::{AdaptedFrom, Demographic};
 use crate::discovery::ExternalOfferedDetails;
 
+#[tokio::test]
+async fn cached_search_remains_available_during_cooldown_for_the_same_media_type() {
+    let provider = Wikidata::default();
+    provider
+        .cache
+        .insert(MediaType::Film, "Oldboy", Vec::new(), Instant::now());
+    provider
+        .budget
+        .action_cooldown(
+            &TransportResponse {
+                status: reqwest::StatusCode::TOO_MANY_REQUESTS,
+                body: Vec::new(),
+                retry_after: Some(Duration::from_secs(60)),
+            },
+            NetworkProbeOutcome::RateLimited,
+        )
+        .await;
+    assert_eq!(
+        provider.search(MediaType::Film, "  Oldboy ").await,
+        Ok((Vec::new(), false))
+    );
+    assert!(matches!(
+        provider.search(MediaType::Manga, "Oldboy").await,
+        Err(ExternalError::Network(error))
+            if error.category == crate::discovery::ExternalNetworkCategory::RateLimited
+    ));
+}
+
 fn claim(value: Value) -> Value {
     json!({"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"value": value}}})
 }

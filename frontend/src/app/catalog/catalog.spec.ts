@@ -1056,10 +1056,15 @@ describe('catalog', () => {
     fixture.detectChanges();
     button(root, 'Search online').click();
     enter(query, 'Changed');
+    enter(query, 'Original');
+    fixture.detectChanges();
+    expect(button(root, 'Search online').disabled).toBe(true);
+    expect(root.textContent).toContain('Searching Open Library…');
     resolve({ candidates: [candidate], partial: false });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('.external-list')).toBeNull();
+    expect(button(root, 'Search online').disabled).toBe(false);
     button(root, 'Search online').click();
     activeContext.set({ profile_id: 'other', generation: '2' });
     activeContext.set({ ...profile, generation: '3' });
@@ -1067,6 +1072,51 @@ describe('catalog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('.external-list')).toBeNull();
+  });
+
+  it('keeps previous online results selectable through a repeated search and a cooldown', async () => {
+    let reject!: (error: unknown) => void;
+    native.searchExternal
+      .mockResolvedValueOnce({ candidates: [candidate], partial: false })
+      .mockImplementationOnce(
+        () =>
+          new Promise<ExternalSearchResult>((_, fail) => {
+            reject = fail;
+          }),
+      )
+      .mockResolvedValueOnce({ candidates: [], partial: false });
+    const { fixture, root, query } = await showDiscovery();
+    enter(query, candidate.title);
+    fixture.detectChanges();
+    const submit = button(root, 'Search online');
+    submit.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    enter(query, ` ${candidate.title} `);
+    submit.click();
+    submit.click();
+    fixture.detectChanges();
+    expect(native.searchExternal).toHaveBeenCalledTimes(2);
+    expect(root.textContent).toContain('Searching Open Library…');
+    const previous = root.querySelector<HTMLButtonElement>('.external-list .result-content')!;
+    expect(previous.disabled).toBe(false);
+    previous.click();
+    fixture.detectChanges();
+    expect(button(root, 'Preview work')).toBeDefined();
+
+    reject({ code: 'external_network', category: 'rate_limited', retry_after_ms: 28_000 });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Try again in 28 seconds.');
+    expect(root.textContent).toContain('Previous results are still available.');
+    expect(root.querySelector('.external-list .result-content')).toBe(previous);
+
+    submit.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.external-list')).toBeNull();
+    expect(root.textContent).toContain('No matching works in Open Library.');
   });
 
   it('does not navigate on a local addition completed after a new navigation starts', async () => {

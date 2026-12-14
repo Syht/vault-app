@@ -173,10 +173,15 @@
       </header>
       @if (searching()) {
         <p class="muted" role="status">Searching {{ provider() }}…</p>
-      } @else if (externalError(); as message) {
+      }
+      @if (externalError(); as message) {
         <p class="notice" role="alert">{{ message }}</p>
-      } @else if (external(); as results) {
-        @if (results.partial) {
+        @if (external()?.candidates?.length) {
+          <p class="muted result-feedback">Previous results are still available.</p>
+        }
+      }
+      @if (external(); as results) {
+        @if (results.partial && !searching() && !externalError()) {
           <p class="muted" role="status">
             Some results could not be retrieved. Try refining your search.
           </p>
@@ -275,7 +280,7 @@
               </li>
             }
           </ul>
-        } @else if (!results.partial) {
+        } @else if (!results.partial && !searching() && !externalError()) {
           <p class="muted">No matching works in {{ provider() }}.</p>
         }
       }

@@ -1,6 +1,7 @@
 //! User-initiated external discovery and confirmation.
 
 mod open_library;
+mod search_cache;
 mod snapshots;
 mod tvmaze;
 mod wikidata;

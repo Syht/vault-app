@@ -9,6 +9,7 @@ use crate::catalog::{GENRES, MediaType, ReleaseState, is_date};
 use crate::network::transport::ProviderBudget;
 use crate::network::{NetworkProbeOutcome, PROJECT_CONTACT, application_user_agent};
 
+use super::search_cache::SearchCache;
 use super::{
     ExternalAttribution, ExternalError, ExternalFieldCode, ExternalNamespace,
     ExternalOfferedDetails, ExternalOfferedFields, ExternalProvider, ExternalReference,
@@ -27,6 +28,7 @@ pub(super) struct Tvmaze {
     transport: Transport,
     budget: ProviderBudget,
     operation: tokio::sync::Mutex<()>,
+    cache: SearchCache,
     user_agent: String,
 }
 
@@ -36,6 +38,7 @@ impl Default for Tvmaze {
             transport: Transport::default(),
             budget: ProviderBudget::new(REQUEST_GAP),
             operation: tokio::sync::Mutex::new(()),
+            cache: SearchCache::default(),
             user_agent: format!("{} ({PROJECT_CONTACT})", application_user_agent()),
         }
     }
@@ -48,7 +51,13 @@ impl Tvmaze {
     ) -> Result<Vec<ExternalSearchCandidate>, ExternalError> {
         let query = constrained_text(query, 255).ok_or(ExternalError::InvalidInput("query"))?;
         let started = Instant::now();
+        if let Some(candidates) = self.cache.get(MediaType::Series, query, started) {
+            return Ok(candidates);
+        }
         let _operation = self.operation.try_lock().map_err(|_| busy(started))?;
+        if let Some(candidates) = self.cache.get(MediaType::Series, query, Instant::now()) {
+            return Ok(candidates);
+        }
         let response = self
             .transport
             .get(
@@ -60,7 +69,10 @@ impl Tvmaze {
             )
             .await
             .map_err(|failure| network_failure(failure, started, false))?;
-        search_candidates(ProviderResponse::decode(response, started)?)
+        let candidates = search_candidates(ProviderResponse::decode(response, started)?)?;
+        self.cache
+            .insert(MediaType::Series, query, candidates.clone(), Instant::now());
+        Ok(candidates)
     }
 
     pub(super) async fn preview(
@@ -146,14 +158,15 @@ fn search_candidates(
 ) -> Result<Vec<ExternalSearchCandidate>, ExternalError> {
     let results = response.data.as_array().ok_or_else(|| response.invalid())?;
     let mut seen = HashSet::with_capacity(SEARCH_LIMIT);
-    Ok(results
+    let mut valid = false;
+    let candidates = results
         .iter()
         .map(|hit| &hit["show"])
-        .filter(|show| !is_anime(show))
         .filter_map(|show| {
             let id = show_id(show)?;
             let title = text(&show["name"], 255)?;
-            seen.insert(id).then(|| ExternalSearchCandidate {
+            valid = true;
+            (!is_anime(show) && seen.insert(id)).then(|| ExternalSearchCandidate {
                 reference: reference(id),
                 title: title.to_owned(),
                 authors: Vec::new(),
@@ -163,7 +176,11 @@ fn search_candidates(
             })
         })
         .take(SEARCH_LIMIT)
-        .collect())
+        .collect();
+    if !valid && !results.is_empty() {
+        return Err(response.invalid());
+    }
+    Ok(candidates)
 }
 
 fn show_preview(

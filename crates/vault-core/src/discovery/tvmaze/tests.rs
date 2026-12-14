@@ -7,6 +7,30 @@ use super::*;
 use crate::discovery::{ExternalNetworkCategory, ExternalNetworkError, ExternalResolution};
 use crate::network::NetworkProbePhase;
 
+#[tokio::test]
+async fn cached_search_remains_available_during_provider_cooldown() {
+    let provider = Tvmaze::default();
+    provider
+        .cache
+        .insert(MediaType::Series, "A series", Vec::new(), Instant::now());
+    provider
+        .budget
+        .action_cooldown(
+            &TransportResponse {
+                status: StatusCode::TOO_MANY_REQUESTS,
+                body: Vec::new(),
+                retry_after: Some(Duration::from_secs(60)),
+            },
+            NetworkProbeOutcome::RateLimited,
+        )
+        .await;
+    assert_eq!(provider.search("  A series  ").await, Ok(Vec::new()));
+    assert!(matches!(
+        provider.search("Another series").await,
+        Err(ExternalError::Network(error)) if error.category == ExternalNetworkCategory::RateLimited
+    ));
+}
+
 fn response(data: Value) -> ProviderResponse {
     ProviderResponse {
         data,
@@ -71,6 +95,15 @@ fn search_filters_deduplicates_and_preserves_provider_order_at_the_limit() {
             ..
         }))
     ));
+    assert!(search_candidates(response(json!([{}]))).is_err());
+    assert!(search_candidates(response(json!([]))).unwrap().is_empty());
+    assert!(
+        search_candidates(response(
+            json!([{"show": {"id": 1, "name": "Anime", "genres": ["Anime"]}}])
+        ))
+        .unwrap()
+        .is_empty()
+    );
 }
 
 #[test]

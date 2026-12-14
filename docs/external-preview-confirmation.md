@@ -1,6 +1,6 @@
 # External import confirmation from a prepared preview
 
-**Status:** Approved by the owner for implementation. The joint manual acceptance passed all 42 checks. During the session Wikidata cooldown could block confirmation after a successful preview because the previous implementation reread the provider.
+**Status:** Implemented and accepted by the owner on Windows, Linux/WSLg and physical Android. The joint manual acceptance passed all 42 checks. During the session Wikidata cooldown could block confirmation after a successful preview because the previous implementation reread the provider.
 
 ## Confirmation flow
 

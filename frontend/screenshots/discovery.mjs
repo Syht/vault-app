@@ -149,6 +149,17 @@ export async function captureDiscovery(browser, base, output) {
               .waitFor();
             await local.getByText('No matching works in the local catalog.').waitFor();
             await capture('wikidata-partial-results');
+            await page.evaluate(() => (globalThis.fixtureHoldOnlineSearch = true));
+            await page.getByRole('button', { name: 'Search online' }).click();
+            await wikidata.getByText('Searching Wikidata…').waitFor();
+            assert.equal(await matches.count(), 2);
+            assert.equal(await matches.first().isEnabled(), true);
+            await capture('wikidata-refresh-retained', true);
+            await page.evaluate(() => globalThis.fixtureRejectOnlineSearch());
+            await wikidata.getByText('Previous results are still available.').waitFor();
+            assert.equal(await matches.count(), 2);
+            assert.equal(await matches.first().isEnabled(), true);
+            await capture('wikidata-cooldown-retained', true);
           }
           await matches.first().click();
           await page.getByRole('heading', { name: 'Review Wikidata work' }).waitFor();

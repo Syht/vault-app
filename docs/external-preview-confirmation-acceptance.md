@@ -1,5 +1,7 @@
 # Local import confirmation — focused acceptance
 
+**Owner result:** The focused manual acceptance passed in full on Windows, Linux/WSLg and physical Android. The 42 joint provider checks remain accepted. Issues #45, #46 and #47 remain open pending validation of the final search-results retention refinement.
+
 The 42 checks from [joint provider acceptance](l6-12-joint-acceptance.md) remain applicable. Use the updated candidates and an isolated recipe database on Windows, Linux/WSLg and physical Android.
 
 The candidates in `.agent/artifacts/` are named `Vault-L6.12-Local-Confirmation-Windows-x64.exe`, `Vault-L6.12-Local-Confirmation-Linux-x64` and `Vault-L6.12-Local-Confirmation-Android-arm64-debug.apk`. Keep the desktop executable in a writable folder so it can create its own `vault-l612-confirmation-data` directory. Android uses the separate package ID `com.syht.vault.l612.localconfirmation`.

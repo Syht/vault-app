@@ -124,21 +124,19 @@ fn edition_import_uses_only_valid_edition_facts() {
     }
 }
 
-#[test]
-fn cache_is_bounded_and_expires_at_two_minutes() {
-    let mut cache = SearchCache::default();
-    let now = Instant::now();
-    for index in 0..=CACHE_SIZE {
-        cache.insert(&index.to_string(), Vec::new(), now);
-    }
-    assert_eq!(cache.0.len(), CACHE_SIZE);
-    assert_eq!(cache.get("0", now), None);
-    assert_eq!(
-        cache.get("1", now + CACHE_TTL - Duration::from_millis(1)),
-        Some(Vec::new())
-    );
-    assert_eq!(cache.get("1", now + CACHE_TTL), None);
-    assert!(cache.0.is_empty());
+#[tokio::test]
+async fn cached_search_remains_available_during_another_operation() {
+    let provider = OpenLibrary::with_contact(Some(PROJECT_CONTACT));
+    provider
+        .cache
+        .insert(MediaType::Book, "Title", Vec::new(), Instant::now());
+    let _operation = provider.operation.try_lock().unwrap();
+    assert_eq!(provider.search("  Title  ").await, Ok(Vec::new()));
+    assert!(matches!(
+        provider.search("Other title").await,
+        Err(ExternalError::Network(error))
+            if error.category == crate::discovery::ExternalNetworkCategory::Busy
+    ));
 }
 
 #[tokio::test]

@@ -78,7 +78,7 @@ export class WorkDiscovery implements OnDestroy {
   });
   protected readonly primaryMetadata = primaryMetadata;
   protected readonly external = signal<ExternalSearchResult | null>(null);
-  protected readonly searching = signal(false);
+  protected readonly searching = computed(() => this.searchesInFlight().has(this.searchKey()));
   protected readonly externalError = signal('');
   protected readonly selected = signal<ExternalSearchCandidate | null>(null);
   protected readonly editionId = signal('');
@@ -88,6 +88,10 @@ export class WorkDiscovery implements OnDestroy {
   protected readonly adding = signal<string | null>(null);
   protected readonly addError = signal('');
   private searchRequest = 0;
+  private readonly searchesInFlight = signal(new Set<string>());
+  private readonly searchKey = computed(() =>
+    JSON.stringify([this.type(), this.title().trim(), this.context(), this.library()]),
+  );
   private previewRequest = 0;
   private addRequest = 0;
 
@@ -118,6 +122,7 @@ export class WorkDiscovery implements OnDestroy {
     });
     effect(() => {
       this.context();
+      this.library();
       this.resetRequests();
     });
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
@@ -143,12 +148,16 @@ export class WorkDiscovery implements OnDestroy {
   }
 
   protected changeTitle(title: string): void {
+    const changed = title.trim() !== this.title().trim();
     this.title.set(title);
-    this.clearExternal();
-    this.addError.set('');
+    if (changed) {
+      this.clearExternal();
+      this.addError.set('');
+    }
   }
 
   protected changeType(type: MediaType): void {
+    if (type === this.type()) return;
     this.type.set(type);
     this.clearExternal();
     this.addError.set('');
@@ -164,14 +173,27 @@ export class WorkDiscovery implements OnDestroy {
     const media_type = this.type();
     const provider = this.provider();
     if (!query || this.titleTooLong() || !provider || this.searching()) return;
-    this.clearExternal();
-    const request = this.searchRequest;
     const context = this.context();
-    const current = () => request === this.searchRequest && context === this.context();
-    this.searching.set(true);
+    const library = this.library();
+    const key = this.searchKey();
+    this.searchesInFlight.update((keys) => new Set(keys).add(key));
+    const request = ++this.searchRequest;
+    const current = () =>
+      request === this.searchRequest && context === this.context() && library === this.library();
+    this.externalError.set('');
     try {
       const results = await this.native.searchExternal({ media_type, query });
-      if (current()) this.external.set(results);
+      if (current()) {
+        const selected = this.selected();
+        if (selected) {
+          const replacement = results.candidates.find(
+            (candidate) => candidate.reference.external_id === selected.reference.external_id,
+          );
+          if (replacement) this.selected.set(replacement);
+          else this.clearPreview();
+        }
+        this.external.set(results);
+      }
     } catch (error: unknown) {
       if (current()) {
         this.externalError.set(
@@ -179,7 +201,7 @@ export class WorkDiscovery implements OnDestroy {
         );
       }
     } finally {
-      if (current()) this.searching.set(false);
+      this.searchesInFlight.update((keys) => new Set([...keys].filter((value) => value !== key)));
     }
   }
 
@@ -297,7 +319,6 @@ export class WorkDiscovery implements OnDestroy {
 
   private clearExternal(): void {
     this.searchRequest++;
-    this.searching.set(false);
     this.external.set(null);
     this.externalError.set('');
     this.clearPreview();

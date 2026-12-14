@@ -564,6 +564,17 @@ export function initializeFixture({
           return structuredClone(sourceRecords.get(args.request.id) ?? []);
         case 'search_external': {
           if (!discovery) throw new Error('Discovery fixture is disabled');
+          if (globalThis.fixtureHoldOnlineSearch) {
+            globalThis.fixtureHoldOnlineSearch = false;
+            await new Promise((_, reject) => {
+              globalThis.fixtureRejectOnlineSearch = () =>
+                reject({
+                  code: 'external_network',
+                  category: 'rate_limited',
+                  retry_after_ms: 28000,
+                });
+            });
+          }
           const query = args.request.query.toLowerCase();
           return structuredClone({
             candidates: (candidates[args.request.media_type] ?? []).filter(({ title }) =>

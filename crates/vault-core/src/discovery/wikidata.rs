@@ -12,6 +12,7 @@ use crate::catalog::MediaType;
 use crate::network::transport::{ProviderBudget, Transport, TransportResponse};
 use crate::network::{NetworkProbeOutcome, PROJECT_CONTACT, application_user_agent};
 
+use super::search_cache::SearchCache;
 use super::{
     ExternalAttribution, ExternalError, ExternalFieldCode, ExternalNamespace, ExternalProvider,
     ExternalReference, ExternalSearchCandidate, ExternalSource, VerifiedPreview, busy,
@@ -36,6 +37,7 @@ pub(super) struct Wikidata {
     transport: Transport,
     budget: ProviderBudget,
     classes: Mutex<Classes>,
+    cache: SearchCache,
     user_agent: String,
 }
 
@@ -45,6 +47,7 @@ impl Default for Wikidata {
             transport: Transport::default(),
             budget: ProviderBudget::rolling(30, Duration::from_secs(60)),
             classes: Mutex::default(),
+            cache: SearchCache::default(),
             user_agent: format!("{} ({PROJECT_CONTACT})", application_user_agent()),
         }
     }
@@ -105,7 +108,13 @@ impl Wikidata {
     ) -> Result<(Vec<ExternalSearchCandidate>, bool), ExternalError> {
         let query = constrained_text(query, 255).ok_or(ExternalError::InvalidInput("query"))?;
         let mut lookup = Lookup::new(self);
+        if let Some(candidates) = self.cache.get(media_type, query, lookup.started) {
+            return Ok((candidates, false));
+        }
         let mut classes = self.classes.try_lock().map_err(|_| busy(lookup.started))?;
+        if let Some(candidates) = self.cache.get(media_type, query, Instant::now()) {
+            return Ok((candidates, false));
+        }
         let mut selection = SearchSelection {
             candidates: Vec::new(),
             credit_ids: BTreeMap::new(),
@@ -163,7 +172,16 @@ impl Wikidata {
                 }
             }
         }
-        Ok((selection.candidates, selection.incomplete.is_some()))
+        let partial = selection.incomplete.is_some();
+        if !partial {
+            self.cache.insert(
+                media_type,
+                query,
+                selection.candidates.clone(),
+                Instant::now(),
+            );
+        }
+        Ok((selection.candidates, partial))
     }
 
     pub(super) async fn preview(
