@@ -1,4 +1,5 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { invoke } from '@tauri-apps/api/core';
 import { MediaPortrait } from './catalog/media-portrait';
@@ -9,17 +10,23 @@ import { NativeClient } from './native/native-client';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [RouterLink, MediaPortrait, RatingSummary],
+  imports: [NgTemplateOutlet, RouterLink, MediaPortrait, RatingSummary],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
 })
 export class Dashboard {
   private readonly native = inject(NativeClient);
+  private readonly container = viewChild.required<ElementRef<HTMLElement>>('dashboard');
+  private readonly limit = signal<number | null>(null);
+  protected readonly mobileDevice = /Android/i.test(navigator.userAgent);
   private readonly attempt = signal(0);
   private readonly response = signal<{ key: string; data: DashboardSummary | null } | null>(null);
   private readonly key = computed(() => {
     const active = this.native.activeContext();
-    return active ? JSON.stringify([active.profile_id, active.generation, this.attempt()]) : null;
+    const limit = this.limit();
+    return active && limit !== null
+      ? JSON.stringify([active.profile_id, active.generation, this.attempt(), limit])
+      : null;
   });
   protected readonly result = computed(() => {
     const response = this.response();
@@ -38,9 +45,42 @@ export class Dashboard {
 
   constructor() {
     effect((cleanup) => {
+      const element = this.container().nativeElement;
+      const compact = window.matchMedia?.('(max-width: 48rem)');
+      let timer: ReturnType<typeof setTimeout>;
+      const measure = () => {
+        const width = element.getBoundingClientRect().width || window.innerWidth;
+        const style = getComputedStyle(element);
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        const content =
+          width -
+          (Number.parseFloat(style.paddingLeft) || 0) -
+          (Number.parseFloat(style.paddingRight) || 0);
+        const limit =
+          this.mobileDevice || (compact?.matches ?? window.innerWidth <= 768)
+            ? 3
+            : Math.min(12, Math.max(1, Math.floor((content / rem + 0.75) / 12)));
+        this.limit.set(limit);
+      };
+      const schedule = () => {
+        clearTimeout(timer);
+        timer = setTimeout(measure, 100);
+      };
+      measure();
+      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+      observer?.observe(element);
+      window.addEventListener('resize', schedule);
+      cleanup(() => {
+        clearTimeout(timer);
+        observer?.disconnect();
+        window.removeEventListener('resize', schedule);
+      });
+    });
+    effect((cleanup) => {
       const expected = this.native.activeContext();
       const key = this.key();
-      if (!expected || key === null) return;
+      const limit = this.limit();
+      if (!expected || key === null || limit === null) return;
       let active = true;
       cleanup(() => {
         active = false;
@@ -48,8 +88,9 @@ export class Dashboard {
       const publish = (data: DashboardSummary | null) => {
         if (active && this.key() === key) this.response.set({ key, data });
       };
-      void invoke<DashboardSummary>('get_dashboard', { request: { expected } }).then(publish, () =>
-        publish(null),
+      void invoke<DashboardSummary>('get_dashboard', { request: { expected, limit } }).then(
+        publish,
+        () => publish(null),
       );
     });
   }

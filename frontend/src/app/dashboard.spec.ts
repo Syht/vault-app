@@ -80,8 +80,46 @@ describe('Dashboard', () => {
     expect(fixture.nativeElement.textContent).toContain('Your library is empty');
     expect(invoke).toHaveBeenLastCalledWith(
       'get_dashboard',
-      { request: { expected: active() } },
+      { request: { expected: active(), limit: expect.any(Number) } },
       undefined,
     );
+  });
+  it('updates capacity only across layout thresholds and ignores old resize responses', async () => {
+    let width = 900;
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(() => new DOMRect(0, 0, width, 100));
+    const viewport = vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1440);
+    let finish!: (value: DashboardSummary) => void;
+    invoke.mockImplementationOnce(
+      () => new Promise<DashboardSummary>((resolve) => (finish = resolve)),
+    );
+    invoke.mockResolvedValue(summary);
+    const fixture = TestBed.createComponent(Dashboard);
+    try {
+      fixture.detectChanges();
+      expect(invoke.mock.calls[0][1].request.limit).toBe(4);
+      width = 905;
+      window.dispatchEvent(new Event('resize'));
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      fixture.detectChanges();
+      expect(invoke).toHaveBeenCalledTimes(1);
+
+      width = 1650;
+      window.dispatchEvent(new Event('resize'));
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(invoke).toHaveBeenCalledTimes(2);
+      });
+      expect(invoke.mock.calls[1][1].request.limit).toBe(8);
+      finish({ ...summary, total: 5 });
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Your library is empty');
+      });
+    } finally {
+      rect.mockRestore();
+      viewport.mockRestore();
+    }
   });
 });

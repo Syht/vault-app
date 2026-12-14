@@ -85,7 +85,7 @@ The application should therefore distinguish between information describing the 
 
 ### 2.2. Local profiles
 
-My library is the home destination when a profile is active. Creating the first profile, selecting a profile or activating the Vault logo opens My library. The Active profile area opens profile management on desktop and in the mobile menu. Catalog and My library share the device's saved grid or list preference.
+Dashboard is the home destination when a profile is active. Creating the first profile, selecting a profile or activating the Vault logo opens Dashboard. The Active profile area opens profile management on desktop and in the mobile menu. Catalog and My library share the device's saved grid or list preference.
 
 Multiple local profiles share one installation's catalog and have separate libraries. Profiles are organizational contexts, not authentication or security boundaries; they have no password or email confirmation, and users may switch freely. When no profile exists, offer creation; remember and reopen the last used profile. If it is unavailable, select the only remaining profile or offer a choice. Confirm deletion, prohibit deleting the last profile and atomically remove its personal data while preserving the shared catalog and other profiles. If the active profile is deleted, transition coherently to a remaining profile. Shared means reflect deleted ratings. See [L6.2a](l6-2a-target-architecture.md) for stale-context protection.
 

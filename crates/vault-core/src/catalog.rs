@@ -170,6 +170,8 @@ pub struct CatalogPage {
     pub total: u64,
 }
 
+pub const DASHBOARD_LIMIT: std::ops::RangeInclusive<u32> = 1..=12;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DashboardSummary {
     pub total: u64,

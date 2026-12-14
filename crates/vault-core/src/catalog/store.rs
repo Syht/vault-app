@@ -66,7 +66,11 @@ pub(crate) fn list_library(
 pub(crate) fn dashboard(
     transaction: &Transaction<'_>,
     profile: Uuid,
+    limit: u32,
 ) -> Result<DashboardSummary, CatalogError> {
+    if !super::DASHBOARD_LIMIT.contains(&limit) {
+        return Err(CatalogError::InvalidField("limit"));
+    }
     let mut by_status = [
         ConsumptionStatus::ToConsume,
         ConsumptionStatus::InProgress,
@@ -121,7 +125,7 @@ pub(crate) fn dashboard(
             release_state: None,
             genre: None,
             page: 0,
-            size: 3,
+            size: limit,
         },
         Some(profile),
         Some(ConsumptionStatus::InProgress),

@@ -22,6 +22,6 @@ The `tracking` suite writes to `.agent/screenshots/l6-7/r3/`. It captures the Ca
 
 The `covers` suite writes to `.agent/screenshots/l6-8/r3/`. It generates original JPEG landscapes in portrait, square and landscape formats and captures the catalog, library, detail and both creation forms.
 
-The `dashboard` suite writes to `.agent/screenshots/l6-9/`. It captures an empty library, a collection without in-progress works and a populated dashboard with original fixture artwork, across desktop and mobile in both themes.
+The `dashboard` suite writes to `.agent/screenshots/l6-9/r3/`. It captures an empty library, a collection without in-progress works and dashboards with two or many in-progress works and original fixture artwork, at standard desktop, wide desktop and mobile widths in both themes. It checks the number of cards, resize limits, contiguous request deduplication and exact filter links.
 
 The fixtures deliberately simulate Tauri IPC and supply demonstration data. These browser screenshots do not validate native runtime, SQLite, or actual IPC serialization. No browser binaries or screenshots belong in version control. Vitest remains the frontend unit and component test runner.

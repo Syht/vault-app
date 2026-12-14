@@ -555,12 +555,3 @@
   color: var(--muted);
   font-size: 0.83rem;
 }
-.status-pill[data-status='FINISHED'] {
-  --status-tone: #62af92;
-}
-.status-pill[data-status='IN_PROGRESS'] {
-  --status-tone: var(--accent);
-}
-.status-pill[data-status='DROPPED'] {
-  --status-tone: #c77988;
-}

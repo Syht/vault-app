@@ -112,7 +112,7 @@ enum Job {
     ),
     DeleteMedia(String, CatalogReply<()>),
     ListGenres(CatalogReply<Vec<String>>),
-    Dashboard(ProfileContext, CatalogReply<DashboardSummary>),
+    Dashboard(ProfileContext, u32, CatalogReply<DashboardSummary>),
     ListLibrary(LibraryQuery, ProfileContext, CatalogReply<CatalogPage>),
     AddToLibrary(String, ProfileContext, CatalogReply<LibraryAddResult>),
     CreateAndAddToLibrary(
@@ -176,11 +176,11 @@ impl Job {
             Self::ListGenres(reply) => {
                 let _ = reply.send(Ok(catalog::genres()));
             }
-            Self::Dashboard(expected, reply) => {
+            Self::Dashboard(expected, limit, reply) => {
                 let _ = reply.send(store.with_library_context(
                     &expected,
                     TransactionBehavior::Deferred,
-                    catalog::dashboard,
+                    |transaction, profile| catalog::dashboard(transaction, profile, limit),
                 ));
             }
             Self::ListLibrary(query, expected, reply) => {
@@ -387,8 +387,9 @@ impl Profiles {
     pub async fn dashboard(
         &self,
         expected: ProfileContext,
+        limit: u32,
     ) -> Result<DashboardSummary, CatalogError> {
-        self.catalog_request(|reply| Job::Dashboard(expected, reply))
+        self.catalog_request(|reply| Job::Dashboard(expected, limit, reply))
             .await
     }
 

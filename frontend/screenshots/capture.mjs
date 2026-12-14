@@ -17,7 +17,7 @@ const screenshotPaths = {
   library: '../.agent/screenshots/l6-6/final',
   tracking: '../.agent/screenshots/l6-7/r3',
   covers: '../.agent/screenshots/l6-8/r3',
-  dashboard: '../.agent/screenshots/l6-9',
+  dashboard: '../.agent/screenshots/l6-9/r3',
 };
 const output = resolve(frontend, screenshotPaths[suite] ?? '../.agent/screenshots/l6-5');
 const {

@@ -492,7 +492,7 @@ fn dashboard_reads_the_current_personal_and_shared_cover_references() {
     })
     .unwrap();
     let dashboard_cover = || {
-        catalog_job(&profiles, |reply| Job::Dashboard(active.clone(), reply))
+        catalog_job(&profiles, |reply| Job::Dashboard(active.clone(), 3, reply))
             .unwrap()
             .in_progress
             .into_iter()

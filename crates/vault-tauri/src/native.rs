@@ -16,25 +16,40 @@ fn parse_request<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Re
     serde_json::from_value(value).map_err(|_| IpcError::InvalidRequest)
 }
 
+fn parse_dashboard_request(
+    value: serde_json::Value,
+) -> Result<crate::contracts::GetDashboardRequest, IpcError> {
+    let request: crate::contracts::GetDashboardRequest = parse_request(value)?;
+    if !vault_core::catalog::DASHBOARD_LIMIT.contains(&request.limit) {
+        return Err(IpcError::InvalidRequest);
+    }
+    Ok(request)
+}
+
 #[cfg(test)]
 mod ipc_tests {
     use super::*;
 
     #[test]
-    fn dashboard_request_requires_a_profile_context() {
-        use crate::contracts::GetDashboardRequest;
+    fn dashboard_request_requires_a_profile_context_and_bounded_limit() {
         let expected = serde_json::json!({"profile_id": "profile", "generation": "1"});
         let valid =
-            parse_request::<GetDashboardRequest>(serde_json::json!({"expected": expected.clone()}))
+            parse_dashboard_request(serde_json::json!({"expected": expected.clone(), "limit": 12}))
                 .unwrap_or_else(|_| panic!("valid dashboard context"));
         assert_eq!(valid.expected.profile_id, "profile");
+        assert_eq!(valid.limit, 12);
         for invalid in [
             serde_json::json!({}),
-            serde_json::json!({"expected": null}),
-            serde_json::json!({"expected": expected, "profile_id": "other"}),
+            serde_json::json!({"expected": expected}),
+            serde_json::json!({"expected": null, "limit": 3}),
+            serde_json::json!({"expected": expected, "limit": 3, "profile_id": "other"}),
+            serde_json::json!({"expected": expected, "limit": 0}),
+            serde_json::json!({"expected": expected, "limit": 13}),
+            serde_json::json!({"expected": expected, "limit": -1}),
+            serde_json::json!({"expected": expected, "limit": 2.5}),
         ] {
             assert!(matches!(
-                parse_request::<GetDashboardRequest>(invalid),
+                parse_dashboard_request(invalid),
                 Err(IpcError::InvalidRequest)
             ));
         }
@@ -451,11 +466,10 @@ async fn get_dashboard(
     profiles: tauri::State<'_, Arc<Profiles>>,
     request: Option<serde_json::Value>,
 ) -> Result<crate::contracts::DashboardSummary, IpcError> {
-    let request: crate::contracts::GetDashboardRequest =
-        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let request = parse_dashboard_request(request.ok_or(IpcError::InvalidRequest)?)?;
     convert(
         profiles
-            .dashboard(request.expected.into())
+            .dashboard(request.expected.into(), request.limit)
             .await
             .map_err(map_catalog_error)?,
     )

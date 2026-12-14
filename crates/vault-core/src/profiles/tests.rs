@@ -1331,7 +1331,7 @@ fn dashboard_summarizes_only_the_active_profile_and_reuses_library_order() {
         .active
         .unwrap();
     let dashboard = |context: &ProfileContext| {
-        catalog_job(&profiles, |reply| Job::Dashboard(context.clone(), reply))
+        catalog_job(&profiles, |reply| Job::Dashboard(context.clone(), 3, reply))
     };
     let empty = dashboard(&a).unwrap();
     assert_eq!(empty.total, 0);
@@ -1356,6 +1356,16 @@ fn dashboard_summarizes_only_the_active_profile_and_reuses_library_order() {
         .unwrap();
     }
     let finished_later = create_entry(&profiles, &a, work("Actually a film", "FILM"));
+    let with_limit =
+        |limit| catalog_job(&profiles, |reply| Job::Dashboard(a.clone(), limit, reply));
+    for limit in [0, 13, u32::MAX] {
+        assert_eq!(with_limit(limit), Err(CatalogError::InvalidField("limit")));
+    }
+    assert_eq!(with_limit(1).unwrap().in_progress.len(), 1);
+    let all = with_limit(12).unwrap();
+    assert_eq!(all.in_progress.len(), 4);
+    assert_eq!(all.in_progress[3].input.title, "Zulu");
+    assert_eq!(all.total, 5);
     let ahead = dashboard(&a).unwrap();
     assert_eq!(ahead.total, 5);
     assert_eq!(
@@ -1436,5 +1446,31 @@ fn dashboard_summarizes_only_the_active_profile_and_reuses_library_order() {
     let removed = dashboard(&restored).unwrap();
     assert_eq!(removed.total, 4);
     assert_eq!(removed.in_progress[2].input.title, "Zulu");
+    for index in 0..10 {
+        let media = create_entry(
+            &profiles,
+            &restored,
+            work(&format!("Row {index:02}"), "BOOK"),
+        );
+        catalog_job(&profiles, |reply| {
+            Job::UpdateLibraryTracking(
+                media.my_tracking.unwrap().entry_id,
+                restored.clone(),
+                TrackingChange::Status {
+                    status: ConsumptionStatus::InProgress,
+                },
+                reply,
+            )
+        })
+        .unwrap();
+    }
+    let capped = catalog_job(&profiles, |reply| {
+        Job::Dashboard(restored.clone(), 12, reply)
+    })
+    .unwrap();
+    assert_eq!(capped.by_status[1].count, 13);
+    assert_eq!(capped.in_progress.len(), 12);
+    assert_eq!(capped.in_progress[0].input.title, "Beta");
+    assert_eq!(capped.in_progress[11].input.title, "Row 09");
     profiles.shutdown().unwrap();
 }

@@ -48,5 +48,5 @@ Use `-Suite covers-ipc` when the desktop cannot expose the picker to UI Automati
 Use the same isolated build procedure with the `l69` smoke identifier, the
 `.agent/l69-native-validation` root and `-Suite dashboard`. The suite checks
 the real WebView2 IPC command, zero-filled summaries, the stable first three
-works, exact progress, profile isolation, stale generations, dashboard startup
+works, valid and invalid adaptive limits, exact progress, profile isolation, stale generations, dashboard startup
 after restarting, and SQLite v6 integrity.

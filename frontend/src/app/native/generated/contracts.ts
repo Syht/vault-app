@@ -70,7 +70,7 @@ export type DashboardMediaTypeCount = { media_type: MediaType, count: number, };
 
 export type DashboardSummary = { total: number, by_status: Array<DashboardStatusCount>, by_media_type: Array<DashboardMediaTypeCount>, in_progress: Array<Media>, };
 
-export type GetDashboardRequest = { expected: ProfileContext, };
+export type GetDashboardRequest = { expected: ProfileContext, limit: number, };
 
 export type ListCatalogRequest = { query: CatalogQuery, };
 

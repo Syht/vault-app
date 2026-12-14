@@ -183,11 +183,25 @@ export function initializeFixture({ tracking = false, covers = [], dashboard = n
       if (entry.status === 'IN_PROGRESS') entry.status = 'FINISHED';
     }
   }
-  if (dashboard === 'populated')
+  if (dashboard === 'populated') {
     addMembership(works[4].id, {
       status: 'IN_PROGRESS',
       progress: { kind: 'chapter', chapter: 42 },
     });
+    addMembership(works[5].id, { status: 'DROPPED' });
+    for (let index = 0; index < 12; index++) {
+      const work = structuredClone(works[index % 3]);
+      work.id = '00000000-0000-4000-8000-' + String(index + 900).padStart(12, '0');
+      work.input.title = 'Voyage ' + String(index + 1).padStart(2, '0');
+      works.push(work);
+      const cover = covers.find(
+        (item) => item.id === works[index % 3].id && item.scope === 'shared',
+      );
+      if (cover) covers.push({ ...cover, id: work.id });
+      addMembership(work.id, { status: 'IN_PROGRESS' });
+    }
+  }
+  globalThis.dashboardRequests = [];
   const withLibrary = (work) => ({
     ...work,
     shared_cover:
@@ -250,10 +264,15 @@ export function initializeFixture({ tracking = false, covers = [], dashboard = n
             await new Promise((resolve) => setTimeout(resolve, 750));
           return structuredClone(genres);
         case 'get_dashboard': {
-          checkProfile(args.request.expected);
+          const { expected, limit } = args.request;
+          checkProfile(expected);
+          if (!Number.isInteger(limit) || limit < 1 || limit > 12) {
+            throw { code: 'invalid_request' };
+          }
+          globalThis.dashboardRequests.push(limit);
           const entries = works.filter(({ id }) => membership.has(id));
           const statuses = ['TO_CONSUME', 'IN_PROGRESS', 'FINISHED', 'DROPPED'];
-          const types = ['ANIME', 'BOOK', 'COMICS', 'MANGA', 'FILM', 'SERIES'];
+          const types = ['BOOK', 'FILM', 'SERIES', 'ANIME', 'MANGA', 'COMICS'];
           return structuredClone({
             total: entries.length,
             by_status: statuses.map((status) => ({
@@ -269,7 +288,7 @@ export function initializeFixture({ tracking = false, covers = [], dashboard = n
               .sort(
                 (a, b) => a.input.title.localeCompare(b.input.title) || a.id.localeCompare(b.id),
               )
-              .slice(0, 3)
+              .slice(0, limit)
               .map(withLibrary),
           });
         }

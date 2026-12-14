@@ -287,6 +287,7 @@ pub struct DashboardSummary {
 #[serde(deny_unknown_fields)]
 pub struct GetDashboardRequest {
     pub expected: ProfileContext,
+    pub limit: u32,
 }
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]

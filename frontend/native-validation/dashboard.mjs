@@ -19,7 +19,7 @@ export async function checkDashboardWebview({ evaluate, waitFor, phase }) {
     const check = (condition, message) => {
       if (!condition) throw new Error(message);
     };
-    const dashboard = (expected) => invoke('get_dashboard', { expected });
+    const dashboard = (expected, limit = 3) => invoke('get_dashboard', { expected, limit });
     const status = (summary, value) =>
       summary.by_status.find(({ status }) => status === value)?.count;
     const state = await invoke('get_profile_state');
@@ -70,6 +70,29 @@ export async function checkDashboardWebview({ evaluate, waitFor, phase }) {
         entry_id,
         change: { kind: 'progress', progress: { kind: 'page', page: 17 } },
       });
+    }
+    for (const limit of [null, 0, 13, 1.5, '3']) {
+      const error = await dashboard(first, limit).then(
+        () => null,
+        (reason) => reason,
+      );
+      check(error?.code === 'invalid_request', 'Invalid dashboard limit was accepted');
+    }
+    const missing = await invoke('get_dashboard', { expected: first }).then(
+      () => null,
+      (reason) => reason,
+    );
+    check(missing?.code === 'invalid_request', 'Missing dashboard limit was accepted');
+    for (const [limit, count] of [
+      [1, 1],
+      [4, 4],
+      [12, 4],
+    ]) {
+      const summary = await dashboard(first, limit);
+      check(
+        summary.total === 4 && summary.in_progress.length === count,
+        'Adaptive limit was ignored',
+      );
     }
     const populated = await dashboard(first);
     check(
