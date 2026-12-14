@@ -1,9 +1,9 @@
 # ADR 0002 — Native runtime and IPC
 
-**Status: Accepted.** The owner approved Angular, Rust, Tauri 2 and ts-rs as the target runtime and IPC approach at L6.1 closure.
+**Status:** Accepted.
 
-The prototype packages Angular 18.2.5 in Tauri 2 and keeps native commands separate from Rust persistence and rules. It uses ts-rs for DTOs and a small typed TypeScript command map. This avoids adopting a release-candidate binding generator. The map is maintained explicitly and needs joint Rust and TypeScript validation. Commands are scoped to the main WebView. File selection stays behind domain commands. No SQL, arbitrary paths or network URLs are accepted from the WebView.
+Use Angular for the interface, Tauri 2 for the native window and platform integration, and Rust for core rules and persistence. The native package owns the IPC and platform boundary, while the core package remains usable without Tauri.
 
-Manual acceptance confirmed the shared shell, local workflows and native pickers on Windows, Ubuntu WSLg and one physical Android device. Online search failed in those manual trials despite an earlier successful Windows HTTPS check. The provider port must demonstrate working external discovery across the three targets. See the [prototype evidence](../l6-1-prototype-validation.md).
+Generate TypeScript DTOs with ts-rs and keep a small typed command map. Validate both Rust serialization and TypeScript contract drift. Scope native commands to the main WebView and keep file selection and provider access behind narrow commands. WebView input never grants arbitrary paths, SQL or network URLs.
 
-At L6.2a closure, the owner approved the two-package core/native boundary, context-generation protection against stale profile operations, and one desktop instance per data directory. Bring an existing instance forward where supported. See the [approved target design](../l6-2a-target-architecture.md) for boundaries and outstanding implementation checks.
+Profile operations carry a context generation so stale work cannot affect a newly selected profile. Desktop uses one running application instance per data directory. Bringing an existing instance to the foreground is a deferred enhancement. See [technical architecture](../technical-overview.md) and the [roadmap](../roadmap.md).

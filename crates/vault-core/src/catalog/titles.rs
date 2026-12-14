@@ -2,12 +2,12 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 #[path = "unicode_age.rs"]
 mod unicode_age;
-use unicode_age::is_after_java_unicode;
+use unicode_age::is_after_unicode_15;
 
 pub(super) fn normalize_title(value: &str) -> String {
     let mut collapsed = String::new();
     let mut space = false;
-    for character in java_nfc(value).chars() {
+    for character in title_identity_nfc(value).chars() {
         if character.is_whitespace() {
             space = !collapsed.is_empty();
         } else {
@@ -23,10 +23,10 @@ pub(super) fn normalize_title(value: &str) -> String {
         for character in collapsed.chars() {
             push_lowercase(&mut lowercase, character);
         }
-        return java_nfc(&lowercase);
+        return title_identity_nfc(&lowercase);
     }
 
-    // Java's root-locale sigma rule uses word boundaries rather than case-ignorable runs.
+    // The final-sigma rule uses title word boundaries.
     let chars: Vec<_> = collapsed.chars().collect();
     let mut lowercase = String::with_capacity(collapsed.len());
     let mut start = 0;
@@ -44,16 +44,16 @@ pub(super) fn normalize_title(value: &str) -> String {
         }
         start = end;
     }
-    java_nfc(&lowercase)
+    title_identity_nfc(&lowercase)
 }
 
-// A code point unassigned in Java's Unicode 15.0 data is inert under NFC and
+// A code point introduced after Unicode 15.0 is inert under this NFC profile and
 // separates adjacent combining sequences. Keep that boundary with newer data.
-fn java_nfc(value: &str) -> String {
+fn title_identity_nfc(value: &str) -> String {
     let mut normalized = String::with_capacity(value.len());
     let mut start = 0;
     for (index, character) in value.char_indices() {
-        if is_after_java_unicode(character) {
+        if is_after_unicode_15(character) {
             normalized.extend(value[start..index].nfc());
             normalized.push(character);
             start = index + character.len_utf8();
@@ -65,7 +65,7 @@ fn java_nfc(value: &str) -> String {
 
 fn push_lowercase(output: &mut String, character: char) {
     let lowercase = character.to_lowercase();
-    if is_after_java_unicode(character) || lowercase.clone().any(is_after_java_unicode) {
+    if is_after_unicode_15(character) || lowercase.clone().any(is_after_unicode_15) {
         output.push(character);
     } else {
         output.extend(lowercase);
@@ -79,13 +79,13 @@ enum WordPart {
 }
 
 fn word_part(character: char) -> Option<WordPart> {
-    if is_after_java_unicode(character) {
+    if is_after_unicode_15(character) {
         return None;
     }
     if character.is_numeric() {
         Some(WordPart::Number)
     } else if (character.is_alphabetic() && !is_combining_mark(character)
-        || is_java_spacing_mark(character))
+        || is_title_spacing_mark(character))
         && !matches!(character, '\u{3005}' | '\u{3041}'..='\u{3094}' | '\u{3099}'..='\u{309e}'
             | '\u{30a1}'..='\u{30fe}' | '\u{4e00}'..='\u{9fa5}' | '\u{f900}'..='\u{fa2d}')
     {
@@ -95,9 +95,9 @@ fn word_part(character: char) -> Option<WordPart> {
     }
 }
 
-fn is_java_spacing_mark(character: char) -> bool {
+fn is_title_spacing_mark(character: char) -> bool {
     let value = u32::from(character);
-    JAVA_SPACING_MARKS
+    TITLE_SPACING_MARKS
         .binary_search_by(|&(start, end)| {
             if value < start {
                 std::cmp::Ordering::Greater
@@ -110,9 +110,9 @@ fn is_java_spacing_mark(character: char) -> bool {
         .is_ok()
 }
 
-// Ranges produced by Character.getType on Java 21.0.3. The root word iterator
+// The title word-boundary profile
 // treats spacing marks as letters and attaches the other combining marks.
-const JAVA_SPACING_MARKS: &[(u32, u32)] = &[
+const TITLE_SPACING_MARKS: &[(u32, u32)] = &[
     (0x903, 0x903),
     (0x93b, 0x93b),
     (0x93e, 0x940),
@@ -306,11 +306,10 @@ fn is_format(character: char) -> bool {
 }
 
 fn is_cased(character: char) -> bool {
-    if is_after_java_unicode(character) {
+    if is_after_unicode_15(character) {
         return false;
     }
-    // Differences measured over all Unicode scalars against Java 21.0.3's
-    // ConditionalSpecialCasing.isCased and Rust 1.100.1's casing predicates.
+    // Explicit casing exceptions keep final-sigma identity stable across toolchains.
     if matches!(character,
             '\u{1c5}'
             | '\u{1c8}'
@@ -361,12 +360,12 @@ fn word_end(chars: &[char], start: usize) -> usize {
     };
     let mut index = start + 1;
     while let Some(&character) = chars.get(index) {
-        // Java 21's UTF-16 boundary lookup can stop just after a surrogate pair
-        // that does not start the input. Preserve that boundary for final sigma.
+        // For final sigma, end the word after a supplementary character
+        // when it is past the first input character.
         if index > 1 && chars[index - 1].len_utf16() == 2 {
             break;
         }
-        if is_after_java_unicode(character) {
+        if is_after_unicode_15(character) {
             break;
         }
         if let Some(next) = word_part(character) {
@@ -411,8 +410,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn matches_historical_title_normalizer_oracle() {
-        // Outputs captured from the legacy TitleNormalizer running on Java 21.0.3.
+    fn matches_title_identity_fixtures() {
+        // Fixed inputs and keys guard persisted title identity.
         for (source, expected) in [
             (
                 " a\u{a0} e\u{301}\u{202f}\u{130} I \u{131}\u{a0}\u{ff26} ",

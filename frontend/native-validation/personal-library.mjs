@@ -12,7 +12,7 @@ const ownTitle = 'Native personal library book';
 function checkDatabase(databasePath) {
   const database = new DatabaseSync(databasePath, { readOnly: true });
   try {
-    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 5);
+    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 7);
     assert.equal(database.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
     assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
     assert.deepEqual(
@@ -29,7 +29,7 @@ function checkDatabase(databasePath) {
   } finally {
     database.close();
   }
-  console.log('SQLite schema v5, integrity, foreign keys and persisted tracking verified');
+  console.log('SQLite schema v7, integrity, foreign keys and persisted tracking verified');
 }
 
 async function checkWebview() {

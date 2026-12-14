@@ -15,16 +15,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
-$validationIncrement = if ($Suite -eq 'dashboard') { 'l69' } elseif ($Suite -ne 'library') { 'l68' } else { 'l67' }
-if ($Identifier -cnotmatch "^com\.syht\.vault\.$validationIncrement\.smoke\.[a-f0-9]{8}$") {
-    throw "The smoke identifier must use the $validationIncrement smoke namespace."
+if ($Identifier -cnotmatch '^com\.syht\.vault\.validation\.[a-f0-9]{8}$') {
+    throw 'The smoke identifier must use the dedicated validation namespace.'
 }
-$validationRoot = Join-Path $repositoryRoot ".agent/$validationIncrement-native-validation"
+$validationRoot = Join-Path $repositoryRoot '.agent/native-validation'
 $validationExe = (Resolve-Path -LiteralPath $Executable).Path
 $validationData = [IO.Path]::GetFullPath($DataPath)
 $validationDataParent = [IO.Path]::GetDirectoryName($validationData)
 if ($validationDataParent -ine $validationRoot -or (Test-Path -LiteralPath $validationData)) {
-    throw "The smoke data path must be a fresh direct child of .agent/$validationIncrement-native-validation."
+    throw "The smoke data path must be a fresh direct child of .agent/native-validation."
 }
 foreach ($directory in @((Join-Path $repositoryRoot '.agent'), $validationRoot)) {
     if (Test-Path -LiteralPath $directory) {

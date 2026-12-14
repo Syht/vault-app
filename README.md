@@ -1,11 +1,11 @@
-# Vault App
+# Vault
 
-Vault is a local-first application for a shared catalog of anime, books, comics, manga, movies and TV series, with separate personal libraries, progress and ratings. Core workflows must work offline; external discovery is optional.
+Vault is a local-first application for a shared catalog of anime, books, comics, manga, films and TV series. Each local profile has a separate library, progress, ratings and personal covers. Dashboard summarizes the active library.
 
-## Current state
+Search the local catalog or create entries offline. Optional discovery through Open Library, TVmaze and Wikidata provides editable previews and source attribution. A verified preview can be confirmed offline within its validity period.
 
-L6.3a retired the Lots 1–5 Java application and feasibility prototype. The `legacy-java-v0.1.0` tag preserves the historical application and tests. The reconstruction is complete through L6.12 on `main` after [PR #54](https://github.com/Syht/vault-app/pull/54). The [discovery group](docs/l6-12-joint-acceptance.md) passed acceptance on Windows, Linux/WSLg and physical Android. Angular and Rust/Tauri provide local profiles, the shared catalog, personal libraries, progress, ratings and manually selected shared and personal covers persisted in SQLite. The dashboard summarizes the active profile’s library. Open Library, TVmaze and Wikidata provide optional discovery across all six media types. Vault can confirm a verified preview offline while its snapshot remains valid.
+Vault runs on Windows, Linux and Android. See the [validation record](docs/validation.md) for the qualified environments and current acceptance status.
 
-The target retains Angular and uses Rust, Tauri 2, SQLite with rusqlite and ts-rs contracts. Local profiles share the catalog and retain separate libraries, without authentication. See the [functional overview](docs/functional-overview.md), [target architecture](docs/l6-2a-target-architecture.md), [reconstruction plan](docs/l6-2b-porting-plan.md) and [roadmap](docs/roadmap.md).
-
-The [development environment](docs/development-environment.md) describes the foundation prerequisites and commands; its Java instructions are historical. Portable exchange, backups, restoration and synchronization are outside Lot 6. No experimental Java database migration is planned. The preproduction native schema is SQLite v7, including external references and field attribution. Existing databases with incompatible versions or fingerprints are reported and preserved.
+- [Product behavior](docs/functional-overview.md) and [external providers](docs/external-providers.md)
+- [Technical architecture](docs/technical-overview.md) and [development setup](docs/development-environment.md)
+- [Roadmap](docs/roadmap.md) and [architecture decisions](docs/adr/0001-local-first-product-direction.md)
