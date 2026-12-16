@@ -112,6 +112,15 @@ Apply grammatical agreement in context. Validate both languages across Windows, 
 
 ## Settings and visual design
 
+### L7.3 follow-up from L7.2 acceptance
+
+- Use Create / Créer for the button that creates a title, including creation from an external provider. Keep the other action distinctions in the approved glossary.
+- Diagnose the disappearance of the profile button and Settings gear in the desktop sidebar during title creation. Restore access while preserving drafts and safe profile context changes.
+- Move the profile avatar left so its horizontal center aligns with the Settings gear. Limit the gear's interactive and highlighted area to approximately 44 × 44 px.
+- Remove the mobile sidebar close icon and retain the other closing mechanisms.
+- Move the quick theme toggle closer to the right edge of the sidebar on desktop and mobile.
+- Widen the desktop sidebar to approximately 260 px and retain the current mobile width. Confirm both indicative dimensions during L7.3 visual review.
+
 Provide populated sections only. General holds language, Appearance holds mode, palette and preview, External providers and Data arrive with their features, and About requires useful content. Light / Clair, Dark / Sombre and System / Système are independent of palette. New installations follow live system appearance and retain explicit existing preferences. Install-wide mode and palette apply immediately and persist offline. Reset appearance to Indigo and System alone. Quick toggle selects the opposite of effective brightness and keeps the palette. Return to System in Settings. Preserve grid/list preference and never recolor cover images.
 
 Approved palettes, English / French, are Indigo / Indigo (default), Ocean / Océan, Forest / Forêt, Amber / Ambre, Graphite / Graphite, Lagoon / Lagon, Terracotta / Terracotta, Garnet / Grenat, Dusty rose / Rose poudré and Plum / Prune. All twenty light/dark combinations need visual review on representative desktop and mobile screens in both languages. Exact colors and interaction states require visual approval. Keep component layout and interactions, preserve semantic colors and do not rely on color alone. No custom color picker.

@@ -102,6 +102,8 @@ Windows acceptance uses separate first-launch and populated scenarios with separ
 
 ## L7.2.3 localization finalization
 
+The owner passed 6 of 6 targeted manual checks for L7.2.3. The 10 of 10 L7.2.2 checks remain valid, for a cumulative 16 of 16. L7.2 is functionally accepted and awaits integration. The owner reported a startup error with the prefilled Windows executable. That artifact variant is retired. Future owner acceptance artifacts follow the [repository guidelines](../AGENTS.md#owner-manual-acceptance-artifacts).
+
 Run the Angular tests, lint and production build on Windows and Ubuntu/WSL. Use the internationalization screenshot suite with simulated IPC to validate the mobile Settings entry, profile layout, language switching, draft retention and Android-style history. Capture the settings control and profile row on desktop and mobile in both themes, plus representative French creation and import forms.
 
 Keep the L7.2.2 manual results for the previously accepted workflows. Use isolated Windows first-launch and populated candidates and a signed ARM64 Android candidate for the final changes. Verify that all three package the same frontend build. Linux coverage is automated for this delivery.
