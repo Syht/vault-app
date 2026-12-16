@@ -1,49 +1,49 @@
-name: Foundation validation
+name: Foundation pull request validation
 
 on:
-  push:
   pull_request:
+    branches: [main]
+
+concurrency:
+  group: foundation-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  validate:
-    name: Foundation (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-    runs-on: ${{ matrix.os }}
+  foundation:
+    uses: ./.github/workflows/foundation.yml
+
+  pr_gate:
+    name: Foundation PR gate
+    needs: foundation
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26.15.0
-      - name: Install npm
-        run: npm install --global npm@12.2.3
-      - name: Install Linux native dependencies
-        if: runner.os == 'Linux'
+      - name: Reject cancelled validation
+        if: cancelled()
+        run: exit 1
+      - name: Require successful validation
+        if: ${{ !cancelled() }}
+        env:
+          FOUNDATION_RESULT: ${{ needs.foundation.result }}
+          DOCS_ONLY: ${{ needs.foundation.outputs.docs_only }}
+          DOCS_VALIDATED: ${{ needs.foundation.outputs.docs_validated }}
+          UBUNTU_PASSED: ${{ needs.foundation.outputs.ubuntu_passed }}
+          WINDOWS_PASSED: ${{ needs.foundation.outputs.windows_passed }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - name: Install frontend dependencies
-        run: npm --prefix frontend ci
-      - name: Frontend build
-        run: npm --prefix frontend run build
-      - name: Rust formatting
-        run: cargo fmt --all -- --check
-      - name: Rust lint
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - name: Rust tests
-        run: cargo test --locked --workspace
-      - name: Generated contracts
-        run: cargo run --locked -p vault-tauri --no-default-features --bin export-contracts -- --check
-      - name: Frontend lint
-        run: npm --prefix frontend run lint
-      - name: Frontend formatting
-        run: npm --prefix frontend run format:check
-      - name: Frontend tests
-        run: npm --prefix frontend run test -- --watch=false
-      - name: Native build
-        run: npm --prefix frontend run tauri -- build --no-bundle -- --locked
+          if [[ "$FOUNDATION_RESULT" == "success" ]]; then
+            if [[ "$DOCS_ONLY" == "true" && "$DOCS_VALIDATED" == "true" &&
+                  -z "$UBUNTU_PASSED" && -z "$WINDOWS_PASSED" ]]; then
+              echo "Documentation validation passed."
+              exit 0
+            fi
+            if [[ -z "$DOCS_ONLY" && -z "$DOCS_VALIDATED" &&
+                  "$UBUNTU_PASSED" == "true" && "$WINDOWS_PASSED" == "true" ]]; then
+              echo "Full validation passed on Ubuntu and Windows."
+              exit 0
+            fi
+          fi
+          echo "::error::Foundation validation did not complete successfully."
+          exit 1

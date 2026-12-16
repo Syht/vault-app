@@ -22,7 +22,7 @@ On Android, set JAVA_HOME, ANDROID_HOME and NDK_HOME for the build shell. Use a 
 
 ## Checks
 
-Build the frontend before native-feature Cargo commands so Tauri can embed the assets. The Windows and Ubuntu CI matrix runs the checks below and native desktop builds.
+Build the frontend before native-feature Cargo commands so Tauri can embed the assets. The commands below are the local checks. The full Windows and Ubuntu CI matrix runs the same validations and builds the frontend once through the native Tauri build hook before native-feature Cargo commands.
 
 ```text
 npm --prefix frontend run build
@@ -36,3 +36,13 @@ npm --prefix frontend run test -- --watch=false
 ```
 
 Regenerate IPC contracts using the export command without `-- --check`. When changing a command, verify the handler, app manifest, capability and runtime JSON in a packaged WebView. See the [validation guide](validation.md).
+
+## Foundation CI
+
+The [PR entry point](../.github/workflows/ci.yml) and the [main and manual entry point](../.github/workflows/foundation-main.yml) share the [Foundation checks](../.github/workflows/foundation.yml). A newer run cancels an older run of the same PR. Post-integration and manual executions do not share that cancellation group.
+
+For a PR, classify the tested merge result against its base using the event commit IDs. For a push, inspect the entire before-to-after range. The comparison base supplies the classification script. A base predating the script gets full validation. Only its exact documentation allowlist can select the lightweight path and its Git whitespace check. Mixed changes and uncertain comparisons fall back to the full Windows and Ubuntu matrix. Manual dispatch always runs the full matrix. Successful PR validation requires either a verified documentation-only diff that passes the whitespace check or successful completion on both platforms. The stable check is named **Foundation PR gate** and applies to PRs.
+
+The full matrix keeps locked Cargo builds and npm installs from the frontend lockfile. The npm cache stores downloads and keys on that lockfile. Rust caching uses the pinned Rust Cache action with OS, architecture, toolchain and dependency isolation. Rust cache writes are limited to successful full runs on main. Inspect job summaries, restore logs and post-job save logs on normal runs for exact and fallback hits, misses, archive size, and transfer or cleanup time. Compare similar runs separately by OS and cache state before making claims about net savings.
+
+After a regular PR has successfully published **Foundation PR gate** on GitHub Actions, a repository administrator can open **Settings → Rules → Rulesets → Protection de main**, edit **Require status checks to pass** and add **Foundation PR gate** from GitHub Actions. Remove any older individual Foundation checks from that requirement, keep the other rules and save. Verify that the PR shows the gate as required and that the individual jobs remain visible in the workflow results.
