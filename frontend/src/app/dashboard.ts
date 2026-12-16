@@ -3,9 +3,12 @@ import { Component, ElementRef, computed, effect, inject, signal, viewChild } fr
 import { RouterLink } from '@angular/router';
 import { invoke } from '@tauri-apps/api/core';
 import { MediaPortrait } from './catalog/media-portrait';
+import { mediaLabel } from './catalog/media-display';
 import { RatingSummary } from './catalog/rating-summary';
-import { consumptionLabels, progressLabel } from './catalog/tracking-display';
-import type { DashboardSummary, MediaType } from './native/generated/contracts';
+import { consumptionLabel, progressLabel } from './catalog/tracking-display';
+import { formatNumber } from './i18n/formats';
+import { I18n } from './i18n/i18n';
+import type { DashboardSummary } from './native/generated/contracts';
 import { NativeClient } from './native/native-client';
 
 @Component({
@@ -32,16 +35,11 @@ export class Dashboard {
     const response = this.response();
     return response?.key === this.key() ? response : null;
   });
-  protected readonly consumptionLabels = consumptionLabels;
+  protected readonly i18n = inject(I18n);
+  protected readonly consumptionLabel = consumptionLabel;
   protected readonly progressLabel = progressLabel;
-  protected readonly types: Record<MediaType, string> = {
-    ANIME: 'Anime',
-    BOOK: 'Book',
-    COMICS: 'Comics',
-    MANGA: 'Manga',
-    FILM: 'Film',
-    SERIES: 'Series',
-  };
+  protected readonly mediaLabel = mediaLabel;
+  protected readonly formatNumber = formatNumber;
 
   constructor() {
     effect((cleanup) => {

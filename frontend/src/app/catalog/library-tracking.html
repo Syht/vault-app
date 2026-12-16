@@ -1,9 +1,9 @@
 <section class="tracking" aria-labelledby="tracking-title">
-  <h2 id="tracking-title">My tracking</h2>
+  <h2 id="tracking-title">{{ i18n.t('tracking.title') }}</h2>
   <div class="tracking-columns">
     <div class="tracking-position">
       <div class="tracking-field">
-        <label for="tracking-status">Consumption status</label>
+        <label for="tracking-status">{{ i18n.t('tracking.status') }}</label>
         <select
           #status
           id="tracking-status"
@@ -12,25 +12,25 @@
         >
           @for (value of statuses; track value) {
             <option [value]="value" [selected]="tracking().status === value">
-              {{ labels[value] }}
+              {{ consumptionLabel(i18n, value, mediaType()) }}
             </option>
           }
         </select>
         @if (errors().status; as error) {
-          <p role="alert">{{ error }}</p>
+          <p role="alert">{{ i18n.t(error) }}</p>
         }
       </div>
       @if (units.length) {
         <fieldset [disabled]="unavailable()" [attr.aria-busy]="pendingProgress() > 0">
-          <legend>Progress</legend>
+          <legend>{{ i18n.t('tracking.progress') }}</legend>
           <div class="progress-fields">
             @for (unit of units; track unit) {
-              <label [for]="'tracking-' + unit">{{ title(unit) }}</label>
+              <label [for]="'tracking-' + unit">{{ unitLabel(unit) }}</label>
               <div class="stepper">
                 <button
                   type="button"
                   class="secondary icon-button"
-                  [attr.aria-label]="'Decrease ' + unit"
+                  [attr.aria-label]="stepLabel('decrease', unit)"
                   data-progress-action
                   (click)="step(unit, -1)"
                 >
@@ -56,7 +56,7 @@
                 <button
                   type="button"
                   class="secondary icon-button"
-                  [attr.aria-label]="'Increase ' + unit"
+                  [attr.aria-label]="stepLabel('increase', unit)"
                   data-progress-action
                   (click)="step(unit, 1)"
                 >
@@ -67,11 +67,11 @@
           </div>
           @if (invalidField()) {
             <p id="tracking-progress-invalid" role="alert">
-              Enter a whole number from 1 to 2,147,483,647.
+              {{ i18n.t('tracking.positionError', { count: maxPosition }) }}
             </p>
           }
           @if (errors().progress; as error) {
-            <p role="alert">{{ error }}</p>
+            <p role="alert">{{ i18n.t(error) }}</p>
             @if (!clearFailed()) {
               <button
                 type="button"
@@ -79,13 +79,13 @@
                 data-progress-action
                 (click)="flushProgress()"
               >
-                Retry progress
+                {{ i18n.t('tracking.retryProgress') }}
               </button>
             }
           }
           <div class="tracking-actions">
             <button type="button" class="secondary" data-progress-action (click)="clearProgress()">
-              Clear progress
+              {{ i18n.t('tracking.clearProgress') }}
             </button>
           </div>
         </fieldset>
@@ -93,10 +93,8 @@
     </div>
     <div class="tracking-rating">
       <div class="rating-heading">
-        <h3>My rating</h3>
-        <span>{{
-          displayedRating === null ? 'Not rated' : ratingLabel(displayedRating) + ' / 10'
-        }}</span>
+        <h3>{{ i18n.t('tracking.myRating') }}</h3>
+        <span>{{ ratingLabel() }}</span>
       </div>
       <app-star-rating
         [rating]="displayedRating"
@@ -109,12 +107,16 @@
         [disabled]="displayedRating === null || unavailable()"
         (click)="changeRating(null)"
       >
-        Clear rating
+        {{ i18n.t('tracking.clearRating') }}
       </button>
       @if (errors().rating; as error) {
-        <p role="alert">{{ error }}</p>
+        <p role="alert">{{ i18n.t(error) }}</p>
       }
     </div>
   </div>
-  <p class="visually-hidden" role="status">{{ message() }}</p>
+  <p class="visually-hidden" role="status">
+    @if (message(); as key) {
+      {{ i18n.t(key) }}
+    }
+  </p>
 </section>

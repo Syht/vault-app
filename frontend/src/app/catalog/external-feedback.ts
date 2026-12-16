@@ -1,48 +1,67 @@
-export function discoveryError(error: unknown, provider = 'Open Library'): string {
-  if (!error || typeof error !== 'object' || !('code' in error)) return '';
-  switch (error.code) {
+import type { I18n } from '../i18n/i18n';
+import { ipcErrorCode } from '../i18n/ipc-error';
+
+type ExternalFeedback = (i18n: I18n) => string;
+
+export function discoveryFeedback(
+  error: unknown,
+  provider = 'Open Library',
+): ExternalFeedback | null {
+  switch (ipcErrorCode(error)) {
     case 'external_preview_unavailable':
-      return 'This preview is no longer available. Refresh it to continue. Your edits have been kept.';
+      return (i18n) => i18n.t('discovery.error.previewUnavailable');
     case 'external_preview_in_use':
-      return 'This preview is already being confirmed. Try again shortly.';
+      return (i18n) => i18n.t('discovery.error.previewInUse');
     case 'external_network': {
+      if (!error || typeof error !== 'object') return null;
       const delay = 'retry_after_ms' in error ? error.retry_after_ms : null;
-      const retry =
-        typeof delay === 'number' && delay > 0
-          ? ` Try again in ${Math.ceil(delay / 1000)} seconds.`
-          : ' Try again shortly.';
+      const count =
+        typeof delay === 'number' && Number.isFinite(delay) && delay > 0
+          ? Math.ceil(delay / 1000)
+          : null;
       switch ('category' in error ? error.category : null) {
         case 'connection_failed':
-          return `Could not connect to ${provider}. Check your connection and try again.`;
+          return (i18n) => i18n.t('discovery.error.connection', { provider });
         case 'timed_out':
-          return `${provider} took too long to respond. Try again.`;
+          return (i18n) => i18n.t('discovery.error.timeout', { provider });
         case 'rate_limited':
-          return `${provider} has limited requests.${retry}`;
+          return (i18n) =>
+            count === null
+              ? i18n.t('discovery.error.rateLimit', { provider })
+              : i18n.t('discovery.error.rateLimitDelay', { provider, count });
         case 'busy':
-          return `Another ${provider} request is in progress. Try again shortly.`;
+          return (i18n) => i18n.t('discovery.error.busy', { provider });
         case 'invalid_response':
-          return `${provider} returned data Vault could not read. Try another result or create the work manually.`;
+          return (i18n) => i18n.t('discovery.error.invalidResponse', { provider });
         default:
-          return `${provider} is temporarily unavailable.${retry}`;
+          return (i18n) =>
+            count === null
+              ? i18n.t('discovery.error.unavailable', { provider })
+              : i18n.t('discovery.error.unavailableDelay', { provider, count });
       }
     }
     case 'external_unconfigured':
-      return `${provider} is unavailable in this build because its public contact is missing.`;
+      return (i18n) => i18n.t('discovery.error.unconfigured', { provider });
     case 'external_not_found':
-      return provider === 'Open Library'
-        ? 'Open Library no longer lists this work or edition. Search again or create it manually.'
-        : `${provider} no longer lists this series. Search again or create it manually.`;
+      return (i18n) =>
+        provider === 'Open Library'
+          ? i18n.t('discovery.error.bookNotFound')
+          : i18n.t('discovery.error.notFound', { provider });
     case 'external_invalid_edition':
-      return 'Enter a valid Open Library edition ID for this work, or preview the work alone.';
+      return (i18n) => i18n.t('discovery.error.edition');
     case 'external_rights_unavailable':
-      return 'Vault could not verify the reuse terms for this result. Choose another result or create the work manually.';
+      return (i18n) => i18n.t('discovery.error.rights');
     case 'external_reference_conflict':
-      return `This ${provider} reference and the work details match different catalog entries. Review the catalog or change the work details.`;
+      return (i18n) => i18n.t('discovery.error.conflict', { provider });
     case 'external_unsupported_type':
-      return 'Online search is available for books and series.';
+      return (i18n) => i18n.t('discovery.error.unsupported');
     case 'stale_context':
-      return 'The active profile changed. Start the search again for the current profile.';
+      return (i18n) => i18n.t('discovery.error.stale');
     default:
-      return '';
+      return null;
   }
+}
+
+export function discoveryError(i18n: I18n, error: unknown, provider?: string): string {
+  return discoveryFeedback(error, provider)?.(i18n) ?? '';
 }

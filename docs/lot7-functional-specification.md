@@ -88,6 +88,17 @@ L7.2 applies these corrections to the **existing** English and French UI. Later 
 
 Omit the generic entity term where context suffices. Personal Status / Statut uses Planned / À découvrir for TO_CONSUME in mixed views, Plan to read / À lire for reading media, Plan to watch / À voir for viewing media. IN_PROGRESS is In progress / En cours, FINISHED is Completed / Terminé and DROPPED is Dropped / Abandonné.
 
+Use the same action labels in the catalog and personal library, and apply them to new interfaces.
+
+| Action | English | French |
+| --- | --- | --- |
+| Submit manual creation | Create | Créer |
+| Confirm external import | Confirm | Confirmer |
+| Save changes to a title | Save | Enregistrer |
+| Add an existing title to the library | Add | Ajouter |
+| Cancel | Cancel | Annuler |
+| Delete | Delete | Supprimer |
+
 | Code | Standalone written | Serialized written | Film | TV and anime |
 | --- | --- | --- | --- | --- |
 | Field | Publication status / Statut de publication | Publication status / Statut de publication | Release status / Statut de sortie | Airing status / Statut de diffusion |
@@ -100,6 +111,15 @@ Omit the generic entity term where context suffices. Personal Status / Statut us
 Apply grammatical agreement in context. Validate both languages across Windows, Linux/WSLg and Android, including mobile overflow and offline mid-edit switching. Translation mechanism, catalogs and localization of IPC errors remain technical decisions.
 
 ## Settings and visual design
+
+### L7.3 follow-up from L7.2 acceptance
+
+- Use Create / Créer for the button that creates a title, including creation from an external provider. Keep the other action distinctions in the approved glossary.
+- Diagnose the disappearance of the profile button and Settings gear in the desktop sidebar during title creation. Restore access while preserving drafts and safe profile context changes.
+- Move the profile avatar left so its horizontal center aligns with the Settings gear. Limit the gear's interactive and highlighted area to approximately 44 × 44 px.
+- Remove the mobile sidebar close icon and retain the other closing mechanisms.
+- Move the quick theme toggle closer to the right edge of the sidebar on desktop and mobile.
+- Widen the desktop sidebar to approximately 260 px and retain the current mobile width. Confirm both indicative dimensions during L7.3 visual review.
 
 Provide populated sections only. General holds language, Appearance holds mode, palette and preview, External providers and Data arrive with their features, and About requires useful content. Light / Clair, Dark / Sombre and System / Système are independent of palette. New installations follow live system appearance and retain explicit existing preferences. Install-wide mode and palette apply immediately and persist offline. Reset appearance to Indigo and System alone. Quick toggle selects the opposite of effective brightness and keeps the palette. Return to System in Settings. Preserve grid/list preference and never recolor cover images.
 
@@ -124,6 +144,10 @@ L7.1 starts with a separate historical diagnostic, using only already completed 
 L7.10 qualifies the integrated application without a public beta. Validate native Windows, Linux/WSLg and Android workflows, both languages, offline operation, integration boundaries, portability and representative appearance. Preserve preproduction schema version and fingerprint checks. Incompatible development databases may be consciously recreated. Consolidation of SQLite schema version 1 belongs to future preproduction release preparation, with immutable ordered migrations only after the first production delivery.
 
 ## Implementation gaps and decisions
+
+L7.5 adds a Genre filter to the personal library. Reuse the catalog filter behavior and allow it to combine with existing library filters on desktop and mobile.
+
+L7.6 removes the Confirm destination panel from the external import preview for both catalog and library entry points. Remove Continue manually after verifying how it affects import and provenance. The current action clears the verified review and keeps the prefilled draft for manual creation. Preserve verified confirmation, destination checks and provenance recording for external imports. Apply the shared action glossary to the new interfaces.
 
 | Delivered baseline | Required change or decision |
 | --- | --- |

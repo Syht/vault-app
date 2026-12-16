@@ -10,6 +10,7 @@ import { captureDashboard } from './dashboard.mjs';
 import { captureCovers } from './covers.mjs';
 import { captureTracking } from './tracking.mjs';
 import { captureDiscovery } from './discovery.mjs';
+import { captureInternationalization } from './internationalization.mjs';
 
 const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const assets = resolve(frontend, process.env.VAULT_SCREENSHOT_ASSETS ?? 'dist/vault-app/browser');
@@ -20,6 +21,7 @@ const screenshotPaths = {
   covers: '../.agent/screenshots/covers',
   dashboard: '../.agent/screenshots/dashboard',
   discovery: '../.agent/screenshots/discovery',
+  internationalization: '../.agent/screenshots/l723',
 };
 const output = resolve(
   frontend,
@@ -50,10 +52,11 @@ if (
     'covers',
     'dashboard',
     'discovery',
+    'internationalization',
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard or discovery',
+    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery or internationalization',
   );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -101,7 +104,9 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'discovery') {
+  if (suite === 'internationalization') {
+    await captureInternationalization(browser, base, output);
+  } else if (suite === 'discovery') {
     await captureDiscovery(browser, base, output);
   } else if (suite === 'dashboard') {
     await captureDashboard(browser, base, output);
@@ -196,10 +201,10 @@ try {
           await page.waitForURL(base + 'library/new');
           await page.goto(base + 'library/new');
           await page.getByRole('button', { name: 'Create manually' }).click();
-          await page.getByRole('heading', { name: 'Create and add a work' }).waitFor();
+          await page.getByRole('heading', { name: 'Create and add a title' }).waitFor();
           await capture('library-create');
           await page.locator('.catalog-form').getByLabel('Title').fill('New library book');
-          await page.getByRole('button', { name: 'Create and add', exact: true }).click();
+          await page.getByRole('button', { name: 'Create', exact: true }).click();
           await page.getByText('Work created and added to your library.').waitFor();
           await page.getByRole('link', { name: /Back to my library/ }).click();
           await page.getByRole('link').filter({ hasText: 'New library book' }).waitFor();
@@ -213,7 +218,7 @@ try {
           await page.locator('.catalog-form').getByLabel('Title').fill('New catalog book');
           await page.getByRole('button', { name: 'Save work' }).click();
           await page.getByRole('heading', { name: 'New catalog book' }).waitFor();
-          await page.getByRole('button', { name: 'Add to my library', exact: true }).waitFor();
+          await page.getByRole('button', { name: 'Add', exact: true }).waitFor();
 
           await page.goto(base + 'catalog');
           await listResults.locator('.catalog-card').first().waitFor();

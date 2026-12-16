@@ -3,32 +3,40 @@
     <p role="alert" class="notice" [class.list-message]="view === 'list'">{{ error() }}</p>
   }
   @if (view === 'list') {
-    <p role="status" class="visually-hidden">{{ quickFeedback() }}</p>
+    <p role="status" class="visually-hidden">
+      @if (quickFeedback(); as message) {
+        {{ i18n.t(message) }}
+      }
+    </p>
     <div class="catalog-heading">
-      <h1>{{ library ? 'My library' : 'Catalog' }}</h1>
+      <h1>{{ library ? i18n.t('catalog.myLibrary') : i18n.t('catalog.catalog') }}</h1>
       <a
         class="primary catalog-button"
         [routerLink]="library ? '/library/new' : '/catalog/new'"
         queryParamsHandling="preserve"
       >
         <span aria-hidden="true" class="plus">+</span>
-        {{ library ? 'Add a work' : 'New work' }}
+        {{ library ? i18n.t('catalog.addAWork') : i18n.t('catalog.newWork') }}
       </a>
     </div>
     <section
       class="catalog-filters"
       [class.library-filters]="library"
-      [attr.aria-label]="library ? 'Library filters' : 'Catalog filters'"
+      [attr.aria-label]="
+        library ? i18n.t('catalog.libraryFilters') : i18n.t('catalog.catalogFilters')
+      "
     >
       <label class="search-field">
-        <span class="visually-hidden">Search works</span>
+        <span class="visually-hidden">{{ i18n.t('catalog.searchWorks') }}</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
           <circle cx="10.5" cy="10.5" r="5.5" />
           <path d="m15 15 4 4" />
         </svg>
         <input
           type="search"
-          [placeholder]="library ? 'Search my library…' : 'Search works…'"
+          [placeholder]="
+            library ? i18n.t('catalog.searchMyLibrary') : i18n.t('catalog.searchWorksShort')
+          "
           [value]="searchText()"
           (input)="searchTitle($any($event.target).value)"
         />
@@ -43,19 +51,21 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
           <path d="M4 6h16M4 12h16M4 18h16M9 3v6m6 0v6m-6 0v6" />
         </svg>
-        Filters
+        {{ i18n.t('catalog.filters') }}
         @if (filterCount) {
-          <span class="filter-count">{{ filterCount }}</span>
+          <span class="filter-count">{{ number(filterCount) }}</span>
         }
       </button>
       <div id="secondary-filters" class="secondary-filters" [class.expanded]="filtersOpen">
         <label>
-          Type
+          {{ i18n.t('catalog.type') }}
           <select
             [value]="query.media_type ?? ''"
             (change)="setQuery('media_type', $any($event.target).value)"
           >
-            <option value="" [selected]="!query.media_type">All types</option>
+            <option value="" [selected]="!query.media_type">
+              {{ i18n.t('catalog.allTypes') }}
+            </option>
             @for (t of types; track t) {
               <option [value]="t" [selected]="query.media_type === t">{{ label(t) }}</option>
             }
@@ -63,25 +73,29 @@
         </label>
         @if (!library) {
           <label>
-            Publication status
+            {{ stateField(query.media_type) }}
             <select
               [value]="query.release_state ?? ''"
               (change)="setQuery('release_state', $any($event.target).value)"
             >
-              <option value="" [selected]="!query.release_state">All statuses</option>
+              <option value="" [selected]="!query.release_state">
+                {{ i18n.t('catalog.allStatuses') }}
+              </option>
               @for (s of states; track s) {
-                <option [value]="s" [selected]="query.release_state === s">{{ label(s) }}</option>
+                <option [value]="s" [selected]="query.release_state === s">
+                  {{ stateLabel(s, query.media_type) }}
+                </option>
               }
             </select>
           </label>
           <label class="genre-filter">
-            Genre
+            {{ i18n.t('catalog.genre') }}
             <select
-              aria-label="Genre filter"
+              [attr.aria-label]="i18n.t('catalog.genreFilter')"
               [value]="query.genre ?? ''"
               (change)="setQuery('genre', $any($event.target).value)"
             >
-              <option value="" [selected]="!query.genre">All genres</option>
+              <option value="" [selected]="!query.genre">{{ i18n.t('catalog.allGenres') }}</option>
               @for (g of genres(); track g) {
                 <option [value]="g" [selected]="query.genre === g">{{ label(g) }}</option>
               }
@@ -89,15 +103,17 @@
           </label>
         } @else {
           <label>
-            Consumption status
+            {{ i18n.t('catalog.consumptionStatus') }}
             <select
               [value]="query.status ?? ''"
               (change)="setQuery('status', $any($event.target).value)"
             >
-              <option value="" [selected]="!query.status">All statuses</option>
+              <option value="" [selected]="!query.status">
+                {{ i18n.t('catalog.allStatuses') }}
+              </option>
               @for (status of consumptionStatuses; track status) {
                 <option [value]="status" [selected]="query.status === status">
-                  {{ consumptionLabels[status] }}
+                  {{ statusLabel(status) }}
                 </option>
               }
             </select>
@@ -109,24 +125,24 @@
           [disabled]="!filterCount"
           (click)="clearFilters()"
         >
-          Clear filters
+          {{ i18n.t('catalog.clearFilters') }}
         </button>
       </div>
     </section>
     <div class="catalog-toolbar">
       <span class="catalog-count">
         @if (results(); as page) {
-          {{ page.total }} {{ page.total === 1 ? 'work' : 'works' }}
+          {{ i18n.t('catalog.count', { count: page.total }) }}
         }
       </span>
-      <div class="view-picker" role="group" aria-label="Catalog layout">
+      <div class="view-picker" role="group" [attr.aria-label]="i18n.t('catalog.catalogLayout')">
         <button
           type="button"
           class="icon-button"
           (click)="setGrid(true)"
           [attr.aria-pressed]="grid"
-          aria-label="Grid view"
-          title="Grid view"
+          [attr.aria-label]="i18n.t('catalog.gridView')"
+          [title]="i18n.t('catalog.gridView')"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
             <rect x="3" y="3" width="7" height="7" rx="1" />
@@ -140,8 +156,8 @@
           class="icon-button"
           (click)="setGrid(false)"
           [attr.aria-pressed]="!grid"
-          aria-label="List view"
-          title="List view"
+          [attr.aria-label]="i18n.t('catalog.listView')"
+          [title]="i18n.t('catalog.listView')"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M8 5h13M8 12h13M8 19h13" />
@@ -157,12 +173,16 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
               <path d="M4 4h4v16H4zm5 0h4v16H9zm5 1 4-1 4 15-4 1z" />
             </svg>
-            <h2 id="library-empty-heading">Your library is empty.</h2>
-            <p>Create a work or add an existing one from Catalog.</p>
-            <a class="primary" routerLink="/library/new">Add your first work</a>
+            <h2 id="library-empty-heading">{{ i18n.t('catalog.yourLibraryIsEmpty') }}</h2>
+            <p>{{ i18n.t('catalog.createAWorkOrAddAnExistingOneFromCatalog') }}</p>
+            <a class="primary" routerLink="/library/new">{{
+              i18n.t('catalog.addYourFirstWork')
+            }}</a>
           </section>
         } @else {
-          <p class="catalog-empty">No works found. Try changing your search or filters.</p>
+          <p class="catalog-empty">
+            {{ i18n.t('catalog.noWorksFoundTryChangingYourSearchOrFilters') }}
+          </p>
         }
       }
       <ul class="catalog-results" [class.grid]="grid" [class.quick-actions]="!library">
@@ -190,7 +210,7 @@
                 <div class="card-state">
                   @if (library && item.my_tracking; as tracking) {
                     <span class="status-pill" [attr.data-status]="tracking.status">{{
-                      consumptionLabels[tracking.status]
+                      statusLabel(tracking.status, item.input.details.media_type)
                     }}</span>
                     @if (tracking.progress; as progress) {
                       <span class="tracking-summary">{{ progressLabel(progress) }}</span>
@@ -200,7 +220,7 @@
                     }
                   } @else {
                     <span class="status-pill" [attr.data-status]="item.input.release_state">{{
-                      label(item.input.release_state)
+                      stateLabel(item.input.release_state, item.input.details.media_type)
                     }}</span>
                     @if (!library && item.average_rating_hundredths; as average) {
                       <app-rating-summary kind="shared" [value]="average" />
@@ -212,7 +232,7 @@
                         <circle cx="12" cy="12" r="9" />
                         <path d="m8 12 3 3 5-6" />
                       </svg>
-                      In my library
+                      {{ i18n.t('catalog.inMyLibrary') }}
                     </span>
                   }
                 </div>
@@ -233,8 +253,8 @@
               <button
                 type="button"
                 class="icon-button quick-add"
-                [attr.aria-label]="'Add ' + item.input.title + ' to my library'"
-                title="Add to my library"
+                [attr.aria-label]="i18n.t('catalog.addNamed', { name: item.input.title })"
+                [title]="i18n.t('catalog.addToMyLibrary')"
                 [disabled]="pendingAdds().has(item.id)"
                 (click)="quickAdd(item)"
               >
@@ -249,7 +269,7 @@
         }
       </ul>
       @if (pageCount > 1) {
-        <nav class="pagination" aria-label="Result pages">
+        <nav class="pagination" [attr.aria-label]="i18n.t('catalog.resultPages')">
           <span>
             @if (query.page > 0) {
               <button
@@ -258,11 +278,13 @@
                 [disabled]="loading()"
                 (click)="changePage(-1)"
               >
-                Previous
+                {{ i18n.t('catalog.previous') }}
               </button>
             }
           </span>
-          <span aria-live="polite">Page {{ query.page + 1 }} of {{ pageCount }}</span>
+          <span aria-live="polite">{{
+            i18n.t('catalog.page', { page: number(query.page + 1), total: number(pageCount) })
+          }}</span>
           <span>
             @if (query.page + 1 < pageCount) {
               <button
@@ -271,7 +293,7 @@
                 [disabled]="loading()"
                 (click)="changePage(1)"
               >
-                Next
+                {{ i18n.t('catalog.next') }}
               </button>
             }
           </span>
@@ -280,7 +302,7 @@
     }
   } @else if (view === 'detail') {
     <a [routerLink]="listPath" queryParamsHandling="preserve" class="back-link"
-      >← {{ library ? 'Back to my library' : 'Back to catalog' }}</a
+      >← {{ library ? i18n.t('catalog.backToMyLibrary') : i18n.t('catalog.backToCatalog') }}</a
     >
     @if (media(); as item) {
       @let info = item.input;
@@ -316,7 +338,7 @@
             <h1>{{ info.title }}</h1>
             <p>
               <span class="status-pill" [attr.data-status]="info.release_state">{{
-                label(info.release_state)
+                stateLabel(info.release_state, info.details.media_type)
               }}</span>
             </p>
             @if (item.average_rating_hundredths; as average) {
@@ -328,7 +350,7 @@
                   <circle cx="12" cy="12" r="9" />
                   <path d="m8 12 3 3 5-6" />
                 </svg>
-                In my library
+                {{ i18n.t('catalog.inMyLibrary') }}
               </p>
             }
             @if (primaryMetadata(info.details); as metadata) {
@@ -347,13 +369,13 @@
         }
         @if (info.description) {
           <section class="detail-section">
-            <h2>Description</h2>
+            <h2>{{ i18n.t('catalog.description') }}</h2>
             <p class="description">{{ info.description }}</p>
           </section>
         }
         @if (info.genres.length) {
           <section class="detail-section">
-            <h2>Genres</h2>
+            <h2>{{ i18n.t('catalog.genres') }}</h2>
             <ul class="genre-tags">
               @for (genre of info.genres; track genre) {
                 <li>{{ label(genre) }}</li>
@@ -363,11 +385,11 @@
         }
         @if (info.release_date || info.end_date || details.length) {
           <section class="detail-section">
-            <h2>Details</h2>
+            <h2>{{ i18n.t('catalog.details') }}</h2>
             <dl>
               @if (info.release_date; as date) {
                 <div>
-                  <dt>Release date</dt>
+                  <dt>{{ dateLabel(info.details.media_type) }}</dt>
                   <dd>
                     <time [attr.datetime]="date">{{ displayDate(date) }}</time>
                   </dd>
@@ -375,7 +397,7 @@
               }
               @if (info.end_date; as date) {
                 <div>
-                  <dt>End date</dt>
+                  <dt>{{ i18n.t('catalog.endDate') }}</dt>
                   <dd>
                     <time [attr.datetime]="date">{{ displayDate(date) }}</time>
                   </dd>
@@ -392,19 +414,19 @@
         }
         @if (sources().length || sourcesError()) {
           <section class="detail-section" aria-labelledby="work-sources-heading">
-            <h2 id="work-sources-heading">Sources</h2>
+            <h2 id="work-sources-heading">{{ i18n.t('catalog.sources') }}</h2>
             @if (sourcesError()) {
-              <p role="alert">Could not load the saved sources for this work.</p>
+              <p role="alert">{{ i18n.t('catalog.couldNotLoadTheSavedSourcesForThisWork') }}</p>
             } @else {
               <app-work-sources [sources]="sources()" />
             }
           </section>
         }
         <section class="detail-section" aria-labelledby="personal-library-heading">
-          <h2 id="personal-library-heading">Personal library</h2>
+          <h2 id="personal-library-heading">{{ i18n.t('catalog.personalLibrary') }}</h2>
           @if (coverIgnored()) {
             <p role="status">
-              The selected cover was not applied to the existing work or library entry.
+              {{ i18n.t('catalog.theSelectedCoverWasNotAppliedToTheExistingWorkOrLibraryEntry') }}
             </p>
           }
           @if (item.in_my_library) {
@@ -414,7 +436,7 @@
               [disabled]="loading()"
               (click)="removeEntry.showModal()"
             >
-              Remove from my library
+              {{ i18n.t('catalog.removeFromMyLibrary') }}
             </button>
           } @else {
             <button
@@ -423,7 +445,7 @@
               [disabled]="loading()"
               (click)="changeMembership()"
             >
-              Add to my library
+              {{ i18n.t('catalog.addAction') }}
             </button>
           }
           @if (feedback()) {
@@ -432,19 +454,21 @@
                 <circle cx="12" cy="12" r="9" />
                 <path d="m8 12 3 3 5-6" />
               </svg>
-              {{ feedback() }}
+              @if (feedback(); as message) {
+                {{ i18n.t(message) }}
+              }
             </p>
           }
         </section>
         <section class="detail-section" aria-labelledby="shared-catalog-heading">
-          <h2 id="shared-catalog-heading">Shared catalog</h2>
+          <h2 id="shared-catalog-heading">{{ i18n.t('catalog.sharedCatalog') }}</h2>
           <p
             #deleteRestriction
             tabindex="-1"
             id="delete-restriction"
             [hidden]="!item.referenced_by_library"
           >
-            This work cannot be deleted while referenced by a library.
+            {{ i18n.t('catalog.thisWorkCannotBeDeletedWhileReferencedByALibrary') }}
           </p>
           <div class="dialog-actions work-actions">
             @if (created) {
@@ -453,7 +477,7 @@
                 [routerLink]="library ? '/library/new' : '/catalog/new'"
                 queryParamsHandling="preserve"
                 ><span aria-hidden="true" class="plus">+</span>
-                {{ library ? 'Add a work' : 'New work' }}</a
+                {{ library ? i18n.t('catalog.addAWork') : i18n.t('catalog.newWork') }}</a
               >
             }
             <button
@@ -464,37 +488,39 @@
               [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
               (click)="requestDelete(confirm, deleteRestriction)"
             >
-              Delete
+              {{ i18n.t('catalog.deleteAction') }}
             </button>
             <a
               class="primary"
               [routerLink]="[listPath, item.id, 'edit']"
               queryParamsHandling="preserve"
-              >Edit work</a
+              >{{ i18n.t('catalog.editWork') }}</a
             >
           </div>
         </section>
       </article>
       <dialog #removeEntry class="dialog" aria-labelledby="remove-entry-title">
-        <h2 id="remove-entry-title">Remove from my library?</h2>
-        <p>This work will remain in the shared catalog.</p>
+        <h2 id="remove-entry-title">{{ i18n.t('catalog.removeFromMyLibraryAction') }}</h2>
+        <p>{{ i18n.t('catalog.thisWorkWillRemainInTheSharedCatalog') }}</p>
         <div class="dialog-actions">
           <button type="button" class="secondary" autofocus (click)="removeEntry.close()">
-            Cancel
+            {{ i18n.t('catalog.cancel') }}
           </button>
           <button type="button" class="destructive" (click)="changeMembership(removeEntry)">
-            Remove work
+            {{ i18n.t('catalog.removeWork') }}
           </button>
         </div>
       </dialog>
       <dialog #confirm class="dialog" aria-labelledby="delete-work-title">
-        <h2 id="delete-work-title">Delete this work?</h2>
-        <p>This work will be permanently removed from the shared catalog.</p>
+        <h2 id="delete-work-title">{{ i18n.t('catalog.deleteThisWork') }}</h2>
+        <p>{{ i18n.t('catalog.thisWorkWillBePermanentlyRemovedFromTheSharedCatalog') }}</p>
         <div class="dialog-actions">
           <button type="button" class="secondary" autofocus (click)="confirm.close()">
-            Cancel
+            {{ i18n.t('catalog.cancel') }}
           </button>
-          <button type="button" class="destructive" (click)="remove(confirm)">Delete work</button>
+          <button type="button" class="destructive" (click)="remove(confirm)">
+            {{ i18n.t('catalog.deleteAction') }}
+          </button>
         </div>
       </dialog>
     }
@@ -509,7 +535,7 @@
       />
     } @else {
       <a [routerLink]="formBackLink" queryParamsHandling="preserve" class="back-link"
-        >← {{ library ? 'Back to work' : 'Back to catalog' }}</a
+        >← {{ library ? i18n.t('catalog.backToWork') : i18n.t('catalog.backToCatalog') }}</a
       >
     }
     @if ((view === 'new' && newForm()) || (view === 'edit' && media())) {
@@ -525,20 +551,20 @@
             [disabled]="loading()"
             (click)="backToDiscovery()"
           >
-            <span aria-hidden="true">←</span> Back to search
+            <span aria-hidden="true">←</span> {{ i18n.t('catalog.backToSearch') }}
           </button>
         }
         <h1 #formHeading tabindex="-1">
           {{
             target
-              ? 'Reuse catalog work'
+              ? i18n.t('catalog.reuseCatalogWork')
               : review
-                ? 'Review ' + provider + (type === 'SERIES' ? ' series' : ' work')
+                ? i18n.t('catalog.review', { provider })
                 : view === 'new'
                   ? library
-                    ? 'Create and add a work'
-                    : 'New work'
-                  : 'Edit work'
+                    ? i18n.t('catalog.createAndAddAWork')
+                    : i18n.t('catalog.newWork')
+                  : i18n.t('catalog.editWork')
           }}
         </h1>
         <form (submit)="$event.preventDefault(); save()" novalidate>
@@ -547,37 +573,45 @@
               class="form-section import-review"
               aria-labelledby="import-destination-heading"
             >
-              <h2 id="import-destination-heading">Confirm destination</h2>
+              <h2 id="import-destination-heading">{{ i18n.t('catalog.confirmDestination') }}</h2>
               @if (renewal(); as updated) {
                 <div #reviewNotice tabindex="-1" class="notice review-renewal" role="status">
                   <h3>
                     {{
                       updated.reason === 'provider_changed'
-                        ? provider + ' result updated'
-                        : 'Catalog match updated'
+                        ? i18n.t('catalog.providerUpdated', { provider })
+                        : i18n.t('catalog.catalogMatchUpdated')
                     }}
                   </h3>
-                  <p>Review the changes and confirm again. Your edits have been kept.</p>
+                  <p>
+                    {{ i18n.t('catalog.reviewTheChangesAndConfirmAgainYourEditsHaveBeenKept') }}
+                  </p>
                   @if (updated.changes.length) {
                     <dl class="review-changes">
                       @for (change of updated.changes; track change.label) {
                         <div>
                           <dt>{{ change.label }}</dt>
-                          <dd><span>Previously</span> {{ change.before ?? 'Not provided' }}</dd>
-                          <dd><span>Now</span> {{ change.after ?? 'Not provided' }}</dd>
+                          <dd>
+                            <span>{{ i18n.t('catalog.previously') }}</span>
+                            {{ change.before ?? i18n.t('catalog.notProvided') }}
+                          </dd>
+                          <dd>
+                            <span>{{ i18n.t('catalog.now') }}</span>
+                            {{ change.after ?? i18n.t('catalog.notProvided') }}
+                          </dd>
                         </div>
                       }
                     </dl>
                   }
                   @if (updated.sources; as changedSources) {
-                    <h4>Source information</h4>
+                    <h4>{{ i18n.t('catalog.sourceInformation') }}</h4>
                     <div class="review-source-changes">
                       <div>
-                        <p>Previously</p>
+                        <p>{{ i18n.t('catalog.previously') }}</p>
                         <app-work-sources [sources]="changedSources.before" />
                       </div>
                       <div>
-                        <p>Now</p>
+                        <p>{{ i18n.t('catalog.now') }}</p>
                         <app-work-sources [sources]="changedSources.after" />
                       </div>
                     </div>
@@ -609,25 +643,27 @@
                   </div>
                 </div>
                 @if (library && target.in_my_library) {
-                  <p>This work is already in your library.</p>
+                  <p>{{ i18n.t('catalog.thisWorkIsAlreadyInYourLibrary') }}</p>
                 } @else if (library) {
-                  <p>Add the existing catalog work to your library.</p>
+                  <p>{{ i18n.t('catalog.addTheExistingCatalogWorkToYourLibrary') }}</p>
                 } @else {
-                  <p>Use the existing work from the shared catalog.</p>
+                  <p>{{ i18n.t('catalog.useTheExistingWorkFromTheSharedCatalog') }}</p>
                 }
                 @if (stagedReviewCover(review); as stagedCover) {
                   @if (!canApplyReviewCover(review, stagedCover.scope)) {
                     <p class="import-cover-note">
                       {{
                         stagedCover.scope === 'shared'
-                          ? 'The selected shared cover is available for creating a catalog work.'
-                          : 'The selected personal cover is available for a new library entry.'
+                          ? i18n.t(
+                              'catalog.theSelectedSharedCoverIsAvailableForCreatingACatalogWork'
+                            )
+                          : i18n.t('catalog.theSelectedPersonalCoverIsAvailableForANewLibraryEntry')
                       }}
                     </p>
                   }
                 }
                 @if (review.preview.resolution.new_references.length) {
-                  <p>{{ provider }} references to link</p>
+                  <p>{{ i18n.t('catalog.providerReferencesToLink', { provider: provider }) }}</p>
                   <ul>
                     @for (
                       reference of review.preview.resolution.new_references;
@@ -641,8 +677,8 @@
                 <p>
                   {{
                     library
-                      ? 'Create a shared catalog work and add it to your library.'
-                      : 'Create a work in the shared catalog.'
+                      ? i18n.t('catalog.createASharedCatalogWorkAndAddItToYourLibrary')
+                      : i18n.t('catalog.createAWorkInTheSharedCatalog')
                   }}
                 </p>
               }
@@ -650,11 +686,13 @@
           }
           @if (target) {
             <details class="form-section form-disclosure" #matchingDetails>
-              <summary>Edit matching details</summary>
-              <p>Vault checks the title and release date to match the work in the catalog.</p>
+              <summary>{{ i18n.t('catalog.editMatchingDetails') }}</summary>
+              <p>
+                {{ i18n.t('catalog.vaultChecksTheTitleAndReleaseDateToMatchTheWorkInTheCatalog') }}
+              </p>
               <div class="catalog-form-grid">
                 <label
-                  >Title <span aria-hidden="true">*</span>
+                  >{{ i18n.t('catalog.title') }} <span aria-hidden="true">*</span>
                   <input
                     #matchingTitle
                     required
@@ -665,7 +703,7 @@
                   />
                 </label>
                 <label
-                  >Release date
+                  >{{ dateLabel(type) }}
                   <input
                     type="date"
                     [value]="releaseDate"
@@ -682,7 +720,11 @@
             aria-labelledby="general-heading"
           >
             <h2 id="general-heading">
-              {{ target ? 'Personal cover (optional)' : 'General information' }}
+              {{
+                target
+                  ? i18n.t('catalog.personalCoverOptional')
+                  : i18n.t('catalog.generalInformation')
+              }}
             </h2>
             <div class="general-cover-layout" [class.compact-cover-layout]="target">
               <app-cover-editor
@@ -702,12 +744,12 @@
                 <div class="catalog-form-grid">
                   @if (view === 'edit' || review) {
                     <div class="readonly-field" [attr.data-media-type]="type">
-                      <span>Type</span>
+                      <span>{{ i18n.t('catalog.type') }}</span>
                       <p>{{ label(type) }}</p>
                     </div>
                   } @else {
                     <label
-                      >Type <span aria-hidden="true">*</span>
+                      >{{ i18n.t('catalog.type') }} <span aria-hidden="true">*</span>
                       <select
                         required
                         [value]="type"
@@ -721,7 +763,7 @@
                     </label>
                   }
                   <label
-                    >Publication status <span aria-hidden="true">*</span>
+                    >{{ stateField(type) }} <span aria-hidden="true">*</span>
                     <select
                       #publicationStatus
                       required
@@ -730,15 +772,19 @@
                       (change)="releaseState = $any($event.target).value"
                     >
                       @if (!releaseState) {
-                        <option value="" disabled selected>Choose a status</option>
+                        <option value="" disabled selected>
+                          {{ i18n.t('catalog.chooseAStatus') }}
+                        </option>
                       }
                       @for (s of states; track s) {
-                        <option [value]="s" [selected]="releaseState === s">{{ label(s) }}</option>
+                        <option [value]="s" [selected]="releaseState === s">
+                          {{ stateLabel(s, type) }}
+                        </option>
                       }
                     </select>
                   </label>
                   <label class="wide-field"
-                    >Title <span aria-hidden="true">*</span>
+                    >{{ i18n.t('catalog.title') }} <span aria-hidden="true">*</span>
                     <input
                       required
                       maxlength="512"
@@ -748,7 +794,7 @@
                     />
                   </label>
                   <label
-                    >Release date
+                    >{{ dateLabel(type) }}
                     <input
                       type="date"
                       [value]="releaseDate"
@@ -757,7 +803,7 @@
                     />
                   </label>
                   <label
-                    >End date
+                    >{{ i18n.t('catalog.endDate') }}
                     <input
                       type="date"
                       [value]="endDate"
@@ -766,7 +812,7 @@
                     />
                   </label>
                   <label class="wide-field"
-                    >Description
+                    >{{ i18n.t('catalog.description') }}
                     <textarea
                       [value]="description"
                       [disabled]="loading()"
@@ -779,14 +825,18 @@
           </section>
           @if (!target) {
             <section class="form-section" aria-labelledby="specific-heading">
-              <h2 id="specific-heading">{{ label(type) }} details</h2>
+              <h2 id="specific-heading">
+                {{ i18n.t('catalog.mediaDetails', { name: label(type) }) }}
+              </h2>
               @if (review?.preview.offered?.details; as offeredDetails) {
                 @if (offeredDetails.media_type === 'SERIES') {
                   <p class="import-cover-note">
                     {{
                       offeredDetails.episodes_count === null
-                        ? 'Aired season and episode counts are unavailable for this preview.'
-                        : 'Season and episode counts reflect regular episodes aired at preview time.'
+                        ? i18n.t('catalog.airedSeasonAndEpisodeCountsAreUnavailableForThisPreview')
+                        : i18n.t(
+                            'catalog.seasonAndEpisodeCountsReflectRegularEpisodesAiredAtPreviewTime'
+                          )
                     }}
                   </p>
                 }
@@ -794,7 +844,7 @@
               <div class="catalog-form-grid">
                 @for (f of fields[type]; track f.key) {
                   <label [attr.for]="'field-' + f.key"
-                    >{{ f.label }}
+                    >{{ i18n.t(f.label) }}
                     @if (f.kind === 'enum') {
                       <select
                         [id]="'field-' + f.key"
@@ -802,10 +852,12 @@
                         [disabled]="loading()"
                         (change)="setValue(f.key, $event)"
                       >
-                        <option value="" [selected]="!values[f.key]">Not specified</option>
+                        <option value="" [selected]="!values[f.key]">
+                          {{ i18n.t('catalog.notSpecified') }}
+                        </option>
                         @for (option of f.options; track option) {
                           <option [value]="option" [selected]="values[f.key] === option">
-                            {{ label(option) }}
+                            {{ fieldOption(f, option) }}
                           </option>
                         }
                       </select>
@@ -829,7 +881,7 @@
                       />
                       @if (numericErrors()[f.key]; as message) {
                         <span class="numeric-error" [id]="'numeric-error-' + f.key" role="alert">{{
-                          message
+                          numericMessage(message)
                         }}</span>
                       }
                     }
@@ -840,7 +892,7 @@
           }
           @if (review) {
             <details class="form-section form-disclosure">
-              <summary>{{ provider }} source values</summary>
+              <summary>{{ i18n.t('catalog.sourceValues', { provider: provider }) }}</summary>
               <app-work-sources
                 [sources]="review.preview.sources"
                 [offered]="review.preview.offered"
@@ -849,7 +901,7 @@
           }
           @if (!target) {
             <section class="form-section" aria-labelledby="genre-heading">
-              <h2 id="genre-heading">Genres</h2>
+              <h2 id="genre-heading">{{ i18n.t('catalog.genres') }}</h2>
               <div class="genre-picker">
                 @if (selectedGenres.length) {
                   <ul class="genre-tags removable-tags">
@@ -858,7 +910,7 @@
                         {{ label(g) }}
                         <button
                           type="button"
-                          [attr.aria-label]="'Remove ' + label(g)"
+                          [attr.aria-label]="i18n.t('catalog.removeGenre', { name: label(g) })"
                           [disabled]="loading()"
                           (click)="updateGenre(g, false)"
                         >
@@ -870,15 +922,17 @@
                 }
                 <details>
                   <summary>
-                    Choose genres
-                    <span class="selected-count">{{ selectedGenres.length }} selected</span>
+                    {{ i18n.t('catalog.chooseGenres') }}
+                    <span class="selected-count">{{
+                      i18n.t('catalog.selectedCount', { count: selectedGenres.length })
+                    }}</span>
                   </summary>
                   <div class="genre-options">
                     <label
-                      ><span class="visually-hidden">Search genres</span
+                      ><span class="visually-hidden">{{ i18n.t('catalog.searchGenres') }}</span
                       ><input
                         type="search"
-                        placeholder="Search genres…"
+                        [placeholder]="i18n.t('catalog.searchGenresShort')"
                         [value]="genreSearch"
                         (input)="genreSearch = $any($event.target).value"
                     /></label>
@@ -894,7 +948,7 @@
                           {{ label(g) }}
                         </label>
                       } @empty {
-                        <p class="no-genres">No genres found.</p>
+                        <p class="no-genres">{{ i18n.t('catalog.noGenresFound') }}</p>
                       }
                     </div>
                   </div>
@@ -911,7 +965,7 @@
                   [disabled]="loading() || coverEditor()?.busy()"
                   (click)="refreshExternalPreview()"
                 >
-                  Refresh preview
+                  {{ i18n.t('catalog.refreshPreview') }}
                 </button>
               }
               <button
@@ -920,29 +974,27 @@
                 [disabled]="loading()"
                 (click)="continueManually()"
               >
-                Continue manually
+                {{ i18n.t('catalog.continueManually') }}
               </button>
             }
-            <a class="secondary" [routerLink]="formBackLink" queryParamsHandling="preserve"
-              >Cancel</a
-            >
+            <a class="secondary" [routerLink]="formBackLink" queryParamsHandling="preserve">{{
+              i18n.t('catalog.cancel')
+            }}</a>
             @if (!previewUnavailable()) {
               <button
                 type="submit"
                 class="primary"
                 [disabled]="loading() || coverEditor()?.busy() || confirmationSuspended()"
               >
-                @if (review) {
-                  {{
-                    library
-                      ? target?.in_my_library
-                        ? 'Confirm in library'
-                        : 'Confirm and add'
-                      : 'Confirm in catalog'
-                  }}
-                } @else {
-                  {{ library && view === 'new' ? 'Create and add' : 'Save work' }}
-                }
+                {{
+                  i18n.t(
+                    review
+                      ? 'catalog.confirmAction'
+                      : view === 'new'
+                        ? 'catalog.createAction'
+                        : 'catalog.saveAction'
+                  )
+                }}
               </button>
             }
           </div>

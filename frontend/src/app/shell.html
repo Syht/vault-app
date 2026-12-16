@@ -2,10 +2,12 @@
   class="vault-shell"
   [class.authenticated]="!!native.activeProfile()"
   [class.menu-open]="menuOpen()"
+  [class.settings-open]="settingsOpen()"
 >
   @if (native.activeProfile(); as profile) {
     <ng-template #themeControl>
-      @let action = theme.current() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+      @let action =
+        i18n.t(theme.current() === 'dark' ? 'navigation.switchLight' : 'navigation.switchDark');
       <button
         type="button"
         class="icon-button theme-toggle theme-action"
@@ -25,12 +27,12 @@
         </svg>
       </button>
     </ng-template>
-    <header class="mobile-header" [attr.inert]="menuOpen() ? '' : null">
+    <header class="mobile-header" [hidden]="settingsOpen()" [attr.inert]="menuOpen() ? '' : null">
       <button
         #menuButton
         type="button"
         class="menu-toggle"
-        aria-label="Open navigation"
+        [attr.aria-label]="i18n.t('navigation.open')"
         aria-controls="vault-navigation"
         [attr.aria-expanded]="menuOpen()"
         (click)="toggleMenu()"
@@ -46,13 +48,15 @@
         (click)="closeMenu()"
         ><img src="vault-logo.svg" alt="" /><span>Vault</span></a
       >
-      <ng-container [ngTemplateOutlet]="themeControl" />
+      <div class="shell-actions">
+        <ng-container [ngTemplateOutlet]="themeControl" />
+      </div>
     </header>
     @if (menuOpen()) {
       <button
         class="menu-backdrop"
         type="button"
-        aria-label="Close navigation"
+        [attr.aria-label]="i18n.t('navigation.close')"
         (click)="closeMenu()"
       ></button>
     }
@@ -61,22 +65,22 @@
       id="vault-navigation"
       class="sidebar"
       [class.open]="menuOpen()"
-      aria-label="Application navigation"
+      [attr.aria-label]="i18n.t('navigation.application')"
       tabindex="-1"
     >
       <div class="sidebar-heading">
         <a
-          routerLink="/dashboard"
+          [routerLink]="navigationTarget('/dashboard')"
           [attr.inert]="native.profilePending() ? '' : null"
           class="shell-brand desktop-brand"
-          (click)="closeMenu()"
+          (click)="leaveSettingsForNavigation($event)"
           ><img src="vault-logo.svg" alt="" /><span>Vault</span></a
         >
         <ng-container [ngTemplateOutlet]="themeControl" />
         <button
           type="button"
           class="icon-button menu-close"
-          aria-label="Close menu"
+          [attr.aria-label]="i18n.t('navigation.closeMenu')"
           (click)="closeMenu()"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -84,59 +88,71 @@
           </svg>
         </button>
       </div>
-      <p class="navigation-label">YOUR VAULT</p>
+      <p class="navigation-label">{{ i18n.t('navigation.yourVault') }}</p>
       <nav
         #navigationMenu
-        aria-label="Main navigation"
+        [attr.aria-label]="i18n.t('navigation.main')"
         [attr.inert]="native.profilePending() ? '' : null"
         [attr.aria-busy]="native.profilePending()"
       >
         <a
-          routerLink="/dashboard"
+          [routerLink]="navigationTarget('/dashboard')"
           routerLinkActive="active"
           ariaCurrentWhenActive="page"
-          (click)="closeMenu()"
+          (click)="leaveSettingsForNavigation($event)"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z" />
           </svg>
-          <span>Dashboard</span></a
+          <span>{{ i18n.t('navigation.dashboard') }}</span></a
         >
         <a
-          routerLink="/library"
+          [routerLink]="navigationTarget('/library')"
           routerLinkActive="active"
           ariaCurrentWhenActive="page"
-          (click)="closeMenu()"
+          (click)="leaveSettingsForNavigation($event)"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M4 4h4v16H4zm5 0h4v16H9zm5 1 4-1 4 15-4 1z" />
           </svg>
-          <span>My library</span>
+          <span>{{ i18n.t('navigation.library') }}</span>
         </a>
         <a
-          routerLink="/catalog"
+          [routerLink]="navigationTarget('/catalog')"
           routerLinkActive="active"
           ariaCurrentWhenActive="page"
-          (click)="closeMenu()"
+          (click)="leaveSettingsForNavigation($event)"
           ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M4 5h16v14H4zM8 5v14m4-14v14" /></svg
-          ><span>Catalog</span></a
+          ><span>{{ i18n.t('navigation.catalog') }}</span></a
         >
       </nav>
       <div class="sidebar-bottom">
+        <button
+          #desktopSettingsTrigger
+          type="button"
+          class="icon-button settings-trigger desktop-settings-trigger"
+          [attr.aria-label]="i18n.t('settings.title')"
+          [title]="i18n.t('settings.title')"
+          [attr.aria-pressed]="settingsOpen()"
+          (click)="settingsOpen() ? closeSettings() : openSettings()"
+        >
+          <ng-container [ngTemplateOutlet]="settingsIcon" />
+        </button>
         <a
-          routerLink="/profiles"
+          [routerLink]="navigationTarget('/profiles')"
           routerLinkActive="active"
           ariaCurrentWhenActive="page"
           class="profile-link"
-          [attr.aria-label]="'Active profile: ' + profile.name + '. Manage profiles'"
+          [attr.aria-label]="i18n.t('navigation.manageProfile', { name: profile.name })"
           [attr.inert]="native.profilePending() ? '' : null"
-          (click)="closeMenu()"
+          (click)="leaveSettingsForNavigation($event)"
           ><span class="profile-avatar" aria-hidden="true">{{
             profile.name.trim().charAt(0).toUpperCase()
           }}</span
           ><span class="profile-copy"
-            ><small>Active profile</small><strong>{{ profile.name }}</strong></span
+            ><small>{{ i18n.t('navigation.activeProfile') }}</small
+            ><strong>{{ profile.name }}</strong></span
           ><svg
             class="profile-chevron"
             viewBox="0 0 24 24"
@@ -149,5 +165,88 @@
       </div>
     </aside>
   }
-  <div class="shell-content" [attr.inert]="menuOpen() ? '' : null"><router-outlet /></div>
+  <div class="shell-content" [hidden]="settingsOpen()" [attr.inert]="menuOpen() ? '' : null">
+    <router-outlet />
+  </div>
+  @if (settingsOpen()) {
+    <main class="settings-workspace" aria-labelledby="vault-settings-heading">
+      <header class="settings-heading">
+        @if (compact()) {
+          <button
+            type="button"
+            class="icon-button settings-back"
+            [attr.aria-label]="i18n.t(categoryOpen() ? 'settings.back' : 'settings.return')"
+            (click)="categoryOpen() ? closeCategory() : closeSettings()"
+          >
+            <ng-container [ngTemplateOutlet]="backIcon" />
+          </button>
+        }
+        <h1 #settingsHeading id="vault-settings-heading" tabindex="-1">
+          {{ i18n.t('settings.title') }}
+        </h1>
+      </header>
+      <div class="settings-body">
+        @if (!compact() || !categoryOpen()) {
+          <nav class="settings-categories" [attr.aria-label]="i18n.t('settings.categories')">
+            @if (compact()) {
+              <button
+                #settingsCategory
+                type="button"
+                class="settings-category"
+                (click)="openCategory()"
+              >
+                <ng-container [ngTemplateOutlet]="generalIcon" />
+                <span>{{ i18n.t('settings.general') }}</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
+              </button>
+            } @else {
+              <div class="settings-category" aria-current="true">
+                <ng-container [ngTemplateOutlet]="generalIcon" />
+                {{ i18n.t('settings.general') }}
+              </div>
+            }
+          </nav>
+        }
+        @if (!compact() || categoryOpen()) {
+          <section class="settings-general" aria-labelledby="general-heading">
+            <h2 #categoryHeading id="general-heading" tabindex="-1">
+              {{ i18n.t('settings.general') }}
+            </h2>
+            <div class="settings-language">
+              <div>
+                <div>{{ i18n.t('settings.language') }}</div>
+                <small class="settings-language-hint">{{
+                  i18n.t('settings.languageShared')
+                }}</small>
+              </div>
+              <app-language-selector />
+            </div>
+          </section>
+        }
+      </div>
+    </main>
+  }
 </div>
+
+<ng-template #settingsIcon>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+    <path
+      d="m9.3 5.2.7-2.2h4l.7 2.2 1.6.9 2.3-.5 2 3.5-1.6 1.7v1.9l1.6 1.7-2 3.5-2.3-.5-1.6.9-.7 2.2h-4l-.7-2.2-1.6-.9-2.3.5-2-3.5 1.6-1.7v-1.9L3.4 9.1l2-3.5 2.3.5 1.6-.9Z"
+    />
+    <circle cx="12" cy="11.8" r="2.8" />
+  </svg>
+</ng-template>
+<ng-template #backIcon>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+    <path d="M20 12H4m7-7-7 7 7 7" />
+  </svg>
+</ng-template>
+<ng-template #generalIcon>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+    <path d="M4 7h3m4 0h9M4 17h9m4 0h3" />
+    <circle cx="9" cy="7" r="2" />
+    <circle cx="15" cy="17" r="2" />
+  </svg>
+</ng-template>

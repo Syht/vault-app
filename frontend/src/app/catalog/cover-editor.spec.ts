@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { I18n } from '../i18n/i18n';
 import type { Media, PreparedCover, ProfileContext } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
@@ -38,6 +39,7 @@ describe('personal cover editor', () => {
   };
 
   let fixture: ComponentFixture<CoverEditor>;
+  let savedLanguage: string | null;
   const updated = vi.fn<(next: Media) => void>();
   const activeContext = signal<ProfileContext>(active);
   const cover = {
@@ -89,6 +91,8 @@ describe('personal cover editor', () => {
   }
 
   beforeEach(async () => {
+    savedLanguage = localStorage.getItem('vault.language');
+    localStorage.setItem('vault.language', 'en');
     vi.resetAllMocks();
     activeContext.set(active);
     cover.acquire.mockImplementation((_id: string, _scope: string, ref: { revision: string }) => ({
@@ -112,6 +116,11 @@ describe('personal cover editor', () => {
     await settle();
   });
 
+  afterEach(() => {
+    if (savedLanguage === null) localStorage.removeItem('vault.language');
+    else localStorage.setItem('vault.language', savedLanguage);
+  });
+
   it('saves a prepared image immediately and swaps the stored cover only after success', async () => {
     const save = deferred<Media>();
     cover.prepare.mockResolvedValue(prepared);
@@ -127,10 +136,16 @@ describe('personal cover editor', () => {
     expect(cover.preview).not.toHaveBeenCalled();
     expect(updated).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelector('img')?.getAttribute('src')).toBe('blob:previous');
+    TestBed.inject(I18n).setLanguage('fr');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain(
+      'Préparation ou enregistrement de la couverture',
+    );
     save.resolve(replacement);
     await settle();
 
     expect(updated).toHaveBeenCalledExactlyOnceWith(replacement);
+    expect(catalog.updatePersonalCover).toHaveBeenCalledTimes(1);
     await expectImage('replacement');
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
   });
@@ -173,6 +188,15 @@ describe('personal cover editor', () => {
     expect(updated).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('JPEG');
     expect(fixture.nativeElement.querySelector('img')?.getAttribute('src')).toBe('blob:previous');
+
+    TestBed.inject(I18n).setLanguage('fr');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+      'Impossible de préparer ce fichier comme couverture JPEG ou PNG.',
+    );
+    expect(fixture.nativeElement.querySelector('img')?.getAttribute('src')).toBe('blob:previous');
+    expect(cover.prepare).toHaveBeenCalledOnce();
   });
 
   it('preserves the previous cover and releases the token when saving fails', async () => {

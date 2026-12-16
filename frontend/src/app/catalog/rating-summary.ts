@@ -1,5 +1,6 @@
-import { Component, computed, input } from '@angular/core';
-import { personalRating, sharedRating } from './tracking-display';
+import { Component, computed, inject, input } from '@angular/core';
+import { formatPersonalRating, formatSharedRating } from '../i18n/formats';
+import { I18n } from '../i18n/i18n';
 
 @Component({
   selector: 'app-rating-summary',
@@ -7,7 +8,7 @@ import { personalRating, sharedRating } from './tracking-display';
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
       <path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9z" />
     </svg>
-    <strong>{{ display() }}{{ detailed() ? ' / 10' : '' }}</strong>
+    <strong>{{ display() }}</strong>
     <span>{{ label() }}</span>
   `,
   styles: `
@@ -41,10 +42,19 @@ export class RatingSummary {
   readonly value = input.required<number>();
   readonly detailed = input(false);
 
-  protected readonly display = computed(() =>
-    this.kind() === 'personal' ? personalRating(this.value()) : sharedRating(this.value()),
-  );
+  private readonly i18n = inject(I18n);
+  protected readonly display = computed(() => {
+    const format = this.kind() === 'personal' ? formatPersonalRating : formatSharedRating;
+    const rating = format(this.value(), this.i18n.language());
+    return this.detailed() ? this.i18n.t('tracking.ratingScale', { rating }) : rating;
+  });
   protected readonly label = computed(() =>
-    this.kind() === 'personal' ? 'My rating' : this.detailed() ? 'Shared average' : 'Average',
+    this.i18n.t(
+      this.kind() === 'personal'
+        ? 'tracking.myRating'
+        : this.detailed()
+          ? 'tracking.sharedAverage'
+          : 'tracking.average',
+    ),
   );
 }

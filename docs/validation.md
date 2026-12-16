@@ -93,3 +93,17 @@ The independent review of `1aca3fb` against `main` at `e7d6f0c` approved the int
 The Windows UI Automation picker limitation is covered by the owner's manual pass. Linux evidence covers WSLg and Android evidence covers the signed debug ARM64 APK on physical hardware. Native Linux desktop and Wayland qualification, desktop beta distribution and Android release delivery are future work. The approved identity rule can reuse identical undated titles of the same type. Revisiting that rule is tracked in [#34](https://github.com/Syht/vault-app/issues/34). Ongoing confidentiality validation of IPC and diagnostics remains tracked in [#17](https://github.com/Syht/vault-app/issues/17).
 
 The locked Cargo and npm audit scans reported no known vulnerabilities. RustSec flagged transitive `chrono 0.4.46` as unmaintained, with no fixed version available. The pending Dependabot proposals for `tslib`, `rusqlite` and TypeScript remain separate changes requiring their own validation. [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) · [tslib #50](https://github.com/Syht/vault-app/pull/50) · [rusqlite #51](https://github.com/Syht/vault-app/pull/51) · [TypeScript #52](https://github.com/Syht/vault-app/pull/52)
+
+## L7.2.2 localization checkpoint
+
+Run the Angular tests, lint and production build. With local Playwright Chromium installed, run `npm run screenshots -- internationalization` from the frontend directory. The scenarios use simulated IPC and cover the first launch, settings, keyboard language selection, locale persistence, draft and scroll retention, catalog filters and layout, pending discovery, and the Android-style history sequence.
+
+Windows acceptance uses separate first-launch and populated scenarios with separate application and WebView2 data. The populated scenario uses a disposable SQLite fixture with all six media types. Android acceptance uses a separately identified ARM64 debug application. The owner passed 10 of 10 manual checks on Windows and Android, including the Android system Back behavior. Linux validation for this checkpoint is automated.
+
+## L7.2.3 localization finalization
+
+The owner passed 6 of 6 targeted manual checks for L7.2.3. The 10 of 10 L7.2.2 checks remain valid, for a cumulative 16 of 16. L7.2 is functionally accepted and awaits integration. The owner reported a startup error with the prefilled Windows executable. That artifact variant is retired. Future owner acceptance artifacts follow the [repository guidelines](../AGENTS.md#owner-manual-acceptance-artifacts).
+
+Run the Angular tests, lint and production build on Windows and Ubuntu/WSL. Use the internationalization screenshot suite with simulated IPC to validate the mobile Settings entry, profile layout, language switching, draft retention and Android-style history. Capture the settings control and profile row on desktop and mobile in both themes, plus representative French creation and import forms.
+
+Keep the L7.2.2 manual results for the previously accepted workflows. Use isolated Windows first-launch and populated candidates and a signed ARM64 Android candidate for the final changes. Verify that all three package the same frontend build. Linux coverage is automated for this delivery.

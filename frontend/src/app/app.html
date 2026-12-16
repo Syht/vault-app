@@ -2,25 +2,28 @@
   <header class="app-header">
     <div class="header-inner">
       <div class="brand"><img src="vault-logo.svg" alt="" /> <span>Vault</span></div>
-      <button
-        type="button"
-        class="icon-button theme-toggle"
-        [attr.aria-label]="
-          theme.current() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
-        "
-        (click)="theme.toggle()"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-          @if (theme.current() === 'dark') {
-            <path d="M18.5 15.4A7.2 7.2 0 0 1 8.6 5.5a7.6 7.6 0 1 0 9.9 9.9Z" />
-          } @else {
-            <circle cx="12" cy="12" r="4" />
-            <path
-              d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"
-            />
-          }
-        </svg>
-      </button>
+      <div class="header-preferences">
+        <app-language-selector />
+        <button
+          type="button"
+          class="icon-button theme-toggle"
+          [attr.aria-label]="
+            i18n.t(theme.current() === 'dark' ? 'navigation.switchLight' : 'navigation.switchDark')
+          "
+          (click)="theme.toggle()"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            @if (theme.current() === 'dark') {
+              <path d="M18.5 15.4A7.2 7.2 0 0 1 8.6 5.5a7.6 7.6 0 1 0 9.9 9.9Z" />
+            } @else {
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"
+              />
+            }
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
 }
@@ -30,13 +33,13 @@
   [class.welcome-page]="state()?.profiles?.length === 0"
   [attr.aria-busy]="loading()"
 >
-  @if (error(); as message) {
+  @if (error(); as failure) {
     @if (!creating()) {
       <div class="notice" role="alert">
-        {{ message }}
-        @if (!state() || message.startsWith('The active profile changed')) {
+        {{ i18n.t(failure.key) }}
+        @if (shouldReload()) {
           <button type="button" class="secondary" (click)="load()" [disabled]="loading()">
-            Reload
+            {{ i18n.t('profile.reload') }}
           </button>
         }
       </div>
@@ -47,18 +50,18 @@
     @if (data.profiles.length === 0) {
       <section class="welcome" aria-labelledby="welcome-title">
         <img class="welcome-art" src="vault-welcome-final.png" alt="" />
-        <h1 id="welcome-title">Welcome to Vault</h1>
-        <p>Create your first local profile to get started.</p>
+        <h1 id="welcome-title">{{ i18n.t('profile.welcome') }}</h1>
+        <p>{{ i18n.t('profile.firstProfile') }}</p>
         <ng-container
-          *ngTemplateOutlet="profileForm; context: { $implicit: 'Create my profile' }"
+          *ngTemplateOutlet="profileForm; context: { $implicit: i18n.t('profile.createMine') }"
         />
       </section>
     } @else {
       <section aria-labelledby="profiles-title">
         <div class="profiles-header">
           <div>
-            <h1 id="profiles-title">Local profiles</h1>
-            <p>Choose a profile or manage your profiles.</p>
+            <h1 id="profiles-title">{{ i18n.t('profile.title') }}</h1>
+            <p>{{ i18n.t('profile.help') }}</p>
           </div>
           <button
             class="primary"
@@ -66,7 +69,7 @@
             [disabled]="loading()"
             (click)="openCreate(createDialog)"
           >
-            <span class="plus" aria-hidden="true">+</span> New profile
+            <span class="plus" aria-hidden="true">+</span> {{ i18n.t('profile.new') }}
           </button>
         </div>
 
@@ -86,7 +89,7 @@
                 </span>
                 <span class="profile-name">{{ profile.name }}</span>
                 @if (active) {
-                  <span class="badge">Active profile</span>
+                  <span class="badge">{{ i18n.t('navigation.activeProfile') }}</span>
                 }
               </button>
               <div class="profile-actions" (focusout)="dismissActionsOnBlur($event)">
@@ -94,7 +97,7 @@
                   #actionsButton
                   type="button"
                   class="icon-button"
-                  [attr.aria-label]="'Actions for ' + profile.name"
+                  [attr.aria-label]="i18n.t('profile.actions', { name: profile.name })"
                   [attr.aria-controls]="'actions-' + profile.id"
                   [attr.aria-expanded]="openActions() === profile.id"
                   [disabled]="loading()"
@@ -118,15 +121,15 @@
                     class="danger"
                     type="button"
                     [disabled]="loading() || data.profiles.length === 1"
-                    [attr.aria-label]="'Delete ' + profile.name"
+                    [attr.aria-label]="i18n.t('profile.deleteNamed', { name: profile.name })"
                     (click)="confirmDelete(profile, deleteDialog, actionsButton)"
                     (keydown.escape)="closeActions(actionsButton)"
                   >
                     <ng-container *ngTemplateOutlet="trashIcon" />
-                    Delete profile
+                    {{ i18n.t('profile.delete') }}
                   </button>
                   @if (data.profiles.length === 1) {
-                    <p>Your last profile cannot be deleted.</p>
+                    <p>{{ i18n.t('profile.error.last') }}</p>
                   }
                 </div>
               </div>
@@ -149,20 +152,20 @@
         <circle cx="12" cy="7" r="4" />
         <path d="M3 21v-2a7 7 0 0 1 7-7h4a7 7 0 0 1 7 7v2Z" />
       </svg>
-      <span class="visually-hidden">Profile name</span>
+      <span class="visually-hidden">{{ i18n.t('profile.name') }}</span>
       <input
         #nameInput
         [value]="name"
         (input)="name = nameInput.value"
         autocomplete="off"
-        placeholder="Profile name"
+        [placeholder]="i18n.t('profile.name')"
         [disabled]="loading()"
       />
     </label>
     <div class="dialog-actions">
       @if (dialog) {
         <button type="button" class="secondary" [disabled]="loading()" (click)="dialog.close()">
-          Cancel
+          {{ i18n.t('profile.cancel') }}
         </button>
       }
       <button class="primary" type="submit" [disabled]="loading()">{{ label }}</button>
@@ -178,22 +181,25 @@
   (cancel)="preventCreateCancellation($event)"
 >
   <div class="dialog-heading">
-    <h2 id="create-title">New profile</h2>
+    <h2 id="create-title">{{ i18n.t('profile.new') }}</h2>
     <button
       type="button"
       class="icon-button dialog-close"
-      aria-label="Close dialog"
+      [attr.aria-label]="i18n.t('profile.closeDialog')"
       [disabled]="loading()"
       (click)="createDialog.close()"
     >
       <ng-container *ngTemplateOutlet="closeIcon" />
     </button>
   </div>
-  @if (creating() && error(); as message) {
-    <p class="notice" role="alert">{{ message }}</p>
+  @if (creating() && error(); as failure) {
+    <p class="notice" role="alert">{{ i18n.t(failure.key) }}</p>
   }
   <ng-container
-    *ngTemplateOutlet="profileForm; context: { $implicit: 'Create profile', dialog: createDialog }"
+    *ngTemplateOutlet="
+      profileForm;
+      context: { $implicit: i18n.t('profile.create'), dialog: createDialog }
+    "
   />
   <app-pending-indicator class="dialog-progress" [pending]="creating() && loading()" />
 </dialog>
@@ -207,25 +213,26 @@
 >
   <div class="dialog-heading">
     <span class="destructive-icon"><ng-container *ngTemplateOutlet="trashIcon" /></span>
-    <h2 id="delete-title">Delete this profile?</h2>
+    <h2 id="delete-title">{{ i18n.t('profile.deleteQuestion') }}</h2>
     <button
       type="button"
       class="icon-button dialog-close"
-      aria-label="Close dialog"
+      [attr.aria-label]="i18n.t('profile.closeDialog')"
       (click)="cancelDelete(deleteDialog)"
     >
       <ng-container *ngTemplateOutlet="closeIcon" />
     </button>
   </div>
   <p id="delete-description">
-    <strong>{{ pendingDelete()?.profile?.name }}</strong> and its personal data will be permanently
-    deleted. Shared data and other profiles are unaffected.
+    {{ i18n.t('profile.deleteDescription', { name: pendingDelete()?.profile?.name ?? '' }) }}
   </p>
   <div class="dialog-actions">
     <button type="button" class="secondary" autofocus (click)="cancelDelete(deleteDialog)">
-      Cancel
+      {{ i18n.t('profile.cancel') }}
     </button>
-    <button type="button" class="destructive" (click)="remove(deleteDialog)">Delete profile</button>
+    <button type="button" class="destructive" (click)="remove(deleteDialog)">
+      {{ i18n.t('profile.delete') }}
+    </button>
   </div>
 </dialog>
 

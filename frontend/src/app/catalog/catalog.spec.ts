@@ -256,7 +256,7 @@ describe('catalog', () => {
     expect(root.querySelector('.catalog-card')?.textContent).toContain('In my library');
     expect(root.querySelector('[aria-label="Add Book to my library"]')).toBeNull();
     expect(root.querySelector('[role="status"].visually-hidden')?.textContent).toContain(
-      'Existing work added to your library.',
+      'Existing title added to your library.',
     );
     expect(root.querySelector<HTMLInputElement>('input[type=search]')?.value).toBe('Book');
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
@@ -267,13 +267,13 @@ describe('catalog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('[role="status"].visually-hidden')?.textContent).toContain(
-      'Existing work added to your library.',
+      'Existing title added to your library.',
     );
   });
 
   it.each([
     ['busy', 'Vault is busy. Please try again.'],
-    ['stale_context', 'The active profile changed. Open the work again to continue.'],
+    ['stale_context', 'The active profile changed. Open the title again to continue.'],
   ])('restores the add action after an IPC error (%s)', async (code, message) => {
     client.add.mockRejectedValue({ code });
     const { fixture, root, button } = await showWorkInCatalog();
@@ -335,7 +335,7 @@ describe('catalog', () => {
       expect.objectContaining({ title: '100%', page: 2, media_type: 'FILM' }),
     );
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('No works found');
+    expect(fixture.nativeElement.textContent).toContain('No results found');
     const selects = (fixture.nativeElement as HTMLElement).querySelectorAll('select');
     expect(selects[0].value).toBe('FILM');
   });
@@ -468,7 +468,7 @@ describe('catalog', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('This work is no longer available.');
+    expect(fixture.nativeElement.textContent).toContain('This title is no longer available.');
     expect(fixture.nativeElement.querySelector('form')).toBeNull();
     await (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
     expect(client.create).not.toHaveBeenCalled();
@@ -538,7 +538,7 @@ describe('catalog', () => {
       await Promise.resolve();
       fixture.detectChanges();
       const root = fixture.nativeElement as HTMLElement;
-      expect(root.textContent).toContain('No works found');
+      expect(root.textContent).toContain('No results found');
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(false);
       const search = root.querySelector<HTMLInputElement>('input[type=search]')!;
       search.value = 'Books';
@@ -549,7 +549,7 @@ describe('catalog', () => {
       vi.advanceTimersByTime(300);
       fixture.detectChanges();
       expect(navigate).not.toHaveBeenCalled();
-      expect(root.textContent).toContain('No works found');
+      expect(root.textContent).toContain('No results found');
       fixture.destroy();
     } finally {
       vi.useRealTimers();
@@ -693,7 +693,9 @@ describe('catalog', () => {
     expect(disclosure.querySelectorAll('input[type=checkbox]')).toHaveLength(1);
     disclosure.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
     fixture.detectChanges();
-    const chip = root.querySelector<HTMLButtonElement>('button[aria-label="Remove Sci-Fi"]');
+    const chip = root.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove Science fiction"]',
+    );
     expect(chip).not.toBeNull();
     type('slice of');
     disclosure.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
@@ -816,7 +818,7 @@ describe('catalog', () => {
       enter(root.querySelector<HTMLSelectElement>('.edition-panel select')!, edition);
       fixture.detectChanges();
     }
-    button(root, 'Preview work').click();
+    button(root, 'Preview title').click();
     await fixture.whenStable();
     fixture.detectChanges();
     return { fixture, root };
@@ -852,7 +854,7 @@ describe('catalog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('.edition-panel')).toBeNull();
-    expect(root.textContent).toContain('Review TVmaze series');
+    expect(root.textContent).toContain('Review TVmaze title');
     expect(root.textContent).toContain('regular episodes aired at preview time');
     expect(native.previewExternal).toHaveBeenCalledWith({
       media_type: 'SERIES',
@@ -874,7 +876,7 @@ describe('catalog', () => {
     const network = root.querySelector<HTMLInputElement>('#field-network')!;
     expect(network.value).toBe('AMC');
     enter(network, 'AMC Networks');
-    button(root, 'Confirm and add').click();
+    button(root, 'Confirm').click();
     await fixture.whenStable();
     expect(native.confirmExternal).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -922,7 +924,7 @@ describe('catalog', () => {
     fixture.detectChanges();
     const episodes = root.querySelector<HTMLInputElement>('#field-episodes_count')!;
     enter(episodes, '61');
-    button(root, 'Confirm and add').click();
+    button(root, 'Confirm').click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.textContent).toContain('TVmaze result updated');
@@ -962,7 +964,7 @@ describe('catalog', () => {
     expect(root.querySelector<HTMLInputElement>('.catalog-form input[required]')?.value).toBe(
       'Unlisted film',
     );
-    button(root, 'Create and add').click();
+    button(root, 'Create').click();
     await fixture.whenStable();
     expect(client.createAndAdd).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1030,17 +1032,17 @@ describe('catalog', () => {
     await search();
     expect(root.querySelector('.external-list')?.textContent).toContain('2003 · Park Chan-wook');
     expect(root.textContent).toContain('Some results could not be retrieved.');
-    expect(root.textContent).not.toContain('No matching works in Wikidata.');
+    expect(root.textContent).not.toContain('No results found in Wikidata.');
     await search();
     expect(root.querySelector('.external-list')).toBeNull();
-    expect(root.textContent).toContain('No matching works in Wikidata.');
+    expect(root.textContent).toContain('No results found in Wikidata.');
     expect(root.textContent).not.toContain('Some results could not be retrieved.');
     await search();
     expect(
       root.querySelector('[aria-labelledby="external-results-heading"] [role="alert"]')
         ?.textContent,
     ).toContain('Wikidata is temporarily unavailable.');
-    expect(root.textContent).not.toContain('No matching works in Wikidata.');
+    expect(root.textContent).not.toContain('No results found in Wikidata.');
   });
 
   it('drops external results after changing the query or the active profile generation', async () => {
@@ -1103,7 +1105,7 @@ describe('catalog', () => {
     expect(previous.disabled).toBe(false);
     previous.click();
     fixture.detectChanges();
-    expect(button(root, 'Preview work')).toBeDefined();
+    expect(button(root, 'Preview title')).toBeDefined();
 
     reject({ code: 'external_network', category: 'rate_limited', retry_after_ms: 28_000 });
     await fixture.whenStable();
@@ -1116,7 +1118,7 @@ describe('catalog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.querySelector('.external-list')).toBeNull();
-    expect(root.textContent).toContain('No matching works in Open Library.');
+    expect(root.textContent).toContain('No results found in Open Library.');
   });
 
   it('does not navigate on a local addition completed after a new navigation starts', async () => {
@@ -1176,25 +1178,25 @@ describe('catalog', () => {
     expect(root.querySelector<HTMLInputElement>('.catalog-form input[type="date"]')?.value).toBe(
       '',
     );
-    button(root, 'Confirm in catalog').click();
+    button(root, 'Confirm').click();
     fixture.detectChanges();
-    expect(root.textContent).toContain('Choose a publication status.');
+    expect(root.textContent).toContain('Choose a status.');
     expect(native.confirmExternal).not.toHaveBeenCalled();
     const title = root.querySelector<HTMLInputElement>('.catalog-form input[required]')!;
     enter(title, 'My edited title');
     enter(root.querySelector<HTMLSelectElement>('.catalog-form select')!, 'COMPLETE');
-    button(root, 'Confirm in catalog').click();
+    button(root, 'Confirm').click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(root.textContent).toContain('Reuse Existing Book');
-    expect(root.textContent).toContain('Previously Create a new catalog work');
+    expect(root.textContent).toContain('Use Existing Book');
+    expect(root.textContent).toContain('Previously Create a title in the catalog');
     expect(root.textContent).toContain('Your edits have been kept.');
     expect(root.querySelector<HTMLInputElement>('.catalog-form input[required]')?.value).toBe(
       'My edited title',
     );
     expect(root.querySelector('.catalog-form select')).toBeNull();
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
-    button(root, 'Confirm in catalog').click();
+    button(root, 'Confirm').click();
     await fixture.whenStable();
     expect(native.confirmExternal).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -1247,7 +1249,7 @@ describe('catalog', () => {
     const form = root.querySelector('.catalog-form')!;
     expect(form.textContent).toContain('Local catalog title');
     expect(form.textContent).toContain('My library · Alice');
-    expect(form.textContent).toContain('Work OL1W');
+    expect(form.textContent).toContain('Title OL1W');
     expect(form.textContent).toContain('Personal cover (optional)');
     expect(form.querySelector('#specific-heading')).toBeNull();
     expect(form.querySelector('[name="cover-scope"]')).toBeNull();
@@ -1266,7 +1268,7 @@ describe('catalog', () => {
     button(root, 'Choose cover').click();
     await fixture.whenStable();
     fixture.detectChanges();
-    button(root, 'Confirm and add').click();
+    button(root, 'Confirm').click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(native.confirmExternal).toHaveBeenNthCalledWith(
@@ -1281,15 +1283,15 @@ describe('catalog', () => {
     expect(form.textContent).toContain('Open Library result updated');
     expect(form.textContent).toContain('Previously Book Author');
     expect(form.textContent).toContain('Now Updated author');
-    expect(form.textContent).toContain('Now Create a new catalog work');
+    expect(form.textContent).toContain('Now Create a title in the catalog');
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
     expect(form.querySelector<HTMLSelectElement>('select[required]')?.value).toBe('');
-    button(root, 'Confirm and add').click();
+    button(root, 'Confirm').click();
     fixture.detectChanges();
     expect(native.confirmExternal).toHaveBeenCalledTimes(1);
-    expect(root.textContent).toContain('Choose a publication status.');
+    expect(root.textContent).toContain('Choose a status.');
     enter(form.querySelector<HTMLSelectElement>('select[required]')!, 'COMPLETE');
-    button(root, 'Confirm and add').click();
+    button(root, 'Confirm').click();
     await fixture.whenStable();
     expect(native.confirmExternal).toHaveBeenNthCalledWith(
       2,
@@ -1317,7 +1319,7 @@ describe('catalog', () => {
     const { fixture, root } = await openExternalReview();
     activeContext.set({ profile_id: 'other', generation: '2' });
     fixture.detectChanges();
-    expect(button(root, 'Confirm and add').disabled).toBe(true);
+    expect(button(root, 'Confirm').disabled).toBe(true);
     expect(button(root, 'Choose cover').disabled).toBe(true);
     expect(native.confirmExternal).not.toHaveBeenCalled();
   });
@@ -1347,7 +1349,7 @@ describe('catalog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    button(root, 'Confirm and add').click();
+    button(root, 'Confirm').click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.textContent).toContain('This preview is no longer available.');
@@ -1369,7 +1371,7 @@ describe('catalog', () => {
     expect(native.confirmExternal).toHaveBeenCalledTimes(1);
     expect(cover.discard).not.toHaveBeenCalled();
 
-    button(root, 'Confirm and add').click();
+    button(root, 'Confirm').click();
     await fixture.whenStable();
     expect(native.confirmExternal).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -1403,7 +1405,7 @@ describe('catalog', () => {
     button(root, 'Choose cover').click();
     await fixture.whenStable();
     fixture.detectChanges();
-    button(root, 'Confirm and add').click();
+    button(root, 'Confirm').click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(native.confirmExternal).toHaveBeenNthCalledWith(
@@ -1411,10 +1413,10 @@ describe('catalog', () => {
       expect.objectContaining({ cover: { token: 'shared-token', scope: 'shared' } }),
     );
     expect(form.textContent).toContain(
-      'The selected shared cover is available for creating a catalog work.',
+      'The selected shared cover is available for a new catalog title.',
     );
     expect(cover.discard).not.toHaveBeenCalled();
-    button(root, 'Confirm and add').click();
+    button(root, 'Confirm').click();
     await fixture.whenStable();
     expect(native.confirmExternal.mock.calls[1][0]).not.toHaveProperty('cover');
     expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(

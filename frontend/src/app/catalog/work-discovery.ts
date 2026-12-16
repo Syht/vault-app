@@ -1,4 +1,3 @@
-import { TitleCasePipe } from '@angular/common';
 import {
   Component,
   ElementRef,
@@ -15,6 +14,8 @@ import {
 } from '@angular/core';
 import { NavigationStart, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { formatCalendarDate } from '../i18n/formats';
+import { I18n } from '../i18n/i18n';
 import type {
   CatalogPage,
   ExternalDestination,
@@ -27,16 +28,17 @@ import type {
 import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
 import { discoveryProvider, providerLabels } from './external-display';
-import { discoveryError } from './external-feedback';
-import { MAX_TITLE_CHARACTERS, primaryMetadata } from './media-display';
+import { discoveryFeedback } from './external-feedback';
+import { MAX_TITLE_CHARACTERS, mediaLabel, primaryMetadata } from './media-display';
 import { MediaPortrait } from './media-portrait';
 
 export type ExternalReview = { preview: ExternalPreview; destination: ExternalDestination };
 type LocalSearch = { title: string; type: MediaType; context: string };
+type Feedback = (i18n: I18n) => string;
 
 @Component({
   selector: 'app-work-discovery',
-  imports: [MediaPortrait, RouterLink, TitleCasePipe],
+  imports: [MediaPortrait, RouterLink],
   templateUrl: './work-discovery.html',
   styleUrl: './work-discovery.scss',
 })
@@ -49,6 +51,7 @@ export class WorkDiscovery implements OnDestroy {
   private readonly catalog = inject(CatalogClient);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
+  protected readonly i18n = inject(I18n);
   private readonly context = computed(() => JSON.stringify(this.native.activeContext()));
   private readonly queryInput = viewChild<ElementRef<HTMLInputElement>>('queryInput');
   private readonly editionHeading = viewChild<ElementRef<HTMLElement>>('editionHeading');
@@ -77,16 +80,20 @@ export class WorkDiscovery implements OnDestroy {
     return providerLabels[provider];
   });
   protected readonly primaryMetadata = primaryMetadata;
+  protected readonly mediaLabel = mediaLabel;
   protected readonly external = signal<ExternalSearchResult | null>(null);
   protected readonly searching = computed(() => this.searchesInFlight().has(this.searchKey()));
-  protected readonly externalError = signal('');
+  private readonly searchFeedback = signal<Feedback | null>(null);
+  protected readonly externalError = computed(() => this.searchFeedback()?.(this.i18n) ?? '');
   protected readonly selected = signal<ExternalSearchCandidate | null>(null);
   protected readonly editionId = signal('');
   protected readonly customEdition = signal(false);
   protected readonly previewing = signal(false);
-  protected readonly previewError = signal('');
+  private readonly previewFeedback = signal<Feedback | null>(null);
+  protected readonly previewError = computed(() => this.previewFeedback()?.(this.i18n) ?? '');
   protected readonly adding = signal<string | null>(null);
-  protected readonly addError = signal('');
+  private readonly addFeedback = signal<Feedback | null>(null);
+  protected readonly addError = computed(() => this.addFeedback()?.(this.i18n) ?? '');
   private searchRequest = 0;
   private readonly searchesInFlight = signal(new Set<string>());
   private readonly searchKey = computed(() =>
@@ -134,7 +141,7 @@ export class WorkDiscovery implements OnDestroy {
     this.clearExternal();
     this.addRequest++;
     this.adding.set(null);
-    this.addError.set('');
+    this.addFeedback.set(null);
   }
 
   ngOnDestroy(): void {
@@ -152,7 +159,7 @@ export class WorkDiscovery implements OnDestroy {
     this.title.set(title);
     if (changed) {
       this.clearExternal();
-      this.addError.set('');
+      this.addFeedback.set(null);
     }
   }
 
@@ -160,7 +167,7 @@ export class WorkDiscovery implements OnDestroy {
     if (type === this.type()) return;
     this.type.set(type);
     this.clearExternal();
-    this.addError.set('');
+    this.addFeedback.set(null);
   }
 
   protected createManually(): void {
@@ -180,7 +187,7 @@ export class WorkDiscovery implements OnDestroy {
     const request = ++this.searchRequest;
     const current = () =>
       request === this.searchRequest && context === this.context() && library === this.library();
-    this.externalError.set('');
+    this.searchFeedback.set(null);
     try {
       const results = await this.native.searchExternal({ media_type, query });
       if (current()) {
@@ -196,8 +203,9 @@ export class WorkDiscovery implements OnDestroy {
       }
     } catch (error: unknown) {
       if (current()) {
-        this.externalError.set(
-          discoveryError(error, provider) || `Could not search ${provider}. Try again.`,
+        this.searchFeedback.set(
+          discoveryFeedback(error, provider) ??
+            ((i18n) => i18n.t('discovery.error.search', { provider })),
         );
       }
     } finally {
@@ -239,7 +247,7 @@ export class WorkDiscovery implements OnDestroy {
     this.editionId.set(value);
     this.previewRequest++;
     this.previewing.set(false);
-    this.previewError.set('');
+    this.previewFeedback.set(null);
   }
 
   protected chooseEdition(value: string): void {
@@ -260,7 +268,7 @@ export class WorkDiscovery implements OnDestroy {
     const context = this.context();
     const current = () => request === this.previewRequest && context === this.context();
     this.previewing.set(true);
-    this.previewError.set('');
+    this.previewFeedback.set(null);
     try {
       const result = await this.native.previewExternal({
         media_type,
@@ -271,8 +279,8 @@ export class WorkDiscovery implements OnDestroy {
       if (current()) this.review.emit({ preview: result, destination });
     } catch (error: unknown) {
       if (current()) {
-        this.previewError.set(
-          discoveryError(error, provider) || 'Could not preview this work. Try again.',
+        this.previewFeedback.set(
+          discoveryFeedback(error, provider) ?? ((i18n) => i18n.t('discovery.error.preview')),
         );
       }
     } finally {
@@ -281,8 +289,10 @@ export class WorkDiscovery implements OnDestroy {
   }
 
   protected candidateMetadata(candidate: ExternalSearchCandidate): string {
-    const year = candidate.first_publish_year;
-    const credits = candidate.authors.join(', ');
+    const language = this.i18n.language();
+    const published = candidate.first_publish_year;
+    const year = published === null ? null : formatCalendarDate(String(published), language);
+    const credits = new Intl.ListFormat(language).format(candidate.authors);
     const metadata = {
       open_library: [credits, year],
       tvmaze: [year, candidate.network],
@@ -300,7 +310,7 @@ export class WorkDiscovery implements OnDestroy {
     const request = ++this.addRequest;
     const current = () => request === this.addRequest && query === this.localRequest();
     this.adding.set(item.id);
-    this.addError.set('');
+    this.addFeedback.set(null);
     try {
       const result = await this.catalog.add(item.id, expected);
       if (current()) {
@@ -311,7 +321,7 @@ export class WorkDiscovery implements OnDestroy {
       }
     } catch (error: unknown) {
       if (current())
-        this.addError.set(discoveryError(error) || 'Could not add this work. Try again.');
+        this.addFeedback.set(discoveryFeedback(error) ?? ((i18n) => i18n.t('discovery.error.add')));
     } finally {
       if (request === this.addRequest) this.adding.set(null);
     }
@@ -320,14 +330,14 @@ export class WorkDiscovery implements OnDestroy {
   private clearExternal(): void {
     this.searchRequest++;
     this.external.set(null);
-    this.externalError.set('');
+    this.searchFeedback.set(null);
     this.clearPreview();
   }
 
   private clearPreview(): void {
     this.previewRequest++;
     this.previewing.set(false);
-    this.previewError.set('');
+    this.previewFeedback.set(null);
     this.selected.set(null);
     this.editionId.set('');
     this.customEdition.set(false);

@@ -111,6 +111,12 @@ when the task requires architectural decisions.
 
 ## 8. Project commands
 
+### Owner manual acceptance artifacts
+
+- On Windows, provide one standalone `.exe` that runs by double-click without installation or prior setup. Use initially empty acceptance storage isolated from personal data and persist its contents between launches.
+- On Android, provide one signed, directly installable APK when mobile acceptance is relevant.
+- Provide prefilled data or additional owner acceptance variants only on explicit request. Automated validation may use any fixtures, data and environments needed for its checks.
+
 Use the scripts and tools that actually exist in the current revision. Use the current Rust/Tauri/Angular workspace and its documented commands; do not present future commands as currently available. Do not replace tooling or introduce dependencies without approval.
 
 ## 9. Testing requirements

@@ -2,10 +2,12 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Dashboard } from './dashboard';
+import { I18n } from './i18n/i18n';
 import type { DashboardSummary, ProfileContext } from './native/generated/contracts';
 import { NativeClient } from './native/native-client';
 
 describe('Dashboard', () => {
+  let savedLanguage: string | null;
   const active = signal<ProfileContext>({ profile_id: 'a', generation: '1' });
   const invoke = vi.fn();
   const summary: DashboardSummary = {
@@ -16,6 +18,8 @@ describe('Dashboard', () => {
   };
 
   beforeEach(() => {
+    savedLanguage = localStorage.getItem('vault.language');
+    localStorage.setItem('vault.language', 'en');
     active.set({ profile_id: 'a', generation: '1' });
     invoke.mockReset();
     vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
@@ -26,9 +30,13 @@ describe('Dashboard', () => {
       ],
     });
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    if (savedLanguage === null) localStorage.removeItem('vault.language');
+    else localStorage.setItem('vault.language', savedLanguage);
+  });
 
-  it('distinguishes loading, error, empty and no in-progress works', async () => {
+  it('distinguishes loading, error, empty and no in-progress titles', async () => {
     let finish!: (value: DashboardSummary) => void;
     invoke.mockImplementationOnce(
       () => new Promise<DashboardSummary>((resolve) => (finish = resolve)),
@@ -55,9 +63,35 @@ describe('Dashboard', () => {
     root.querySelector('button')?.click();
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
-    expect(root.textContent).toContain('No works are in progress yet');
+    expect(root.textContent).toContain('No titles are in progress yet');
     expect(root.querySelector('a[href="/library?status=FINISHED"]')).not.toBeNull();
     expect(root.querySelector('a[href="/library?media_type=BOOK"]')).not.toBeNull();
+  });
+
+  it('updates the displayed collection on language changes without fetching it again', async () => {
+    invoke.mockResolvedValue({
+      ...summary,
+      total: 1234,
+      by_status: [{ status: 'TO_CONSUME', count: 1234 }],
+      by_media_type: [{ media_type: 'SERIES', count: 1234 }],
+    });
+    const fixture = TestBed.createComponent(Dashboard);
+    fixture.detectChanges();
+    const view = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(view.textContent).toContain('1,234');
+    });
+    expect(view.textContent).toContain('Planned');
+    expect(view.textContent).toContain('TV series');
+
+    TestBed.inject(I18n).setLanguage('fr');
+    fixture.detectChanges();
+
+    expect(view.textContent).toContain('1\u202f234');
+    expect(view.textContent).toContain('À découvrir');
+    expect(view.textContent).toContain('Série TV');
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
 
   it('discards an old snapshot after switching away and back', async () => {

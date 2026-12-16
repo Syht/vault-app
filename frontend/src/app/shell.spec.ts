@@ -1,11 +1,20 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NavigationStart, Router, provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { NativeClient } from './native/native-client';
 import { Shell } from './shell';
 
+@Component({ template: '<input id="draft" />' })
+class DraftPage {}
+
 describe('application navigation', () => {
+  beforeEach(() => localStorage.setItem('vault.language', 'en'));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.removeItem('vault.language');
+    document.documentElement.lang = 'en';
+  });
   it('reveals only implemented destinations for an active profile and closes the mobile menu', async () => {
     const activeProfile = signal<{ id: string; name: string; created_at: string } | null>(null);
     const native = { available: false, activeProfile, profilePending: signal(false) };
@@ -184,5 +193,96 @@ describe('application navigation', () => {
     pending.set(false);
     fixture.detectChanges();
     expect(view.querySelector('.sidebar nav')?.hasAttribute('inert')).toBe(false);
+  });
+
+  it.each([false, true])(
+    'preserves the current page and restores focus after resizing (%s)',
+    async (resizeToMobile) => {
+      const viewport = { matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+      vi.stubGlobal('matchMedia', () => viewport);
+      const native = {
+        activeProfile: signal({ id: 'a', name: 'Alice', created_at: '' }),
+        profilePending: signal(false),
+      };
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([{ path: 'draft', component: DraftPage }]),
+          { provide: NativeClient, useValue: native },
+        ],
+      });
+      const fixture = TestBed.createComponent(Shell);
+      fixture.detectChanges();
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/draft');
+      await fixture.whenStable();
+      const view = fixture.nativeElement as HTMLElement;
+      const draft = view.querySelector<HTMLInputElement>('#draft')!;
+      draft.value = 'Unsaved text';
+
+      const trigger = view.querySelector<HTMLButtonElement>('.desktop-settings-trigger')!;
+      trigger.click();
+      await fixture.whenStable();
+      const settings = view.querySelector('.settings-workspace')!;
+      expect(document.activeElement).toBe(settings.querySelector('h1'));
+      expect(draft.closest('.shell-content')?.hasAttribute('hidden')).toBe(true);
+      settings.querySelector<HTMLButtonElement>('.language-trigger')!.click();
+      await fixture.whenStable();
+      settings.querySelector<HTMLButtonElement>('[role="menuitemradio"][lang="fr"]')!.click();
+      await fixture.whenStable();
+      expect(settings.textContent).toContain('Paramètres');
+      expect(settings.textContent).toContain('Général');
+      expect(view.querySelector('.sidebar nav')?.textContent).toContain('Tableau de bord');
+      expect(view.querySelector('#draft')).toBe(draft);
+      expect(draft.value).toBe('Unsaved text');
+      expect(router.url).toBe('/draft');
+
+      const mobileTrigger = view.querySelector<HTMLButtonElement>('.mobile-header .menu-toggle')!;
+      if (resizeToMobile) {
+        viewport.matches = true;
+        mobileTrigger.closest('header')!.style.display = 'flex';
+      }
+
+      settings.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await fixture.whenStable();
+      expect(view.querySelector('.settings-workspace')).toBeNull();
+      expect(draft.closest('.shell-content')?.hasAttribute('hidden')).toBe(false);
+      expect(document.activeElement).toBe(resizeToMobile ? mobileTrigger : trigger);
+    },
+  );
+
+  it('unwinds Android settings history without navigating away from the draft', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Android');
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const push = vi.spyOn(history, 'pushState').mockImplementation(() => undefined);
+    const native = {
+      available: true,
+      activeProfile: signal({ id: 'a', name: 'Alice', created_at: '' }),
+      profilePending: signal(false),
+    };
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: NativeClient, useValue: native }],
+    });
+    const fixture = TestBed.createComponent(Shell);
+    fixture.detectChanges();
+    const view = fixture.nativeElement as HTMLElement;
+    view.querySelector<HTMLButtonElement>('.menu-toggle')!.click();
+    fixture.detectChanges();
+    view.querySelector<HTMLButtonElement>('.desktop-settings-trigger')!.click();
+    fixture.detectChanges();
+    view.querySelector<HTMLButtonElement>('.settings-category')!.click();
+    fixture.detectChanges();
+    expect(view.querySelector('.settings-general')).not.toBeNull();
+    expect(push.mock.calls.map(([state]) => state.vaultSettingsDepth)).toEqual([1, 2]);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { vaultSettingsDepth: 1 } }));
+    fixture.detectChanges();
+    expect(view.querySelector('.settings-category')).not.toBeNull();
+    expect(view.querySelector('.settings-general')).toBeNull();
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    await fixture.whenStable();
+    expect(view.querySelector('.settings-workspace')).toBeNull();
   });
 });

@@ -1,9 +1,21 @@
 import { TestBed } from '@angular/core/testing';
+import { I18n } from '../i18n/i18n';
 import type { Tracking } from '../native/generated/contracts';
 import { LibraryTracking } from './library-tracking';
 import { StarRating } from './star-rating';
 
 describe('personal tracking controls', () => {
+  let savedLanguage: string | null;
+
+  beforeEach(() => {
+    savedLanguage = localStorage.getItem('vault.language');
+    localStorage.setItem('vault.language', 'en');
+  });
+
+  afterEach(() => {
+    if (savedLanguage === null) localStorage.removeItem('vault.language');
+    else localStorage.setItem('vault.language', savedLanguage);
+  });
   const entry: Tracking = {
     entry_id: 'entry',
     status: 'IN_PROGRESS',
@@ -43,6 +55,34 @@ describe('personal tracking controls', () => {
     expect(rated).toHaveBeenCalledTimes(1);
     slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
     expect(rated).toHaveBeenLastCalledWith(18);
+  });
+
+  it('localizes contextual statuses and accessible ratings without resetting a draft', () => {
+    const fixture = TestBed.createComponent(LibraryTracking);
+    const save = vi.fn().mockResolvedValue(true);
+    fixture.componentRef.setInput('tracking', { ...entry, status: 'TO_CONSUME' });
+    fixture.componentRef.setInput('mediaType', 'SERIES');
+    fixture.componentRef.setInput('save', save);
+    fixture.detectChanges();
+    const view = fixture.nativeElement as HTMLElement;
+    const select = view.querySelector<HTMLSelectElement>('#tracking-status')!;
+    const season = view.querySelector<HTMLInputElement>('#tracking-season')!;
+    const slider = view.querySelector('[role=slider]')!;
+    expect(select.selectedOptions[0].textContent).toContain('Plan to watch');
+    expect(slider.getAttribute('aria-valuetext')).toBe('8.5 out of 10');
+    season.value = '';
+    season.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    TestBed.inject(I18n).setLanguage('fr');
+    fixture.detectChanges();
+
+    expect(select.value).toBe('TO_CONSUME');
+    expect(select.selectedOptions[0].textContent).toContain('À voir');
+    expect(slider.getAttribute('aria-valuetext')).toBe('8,5 sur 10');
+    expect(slider.getAttribute('aria-valuenow')).toBe('8.5');
+    expect(season.value).toBe('');
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('auto-saves a complete pair and clears progress independently', async () => {

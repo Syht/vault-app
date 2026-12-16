@@ -11,14 +11,39 @@ import {
   signal,
 } from '@angular/core';
 import { PendingIndicator } from './pending-indicator';
+import { I18n } from './i18n/i18n';
+import { ipcErrorCode } from './i18n/ipc-error';
+import type { profileEn } from './i18n/profile-messages';
+import { LanguageSelector } from './language-selector';
 import { ThemePreference } from './theme-preference';
 import { NativeClient } from './native/native-client';
-import type { Profile, ProfileContext, ProfileState } from './native/generated/contracts';
+import type { IpcError, Profile, ProfileContext, ProfileState } from './native/generated/contracts';
+
+type ProfileErrorKey = Extract<keyof typeof profileEn, `profile.error.${string}`>;
+
+const profileErrors: Partial<Record<IpcError['code'], ProfileErrorKey>> = {
+  busy: 'profile.error.busy',
+  stale_context: 'profile.error.stale',
+  incompatible: 'profile.error.incompatible',
+  corrupt: 'profile.error.corrupt',
+  unavailable: 'profile.error.unavailable',
+  last_profile: 'profile.error.last',
+  invalid_name: 'profile.error.invalidName',
+  invalid_profile_id: 'profile.error.missing',
+  missing_profile: 'profile.error.missing',
+};
 
 @Component({
   selector: 'app-root',
   templateUrl: './app.html',
-  imports: [NgTemplateOutlet, PendingIndicator],
+  styles: `
+    .header-preferences {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+  `,
+  imports: [LanguageSelector, NgTemplateOutlet, PendingIndicator],
   host: { '(document:click)': 'dismissActions($event)' },
 })
 export class App implements OnInit {
@@ -28,18 +53,29 @@ export class App implements OnInit {
   private readonly injector = inject(Injector);
   private readonly pendingTasks = inject(PendingTasks);
   private sequence = 0;
+  protected readonly i18n = inject(I18n);
   protected readonly theme = inject(ThemePreference);
   protected readonly openActions = signal<string | null>(null);
   protected readonly actionsOpenAbove = signal(false);
   protected readonly creating = signal(false);
   protected readonly state = signal<ProfileState | null>(null);
   protected readonly loading = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = signal<{ key: ProfileErrorKey; code?: IpcError['code'] } | null>(null);
   protected readonly pendingDelete = signal<{
     profile: Profile;
     expected: ProfileContext | null;
   } | null>(null);
   protected name = '';
+
+  protected shouldReload(): boolean {
+    const code = this.error()?.code;
+    return (
+      !this.state() ||
+      code === 'stale_context' ||
+      code === 'missing_profile' ||
+      code === 'invalid_profile_id'
+    );
+  }
 
   ngOnInit(): void {
     this.pendingTasks.run(() => this.load());
@@ -47,7 +83,7 @@ export class App implements OnInit {
 
   protected async load(): Promise<void> {
     if (!this.native.available) {
-      this.error.set('Open Vault from the desktop or mobile app.');
+      this.error.set({ key: 'profile.error.openNative' });
       return;
     }
     await this.run(() => this.native.getProfileState());
@@ -63,7 +99,7 @@ export class App implements OnInit {
 
   protected closeCreate(): void {
     this.creating.set(false);
-    if (!this.error()?.startsWith('The active profile changed')) this.error.set(null);
+    if (!this.shouldReload()) this.error.set(null);
   }
 
   protected preventCreateCancellation(event: Event): void {
@@ -73,7 +109,7 @@ export class App implements OnInit {
   protected async create(dialog?: HTMLDialogElement): Promise<void> {
     const name = this.name.trim();
     if (!name) {
-      this.error.set('Enter a profile name.');
+      this.error.set({ key: 'profile.error.enterName' });
       return;
     }
     const firstProfile = this.state()?.profiles.length === 0;
@@ -198,23 +234,11 @@ export class App implements OnInit {
       return true;
     } catch (error: unknown) {
       if (this.lifetime.destroyed || sequence !== this.sequence) return false;
-      const code =
-        typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
-      this.error.set(
-        code === 'busy'
-          ? 'Vault is busy. Please try again.'
-          : code === 'stale_context'
-            ? 'The active profile changed. Reload and try again.'
-            : code === 'incompatible'
-              ? 'The local database is incompatible with this version of Vault.'
-              : code === 'corrupt'
-                ? 'The local database appears damaged. Your data has not been reset.'
-                : code === 'unavailable'
-                  ? 'Local storage is unavailable. Check access and try again.'
-                  : code === 'last_profile'
-                    ? 'Your last profile cannot be deleted.'
-                    : 'Could not complete the request. Please try again.',
-      );
+      const code = ipcErrorCode(error);
+      this.error.set({
+        key: (code && profileErrors[code]) || 'profile.error.generic',
+        code: code ?? undefined,
+      });
       return false;
     } finally {
       if (!this.lifetime.destroyed && sequence === this.sequence) this.loading.set(false);

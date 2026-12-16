@@ -1,6 +1,7 @@
 import { provideRouter, Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
+import { I18n } from './i18n/i18n';
 import { NativeClient } from './native/native-client';
 import type { ProfileState } from './native/generated/contracts';
 
@@ -22,6 +23,7 @@ describe('profile management', () => {
     vi.resetAllMocks();
     delete document.documentElement.dataset['theme'];
     localStorage.removeItem('vault.theme');
+    localStorage.setItem('vault.language', 'en');
     HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
       this.setAttribute('open', '');
     });
@@ -41,6 +43,8 @@ describe('profile management', () => {
     vi.unstubAllGlobals();
     delete document.documentElement.dataset['theme'];
     localStorage.removeItem('vault.theme');
+    localStorage.removeItem('vault.language');
+    document.documentElement.lang = 'en';
   });
 
   async function render(): Promise<{
@@ -78,8 +82,61 @@ describe('profile management', () => {
     await fixture.whenStable();
     expect(native.createProfile).toHaveBeenCalledWith('New', null);
     expect(navigate).toHaveBeenCalledWith(['/dashboard']);
-    expect(view.querySelector('h1')?.textContent).toContain('Local profiles');
+    expect(view.querySelector('h1')?.textContent?.trim()).toBe('Profiles');
   });
+
+  it('switches language before the first profile and keeps the draft and visible error', async () => {
+    native.getProfileState.mockResolvedValue({ profiles: [], active: null });
+    const { fixture, view } = await render();
+    const form = view.querySelector<HTMLFormElement>('main form')!;
+    fillAndSubmit(form, '');
+    await fixture.whenStable();
+    expect(view.querySelector('[role="alert"]')?.textContent).toContain('Enter a profile name.');
+    const input = form.querySelector('input')!;
+    input.value = 'Élodie';
+    input.dispatchEvent(new Event('input'));
+    view.querySelector<HTMLButtonElement>('.header-inner .language-trigger')!.click();
+    await fixture.whenStable();
+    view.querySelector<HTMLButtonElement>('[role="menuitemradio"][lang="fr"]')!.click();
+    await fixture.whenStable();
+    expect(view.querySelector('h1')?.textContent).toContain('Bienvenue dans Vault');
+    expect(view.querySelector('[role="alert"]')?.textContent).toContain(
+      'Saisissez un nom de profil.',
+    );
+    expect(view.querySelector('main form input')).toBe(input);
+    expect(input.value).toBe('Élodie');
+    expect(document.documentElement.lang).toBe('fr');
+    expect(native.createProfile).not.toHaveBeenCalled();
+  });
+
+  it('preserves stale-context recovery while changing the displayed error language', async () => {
+    native.selectProfile.mockRejectedValue({ code: 'stale_context' });
+    const { fixture, view } = await render();
+    view.querySelectorAll<HTMLButtonElement>('.profile-select')[1].click();
+    await fixture.whenStable();
+    expect(view.querySelector('[role="alert"]')?.textContent).toContain('Reload');
+    TestBed.inject(I18n).setLanguage('fr');
+    await fixture.whenStable();
+    const alert = view.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain('Le profil actif a changé.');
+    expect(alert.querySelector('button')?.textContent?.trim()).toBe('Recharger');
+  });
+
+  it.each(['missing_profile', 'invalid_profile_id'])(
+    'offers to reload a populated profile list for %s',
+    async (code) => {
+      native.selectProfile.mockRejectedValue({ code });
+      const { fixture, view } = await render();
+      view.querySelectorAll<HTMLButtonElement>('.profile-select')[1].click();
+      await fixture.whenStable();
+      expect(view.querySelector('.profile-list')).not.toBeNull();
+      const alert = view.querySelector('[role="alert"]')!;
+      expect(alert.textContent).toContain('This profile is no longer available.');
+      alert.querySelector('button')!.click();
+      await fixture.whenStable();
+      expect(native.getProfileState).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('opens the library only after the selected profile becomes active', async () => {
     native.getProfileState.mockResolvedValue({ ...initial, active: null });
@@ -315,7 +372,7 @@ describe('profile management', () => {
       details: 'Sensitive failure details',
     });
     const { view } = await render();
-    expect(view.textContent).toContain('Could not complete the request');
+    expect(view.textContent).toContain('Could not complete the profile request');
     expect(view.textContent).not.toContain('Sensitive failure details');
   });
 });
