@@ -1,21 +1,30 @@
 # Vault roadmap
 
-The [functional overview](functional-overview.md), [technical architecture](technical-overview.md) and [validation record](validation.md) describe the application delivered in Lot 6. GitHub issues track individual changes and milestones track delivery.
+The [functional overview](functional-overview.md), [technical architecture](technical-overview.md) and [validation record](validation.md) describe the application delivered in Lot 6. The [Lot 7 functional specification](lot7-functional-specification.md) and [provider reference](external-providers.md#lot-7-planned-discovery) define the approved target. GitHub tracks delivery.
 
-## Lot 7 — Local features and desktop beta
+## Lot 7 — Local features and qualification
 
 [Lot 7 milestone](https://github.com/Syht/vault-app/milestone/8)
 
-| Planned scope | Outcome |
-| --- | --- |
-| Portable exchange, local backup and restoration | Define the portable data format, recovery procedures and compatibility checks. Review the recovery and desktop release requirements in [#16](https://github.com/Syht/vault-app/issues/16). |
-| Desktop configuration and UX | Refine configuration, automatically activate the existing window on second launch, and address targeted alignment and spacing in [#29](https://github.com/Syht/vault-app/issues/29). |
-| First desktop beta | Define packaging, release qualification and distribution for the supported desktop environments. |
+| Increment | Scope | Integration plan | Issue |
+| --- | --- | --- | --- |
+| L7.1 | Historical CI diagnostic and approved optimizations | Diagnostic first, based exclusively on completed runs. Separate workflow approval and PR. | [#56](https://github.com/Syht/vault-app/issues/56) |
+| L7.2 | English/French internationalization and actual terminology corrections across the existing UI | Independent PR. Provide a usable language setting and initial-profile switch. Preserve labels for all states still allowed by the current model. | [#57](https://github.com/Syht/vault-app/issues/57) |
+| L7.3 | Settings, display modes and ten palettes | After L7.2. Independent PR after visual approval. | [#58](https://github.com/Syht/vault-app/issues/58) |
+| L7.4 | Rust, SQLite and IPC model, identity and tracking, including removal of first-release channels and platforms | Model checkpoint and technical validation on a shared L7.4/L7.5 branch. | [#34](https://github.com/Syht/vault-app/issues/34) |
+| L7.5 | Forms, details, catalog, libraries and Dashboard, including removal of the TV-series first-release field | One integration PR with L7.4. Include existing import and provider compatibility in the integration gate. | [#59](https://github.com/Syht/vault-app/issues/59) |
+| L7.6 | External providers, configuration, covers and discovery | After L7.3 and L7.4/L7.5. Candidate technical checkpoints are settings/registry, adapters/mapping and discovery/covers. Integrate only usable increments after approval. | [#60](https://github.com/Syht/vault-app/issues/60) |
+| L7.7 | Offline backup, restoration and portable exchange | After the shared model stabilizes and L7.6 resolves provider storage and export eligibility. | [#16](https://github.com/Syht/vault-app/issues/16) |
+| L7.8 | Native desktop configuration | Can be designed independently of portability. Retain the approved delivery order and validate with native runtime. | [#61](https://github.com/Syht/vault-app/issues/61) |
+| L7.9 | Remaining cross-cutting ergonomics | Close residual issues after progressive visual and usability reviews in earlier increments. | [#29](https://github.com/Syht/vault-app/issues/29) |
+| L7.10 | Integrated qualification, documentation and final integration | After L7.1–L7.9. Qualify Windows, Linux/WSLg and Android. Public beta and public distribution are outside Lot 7. | [#62](https://github.com/Syht/vault-app/issues/62) |
+
+L7.4 and L7.5 have two distinct development and validation stages and one approved integration PR. Before integrating, validate generated IPC and serialization, SQLite identity/concurrency and profile isolation, and complete native catalog, library, Dashboard and import journeys. The existing Open Library, TVmaze and Wikidata paths must still work, including requesting a publication format if unknown. Each independent delivery starts from updated main after the preceding integration. Branches and PRs require explicit authorization.
 
 ## Later delivery
 
-- [Lot 8](https://github.com/Syht/vault-app/milestone/7) covers Android adaptations, packaging and delivery. [#20](https://github.com/Syht/vault-app/issues/20)
-- [Future milestones](https://github.com/Syht/vault-app/milestone/9) include verified-rights provider artwork and potential connected operation, subject to separate design and approval. Independent installations retain their own data. [#33](https://github.com/Syht/vault-app/issues/33) · [#32](https://github.com/Syht/vault-app/issues/32)
+- [Lot 8](https://github.com/Syht/vault-app/milestone/7) tracks Android adaptation and delivery. [#20](https://github.com/Syht/vault-app/issues/20)
+- [Future milestones](https://github.com/Syht/vault-app/milestone/9) include possible synchronization between installations, selective profile export and consolidating the initial SQLite schema as version 1 before the first production release. The latter establishes the baseline for immutable incremental migrations after production. Broader verified-rights artwork and a dedicated workflow for external enrichment of existing titles also remain future work. [#32](https://github.com/Syht/vault-app/issues/32) · [#33](https://github.com/Syht/vault-app/issues/33) · [#63](https://github.com/Syht/vault-app/issues/63) · [#64](https://github.com/Syht/vault-app/issues/64) · [#65](https://github.com/Syht/vault-app/issues/65)
 
 ## Lot 6 integration
 
@@ -23,4 +32,4 @@ The native foundation, catalog and personal workflows went through [PR #49](http
 
 The owner accepted the final standalone candidate in L6.13. [#19](https://github.com/Syht/vault-app/issues/19) · [Acceptance evidence](validation.md#owner-acceptance-l613)
 
-L6.14 prepares final integration of the standalone cleanup and acceptance record into `main`. Owner approval is pending for [#48](https://github.com/Syht/vault-app/issues/48) and the integration PR. [Lot 6 milestone](https://github.com/Syht/vault-app/milestone/6)
+L6.14 integrated the standalone cleanup and acceptance record into main through [PR #55](https://github.com/Syht/vault-app/pull/55). [#48](https://github.com/Syht/vault-app/issues/48) is closed. [Lot 6 milestone](https://github.com/Syht/vault-app/milestone/6)

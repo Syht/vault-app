@@ -1,5 +1,7 @@
 # Vault architecture
 
+This document describes the delivered Lot 6 baseline. See the [Lot 7 specification](lot7-functional-specification.md) for planned behavior and the [roadmap](roadmap.md) for delivery.
+
 Vault uses Angular for presentation, Tauri 2 for the native boundary, Rust for application logic, and SQLite v7 for local data. The [functional reference](functional-overview.md) defines user-visible guarantees. The [provider reference](external-providers.md) covers external search and imports.
 
 ## Boundaries and execution
