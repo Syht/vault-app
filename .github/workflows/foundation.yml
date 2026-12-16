@@ -1,0 +1,120 @@
+name: Foundation checks
+
+on:
+  workflow_call:
+    outputs:
+      docs_only:
+        value: ${{ jobs.classify.outputs.docs_only }}
+      docs_validated:
+        value: ${{ jobs.classify.outputs.docs_validated }}
+      ubuntu_passed:
+        value: ${{ jobs.validate.outputs.ubuntu_passed }}
+      windows_passed:
+        value: ${{ jobs.validate.outputs.windows_passed }}
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    name: Classify changes
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    outputs:
+      docs_only: ${{ steps.diff.outcome == 'success' && steps.diff.outputs.docs_only || '' }}
+      docs_validated: ${{ steps.documentation.outcome == 'success' && 'true' || '' }}
+    env:
+      DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      DIFF_HEAD: ${{ github.sha }}
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        id: checkout
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Determine validation scope
+        id: diff
+        if: steps.checkout.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        # Use the policy at the comparison base. Missing policy selects full validation.
+        run: git show "${DIFF_BASE}:.github/scripts/classify-foundation-changes.py" | python3 -
+      - name: Validate documentation diff
+        id: documentation
+        if: steps.diff.outcome == 'success' && steps.diff.outputs.docs_only == 'true'
+        run: git diff --check --no-ext-diff "$DIFF_BASE" "$DIFF_HEAD" --
+
+  validate:
+    name: Foundation (${{ matrix.os }})
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.outputs.docs_only != 'true' }}
+    # Each matrix leg emits one marker. The runner omits empty outputs.
+    outputs:
+      windows_passed: ${{ steps.completed.outputs.windows }}
+      ubuntu_passed: ${{ steps.completed.outputs.linux }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        id: node
+        with:
+          node-version: 26.15.0
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install npm
+        run: npm install --global npm@12.2.3
+      - name: Install Linux native dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Install frontend dependencies
+        run: npm --prefix frontend ci
+      - name: Select pinned Rust toolchain
+        run: rustc --version --verbose
+      - name: Restore Rust and Cargo cache
+        id: rust_cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}
+          cache-bin: 'false'
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - name: Record cache hits
+        env:
+          NPM_HIT: ${{ steps.node.outputs.cache-hit }}
+          RUST_HIT: ${{ steps.rust_cache.outputs.cache-hit }}
+        shell: bash
+        run: |
+          {
+            echo "npm exact cache hit: ${NPM_HIT:-false}"
+            echo "Rust and Cargo exact cache hit: ${RUST_HIT:-false}"
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Tauri builds the production frontend before Cargo checks need its assets.
+      - name: Native build
+        run: npm --prefix frontend run tauri -- build --no-bundle -- --locked
+      - name: Rust formatting
+        run: cargo fmt --all -- --check
+      - name: Rust lint
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Rust tests
+        run: cargo test --locked --workspace
+      - name: Generated contracts
+        run: cargo run --locked -p vault-tauri --no-default-features --bin export-contracts -- --check
+      - name: Frontend lint
+        run: npm --prefix frontend run lint
+      - name: Frontend formatting
+        run: npm --prefix frontend run format:check
+      - name: Frontend tests
+        run: npm --prefix frontend run test -- --watch=false
+      - name: Record platform validation
+        id: completed
+        shell: bash
+        run: echo "${RUNNER_OS,,}=true" >> "$GITHUB_OUTPUT"

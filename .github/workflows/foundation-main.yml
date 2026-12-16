@@ -1,0 +1,13 @@
+name: Foundation main and manual validation
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  foundation:
+    uses: ./.github/workflows/foundation.yml
