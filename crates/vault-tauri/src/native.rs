@@ -670,7 +670,7 @@ fn report_startup_error(app: &tauri::AppHandle, error: StartupError) {
     #[cfg(desktop)]
     {
         app.manage(StartupExitCode(code));
-        if show_startup_error_window(app, message, page).is_ok() {
+        if show_startup_error_window(app, page).is_ok() {
             return;
         }
     }
@@ -681,6 +681,7 @@ fn report_startup_error(app: &tauri::AppHandle, error: StartupError) {
         "startup-error",
         tauri::WebviewUrl::App(format!("startup-error.html#{page}").into()),
     )
+    .title("Vault")
     .build()
     .is_ok()
     {
@@ -690,11 +691,7 @@ fn report_startup_error(app: &tauri::AppHandle, error: StartupError) {
 }
 
 #[cfg(desktop)]
-fn show_startup_error_window(
-    app: &tauri::AppHandle,
-    message: &str,
-    page: &str,
-) -> tauri::Result<()> {
+fn show_startup_error_window(app: &tauri::AppHandle, page: &str) -> tauri::Result<()> {
     // WebView2 opens its profile before applying private mode.
     let profile = app
         .path()
@@ -702,7 +699,7 @@ fn show_startup_error_window(
         .join(format!("{}.startup-error", app.config().identifier));
     let url = tauri::WebviewUrl::App(format!("startup-error.html#{page}").into());
     WebviewWindowBuilder::new(app, "startup-error", url)
-        .title(message)
+        .title("Vault")
         .inner_size(460.0, 170.0)
         .resizable(false)
         .minimizable(false)

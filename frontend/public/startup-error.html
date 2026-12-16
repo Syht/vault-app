@@ -2,19 +2,50 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Vault could not start</title>
+    <title>Vault</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="startup-error.css" />
+    <script src="startup-error.js" defer></script>
   </head>
   <body>
     <main>
-      <h1>Vault could not start</h1>
-      <p class="reason" id="already-running">Vault is already running for this data directory.</p>
-      <p class="reason" id="storage-unavailable">Vault could not open its local data directory.</p>
-      <p class="reason" id="database-incompatible">Vault cannot open an incompatible database.</p>
-      <p class="reason" id="database-corrupt">Vault cannot open a damaged database.</p>
-      <p class="reason" id="runtime-error">Vault could not start its native runtime.</p>
-      <p>Close this window to exit.</p>
+      <h1 data-french="Vault n’a pas pu démarrer">Vault could not start</h1>
+      <p
+        class="reason"
+        id="already-running"
+        data-french="Vault est déjà en cours d’exécution pour ce dossier de données."
+      >
+        Vault is already running for this data directory.
+      </p>
+      <p
+        class="reason"
+        id="storage-unavailable"
+        data-french="Vault n’a pas pu ouvrir son dossier de données local."
+      >
+        Vault could not open its local data directory.
+      </p>
+      <p
+        class="reason"
+        id="database-incompatible"
+        data-french="Vault ne peut pas ouvrir une base de données incompatible."
+      >
+        Vault cannot open an incompatible database.
+      </p>
+      <p
+        class="reason"
+        id="database-corrupt"
+        data-french="Vault ne peut pas ouvrir une base de données endommagée."
+      >
+        Vault cannot open a damaged database.
+      </p>
+      <p
+        class="reason"
+        id="runtime-error"
+        data-french="Vault n’a pas pu démarrer son environnement natif."
+      >
+        Vault could not start its native runtime.
+      </p>
+      <p data-french="Fermez cette fenêtre pour quitter.">Close this window to exit.</p>
     </main>
   </body>
 </html>

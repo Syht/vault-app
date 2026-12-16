@@ -10,6 +10,7 @@ import { captureDashboard } from './dashboard.mjs';
 import { captureCovers } from './covers.mjs';
 import { captureTracking } from './tracking.mjs';
 import { captureDiscovery } from './discovery.mjs';
+import { captureInternationalization } from './internationalization.mjs';
 
 const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const assets = resolve(frontend, process.env.VAULT_SCREENSHOT_ASSETS ?? 'dist/vault-app/browser');
@@ -20,6 +21,7 @@ const screenshotPaths = {
   covers: '../.agent/screenshots/covers',
   dashboard: '../.agent/screenshots/dashboard',
   discovery: '../.agent/screenshots/discovery',
+  internationalization: '../.agent/screenshots/internationalization',
 };
 const output = resolve(
   frontend,
@@ -50,10 +52,11 @@ if (
     'covers',
     'dashboard',
     'discovery',
+    'internationalization',
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard or discovery',
+    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery or internationalization',
   );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -101,7 +104,9 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'discovery') {
+  if (suite === 'internationalization') {
+    await captureInternationalization(browser, base, output);
+  } else if (suite === 'discovery') {
     await captureDiscovery(browser, base, output);
   } else if (suite === 'dashboard') {
     await captureDashboard(browser, base, output);

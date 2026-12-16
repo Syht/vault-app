@@ -9,7 +9,7 @@ The [functional overview](functional-overview.md), [technical architecture](tech
 | Increment | Scope | Integration plan | Issue |
 | --- | --- | --- | --- |
 | L7.1 | Historical CI diagnostic and approved optimizations | Diagnostic first, based exclusively on completed runs. Separate workflow approval and PR. | [#56](https://github.com/Syht/vault-app/issues/56) |
-| L7.2 | English/French internationalization and actual terminology corrections across the existing UI | Independent PR. Provide a usable language setting and initial-profile switch. Preserve labels for all states still allowed by the current model. | [#57](https://github.com/Syht/vault-app/issues/57) |
+| L7.2 | English/French internationalization and actual terminology corrections across the existing UI | One integration PR after L7.2.1 foundation, L7.2.2 interface localization and L7.2.3 qualification. Preserve labels for all states still allowed by the current model. | [#57](https://github.com/Syht/vault-app/issues/57) |
 | L7.3 | Settings, display modes and ten palettes | After L7.2. Independent PR after visual approval. | [#58](https://github.com/Syht/vault-app/issues/58) |
 | L7.4 | Rust, SQLite and IPC model, identity and tracking, including removal of first-release channels and platforms | Model checkpoint and technical validation on a shared L7.4/L7.5 branch. | [#34](https://github.com/Syht/vault-app/issues/34) |
 | L7.5 | Forms, details, catalog, libraries and Dashboard, including removal of the TV-series first-release field | One integration PR with L7.4. Include existing import and provider compatibility in the integration gate. | [#59](https://github.com/Syht/vault-app/issues/59) |

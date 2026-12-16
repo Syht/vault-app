@@ -1,11 +1,20 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NavigationStart, Router, provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { NativeClient } from './native/native-client';
 import { Shell } from './shell';
 
+@Component({ template: '<input id="draft" />' })
+class DraftPage {}
+
 describe('application navigation', () => {
+  beforeEach(() => localStorage.setItem('vault.language', 'en'));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.removeItem('vault.language');
+    document.documentElement.lang = 'en';
+  });
   it('reveals only implemented destinations for an active profile and closes the mobile menu', async () => {
     const activeProfile = signal<{ id: string; name: string; created_at: string } | null>(null);
     const native = { available: false, activeProfile, profilePending: signal(false) };
@@ -185,4 +194,59 @@ describe('application navigation', () => {
     fixture.detectChanges();
     expect(view.querySelector('.sidebar nav')?.hasAttribute('inert')).toBe(false);
   });
+
+  it.each([false, true])(
+    'preserves the current page and restores focus after resizing (%s)',
+    async (resizeToMobile) => {
+      const viewport = { matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+      vi.stubGlobal('matchMedia', () => viewport);
+      const native = {
+        activeProfile: signal({ id: 'a', name: 'Alice', created_at: '' }),
+        profilePending: signal(false),
+      };
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([{ path: 'draft', component: DraftPage }]),
+          { provide: NativeClient, useValue: native },
+        ],
+      });
+      const fixture = TestBed.createComponent(Shell);
+      fixture.detectChanges();
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/draft');
+      await fixture.whenStable();
+      const view = fixture.nativeElement as HTMLElement;
+      const draft = view.querySelector<HTMLInputElement>('#draft')!;
+      draft.value = 'Unsaved text';
+
+      const trigger = view.querySelector<HTMLButtonElement>('.settings-trigger')!;
+      trigger.click();
+      await fixture.whenStable();
+      const settings = view.querySelector('.settings-panel')!;
+      expect(document.activeElement).toBe(settings.querySelector('h1'));
+      const selector = settings.querySelector('select')!;
+      selector.value = 'fr';
+      selector.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+      expect(settings.textContent).toContain('Paramètres');
+      expect(settings.textContent).toContain('Général');
+      expect(view.querySelector('.sidebar nav')?.textContent).toContain('Tableau de bord');
+      expect(view.querySelector('#draft')).toBe(draft);
+      expect(draft.value).toBe('Unsaved text');
+      expect(router.url).toBe('/draft');
+
+      const mobileTrigger = view.querySelector<HTMLButtonElement>('.menu-toggle')!;
+      if (resizeToMobile) {
+        viewport.matches = true;
+        mobileTrigger.closest('header')!.style.display = 'flex';
+      }
+
+      settings
+        .querySelector<HTMLButtonElement>('.settings-close')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await fixture.whenStable();
+      expect(view.querySelector('.settings-panel')).toBeNull();
+      expect(document.activeElement).toBe(resizeToMobile ? mobileTrigger : trigger);
+    },
+  );
 });

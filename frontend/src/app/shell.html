@@ -5,7 +5,8 @@
 >
   @if (native.activeProfile(); as profile) {
     <ng-template #themeControl>
-      @let action = theme.current() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+      @let action =
+        i18n.t(theme.current() === 'dark' ? 'navigation.switchLight' : 'navigation.switchDark');
       <button
         type="button"
         class="icon-button theme-toggle theme-action"
@@ -30,7 +31,7 @@
         #menuButton
         type="button"
         class="menu-toggle"
-        aria-label="Open navigation"
+        [attr.aria-label]="i18n.t('navigation.open')"
         aria-controls="vault-navigation"
         [attr.aria-expanded]="menuOpen()"
         (click)="toggleMenu()"
@@ -52,7 +53,7 @@
       <button
         class="menu-backdrop"
         type="button"
-        aria-label="Close navigation"
+        [attr.aria-label]="i18n.t('navigation.close')"
         (click)="closeMenu()"
       ></button>
     }
@@ -61,7 +62,7 @@
       id="vault-navigation"
       class="sidebar"
       [class.open]="menuOpen()"
-      aria-label="Application navigation"
+      [attr.aria-label]="i18n.t('navigation.application')"
       tabindex="-1"
     >
       <div class="sidebar-heading">
@@ -76,7 +77,7 @@
         <button
           type="button"
           class="icon-button menu-close"
-          aria-label="Close menu"
+          [attr.aria-label]="i18n.t('navigation.closeMenu')"
           (click)="closeMenu()"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -84,10 +85,10 @@
           </svg>
         </button>
       </div>
-      <p class="navigation-label">YOUR VAULT</p>
+      <p class="navigation-label">{{ i18n.t('navigation.yourVault') }}</p>
       <nav
         #navigationMenu
-        aria-label="Main navigation"
+        [attr.aria-label]="i18n.t('navigation.main')"
         [attr.inert]="native.profilePending() ? '' : null"
         [attr.aria-busy]="native.profilePending()"
       >
@@ -100,7 +101,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z" />
           </svg>
-          <span>Dashboard</span></a
+          <span>{{ i18n.t('navigation.dashboard') }}</span></a
         >
         <a
           routerLink="/library"
@@ -111,7 +112,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M4 4h4v16H4zm5 0h4v16H9zm5 1 4-1 4 15-4 1z" />
           </svg>
-          <span>My library</span>
+          <span>{{ i18n.t('navigation.library') }}</span>
         </a>
         <a
           routerLink="/catalog"
@@ -120,8 +121,23 @@
           (click)="closeMenu()"
           ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M4 5h16v14H4zM8 5v14m4-14v14" /></svg
-          ><span>Catalog</span></a
+          ><span>{{ i18n.t('navigation.catalog') }}</span></a
         >
+        <button
+          #settingsTrigger
+          type="button"
+          class="settings-trigger"
+          [attr.aria-controls]="settingsOpen() ? 'vault-settings' : null"
+          [attr.aria-expanded]="settingsOpen()"
+          (click)="toggleSettings()"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <path d="M4 7h16M4 17h16" />
+            <circle cx="9" cy="7" r="2" fill="var(--header)" />
+            <circle cx="15" cy="17" r="2" fill="var(--header)" />
+          </svg>
+          <span>{{ i18n.t('settings.title') }}</span>
+        </button>
       </nav>
       <div class="sidebar-bottom">
         <a
@@ -129,14 +145,15 @@
           routerLinkActive="active"
           ariaCurrentWhenActive="page"
           class="profile-link"
-          [attr.aria-label]="'Active profile: ' + profile.name + '. Manage profiles'"
+          [attr.aria-label]="i18n.t('navigation.manageProfile', { name: profile.name })"
           [attr.inert]="native.profilePending() ? '' : null"
           (click)="closeMenu()"
           ><span class="profile-avatar" aria-hidden="true">{{
             profile.name.trim().charAt(0).toUpperCase()
           }}</span
           ><span class="profile-copy"
-            ><small>Active profile</small><strong>{{ profile.name }}</strong></span
+            ><small>{{ i18n.t('navigation.activeProfile') }}</small
+            ><strong>{{ profile.name }}</strong></span
           ><svg
             class="profile-chevron"
             viewBox="0 0 24 24"
@@ -149,5 +166,33 @@
       </div>
     </aside>
   }
-  <div class="shell-content" [attr.inert]="menuOpen() ? '' : null"><router-outlet /></div>
+  <div class="shell-content" [attr.inert]="menuOpen() ? '' : null">
+    @if (settingsOpen()) {
+      <section
+        #settingsPanel
+        id="vault-settings"
+        class="settings-panel"
+        aria-labelledby="vault-settings-heading"
+      >
+        <div class="settings-heading">
+          <h1 #settingsHeading id="vault-settings-heading" tabindex="-1">
+            {{ i18n.t('settings.title') }}
+          </h1>
+          <button
+            type="button"
+            class="icon-button settings-close"
+            [attr.aria-label]="i18n.t('settings.close')"
+            (click)="closeSettings()"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+        <h2>{{ i18n.t('settings.general') }}</h2>
+        <app-language-selector />
+      </section>
+    }
+    <router-outlet />
+  </div>
 </div>
