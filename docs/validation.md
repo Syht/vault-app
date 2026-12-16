@@ -1,5 +1,7 @@
 # Vault validation
 
+This document describes the delivered Lot 6 baseline. See the [Lot 7 specification](lot7-functional-specification.md) for planned behavior and the [roadmap](roadmap.md) for delivery.
+
 ## Technical checks and evidence
 
 Run the [development checks](development-environment.md#checks) for the candidate. Keep ordinary CI deterministic with controlled provider responses and real disposable SQLite files. Check schema/fingerprint, integrity, foreign keys, persistence and rejection without modifying incompatible files. Exercise IPC serialization and runtime permissions separately from contract generation. Run relevant native packaged scenarios when platform configuration or capabilities are involved.
