@@ -95,9 +95,9 @@ describe('profile management', () => {
     const input = form.querySelector('input')!;
     input.value = 'Élodie';
     input.dispatchEvent(new Event('input'));
-    const selector = view.querySelector<HTMLSelectElement>('.welcome select')!;
-    selector.value = 'fr';
-    selector.dispatchEvent(new Event('change'));
+    view.querySelector<HTMLButtonElement>('.header-inner .language-trigger')!.click();
+    await fixture.whenStable();
+    view.querySelector<HTMLButtonElement>('[role="menuitemradio"][lang="fr"]')!.click();
     await fixture.whenStable();
     expect(view.querySelector('h1')?.textContent).toContain('Bienvenue dans Vault');
     expect(view.querySelector('[role="alert"]')?.textContent).toContain(

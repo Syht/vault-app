@@ -219,14 +219,15 @@ describe('application navigation', () => {
       const draft = view.querySelector<HTMLInputElement>('#draft')!;
       draft.value = 'Unsaved text';
 
-      const trigger = view.querySelector<HTMLButtonElement>('.settings-trigger')!;
+      const trigger = view.querySelector<HTMLButtonElement>('.desktop-settings-trigger')!;
       trigger.click();
       await fixture.whenStable();
-      const settings = view.querySelector('.settings-panel')!;
+      const settings = view.querySelector('.settings-workspace')!;
       expect(document.activeElement).toBe(settings.querySelector('h1'));
-      const selector = settings.querySelector('select')!;
-      selector.value = 'fr';
-      selector.dispatchEvent(new Event('change'));
+      expect(draft.closest('.shell-content')?.hasAttribute('hidden')).toBe(true);
+      settings.querySelector<HTMLButtonElement>('.language-trigger')!.click();
+      await fixture.whenStable();
+      settings.querySelector<HTMLButtonElement>('[role="menuitemradio"][lang="fr"]')!.click();
       await fixture.whenStable();
       expect(settings.textContent).toContain('Paramètres');
       expect(settings.textContent).toContain('Général');
@@ -235,7 +236,9 @@ describe('application navigation', () => {
       expect(draft.value).toBe('Unsaved text');
       expect(router.url).toBe('/draft');
 
-      const mobileTrigger = view.querySelector<HTMLButtonElement>('.menu-toggle')!;
+      const mobileTrigger = view.querySelector<HTMLButtonElement>(
+        '.mobile-header .settings-trigger',
+      )!;
       if (resizeToMobile) {
         viewport.matches = true;
         mobileTrigger.closest('header')!.style.display = 'flex';
@@ -245,7 +248,8 @@ describe('application navigation', () => {
         .querySelector<HTMLButtonElement>('.settings-close')!
         .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await fixture.whenStable();
-      expect(view.querySelector('.settings-panel')).toBeNull();
+      expect(view.querySelector('.settings-workspace')).toBeNull();
+      expect(draft.closest('.shell-content')?.hasAttribute('hidden')).toBe(false);
       expect(document.activeElement).toBe(resizeToMobile ? mobileTrigger : trigger);
     },
   );

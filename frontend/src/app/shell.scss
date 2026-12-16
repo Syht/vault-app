@@ -34,10 +34,17 @@
   justify-content: space-between;
   height: 1.9rem;
 }
-.sidebar-heading .theme-action {
-  width: 2.25rem;
-  height: 2.25rem;
-  margin-inline-end: -0.5rem;
+.shell-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+.shell-actions .icon-button {
+  width: 44px;
+  height: 44px;
+}
+.shell-actions .settings-trigger {
+  color: var(--muted);
 }
 .navigation-label {
   margin: 2rem 0 0.65rem;
@@ -52,7 +59,6 @@
   gap: 0.25rem;
 }
 .sidebar nav a,
-.settings-trigger,
 .profile-link {
   display: flex;
   align-items: center;
@@ -64,48 +70,92 @@
   text-decoration: none;
 }
 .sidebar nav a:hover,
-.settings-trigger:hover,
-.settings-trigger[aria-expanded='true'],
 .profile-link:hover {
   background: var(--hover-surface);
   color: var(--text);
 }
-.settings-trigger {
-  border: 0;
-  background: transparent;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
+.sidebar[hidden],
+.mobile-header[hidden],
+.shell-content[hidden] {
+  display: none;
 }
-.settings-panel {
-  position: fixed;
-  z-index: 20;
-  inset-block-start: 1rem;
-  inset-inline-end: 1rem;
-  width: min(24rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
-  overflow: auto;
-  padding: 1.25rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+.settings-workspace {
+  min-width: 0;
+  min-height: 100dvh;
 }
 .settings-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 0.75rem;
+  padding: clamp(0.75rem, 3vw, 1.5rem) clamp(0.75rem, 5vw, 3rem);
+  border-bottom: 1px solid var(--border);
+  background: var(--header);
 }
 .settings-heading h1 {
-  font-size: 1.35rem;
+  font-size: clamp(1.25rem, 4vw, 1.8rem);
 }
-.settings-panel h2 {
-  margin: 0.8rem 0;
-  font-size: 1.05rem;
+.settings-body {
+  display: grid;
+  grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
+  gap: clamp(1rem, 5vw, 3rem);
+  padding: clamp(1rem, 5vw, 3rem);
 }
-.settings-close {
-  min-width: 44px;
+.settings-category {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
   min-height: 44px;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--active-surface);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+}
+button.settings-category {
+  cursor: pointer;
+}
+.settings-category svg,
+.settings-heading button svg,
+.settings-category-back svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.settings-heading button,
+.settings-category-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+}
+.settings-general {
+  max-width: 42rem;
+}
+.settings-general h2 {
+  margin-bottom: 1rem;
+  font-size: 1.3rem;
+}
+.settings-language {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 60px;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.settings-language-hint {
+  color: var(--muted);
 }
 .sidebar nav a.active {
   background: var(--active-surface);
@@ -123,9 +173,37 @@
   flex: none;
 }
 .sidebar-bottom {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
   margin-top: auto;
   padding-top: 1rem;
   border-top: 1px solid var(--border);
+}
+.sidebar-bottom .profile-link {
+  flex: 1;
+  min-width: 0;
+  gap: 0.45rem;
+  padding-inline: 0.4rem;
+}
+.desktop-settings-trigger {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.settings-trigger svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+@media (min-width: 721px) {
+  .sidebar-bottom .profile-chevron {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .desktop-settings-trigger {
+    display: none;
+  }
 }
 .profile-avatar {
   display: grid;
@@ -200,11 +278,17 @@ button:focus-visible {
     color: var(--text);
     cursor: pointer;
   }
-  .mobile-header .theme-action {
+  .mobile-header .shell-actions {
     margin-inline-start: auto;
   }
-  .sidebar-heading .theme-action {
+  .sidebar-heading .desktop-actions {
     display: none;
+  }
+  .settings-body {
+    display: block;
+  }
+  .settings-category-back {
+    margin-bottom: 1rem;
   }
   .menu-close {
     display: inline-grid;

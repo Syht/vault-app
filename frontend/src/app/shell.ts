@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -30,18 +30,26 @@ import { LanguageSelector } from './language-selector';
 })
 export class Shell {
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
   private readonly viewport = globalThis.matchMedia?.('(max-width: 720px)');
   @ViewChild('menuButton') private menuButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('navigationMenu') private navigationMenu?: ElementRef<HTMLElement>;
   @ViewChild('sidebar') private sidebar?: ElementRef<HTMLElement>;
   @ViewChild('settingsPanel') private settingsPanel?: ElementRef<HTMLElement>;
   @ViewChild('settingsHeading') private settingsHeading?: ElementRef<HTMLElement>;
-  @ViewChild('settingsTrigger') private settingsTrigger?: ElementRef<HTMLButtonElement>;
+  @ViewChild('desktopSettingsTrigger')
+  private desktopSettingsTrigger?: ElementRef<HTMLButtonElement>;
+  @ViewChild('mobileSettingsTrigger') private mobileSettingsTrigger?: ElementRef<HTMLButtonElement>;
+  @ViewChild('settingsCategory') private settingsCategory?: ElementRef<HTMLButtonElement>;
+  @ViewChild('categoryHeading') private categoryHeading?: ElementRef<HTMLElement>;
+  private pageScroll: { left: number; top: number } | null = null;
   protected readonly native = inject(NativeClient);
   protected readonly i18n = inject(I18n);
   protected readonly theme = inject(ThemePreference);
   protected readonly menuOpen = signal(false);
   protected readonly settingsOpen = signal(false);
+  protected readonly compact = signal(this.viewport?.matches ?? false);
+  protected readonly categoryOpen = signal(false);
 
   constructor() {
     const destroy = inject(DestroyRef);
@@ -49,38 +57,69 @@ export class Shell {
       if (event instanceof NavigationStart) {
         this.menuOpen.set(false);
         this.settingsOpen.set(false);
+        this.pageScroll = null;
       }
     });
-    const resetOnDesktop = (event: MediaQueryListEvent) => {
+    const updateViewport = (event: MediaQueryListEvent) => {
+      this.compact.set(event.matches);
       if (!event.matches) this.menuOpen.set(false);
+      if (this.settingsOpen()) {
+        this.categoryOpen.set(false);
+        this.focusSettings(() => this.settingsHeading);
+      }
     };
-    this.viewport?.addEventListener('change', resetOnDesktop);
+    this.viewport?.addEventListener('change', updateViewport);
     destroy.onDestroy(() => {
       navigation.unsubscribe();
-      this.viewport?.removeEventListener('change', resetOnDesktop);
+      this.viewport?.removeEventListener('change', updateViewport);
     });
   }
 
-  protected toggleSettings(): void {
-    if (this.settingsOpen()) {
-      this.closeMenu();
-      this.closeSettings();
-      return;
-    }
-
+  protected openSettings(): void {
+    if (this.settingsOpen()) return;
+    const scroller = this.document.scrollingElement ?? this.document.documentElement;
+    this.pageScroll = { left: scroller.scrollLeft, top: scroller.scrollTop };
     this.menuOpen.set(false);
+    this.categoryOpen.set(false);
     this.settingsOpen.set(true);
-    afterNextRender(() => this.settingsHeading?.nativeElement.focus(), {
-      injector: this.injector,
-    });
+    afterNextRender(
+      () => {
+        if (!this.settingsOpen()) return;
+        scroller.scrollTop = 0;
+        scroller.scrollLeft = 0;
+        this.settingsHeading?.nativeElement.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected openCategory(): void {
+    if (!this.compact()) return;
+    this.categoryOpen.set(true);
+    this.focusSettings(() => this.categoryHeading);
+  }
+
+  protected closeCategory(): void {
+    this.categoryOpen.set(false);
+    this.focusSettings(() => this.settingsCategory);
   }
 
   protected closeSettings(): void {
     this.settingsOpen.set(false);
+    const scroll = this.pageScroll;
+    this.pageScroll = null;
     afterNextRender(
       () => {
-        const trigger = this.viewport?.matches ? this.menuButton : this.settingsTrigger;
-        trigger?.nativeElement.focus();
+        if (this.settingsOpen()) return;
+        const trigger = this.viewport?.matches
+          ? this.mobileSettingsTrigger
+          : this.desktopSettingsTrigger;
+        trigger?.nativeElement.focus({ preventScroll: true });
+        if (scroll) {
+          const scroller = this.document.scrollingElement ?? this.document.documentElement;
+          scroller.scrollLeft = scroll.left;
+          scroller.scrollTop = scroll.top;
+        }
       },
       { injector: this.injector },
     );
@@ -93,8 +132,15 @@ export class Shell {
       event.target instanceof Node &&
       this.settingsPanel?.nativeElement.contains(event.target)
     ) {
-      this.closeSettings();
+      if (this.compact() && this.categoryOpen()) this.closeCategory();
+      else this.closeSettings();
     }
+  }
+
+  private focusSettings(target: () => ElementRef<HTMLElement> | undefined): void {
+    afterNextRender(() => target()?.nativeElement.focus({ preventScroll: true }), {
+      injector: this.injector,
+    });
   }
 
   protected toggleMenu(): void {

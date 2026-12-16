@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { initializeFixture as initializeCatalog } from './catalog-fixture.mjs';
 import { initializeFixture } from './profiles-fixture.mjs';
+
+async function chooseLanguage(page, selector, language) {
+  const trigger = selector.locator('.language-trigger');
+  await trigger.focus();
+  await trigger.press('ArrowDown');
+  const option = selector.locator(`[role="menuitemradio"][lang="${language}"]`);
+  await option.waitFor();
+  await page.keyboard.press(language === 'fr' ? 'Home' : 'End');
+  // Use the focused item for the keyboard activation regardless of the initial selection.
+  if (!(await option.evaluate((element) => element === document.activeElement))) {
+    await page.keyboard.press('ArrowDown');
+  }
+  assert.ok(await option.evaluate((element) => element === document.activeElement));
+  await page.keyboard.press('Enter');
+  await page.locator(`html[lang="${language}"]`).waitFor();
+  await selector.getByRole('menu').waitFor({ state: 'hidden' });
+  assert.ok(await trigger.evaluate((element) => element === document.activeElement));
+}
 
 export async function captureInternationalization(browser, base, output) {
   for (const [locale, language, heading] of [
@@ -19,66 +38,152 @@ export async function captureInternationalization(browser, base, output) {
     }
   }
 
-  for (const width of [1280, 390]) {
-    for (const theme of ['light', 'dark']) {
-      for (const language of ['en', 'fr']) {
-        const page = await browser.newPage({
-          viewport: { width, height: width === 390 ? 844 : 900 },
-          locale: language === 'fr' ? 'fr-CA' : 'en-GB',
-          colorScheme: theme,
-          reducedMotion: 'reduce',
-        });
-        try {
-          await page.addInitScript(initializeFixture);
-          await page.addInitScript((value) => localStorage.setItem('vault.theme', value), theme);
-          await page.goto(base + 'profiles?empty');
-          await page.locator(`html[lang="${language}"]`).waitFor();
-          const welcome = page.locator('.welcome');
-          const firstLaunchSelector = welcome.locator('app-language-selector select');
-          await firstLaunchSelector.waitFor();
-          const capture = async (scene) => {
-            assert.ok(
-              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-            );
-            await page.screenshot({
-              path: join(output, `${scene}-${language}-${theme}-${width}.png`),
-            });
-          };
-          await capture('first-launch');
-
-          const name = welcome.locator('.profile-form input');
-          await name.fill('Camille');
-          const other = language === 'fr' ? 'en' : 'fr';
-          await firstLaunchSelector.selectOption(other);
-          await page.locator(`html[lang="${other}"]`).waitFor();
-          assert.equal(await name.inputValue(), 'Camille');
-          await firstLaunchSelector.selectOption(language);
-
-          await page.goto(base + 'profiles');
-          const profileList = page.locator('.profile-list');
-          await profileList.waitFor();
-          await profileList.evaluate((list) => list.setAttribute('data-mount-check', 'original'));
-          const settings = page.locator('.settings-trigger:visible');
-          if (!(await settings.count())) {
-            await page
-              .getByRole('button', { name: /open navigation|ouvrir la navigation/i })
-              .click();
-          }
-          await settings.click();
-          const selector = page.locator('.settings-panel app-language-selector select');
-          await selector.waitFor();
-          await capture('general');
-
-          await selector.selectOption(other);
-          await page.locator(`html[lang="${other}"]`).waitFor();
-          assert.equal(await profileList.getAttribute('data-mount-check'), 'original');
-          await page.reload();
-          await profileList.waitFor();
-          await page.locator(`html[lang="${other}"]`).waitFor();
-        } finally {
-          await page.close();
-        }
+  for (const [width, theme, language] of [
+    [1280, 'light', 'en'],
+    [1280, 'dark', 'fr'],
+    [390, 'light', 'fr'],
+    [390, 'dark', 'en'],
+  ]) {
+    const mobile = width === 390;
+    const page = await browser.newPage({
+      viewport: { width, height: mobile ? 844 : 900 },
+      locale: language === 'fr' ? 'fr-CA' : 'en-GB',
+      colorScheme: theme,
+      reducedMotion: 'reduce',
+    });
+    try {
+      await page.addInitScript(initializeFixture);
+      await page.addInitScript((value) => localStorage.setItem('vault.theme', value), theme);
+      await page.goto(base + 'profiles?empty');
+      await page.locator(`html[lang="${language}"]`).waitFor();
+      const capture = async (scene) => {
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.screenshot({ path: join(output, `${scene}-${language}-${theme}-${width}.png`) });
+      };
+      const firstLaunchSelector = page.locator('.header-inner app-language-selector');
+      const trigger = firstLaunchSelector.locator('.language-trigger');
+      await trigger.waitFor();
+      await capture('first-launch');
+      await trigger.click();
+      const menu = firstLaunchSelector.getByRole('menu');
+      await menu.waitFor();
+      await menu
+        .locator(`[role="menuitemradio"][lang="${language}"][aria-checked="true"]`)
+        .waitFor();
+      if ((!mobile && theme === 'light') || (mobile && theme === 'dark')) {
+        await capture('language-menu');
       }
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden' });
+      assert.ok(await trigger.evaluate((element) => element === document.activeElement));
+
+      const name = page.locator('.welcome .profile-form input');
+      await name.fill('Camille');
+      const other = language === 'fr' ? 'en' : 'fr';
+      await chooseLanguage(page, firstLaunchSelector, other);
+      assert.equal(await name.inputValue(), 'Camille');
+      await chooseLanguage(page, firstLaunchSelector, language);
+
+      await page.goto(base + 'profiles');
+      const profileList = page.locator('.profile-list');
+      await profileList.waitFor();
+      await profileList.evaluate((list) => list.setAttribute('data-mount-check', 'original'));
+      const settings = page.locator('.settings-trigger:visible');
+      await settings.waitFor();
+      if ((!mobile && theme === 'light') || (mobile && theme === 'dark')) await capture('gear');
+      await settings.press('Enter');
+      const workspace = page.locator('.settings-workspace');
+      await workspace.waitFor();
+      assert.equal(await profileList.isVisible(), false);
+      if (mobile) {
+        if (theme === 'light') await capture('categories');
+        await workspace.locator('.settings-category').click();
+      }
+      const selector = workspace.locator('app-language-selector');
+      await selector.waitFor();
+      await capture('general');
+      await chooseLanguage(page, selector, other);
+      if (mobile) {
+        await workspace.locator('.settings-category-back').click();
+        await workspace.locator('.settings-category').waitFor();
+      }
+      await workspace.locator('.settings-close').click();
+      await profileList.waitFor();
+      assert.equal(await profileList.getAttribute('data-mount-check'), 'original');
+      assert.ok(await settings.evaluate((element) => element === document.activeElement));
+      await page.reload();
+      await profileList.waitFor();
+      await page.locator(`html[lang="${other}"]`).waitFor();
+    } finally {
+      await page.close();
     }
+  }
+
+  const draftPage = await browser.newPage({ viewport: { width: 1280, height: 600 }, locale: 'en' });
+  try {
+    await draftPage.addInitScript(initializeCatalog);
+    await draftPage.goto(base + 'catalog/new');
+    await draftPage.getByRole('button', { name: 'Create manually' }).click();
+    const draft = draftPage.locator('.catalog-form').getByLabel('Title');
+    await draft.fill('Unsaved title');
+    const gear = draftPage.locator('.settings-trigger:visible');
+    await draftPage.evaluate(() => window.scrollTo(0, 100));
+    const before = await draftPage.evaluate(() => scrollY);
+    assert.ok(before > 0);
+    await gear.evaluate((button) => button.click());
+    const workspace = draftPage.locator('.settings-workspace');
+    await chooseLanguage(draftPage, workspace.locator('app-language-selector'), 'fr');
+    await workspace.locator('.settings-close').click();
+    await draft.waitFor();
+    assert.equal(await draft.inputValue(), 'Unsaved title');
+    assert.equal(new URL(draftPage.url()).pathname, '/catalog/new');
+    await draftPage.waitForFunction((position) => Math.abs(scrollY - position) < 2, before);
+  } finally {
+    await draftPage.close();
+  }
+
+  const discoveryPage = await browser.newPage({
+    viewport: { width: 1280, height: 900 },
+    locale: 'en',
+  });
+  try {
+    await discoveryPage.addInitScript(initializeCatalog, { discovery: true });
+    await discoveryPage.goto(base + 'catalog?title=Dune');
+    const filter = discoveryPage.getByRole('searchbox');
+    await filter.waitFor();
+    assert.equal(await filter.inputValue(), 'Dune');
+    await discoveryPage.getByRole('button', { name: 'List view' }).click();
+    await discoveryPage.locator('.desktop-settings-trigger').click();
+    await discoveryPage.locator('.settings-close').click();
+    assert.equal(await filter.inputValue(), 'Dune');
+    assert.equal(
+      await discoveryPage.getByRole('button', { name: 'List view' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    await discoveryPage.goto(base + 'catalog/new');
+    const query = discoveryPage.getByRole('searchbox', { name: 'Title' });
+    await query.fill('Dune');
+    const search = discoveryPage.getByRole('button', { name: 'Search online' });
+    await search.click();
+    const results = discoveryPage.getByRole('region', { name: 'Open Library results' });
+    const candidate = results.getByRole('button', { name: /Dune Messiah/ });
+    await candidate.waitFor();
+    await discoveryPage.evaluate(() => (globalThis.fixtureHoldOnlineSearch = true));
+    await search.click();
+    await results.getByText('Searching Open Library…').waitFor();
+    await discoveryPage.locator('.desktop-settings-trigger').click();
+    const workspace = discoveryPage.locator('.settings-workspace');
+    await chooseLanguage(discoveryPage, workspace.locator('app-language-selector'), 'fr');
+    await discoveryPage.evaluate(() => globalThis.fixtureRejectOnlineSearch());
+    await workspace.locator('.settings-close').click();
+    await results.getByText('Previous results are still available.').waitFor();
+    assert.equal(await query.inputValue(), 'Dune');
+    await candidate.click();
+    await discoveryPage.locator('.edition-panel').waitFor();
+    await discoveryPage.locator('.desktop-settings-trigger').click();
+    await workspace.locator('.settings-close').click();
+    await discoveryPage.locator('.edition-panel').waitFor();
+  } finally {
+    await discoveryPage.close();
   }
 }

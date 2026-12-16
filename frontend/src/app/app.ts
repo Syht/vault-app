@@ -36,6 +36,13 @@ const profileErrors: Partial<Record<IpcError['code'], ProfileErrorKey>> = {
 @Component({
   selector: 'app-root',
   templateUrl: './app.html',
+  styles: `
+    .header-preferences {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+  `,
   imports: [LanguageSelector, NgTemplateOutlet, PendingIndicator],
   host: { '(document:click)': 'dismissActions($event)' },
 })

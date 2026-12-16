@@ -28,6 +28,6 @@ The `dashboard` suite writes to `.agent/screenshots/dashboard/`. It captures an 
 
 The `discovery` suite writes to `.agent/screenshots/discovery/`. It captures independent local and online results, Open Library edition selection, import reviews across all providers, compact reuse and saved sources on desktop and mobile in both themes. The TVmaze scenes exercise both available and missing aired counts, attribution after editing, and requests to open the source and license. These flows use simulated IPC.
 
-The `internationalization` suite captures first launch and General settings in English and French at desktop and mobile widths in both themes. It checks that changing language preserves a draft profile name and persists after reload. Captures are saved in `.agent/screenshots/internationalization/`.
+The `internationalization` suite captures first launch, the open language menu, the Settings gear and General settings. It samples English and French at desktop and mobile widths in light and dark themes. It checks keyboard language selection, persistence after reload and preservation of the active view and draft when returning from Settings. Captures are saved in `.agent/screenshots/internationalization-ergonomics/`.
 
 The fixtures deliberately simulate Tauri IPC and supply demonstration data. These browser screenshots do not validate native runtime, SQLite, or actual IPC serialization. No browser binaries or screenshots belong in version control. Vitest remains the frontend unit and component test runner.

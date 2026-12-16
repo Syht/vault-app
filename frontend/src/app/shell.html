@@ -26,7 +26,7 @@
         </svg>
       </button>
     </ng-template>
-    <header class="mobile-header" [attr.inert]="menuOpen() ? '' : null">
+    <header class="mobile-header" [hidden]="settingsOpen()" [attr.inert]="menuOpen() ? '' : null">
       <button
         #menuButton
         type="button"
@@ -47,7 +47,19 @@
         (click)="closeMenu()"
         ><img src="vault-logo.svg" alt="" /><span>Vault</span></a
       >
-      <ng-container [ngTemplateOutlet]="themeControl" />
+      <div class="shell-actions">
+        <ng-container [ngTemplateOutlet]="themeControl" />
+        <button
+          #mobileSettingsTrigger
+          type="button"
+          class="icon-button settings-trigger"
+          [attr.aria-label]="i18n.t('settings.title')"
+          [title]="i18n.t('settings.title')"
+          (click)="openSettings()"
+        >
+          <ng-container [ngTemplateOutlet]="settingsIcon" />
+        </button>
+      </div>
     </header>
     @if (menuOpen()) {
       <button
@@ -123,21 +135,6 @@
             <path d="M4 5h16v14H4zM8 5v14m4-14v14" /></svg
           ><span>{{ i18n.t('navigation.catalog') }}</span></a
         >
-        <button
-          #settingsTrigger
-          type="button"
-          class="settings-trigger"
-          [attr.aria-controls]="settingsOpen() ? 'vault-settings' : null"
-          [attr.aria-expanded]="settingsOpen()"
-          (click)="toggleSettings()"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-            <path d="M4 7h16M4 17h16" />
-            <circle cx="9" cy="7" r="2" fill="var(--header)" />
-            <circle cx="15" cy="17" r="2" fill="var(--header)" />
-          </svg>
-          <span>{{ i18n.t('settings.title') }}</span>
-        </button>
       </nav>
       <div class="sidebar-bottom">
         <a
@@ -163,36 +160,97 @@
           >
             <path d="m9 6 6 6-6 6" /></svg
         ></a>
+        <button
+          #desktopSettingsTrigger
+          type="button"
+          class="icon-button settings-trigger desktop-settings-trigger"
+          [attr.aria-label]="i18n.t('settings.title')"
+          [title]="i18n.t('settings.title')"
+          [attr.aria-expanded]="settingsOpen()"
+          (click)="settingsOpen() ? closeSettings() : openSettings()"
+        >
+          <ng-container [ngTemplateOutlet]="settingsIcon" />
+        </button>
       </div>
     </aside>
   }
-  <div class="shell-content" [attr.inert]="menuOpen() ? '' : null">
-    @if (settingsOpen()) {
-      <section
-        #settingsPanel
-        id="vault-settings"
-        class="settings-panel"
-        aria-labelledby="vault-settings-heading"
-      >
-        <div class="settings-heading">
-          <h1 #settingsHeading id="vault-settings-heading" tabindex="-1">
-            {{ i18n.t('settings.title') }}
-          </h1>
-          <button
-            type="button"
-            class="icon-button settings-close"
-            [attr.aria-label]="i18n.t('settings.close')"
-            (click)="closeSettings()"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
-          </button>
-        </div>
-        <h2>{{ i18n.t('settings.general') }}</h2>
-        <app-language-selector />
-      </section>
-    }
+  <div class="shell-content" [hidden]="settingsOpen()" [attr.inert]="menuOpen() ? '' : null">
     <router-outlet />
   </div>
+  @if (settingsOpen()) {
+    <main #settingsPanel class="settings-workspace" aria-labelledby="vault-settings-heading">
+      <header class="settings-heading">
+        <h1 #settingsHeading id="vault-settings-heading" tabindex="-1">
+          {{ i18n.t('settings.title') }}
+        </h1>
+        <button type="button" class="secondary settings-close" (click)="closeSettings()">
+          <ng-container [ngTemplateOutlet]="backIcon" />
+          {{ i18n.t('settings.return') }}
+        </button>
+      </header>
+      <div class="settings-body">
+        @if (!compact() || !categoryOpen()) {
+          <nav class="settings-categories" [attr.aria-label]="i18n.t('settings.categories')">
+            @if (compact()) {
+              <button
+                #settingsCategory
+                type="button"
+                class="settings-category"
+                (click)="openCategory()"
+              >
+                {{ i18n.t('settings.general') }}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
+              </button>
+            } @else {
+              <div class="settings-category" aria-current="true">
+                {{ i18n.t('settings.general') }}
+              </div>
+            }
+          </nav>
+        }
+        @if (!compact() || categoryOpen()) {
+          <section class="settings-general" aria-labelledby="general-heading">
+            @if (compact()) {
+              <button
+                type="button"
+                class="secondary settings-category-back"
+                (click)="closeCategory()"
+              >
+                <ng-container [ngTemplateOutlet]="backIcon" />
+                {{ i18n.t('settings.back') }}
+              </button>
+            }
+            <h2 #categoryHeading id="general-heading" tabindex="-1">
+              {{ i18n.t('settings.general') }}
+            </h2>
+            <div class="settings-language">
+              <div>
+                <div>{{ i18n.t('settings.language') }}</div>
+                <small class="settings-language-hint">{{
+                  i18n.t('settings.languageShared')
+                }}</small>
+              </div>
+              <app-language-selector />
+            </div>
+          </section>
+        }
+      </div>
+    </main>
+  }
 </div>
+
+<ng-template #settingsIcon>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+    <path
+      d="m9.3 5.2.7-2.2h4l.7 2.2 1.6.9 2.3-.5 2 3.5-1.6 1.7v1.9l1.6 1.7-2 3.5-2.3-.5-1.6.9-.7 2.2h-4l-.7-2.2-1.6-.9-2.3.5-2-3.5 1.6-1.7v-1.9L3.4 9.1l2-3.5 2.3.5 1.6-.9Z"
+    />
+    <circle cx="12" cy="11.8" r="2.8" />
+  </svg>
+</ng-template>
+<ng-template #backIcon>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+    <path d="M20 12H4m7-7-7 7 7 7" />
+  </svg>
+</ng-template>
