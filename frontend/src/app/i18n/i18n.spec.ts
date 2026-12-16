@@ -123,4 +123,17 @@ describe('installation language', () => {
     expect(i18n.t('settings.general')).toBe('General');
     expect(document.documentElement.lang).toBe('en');
   });
+  it('localizes catalog action and selection labels', () => {
+    const i18n = TestBed.inject(I18n);
+    i18n.setLanguage('fr');
+    expect(i18n.t('catalog.selectedCount', { count: 0 })).toBe('0 sélectionné');
+    expect(i18n.t('catalog.selectedCount', { count: 2 })).toBe('2 sélectionnés');
+    expect(i18n.t('catalog.providerReferencesToLink', { provider: 'Open Library' })).toBe(
+      'Références Open Library à associer',
+    );
+    expect(i18n.t('catalog.addAction')).toBe('Ajouter');
+    i18n.setLanguage('en');
+    expect(i18n.t('catalog.selectedCount', { count: 2 })).toBe('2 selected');
+    expect(i18n.t('catalog.addAction')).toBe('Add');
+  });
 });

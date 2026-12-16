@@ -236,9 +236,7 @@ describe('application navigation', () => {
       expect(draft.value).toBe('Unsaved text');
       expect(router.url).toBe('/draft');
 
-      const mobileTrigger = view.querySelector<HTMLButtonElement>(
-        '.mobile-header .settings-trigger',
-      )!;
+      const mobileTrigger = view.querySelector<HTMLButtonElement>('.mobile-header .menu-toggle')!;
       if (resizeToMobile) {
         viewport.matches = true;
         mobileTrigger.closest('header')!.style.display = 'flex';
@@ -271,7 +269,9 @@ describe('application navigation', () => {
     const fixture = TestBed.createComponent(Shell);
     fixture.detectChanges();
     const view = fixture.nativeElement as HTMLElement;
-    view.querySelector<HTMLButtonElement>('.mobile-header .settings-trigger')!.click();
+    view.querySelector<HTMLButtonElement>('.menu-toggle')!.click();
+    fixture.detectChanges();
+    view.querySelector<HTMLButtonElement>('.desktop-settings-trigger')!.click();
     fixture.detectChanges();
     view.querySelector<HTMLButtonElement>('.settings-category')!.click();
     fixture.detectChanges();

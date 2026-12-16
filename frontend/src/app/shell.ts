@@ -41,7 +41,6 @@ export class Shell {
   @ViewChild('settingsHeading') private settingsHeading?: ElementRef<HTMLElement>;
   @ViewChild('desktopSettingsTrigger')
   private desktopSettingsTrigger?: ElementRef<HTMLButtonElement>;
-  @ViewChild('mobileSettingsTrigger') private mobileSettingsTrigger?: ElementRef<HTMLButtonElement>;
   @ViewChild('settingsCategory') private settingsCategory?: ElementRef<HTMLButtonElement>;
   @ViewChild('categoryHeading') private categoryHeading?: ElementRef<HTMLElement>;
   private pageScroll: { left: number; top: number } | null = null;
@@ -241,9 +240,7 @@ export class Shell {
     afterNextRender(
       () => {
         if (this.settingsOpen()) return;
-        const trigger = this.viewport?.matches
-          ? this.mobileSettingsTrigger
-          : this.desktopSettingsTrigger;
+        const trigger = this.viewport?.matches ? this.menuButton : this.desktopSettingsTrigger;
         trigger?.nativeElement.focus({ preventScroll: true });
         if (scroll) {
           const scroller = this.document.scrollingElement ?? this.document.documentElement;

@@ -21,7 +21,7 @@ const screenshotPaths = {
   covers: '../.agent/screenshots/covers',
   dashboard: '../.agent/screenshots/dashboard',
   discovery: '../.agent/screenshots/discovery',
-  internationalization: '../.agent/screenshots/l722',
+  internationalization: '../.agent/screenshots/l723',
 };
 const output = resolve(
   frontend,
@@ -201,10 +201,10 @@ try {
           await page.waitForURL(base + 'library/new');
           await page.goto(base + 'library/new');
           await page.getByRole('button', { name: 'Create manually' }).click();
-          await page.getByRole('heading', { name: 'Create and add a work' }).waitFor();
+          await page.getByRole('heading', { name: 'Create and add a title' }).waitFor();
           await capture('library-create');
           await page.locator('.catalog-form').getByLabel('Title').fill('New library book');
-          await page.getByRole('button', { name: 'Create and add', exact: true }).click();
+          await page.getByRole('button', { name: 'Create', exact: true }).click();
           await page.getByText('Work created and added to your library.').waitFor();
           await page.getByRole('link', { name: /Back to my library/ }).click();
           await page.getByRole('link').filter({ hasText: 'New library book' }).waitFor();
@@ -218,7 +218,7 @@ try {
           await page.locator('.catalog-form').getByLabel('Title').fill('New catalog book');
           await page.getByRole('button', { name: 'Save work' }).click();
           await page.getByRole('heading', { name: 'New catalog book' }).waitFor();
-          await page.getByRole('button', { name: 'Add to my library', exact: true }).waitFor();
+          await page.getByRole('button', { name: 'Add', exact: true }).waitFor();
 
           await page.goto(base + 'catalog');
           await listResults.locator('.catalog-card').first().waitFor();

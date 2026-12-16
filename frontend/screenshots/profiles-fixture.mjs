@@ -1,7 +1,7 @@
-export function initializeFixture() {
+export function initializeFixture({ activeName = 'Camille Martin' } = {}) {
   const names = new URLSearchParams(location.search).has('empty')
     ? []
-    : ['Camille Martin', 'Alex Morgan', 'Samira Benali'];
+    : [activeName, 'Alex Morgan', 'Samira Benali'];
   const profiles = names.map((name, index) => ({
     name,
     id: `00000000-0000-4000-8000-00000000000${index + 1}`,

@@ -163,7 +163,7 @@ export async function captureCovers(browser, base, output) {
         await capture('personal-cover-preview');
         await page.getByRole('radio', { name: 'Shared' }).check();
         await page.locator('.catalog-form').getByLabel('Title').fill('Library cover fixture');
-        await page.getByRole('button', { name: 'Create and add' }).click();
+        await page.getByRole('button', { name: 'Create', exact: true }).click();
         await page.getByRole('heading', { name: 'Library cover fixture' }).waitFor();
         assert.deepEqual(await page.evaluate(() => globalThis.fixtureCoverWrites), [
           { token: 'cover-fixture', scope: 'shared' },

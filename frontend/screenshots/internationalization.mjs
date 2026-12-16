@@ -52,7 +52,10 @@ export async function captureInternationalization(browser, base, output) {
       reducedMotion: 'reduce',
     });
     try {
-      await page.addInitScript(initializeFixture);
+      await page.addInitScript(initializeFixture, {
+        activeName:
+          mobile && theme === 'dark' ? 'Camille' + 'LongName'.repeat(6) : 'Camille Martin',
+      });
       await page.addInitScript((value) => localStorage.setItem('vault.theme', value), theme);
       await page.goto(base + 'profiles?empty');
       await page.locator(`html[lang="${language}"]`).waitFor();
@@ -63,16 +66,12 @@ export async function captureInternationalization(browser, base, output) {
       const firstLaunchSelector = page.locator('.header-inner app-language-selector');
       const trigger = firstLaunchSelector.locator('.language-trigger');
       await trigger.waitFor();
-      await capture('first-launch');
       await trigger.click();
       const menu = firstLaunchSelector.getByRole('menu');
       await menu.waitFor();
       await menu
         .locator(`[role="menuitemradio"][lang="${language}"][aria-checked="true"]`)
         .waitFor();
-      if ((!mobile && theme === 'light') || (mobile && theme === 'dark')) {
-        await capture('language-menu');
-      }
       await page.keyboard.press('Escape');
       await menu.waitFor({ state: 'hidden' });
       assert.ok(await trigger.evaluate((element) => element === document.activeElement));
@@ -88,20 +87,40 @@ export async function captureInternationalization(browser, base, output) {
       const profileList = page.locator('.profile-list');
       await profileList.waitFor();
       await profileList.evaluate((list) => list.setAttribute('data-mount-check', 'original'));
-      const settings = page.locator('.settings-trigger:visible');
+      const menuToggle = page.locator('.menu-toggle');
+      const settings = page.locator('#vault-navigation .settings-trigger');
+      if (mobile) {
+        assert.equal(await page.locator('.mobile-header .settings-trigger').count(), 0);
+        await menuToggle.click();
+      }
       await settings.waitFor();
-      if ((!mobile && theme === 'light') || (mobile && theme === 'dark')) await capture('gear');
+      const profile = page.locator('#vault-navigation .profile-link');
+      await profile.waitFor();
+      assert.equal(
+        await settings.evaluate((gear) =>
+          gear.nextElementSibling?.classList.contains('profile-link'),
+        ),
+        true,
+      );
+      assert.equal(await profile.evaluate((row) => row.scrollWidth <= row.clientWidth), true);
+      await capture('gear');
+      if (mobile && theme === 'dark') {
+        await page.setViewportSize({ width: 640, height: 300 });
+        await profile.scrollIntoViewIfNeeded();
+        const bounds = await profile.boundingBox();
+        assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 301);
+        await page.setViewportSize({ width, height: 844 });
+      }
       await settings.press('Enter');
       const workspace = page.locator('.settings-workspace');
       await workspace.waitFor();
+      assert.equal(await settings.getAttribute('aria-pressed'), 'true');
       assert.equal(await profileList.isVisible(), false);
       if (mobile) {
-        if (theme === 'light') await capture('categories');
         await workspace.locator('.settings-category').click();
       }
       const selector = workspace.locator('app-language-selector');
       await selector.waitFor();
-      await capture('general');
       await chooseLanguage(page, selector, other);
       if (mobile) {
         await workspace.locator('.settings-back').click();
@@ -111,7 +130,11 @@ export async function captureInternationalization(browser, base, output) {
       else await settings.click();
       await profileList.waitFor();
       assert.equal(await profileList.getAttribute('data-mount-check'), 'original');
-      assert.ok(await settings.evaluate((element) => element === document.activeElement));
+      assert.ok(
+        await (mobile ? menuToggle : settings).evaluate(
+          (element) => element === document.activeElement,
+        ),
+      );
       await page.reload();
       await profileList.waitFor();
       await page.locator(`html[lang="${other}"]`).waitFor();
@@ -141,6 +164,8 @@ export async function captureInternationalization(browser, base, output) {
     assert.equal(await draft.inputValue(), 'Unsaved title');
     assert.equal(new URL(draftPage.url()).pathname, '/catalog/new');
     await draftPage.waitForFunction((position) => Math.abs(scrollY - position) < 2, before);
+    await draftPage.getByRole('button', { name: 'Créer', exact: true }).waitFor();
+    await draftPage.getByText('0 sélectionné', { exact: true }).waitFor();
     await draftPage.screenshot({
       path: join(output, 'creation-fr-light-1280.png'),
       fullPage: true,
@@ -167,7 +192,6 @@ export async function captureInternationalization(browser, base, output) {
       await discoveryPage.getByRole('button', { name: 'List view' }).getAttribute('aria-pressed'),
       'true',
     );
-    await discoveryPage.screenshot({ path: join(output, 'catalog-en-light-1280.png') });
     await discoveryPage.goto(base + 'catalog/new');
     const query = discoveryPage.getByRole('searchbox', { name: /^(Title|Titre)$/ });
     await query.fill('Dune');
@@ -186,7 +210,6 @@ export async function captureInternationalization(browser, base, output) {
     await discoveryPage.locator('.desktop-settings-trigger').click();
     await results.getByText(/résultats précédents/).waitFor();
     assert.equal(await query.inputValue(), 'Dune');
-    await discoveryPage.screenshot({ path: join(output, 'discovery-fr-light-1280.png') });
     await candidate.click();
     await discoveryPage.locator('.edition-panel').waitFor();
     await discoveryPage.locator('.desktop-settings-trigger').click();
@@ -194,6 +217,8 @@ export async function captureInternationalization(browser, base, output) {
     await discoveryPage.locator('.edition-panel').waitFor();
     await discoveryPage.getByRole('button', { name: 'Prévisualiser l’œuvre', exact: true }).click();
     await discoveryPage.locator('.catalog-form').waitFor();
+    await discoveryPage.getByRole('button', { name: 'Confirmer', exact: true }).waitFor();
+    await discoveryPage.getByText(/Valeurs sources.*Open Library/i).waitFor();
     await discoveryPage.screenshot({
       path: join(output, 'preview-fr-light-1280.png'),
       fullPage: true,
@@ -202,54 +227,34 @@ export async function captureInternationalization(browser, base, output) {
     await discoveryPage.close();
   }
 
-  for (const [width, language, theme] of [
-    [1280, 'fr', 'dark'],
-    [390, 'en', 'light'],
-  ]) {
-    const page = await browser.newPage({
-      viewport: { width, height: 900 },
-      locale: language,
-      colorScheme: theme,
-      userAgent:
-        width === 390 ? 'Mozilla/5.0 (Android 14) Chrome/130 Mobile Safari/537.36' : undefined,
-    });
-    try {
-      await page.addInitScript(initializeCatalog, { tracking: true, dashboard: 'populated' });
-      await page.addInitScript((value) => localStorage.setItem('vault.theme', value), theme);
-      const capture = async (scene) => {
-        await page.locator('.shell-content h1').first().waitFor();
-        await page.screenshot({ path: join(output, `${scene}-${language}-${theme}-${width}.png`) });
-      };
-      await page.goto(base + 'dashboard');
-      await capture('dashboard');
-      await page.goto(base + 'library');
-      await capture('library');
-      await page.goto(base + 'catalog');
-      await page.locator('.card-title').first().waitFor();
-      await page.locator('.card-title').first().click();
-      await capture('detail');
-      if (width === 390) {
-        await page.goto(base + 'catalog');
-        await page.getByRole('searchbox').fill('Dune');
-        const gear = page.locator('.mobile-header .settings-trigger');
-        await gear.click();
-        await page.waitForURL(/title=Dune/);
-        await page.locator('.settings-category').click();
-        await page.locator('.settings-general').waitFor();
-        await page.evaluate(() => history.back());
-        await page.locator('.settings-category').waitFor();
-        await page.evaluate(() => history.back());
-        await page.locator('.settings-workspace').waitFor({ state: 'hidden' });
-        await page.waitForFunction(
-          () => document.querySelector('input[type=search]')?.value === 'Dune',
-        );
-        await gear.click();
-        await page.setViewportSize({ width: 1280, height: 900 });
-        await page.locator('#vault-navigation nav a[href^="/library"]').click();
-        await page.waitForURL(/\/library(?:\?|$)/);
-      }
-    } finally {
-      await page.close();
-    }
+  const androidPage = await browser.newPage({
+    viewport: { width: 390, height: 900 },
+    locale: 'en',
+    userAgent: 'Mozilla/5.0 (Android 14) Chrome/130 Mobile Safari/537.36',
+  });
+  try {
+    await androidPage.addInitScript(initializeCatalog);
+    await androidPage.goto(base + 'catalog');
+    await androidPage.getByRole('searchbox').fill('Dune');
+    const gear = androidPage.locator('#vault-navigation .settings-trigger');
+    await androidPage.locator('.menu-toggle').click();
+    await gear.click();
+    await androidPage.waitForURL(/title=Dune/);
+    await androidPage.locator('.settings-category').click();
+    await androidPage.locator('.settings-general').waitFor();
+    await androidPage.evaluate(() => history.back());
+    await androidPage.locator('.settings-category').waitFor();
+    await androidPage.evaluate(() => history.back());
+    await androidPage.locator('.settings-workspace').waitFor({ state: 'hidden' });
+    await androidPage.waitForFunction(
+      () => document.querySelector('input[type=search]')?.value === 'Dune',
+    );
+    await androidPage.locator('.menu-toggle').click();
+    await gear.click();
+    await androidPage.setViewportSize({ width: 1280, height: 900 });
+    await androidPage.locator('#vault-navigation nav a[href^="/library"]').click();
+    await androidPage.waitForURL(/\/library(?:\?|$)/);
+  } finally {
+    await androidPage.close();
   }
 }

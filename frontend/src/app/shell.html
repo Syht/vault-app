@@ -50,16 +50,6 @@
       >
       <div class="shell-actions">
         <ng-container [ngTemplateOutlet]="themeControl" />
-        <button
-          #mobileSettingsTrigger
-          type="button"
-          class="icon-button settings-trigger"
-          [attr.aria-label]="i18n.t('settings.title')"
-          [title]="i18n.t('settings.title')"
-          (click)="openSettings()"
-        >
-          <ng-container [ngTemplateOutlet]="settingsIcon" />
-        </button>
       </div>
     </header>
     @if (menuOpen()) {

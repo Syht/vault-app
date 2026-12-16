@@ -62,7 +62,7 @@ export async function captureDiscovery(browser, base, output) {
         await page.locator('summary').filter({ hasText: 'Open Library source values' }).click();
         await capture('original-values', true);
 
-        await page.getByRole('button', { name: 'Confirm and add' }).click();
+        await page.getByRole('button', { name: 'Confirm', exact: true }).click();
         await page.getByRole('heading', { name: 'Dune Messiah' }).waitFor();
         await page.getByRole('region', { name: 'Sources' }).waitFor();
         await capture('sources', true);
@@ -103,7 +103,7 @@ export async function captureDiscovery(browser, base, output) {
         await capture('tvmaze-review', true);
 
         await page.getByLabel('Network', { exact: true }).fill('AMC Networks');
-        await page.getByRole('button', { name: 'Confirm and add' }).click();
+        await page.getByRole('button', { name: 'Confirm', exact: true }).click();
         await page.getByRole('heading', { name: 'Breaking Bad' }).waitFor();
         const sources = page.getByRole('region', { name: 'Sources' });
         await sources.getByText('Edited in Vault').waitFor();
@@ -170,7 +170,7 @@ export async function captureDiscovery(browser, base, output) {
           if (type === 'Film') {
             await page.getByLabel('Director', { exact: true }).fill('Park Chan-Wook');
           }
-          await page.getByRole('button', { name: 'Confirm and add' }).click();
+          await page.getByRole('button', { name: 'Confirm', exact: true }).click();
           const wikidataSources = page.getByRole('region', { name: 'Sources' });
           await wikidataSources.getByText(/Metadata provided by Wikidata · CC0 1.0/).waitFor();
           if (type === 'Film') {

@@ -761,7 +761,15 @@ export class Catalog implements OnInit, OnDestroy {
   }
 
   protected referenceLabel(reference: ExternalReference): string {
-    return `${this.label(reference.namespace)} ${reference.external_id}`;
+    const key =
+      reference.namespace === 'work'
+        ? 'source.workNamespace'
+        : reference.namespace === 'edition'
+          ? 'source.editionNamespace'
+          : reference.namespace === 'show'
+            ? 'source.showNamespace'
+            : 'source.itemNamespace';
+    return `${this.i18n.t(key)} ${reference.external_id}`;
   }
 
   protected stagedReviewCover(review: ExternalReview): LibraryCreationCover | undefined {

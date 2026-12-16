@@ -88,6 +88,17 @@ L7.2 applies these corrections to the **existing** English and French UI. Later 
 
 Omit the generic entity term where context suffices. Personal Status / Statut uses Planned / À découvrir for TO_CONSUME in mixed views, Plan to read / À lire for reading media, Plan to watch / À voir for viewing media. IN_PROGRESS is In progress / En cours, FINISHED is Completed / Terminé and DROPPED is Dropped / Abandonné.
 
+Use the same action labels in the catalog and personal library, and apply them to new interfaces.
+
+| Action | English | French |
+| --- | --- | --- |
+| Submit manual creation | Create | Créer |
+| Confirm external import | Confirm | Confirmer |
+| Save changes to a title | Save | Enregistrer |
+| Add an existing title to the library | Add | Ajouter |
+| Cancel | Cancel | Annuler |
+| Delete | Delete | Supprimer |
+
 | Code | Standalone written | Serialized written | Film | TV and anime |
 | --- | --- | --- | --- | --- |
 | Field | Publication status / Statut de publication | Publication status / Statut de publication | Release status / Statut de sortie | Airing status / Statut de diffusion |
@@ -124,6 +135,10 @@ L7.1 starts with a separate historical diagnostic, using only already completed 
 L7.10 qualifies the integrated application without a public beta. Validate native Windows, Linux/WSLg and Android workflows, both languages, offline operation, integration boundaries, portability and representative appearance. Preserve preproduction schema version and fingerprint checks. Incompatible development databases may be consciously recreated. Consolidation of SQLite schema version 1 belongs to future preproduction release preparation, with immutable ordered migrations only after the first production delivery.
 
 ## Implementation gaps and decisions
+
+L7.5 adds a Genre filter to the personal library. Reuse the catalog filter behavior and allow it to combine with existing library filters on desktop and mobile.
+
+L7.6 removes the Confirm destination panel from the external import preview for both catalog and library entry points. Remove Continue manually after verifying how it affects import and provenance. The current action clears the verified review and keeps the prefilled draft for manual creation. Preserve verified confirmation, destination checks and provenance recording for external imports. Apply the shared action glossary to the new interfaces.
 
 | Delivered baseline | Required change or decision |
 | --- | --- |

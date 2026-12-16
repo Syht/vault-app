@@ -445,7 +445,7 @@
               [disabled]="loading()"
               (click)="changeMembership()"
             >
-              {{ i18n.t('catalog.addToMyLibrary') }}
+              {{ i18n.t('catalog.addAction') }}
             </button>
           }
           @if (feedback()) {
@@ -488,7 +488,7 @@
               [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
               (click)="requestDelete(confirm, deleteRestriction)"
             >
-              {{ i18n.t('catalog.delete') }}
+              {{ i18n.t('catalog.deleteAction') }}
             </button>
             <a
               class="primary"
@@ -519,7 +519,7 @@
             {{ i18n.t('catalog.cancel') }}
           </button>
           <button type="button" class="destructive" (click)="remove(confirm)">
-            {{ i18n.t('catalog.deleteWork') }}
+            {{ i18n.t('catalog.deleteAction') }}
           </button>
         </div>
       </dialog>
@@ -663,7 +663,7 @@
                   }
                 }
                 @if (review.preview.resolution.new_references.length) {
-                  <p>{{ provider }} references to link</p>
+                  <p>{{ i18n.t('catalog.providerReferencesToLink', { provider: provider }) }}</p>
                   <ul>
                     @for (
                       reference of review.preview.resolution.new_references;
@@ -892,7 +892,7 @@
           }
           @if (review) {
             <details class="form-section form-disclosure">
-              <summary>{{ provider }} source values</summary>
+              <summary>{{ i18n.t('catalog.sourceValues', { provider: provider }) }}</summary>
               <app-work-sources
                 [sources]="review.preview.sources"
                 [offered]="review.preview.offered"
@@ -923,7 +923,9 @@
                 <details>
                   <summary>
                     {{ i18n.t('catalog.chooseGenres') }}
-                    <span class="selected-count">{{ selectedGenres.length }} selected</span>
+                    <span class="selected-count">{{
+                      i18n.t('catalog.selectedCount', { count: selectedGenres.length })
+                    }}</span>
                   </summary>
                   <div class="genre-options">
                     <label
@@ -984,21 +986,15 @@
                 class="primary"
                 [disabled]="loading() || coverEditor()?.busy() || confirmationSuspended()"
               >
-                @if (review) {
-                  {{
-                    library
-                      ? target?.in_my_library
-                        ? i18n.t('catalog.confirmInLibrary')
-                        : i18n.t('catalog.confirmAndAdd')
-                      : i18n.t('catalog.confirmInCatalog')
-                  }}
-                } @else {
-                  {{
-                    library && view === 'new'
-                      ? i18n.t('catalog.createAndAdd')
-                      : i18n.t('catalog.saveWork')
-                  }}
-                }
+                {{
+                  i18n.t(
+                    review
+                      ? 'catalog.confirmAction'
+                      : view === 'new'
+                        ? 'catalog.createAction'
+                        : 'catalog.saveAction'
+                  )
+                }}
               </button>
             }
           </div>

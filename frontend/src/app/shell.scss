@@ -191,11 +191,6 @@ button.settings-category {
   width: 1.25rem;
   height: 1.25rem;
 }
-@media (max-width: 720px) {
-  .desktop-settings-trigger {
-    display: none;
-  }
-}
 .profile-avatar {
   display: grid;
   place-items: center;
@@ -208,6 +203,7 @@ button.settings-category {
   font-weight: 700;
 }
 .profile-copy {
+  flex: 1;
   display: grid;
   min-width: 0;
 }
@@ -288,6 +284,7 @@ button:focus-visible {
     display: inline-grid;
   }
   .sidebar {
+    overflow-y: auto;
     position: fixed;
     top: 0;
     bottom: 0;

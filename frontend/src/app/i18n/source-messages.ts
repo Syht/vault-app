@@ -9,6 +9,8 @@ export const sourceEn = {
   'source.identification': 'Identification reference',
   'source.linkError': 'Could not open the link. Try again.',
   'source.factualPolicy': 'Vault factual metadata policy',
+  'source.showNamespace': 'Series',
+  'source.itemNamespace': 'Item',
   'source.workNamespace': 'Title',
   'source.editionNamespace': 'Edition',
 } as const;
@@ -22,6 +24,8 @@ export const sourceFr = {
   'source.identification': 'Référence d’identification',
   'source.linkError': 'Impossible d’ouvrir le lien. Réessayez.',
   'source.factualPolicy': 'Politique de Vault sur les métadonnées factuelles',
+  'source.showNamespace': 'Série',
+  'source.itemNamespace': 'Élément',
   'source.workNamespace': 'Œuvre',
   'source.editionNamespace': 'Édition',
 } as const satisfies TranslationOf<typeof sourceEn>;

@@ -98,4 +98,10 @@ The locked Cargo and npm audit scans reported no known vulnerabilities. RustSec 
 
 Run the Angular tests, lint and production build. With local Playwright Chromium installed, run `npm run screenshots -- internationalization` from the frontend directory. The scenarios use simulated IPC and cover the first launch, settings, keyboard language selection, locale persistence, draft and scroll retention, catalog filters and layout, pending discovery, and the Android-style history sequence.
 
-Windows acceptance uses separate first-launch and populated scenarios with separate application and WebView2 data. The populated scenario uses a disposable SQLite fixture with all six media types. Android acceptance uses a separately identified ARM64 debug application. Check the system Back gesture or button on the physical device. Linux validation for this checkpoint is automated. Linux manual acceptance is deferred until feature completion. Final integrated offline qualification belongs to L7.2.3.
+Windows acceptance uses separate first-launch and populated scenarios with separate application and WebView2 data. The populated scenario uses a disposable SQLite fixture with all six media types. Android acceptance uses a separately identified ARM64 debug application. The owner passed 10 of 10 manual checks on Windows and Android, including the Android system Back behavior. Linux validation for this checkpoint is automated.
+
+## L7.2.3 localization finalization
+
+Run the Angular tests, lint and production build on Windows and Ubuntu/WSL. Use the internationalization screenshot suite with simulated IPC to validate the mobile Settings entry, profile layout, language switching, draft retention and Android-style history. Capture the settings control and profile row on desktop and mobile in both themes, plus representative French creation and import forms.
+
+Keep the L7.2.2 manual results for the previously accepted workflows. Use isolated Windows first-launch and populated candidates and a signed ARM64 Android candidate for the final changes. Verify that all three package the same frontend build. Linux coverage is automated for this delivery.
