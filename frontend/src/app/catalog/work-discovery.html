@@ -1,17 +1,19 @@
 <section class="discovery" aria-labelledby="discovery-heading">
   <header class="group-heading">
-    <h1 id="discovery-heading">{{ library() ? 'Add a work' : 'New work' }}</h1>
+    <h1 id="discovery-heading">
+      {{ i18n.t(library() ? 'discovery.addTitle' : 'discovery.createTitle') }}
+    </h1>
     <a
       class="secondary cancel"
       [routerLink]="library() ? '/library' : '/catalog'"
       queryParamsHandling="preserve"
-      >Cancel</a
+      >{{ i18n.t('discovery.cancel') }}</a
     >
   </header>
 
   <form class="search-panel" (submit)="$event.preventDefault(); search()">
     <fieldset class="type-picker">
-      <legend>Media type</legend>
+      <legend>{{ i18n.t('discovery.mediaType') }}</legend>
       @for (item of types(); track item) {
         <label>
           <input
@@ -22,11 +24,11 @@
             [checked]="type() === item"
             (change)="changeType(item)"
           />
-          <span>{{ item | titlecase }}</span>
+          <span>{{ mediaLabel(item, i18n) }}</span>
         </label>
       }
     </fieldset>
-    <label class="title-label" for="discovery-title">Title</label>
+    <label class="title-label" for="discovery-title">{{ i18n.t('discovery.title') }}</label>
     <div class="title-field">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
         <circle cx="10.8" cy="10.8" r="5.8" />
@@ -39,14 +41,14 @@
         [attr.maxlength]="maxTitleCharacters * 2"
         [attr.aria-invalid]="titleTooLong() || null"
         [attr.aria-describedby]="titleTooLong() ? 'discovery-title-error' : null"
-        placeholder="Search by title…"
+        [placeholder]="i18n.t('discovery.query')"
         [value]="title()"
         (input)="changeTitle($any($event.target).value)"
       />
     </div>
     @if (titleTooLong()) {
       <p class="notice" role="alert" id="discovery-title-error">
-        Enter up to {{ maxTitleCharacters }} characters to search.
+        {{ i18n.t('discovery.length', { count: maxTitleCharacters }) }}
       </p>
     }
     <div class="search-actions">
@@ -62,13 +64,15 @@
               <circle cx="10.8" cy="10.8" r="5.8" />
               <path d="m15 15 4 4" />
             </svg>
-            Search online
+            {{ i18n.t('discovery.searchOnline') }}
           </button>
-          <span class="muted" id="discovery-provider">via {{ name }}</span>
+          <span class="muted" id="discovery-provider">
+            {{ i18n.t('discovery.via', { provider: name }) }}
+          </span>
         </div>
       }
       <button class="secondary manual" type="button" (click)="createManually()">
-        <span aria-hidden="true">+</span> Create manually
+        <span aria-hidden="true">+</span> {{ i18n.t('discovery.createManually') }}
       </button>
     </div>
   </form>
@@ -76,11 +80,11 @@
   @if (title().trim() && !titleTooLong()) {
     <section class="result-group" aria-labelledby="local-results-heading">
       <header class="group-heading">
-        <h2 id="local-results-heading">Local catalog</h2>
+        <h2 id="local-results-heading">{{ i18n.t('discovery.localCatalog') }}</h2>
         @if (local()?.data; as data) {
-          <span class="count" role="status"
-            >{{ data.total }} {{ data.total === 1 ? 'result' : 'results' }}</span
-          >
+          <span class="count" role="status">{{
+            i18n.t('discovery.resultCount', { count: data.total })
+          }}</span>
         }
       </header>
       @if (addError(); as message) {
@@ -108,11 +112,15 @@
                       />
                       <span class="result-copy">
                         <strong>{{ item.input.title }}</strong>
-                        @if (primaryMetadata(item.input.details); as metadata) {
+                        @if (primaryMetadata(item.input.details, i18n); as metadata) {
                           <span>{{ metadata }}</span>
                         }
                         <span class="membership">
-                          {{ item.in_my_library ? 'In my library' : 'In catalog' }}
+                          {{
+                            i18n.t(
+                              item.in_my_library ? 'discovery.inLibrary' : 'discovery.inCatalog'
+                            )
+                          }}
                         </span>
                       </span>
                       @if (!library() || item.in_my_library) {
@@ -131,14 +139,16 @@
                       <button
                         class="secondary add"
                         type="button"
-                        [attr.aria-label]="'Add ' + item.input.title + ' to my library'"
+                        [attr.aria-label]="
+                          i18n.t('discovery.addNamed', { title: item.input.title })
+                        "
                         [disabled]="adding() !== null"
                         (click)="add(item)"
                       >
                         @if (adding() === item.id) {
-                          Adding…
+                          {{ i18n.t('discovery.adding') }}
                         } @else {
-                          <span aria-hidden="true">+</span> Add
+                          <span aria-hidden="true">+</span> {{ i18n.t('discovery.addToLibrary') }}
                         }
                       </button>
                     }
@@ -147,15 +157,15 @@
               }
             </ul>
           } @else {
-            <p class="muted">No matching works in the local catalog.</p>
+            <p class="muted">{{ i18n.t('discovery.noLocal') }}</p>
           }
         } @else {
           <p class="notice" role="alert">
-            Could not search the local catalog. Change the title to try again.
+            {{ i18n.t('discovery.localError') }}
           </p>
         }
       } @else {
-        <p class="muted" role="status">Searching the local catalog…</p>
+        <p class="muted" role="status">{{ i18n.t('discovery.searchingLocal') }}</p>
       }
     </section>
   }
@@ -163,27 +173,30 @@
   @if (provider() && (searching() || externalError() || external())) {
     <section class="result-group" aria-labelledby="external-results-heading">
       <header class="group-heading">
-        <h2 id="external-results-heading">{{ provider() }} results</h2>
+        <h2 id="external-results-heading">
+          {{ i18n.t('discovery.externalResults', { provider: provider() }) }}
+        </h2>
         @if (external(); as results) {
-          <span class="count" role="status"
-            >{{ results.candidates.length }}
-            {{ results.candidates.length === 1 ? 'result' : 'results' }}</span
-          >
+          <span class="count" role="status">{{
+            i18n.t('discovery.resultCount', { count: results.candidates.length })
+          }}</span>
         }
       </header>
       @if (searching()) {
-        <p class="muted" role="status">Searching {{ provider() }}…</p>
+        <p class="muted" role="status">
+          {{ i18n.t('discovery.searchingExternal', { provider: provider() }) }}
+        </p>
       }
       @if (externalError(); as message) {
         <p class="notice" role="alert">{{ message }}</p>
         @if (external()?.candidates?.length) {
-          <p class="muted result-feedback">Previous results are still available.</p>
+          <p class="muted result-feedback">{{ i18n.t('discovery.previousResults') }}</p>
         }
       }
       @if (external(); as results) {
         @if (results.partial && !searching() && !externalError()) {
           <p class="muted" role="status">
-            Some results could not be retrieved. Try refining your search.
+            {{ i18n.t('discovery.partial') }}
           </p>
         }
         @if (results.candidates.length) {
@@ -218,26 +231,26 @@
                 @if (selected() === result && type() === 'BOOK') {
                   <section class="edition-panel" aria-labelledby="edition-heading">
                     <h3 #editionHeading id="edition-heading" tabindex="-1">
-                      Preview {{ result.title }}
+                      {{ i18n.t('discovery.previewTitle', { title: result.title }) }}
                     </h3>
                     @if (result.suggested_edition; as suggestion) {
                       <label class="edition-input">
-                        Edition (optional)
+                        {{ i18n.t('discovery.edition') }}
                         <select
                           [value]="customEdition() ? 'custom' : editionId()"
                           (change)="chooseEdition($any($event.target).value)"
                         >
-                          <option value="">Work only</option>
+                          <option value="">{{ i18n.t('discovery.titleOnly') }}</option>
                           <option [value]="suggestion.external_id">
                             {{ suggestion.title || suggestion.external_id }}
                           </option>
-                          <option value="custom">Enter another edition ID</option>
+                          <option value="custom">{{ i18n.t('discovery.otherEdition') }}</option>
                         </select>
                       </label>
                     }
                     @if (!result.suggested_edition || customEdition()) {
                       <label class="edition-input">
-                        Open Library edition ID (optional)
+                        {{ i18n.t('discovery.editionId') }}
                         <input
                           type="text"
                           placeholder="OL…M"
@@ -254,11 +267,11 @@
                       <p class="notice" role="alert">{{ message }}</p>
                     }
                     @if (previewing()) {
-                      <p class="muted" role="status">Loading the preview…</p>
+                      <p class="muted" role="status">{{ i18n.t('discovery.loadingPreview') }}</p>
                     }
                     <div class="edition-actions">
                       <button class="secondary" type="button" (click)="closeEdition()">
-                        Close
+                        {{ i18n.t('discovery.close') }}
                       </button>
                       <button
                         class="primary"
@@ -266,7 +279,7 @@
                         [disabled]="previewing()"
                         (click)="preview()"
                       >
-                        Preview work
+                        {{ i18n.t('discovery.preview') }}
                       </button>
                     </div>
                   </section>
@@ -274,14 +287,16 @@
                   @if (previewError(); as message) {
                     <p class="notice result-feedback" role="alert">{{ message }}</p>
                   } @else if (previewing()) {
-                    <p class="muted result-feedback" role="status">Loading the preview…</p>
+                    <p class="muted result-feedback" role="status">
+                      {{ i18n.t('discovery.loadingPreview') }}
+                    </p>
                   }
                 }
               </li>
             }
           </ul>
         } @else if (!results.partial && !searching() && !externalError()) {
-          <p class="muted">No matching works in {{ provider() }}.</p>
+          <p class="muted">{{ i18n.t('discovery.noExternal', { provider: provider() }) }}</p>
         }
       }
     </section>

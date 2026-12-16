@@ -1,6 +1,11 @@
+import { I18n } from '../i18n/i18n';
+import { formatCalendarDate, formatNumber, normalizeDecimalInput } from '../i18n/formats';
+import { ipcErrorCode } from '../i18n/ipc-error';
+import type { StaticMessageKey } from '../i18n/messages';
 import { combineLatest, Subscription } from 'rxjs';
 import {
   Component,
+  computed,
   ElementRef,
   Injector,
   OnDestroy,
@@ -42,17 +47,35 @@ import { MediaPortrait } from './media-portrait';
 import { CatalogClient } from './catalog-client';
 import { LibraryTracking } from './library-tracking';
 import { RatingSummary } from './rating-summary';
-import { consumptionLabels, consumptionStatuses, progressLabel } from './tracking-display';
+import { consumptionLabel, consumptionStatuses, progressLabel } from './tracking-display';
 import { CatalogLayoutPreference } from './catalog-layout-preference';
-import { externalFieldLabels, offeredValues, providerLabels } from './external-display';
+import {
+  externalFieldLabel,
+  externalFieldLabels,
+  offeredValues,
+  providerLabels,
+} from './external-display';
 import { discoveryError } from './external-feedback';
-import { mediaLabel, primaryMetadata } from './media-display';
+import {
+  mediaLabel,
+  primaryMetadata,
+  publicationField,
+  publicationLabel,
+  releaseDateLabel,
+} from './media-display';
 import { ExternalReview, WorkDiscovery } from './work-discovery';
 import { WorkSources } from './work-sources';
 
+type CatalogFeedbackKey =
+  | 'catalog.existingWorkConfirmedInTheSharedCatalog'
+  | 'catalog.workCreatedAndAddedToYourLibrary'
+  | 'catalog.existingWorkAddedToYourLibrary'
+  | 'catalog.thisWorkIsAlreadyInYourLibrary'
+  | 'catalog.workRemovedFromYourLibrary';
+
 type Field = {
   key: string;
-  label: string;
+  label: StaticMessageKey;
   kind?: 'integer' | 'decimal' | 'enum';
   options?: readonly string[];
 };
@@ -66,25 +89,25 @@ const types: MediaType[] = ['BOOK', 'FILM', 'SERIES', 'ANIME', 'MANGA', 'COMICS'
 const states: ReleaseState[] = ['UPCOMING', 'ONGOING', 'HIATUS', 'COMPLETE', 'CANCELED'];
 const fields: Record<MediaType, Field[]> = {
   BOOK: [
-    { key: 'author', label: 'Author' },
-    { key: 'edition', label: 'Edition' },
-    { key: 'page_count', label: 'Pages', kind: 'integer' },
+    { key: 'author', label: 'catalog.author' },
+    { key: 'edition', label: 'catalog.edition' },
+    { key: 'page_count', label: 'catalog.pages', kind: 'integer' },
   ],
   FILM: [
-    { key: 'director', label: 'Director' },
-    { key: 'duration', label: 'Duration (minutes)', kind: 'integer' },
-    { key: 'box_office', label: 'Box office', kind: 'decimal' },
-    { key: 'budget', label: 'Budget', kind: 'decimal' },
-    { key: 'saga', label: 'Saga' },
+    { key: 'director', label: 'catalog.director' },
+    { key: 'duration', label: 'catalog.durationMinutes', kind: 'integer' },
+    { key: 'box_office', label: 'catalog.boxOffice', kind: 'decimal' },
+    { key: 'budget', label: 'catalog.budget', kind: 'decimal' },
+    { key: 'saga', label: 'catalog.saga' },
   ],
   SERIES: [
-    { key: 'seasons_count', label: 'Seasons', kind: 'integer' },
-    { key: 'episodes_count', label: 'Episodes', kind: 'integer' },
-    { key: 'showrunner', label: 'Showrunner' },
-    { key: 'network', label: 'Network' },
+    { key: 'seasons_count', label: 'catalog.seasons', kind: 'integer' },
+    { key: 'episodes_count', label: 'catalog.episodes', kind: 'integer' },
+    { key: 'showrunner', label: 'catalog.showrunner' },
+    { key: 'network', label: 'catalog.network' },
     {
       key: 'episode_format',
-      label: 'Episode format',
+      label: 'catalog.episodeFormat',
       kind: 'enum',
       options: [
         'VARIABLE_LENGTH',
@@ -98,11 +121,11 @@ const fields: Record<MediaType, Field[]> = {
     },
   ],
   ANIME: [
-    { key: 'studio', label: 'Studio' },
-    { key: 'episodes_count', label: 'Episodes', kind: 'integer' },
+    { key: 'studio', label: 'catalog.studio' },
+    { key: 'episodes_count', label: 'catalog.episodes', kind: 'integer' },
     {
       key: 'adapted_from',
-      label: 'Adapted from',
+      label: 'catalog.adaptedFrom',
       kind: 'enum',
       options: [
         'MANGA',
@@ -116,23 +139,23 @@ const fields: Record<MediaType, Field[]> = {
     },
   ],
   MANGA: [
-    { key: 'mangaka', label: 'Mangaka' },
-    { key: 'illustrator', label: 'Illustrator' },
-    { key: 'chapters_count', label: 'Chapters', kind: 'integer' },
-    { key: 'volume_count', label: 'Volumes', kind: 'integer' },
+    { key: 'mangaka', label: 'catalog.mangaka' },
+    { key: 'illustrator', label: 'catalog.illustrator' },
+    { key: 'chapters_count', label: 'catalog.chapters', kind: 'integer' },
+    { key: 'volume_count', label: 'catalog.volumes', kind: 'integer' },
     {
       key: 'demographic',
-      label: 'Demographic',
+      label: 'catalog.demographic',
       kind: 'enum',
       options: ['SHONEN', 'SEINEN', 'SHOJO', 'JOSEI'],
     },
   ],
   COMICS: [
-    { key: 'scenarist', label: 'Scenarist' },
-    { key: 'volume_count', label: 'Volumes', kind: 'integer' },
-    { key: 'illustrator', label: 'Illustrator' },
-    { key: 'colorist', label: 'Colorist' },
-    { key: 'publisher', label: 'Publisher' },
+    { key: 'scenarist', label: 'catalog.scenarist' },
+    { key: 'volume_count', label: 'catalog.volumes', kind: 'integer' },
+    { key: 'illustrator', label: 'catalog.illustrator' },
+    { key: 'colorist', label: 'catalog.colorist' },
+    { key: 'publisher', label: 'catalog.publisher' },
   ],
 };
 @Component({
@@ -154,8 +177,9 @@ export class Catalog implements OnInit, OnDestroy {
   private readonly native = inject(NativeClient);
   private contextKey = '';
   private readonly layout = inject(CatalogLayoutPreference);
-  protected readonly quickFeedback = signal('');
-  protected readonly feedback = signal('');
+  protected readonly i18n = inject(I18n);
+  protected readonly quickFeedback = signal<CatalogFeedbackKey | ''>('');
+  protected readonly feedback = signal<CatalogFeedbackKey | ''>('');
   protected library = false;
   protected readonly pendingAdds = signal(new Set<string>());
   protected get listPath(): string {
@@ -184,7 +208,9 @@ export class Catalog implements OnInit, OnDestroy {
             if (this.externalReview()) {
               this.confirmationSuspended.set(true);
               this.previewUnavailable.set(false);
-              this.error.set('The active profile changed. Search again or continue manually.');
+              this.errorMessage.set(() =>
+                this.i18n.t('catalog.theActiveProfileChangedSearchAgainOrContinueManually'),
+              );
             }
           } else {
             void this.loadRoute(false);
@@ -213,7 +239,10 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly states = states;
   protected readonly fields = fields;
   protected readonly loading = signal(false);
-  protected readonly error = signal('');
+  private readonly errorMessage = signal<(() => string) | null>(null);
+  protected error(): string {
+    return this.errorMessage()?.() ?? '';
+  }
   protected readonly genres = signal<string[]>([]);
   protected readonly results = signal<CatalogPage | null>(null);
   protected readonly media = signal<Media | null>(null);
@@ -223,8 +252,17 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly externalReview = signal<ExternalReview | null>(null);
   protected readonly confirmationSuspended = signal(false);
   protected readonly previewUnavailable = signal(false);
-  protected readonly renewal = signal<ReviewRenewal | null>(null);
-  protected readonly primaryMetadata = primaryMetadata;
+  private readonly renewalInput = signal<Parameters<Catalog['compareReviews']> | null>(null);
+  protected readonly renewal = computed(() => {
+    const input = this.renewalInput();
+    return input ? this.compareReviews(...input) : null;
+  });
+  protected primaryMetadata(details: MediaDetails): string | null {
+    return primaryMetadata(details, this.i18n);
+  }
+  protected number(value: number, options?: Intl.NumberFormatOptions): string {
+    return formatNumber(value, this.i18n.language(), options);
+  }
   protected view: 'list' | 'detail' | 'new' | 'edit' = 'list';
   protected get grid(): boolean {
     return this.layout.grid();
@@ -232,8 +270,12 @@ export class Catalog implements OnInit, OnDestroy {
   protected filtersOpen = false;
   protected genreSearch = '';
   protected readonly consumptionStatuses = consumptionStatuses;
-  protected readonly consumptionLabels = consumptionLabels;
-  protected readonly progressLabel = progressLabel;
+  protected statusLabel(status: ConsumptionStatus, type?: MediaType): string {
+    return consumptionLabel(this.i18n, status, type);
+  }
+  protected progressLabel(progress: Parameters<typeof progressLabel>[1]): string {
+    return progressLabel(this.i18n, progress);
+  }
   protected query: CatalogQuery & { status: ConsumptionStatus | null } = {
     status: null,
     title: null,
@@ -252,7 +294,7 @@ export class Catalog implements OnInit, OnDestroy {
   protected type: MediaType = 'BOOK';
   protected selectedGenres: string[] = [];
   protected values: Record<string, string> = {};
-  protected readonly numericErrors = signal<Record<string, string>>({});
+  protected readonly numericErrors = signal<Record<string, Field>>({});
   private readonly badNumericInputs = new Set<string>();
   private sequence = 0;
   private discoveryNavigation = 0;
@@ -268,7 +310,7 @@ export class Catalog implements OnInit, OnDestroy {
     void this.client
       .genres()
       .then((v) => this.genres.set(v))
-      .catch(() => this.error.set('Could not load genres.'));
+      .catch(() => this.errorMessage.set(() => this.i18n.t('catalog.couldNotLoadGenres')));
     this.subscriptions.add(
       this.router.events.subscribe((event) => {
         if (event instanceof NavigationStart) {
@@ -293,7 +335,21 @@ export class Catalog implements OnInit, OnDestroy {
     this.cancelTitleSearch();
     this.subscriptions.unsubscribe();
   }
-  protected readonly label = mediaLabel;
+  protected label(value: string): string {
+    return mediaLabel(value, this.i18n);
+  }
+  protected stateLabel(value: ReleaseState, type?: MediaType | null): string {
+    return publicationLabel(this.i18n, value, type);
+  }
+  protected stateField(type?: MediaType | null): string {
+    return publicationField(this.i18n, type);
+  }
+  protected dateLabel(type: MediaType): string {
+    return releaseDateLabel(this.i18n, type);
+  }
+  protected fieldOption(field: Field, value: string): string {
+    return this.label(field.key === 'adapted_from' && value === 'DRAMA' ? 'sourceTv' : value);
+  }
   protected readonly providerLabels = providerLabels;
   protected get filterCount(): number {
     return [
@@ -320,14 +376,8 @@ export class Catalog implements OnInit, OnDestroy {
     const search = this.genreSearch.trim().toLowerCase();
     return this.genres().filter((genre) => this.label(genre).toLowerCase().includes(search));
   }
-  protected readonly dateFormatter = new Intl.DateTimeFormat('en', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
   protected displayDate(isoDate: string): string {
-    return this.dateFormatter.format(new Date(isoDate + 'T00:00:00Z'));
+    return formatCalendarDate(isoDate, this.i18n.language());
   }
   protected reuseMetadata(details: MediaDetails): string {
     let secondary: string | null = null;
@@ -348,7 +398,7 @@ export class Catalog implements OnInit, OnDestroy {
         secondary = details.illustrator ?? details.publisher;
         break;
     }
-    return [...new Set([primaryMetadata(details), secondary].filter(Boolean))].join(' · ');
+    return [...new Set([this.primaryMetadata(details), secondary].filter(Boolean))].join(' · ');
   }
   protected detailFields(details: MediaDetails): { label: string; value: string }[] {
     const values = details as unknown as Record<string, string | number | null>;
@@ -364,16 +414,18 @@ export class Catalog implements OnInit, OnDestroy {
       if (field.key === primaryFields[details.media_type]) return [];
       const value = values[field.key];
       if (value === null || value === undefined || value === '') return [];
-      const label = field.key === 'duration' ? 'Duration' : field.label;
+      const label = this.i18n.t(field.key === 'duration' ? 'catalog.duration' : field.label);
       const text = String(value);
       const formatted =
         field.kind === 'decimal'
-          ? text.replace(/\B(?=(\d{3})+(?:\.|$))/g, ',')
+          ? this.number(Number(text), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
           : field.kind === 'enum'
-            ? this.label(text)
+            ? this.fieldOption(field, text)
             : field.key === 'duration'
-              ? `${text} minutes`
-              : text;
+              ? this.i18n.t('catalog.minuteCount', { count: Number(value) })
+              : typeof value === 'number'
+                ? this.number(value)
+                : text;
       return [{ label, value: formatted }];
     });
   }
@@ -485,7 +537,7 @@ export class Catalog implements OnInit, OnDestroy {
       showFeedback && typeof info === 'string' && info.startsWith('library:')
         ? this.addedMessage(info.split(':')[1])
         : showFeedback && typeof info === 'string' && info.startsWith('catalog:reused')
-          ? 'Existing work confirmed in the shared catalog.'
+          ? 'catalog.existingWorkConfirmedInTheSharedCatalog'
           : '',
     );
     this.view =
@@ -496,7 +548,7 @@ export class Catalog implements OnInit, OnDestroy {
           : path === 'catalog/:id' || path === 'library/:id'
             ? 'detail'
             : 'list';
-    this.error.set('');
+    this.errorMessage.set(null);
     this.created =
       this.view === 'detail' &&
       (info === 'created' ||
@@ -607,7 +659,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.clearReview();
     this.title = draft.title;
     this.type = draft.type;
-    this.error.set('');
+    this.errorMessage.set(null);
     this.newForm.set(true);
     this.focusForm();
   }
@@ -628,21 +680,21 @@ export class Catalog implements OnInit, OnDestroy {
       fields[this.type].map(({ key }) => [key, String(values[key as ExternalFieldCode] ?? '')]),
     );
     this.externalReview.set(review);
-    this.error.set('');
+    this.errorMessage.set(null);
     this.newForm.set(true);
     this.focusForm();
   }
 
   protected backToDiscovery(): void {
     this.clearReview();
-    this.error.set('');
+    this.errorMessage.set(null);
     this.newForm.set(false);
     this.discovery()?.focusTitle();
   }
 
   protected continueManually(): void {
     this.clearReview();
-    this.error.set('');
+    this.errorMessage.set(null);
     this.focusForm();
   }
 
@@ -659,7 +711,7 @@ export class Catalog implements OnInit, OnDestroy {
       context === this.currentContextKey() &&
       this.externalReview() === review;
     this.loading.set(true);
-    this.error.set('');
+    this.errorMessage.set(null);
     try {
       const { preview, destination } = review;
       const updated = await this.native.previewExternal({
@@ -672,16 +724,15 @@ export class Catalog implements OnInit, OnDestroy {
       this.externalReview.set({ ...review, preview: updated });
       this.previewUnavailable.set(false);
       this.confirmationSuspended.set(false);
-      const renewal = this.compareReviews(
+      const renewal: Parameters<Catalog['compareReviews']> = [
         preview,
         updated,
         preview.revision === updated.revision ? 'local_resolution_changed' : 'provider_changed',
         this.library,
-      );
-      this.renewal.set(
-        renewal.changes.length || renewal.sources || preview.revision !== updated.revision
-          ? renewal
-          : null,
+      ];
+      const { changes, sources } = this.compareReviews(...renewal);
+      this.renewalInput.set(
+        changes.length || sources || preview.revision !== updated.revision ? renewal : null,
       );
       afterNextRender(
         () => {
@@ -692,8 +743,9 @@ export class Catalog implements OnInit, OnDestroy {
       );
     } catch (error: unknown) {
       if (!current()) return;
-      const message = discoveryError(error, providerLabels[review.preview.reference.provider]);
-      if (message) this.error.set(message);
+      const message = () =>
+        discoveryError(this.i18n, error, providerLabels[review.preview.reference.provider]);
+      if (message()) this.errorMessage.set(message);
       else this.fail(error);
     } finally {
       if (operation === this.sequence) this.loading.set(false);
@@ -701,9 +753,11 @@ export class Catalog implements OnInit, OnDestroy {
   }
 
   protected destinationLabel(review: ExternalReview): string {
-    if (review.destination.kind === 'catalog') return 'Shared catalog';
+    if (review.destination.kind === 'catalog') return this.i18n.t('catalog.sharedCatalog');
     const active = this.native.activeProfile();
-    return active ? `My library · ${active.name}` : 'My library';
+    return active
+      ? this.i18n.t('catalog.libraryProfile', { name: active.name })
+      : this.i18n.t('catalog.myLibrary');
   }
 
   protected referenceLabel(reference: ExternalReference): string {
@@ -739,41 +793,57 @@ export class Catalog implements OnInit, OnDestroy {
           after: current === null ? null : String(current),
         });
     };
-    const previousValues = offeredValues(before.offered);
-    const currentValues = offeredValues(after.offered);
+    const previousValues = offeredValues(before.offered, this.i18n);
+    const currentValues = offeredValues(after.offered, this.i18n);
     for (const field of Object.keys(externalFieldLabels) as ExternalFieldCode[]) {
-      add(externalFieldLabels[field], previousValues[field] ?? null, currentValues[field] ?? null);
+      add(
+        externalFieldLabel(field, this.i18n),
+        previousValues[field] ?? null,
+        currentValues[field] ?? null,
+      );
     }
     if (after.offered.details.media_type === 'BOOK') {
-      add('First published', before.first_publish_year, after.first_publish_year);
+      add(
+        this.i18n.t('catalog.firstPublished'),
+        before.first_publish_year,
+        after.first_publish_year,
+      );
     }
     add(
-      'Work reference',
+      this.i18n.t('catalog.workReference'),
       this.referenceLabel(before.reference),
       this.referenceLabel(after.reference),
     );
-    add('Selected edition', before.edition_id, after.edition_id);
+    add(this.i18n.t('catalog.selectedEdition'), before.edition_id, after.edition_id);
     const references = (preview: ExternalPreview) =>
       preview.resolution.new_references
         .map((reference) => this.referenceLabel(reference))
         .sort()
         .join(', ');
-    add('References to link', references(before) || 'None', references(after) || 'None');
+    add(
+      this.i18n.t('catalog.referencesToLink'),
+      references(before) || this.i18n.t('catalog.none'),
+      references(after) || this.i18n.t('catalog.none'),
+    );
 
     const previousTarget = before.resolution.target;
     const currentTarget = after.resolution.target;
     const showId =
       previousTarget?.id !== currentTarget?.id && previousTarget?.title === currentTarget?.title;
     const targetLabel = (target: ExternalPreview['resolution']['target']) => {
-      if (!target) return 'Create a new catalog work';
+      if (!target) return this.i18n.t('catalog.createANewCatalogWork');
       const membership = library
         ? target.in_my_library
-          ? ' · Already in your library'
-          : ' · Add to your library'
+          ? ` · ${this.i18n.t('catalog.inMyLibrary')}`
+          : ` · ${this.i18n.t('catalog.addToMyLibrary')}`
         : '';
-      return `Reuse ${target.title}${showId ? ` (${target.id})` : ''}${membership}`;
+      return `${this.i18n.t('catalog.reuseNamed', { name: target.title })}${showId ? ` (${target.id})` : ''}${membership}`;
     };
-    add('Catalog match', targetLabel(previousTarget), targetLabel(currentTarget));
+    add(
+      this.i18n.t('catalog.catalogMatch'),
+      targetLabel(previousTarget),
+      targetLabel(currentTarget),
+    );
 
     const sources =
       JSON.stringify(before.sources.map((source) => ({ ...source, verified_at: null }))) ===
@@ -787,7 +857,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.externalReview.set(null);
     this.confirmationSuspended.set(false);
     this.previewUnavailable.set(false);
-    this.renewal.set(null);
+    this.renewalInput.set(null);
   }
 
   private focusForm(): void {
@@ -807,14 +877,15 @@ export class Catalog implements OnInit, OnDestroy {
     }
   }
 
-  private numericMessage(field: Field): string {
-    return field.kind === 'integer'
-      ? `${field.label} must be a whole number from 0 to 2,147,483,647.`
-      : `${field.label} must be a non-negative decimal amount, up to 9,999,999,999,999.99 after rounding.`;
+  protected numericMessage(field: Field): string {
+    return this.i18n.t(field.kind === 'integer' ? 'catalog.integerError' : 'catalog.decimalError', {
+      field: this.i18n.t(field.label),
+      maximum: this.number(field.kind === 'integer' ? 2147483647 : 9999999999999.99),
+    });
   }
 
   private validateNumericFields(): boolean {
-    const errors: Record<string, string> = {};
+    const errors: Record<string, Field> = {};
     for (const field of fields[this.type]) {
       if (field.kind !== 'integer' && field.kind !== 'decimal') continue;
       const value = this.values[field.key]?.trim() ?? '';
@@ -822,7 +893,7 @@ export class Catalog implements OnInit, OnDestroy {
         this.badNumericInputs.has(field.key) ||
         (value && !this.validNumericValue(field, value))
       ) {
-        errors[field.key] = this.numericMessage(field);
+        errors[field.key] = field;
       }
     }
     this.numericErrors.set(errors);
@@ -833,7 +904,7 @@ export class Catalog implements OnInit, OnDestroy {
     if (field.kind === 'integer') {
       return /^-?\d+$/.test(value) && Number(value) >= 0 && Number(value) <= 2147483647;
     }
-    const match = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(value);
+    const match = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(normalizeDecimalInput(value) ?? '');
     if (!match) return false;
     const [, sign, whole, fraction = ''] = match;
     if ((!whole && !fraction) || (sign === '-' && /[1-9]/.test(whole + fraction))) return false;
@@ -867,8 +938,8 @@ export class Catalog implements OnInit, OnDestroy {
           media_type: 'FILM',
           director: text('director'),
           duration: number('duration'),
-          box_office: text('box_office'),
-          budget: text('budget'),
+          box_office: normalizeDecimalInput(text('box_office') ?? ''),
+          budget: normalizeDecimalInput(text('budget') ?? ''),
           saga: text('saga'),
         };
       case 'SERIES':
@@ -918,7 +989,7 @@ export class Catalog implements OnInit, OnDestroy {
     const reusing = !!review?.preview.resolution.target;
     if (!reusing && !this.validateNumericFields()) return;
     if (!reusing && !this.releaseState) {
-      this.error.set('Choose a publication status.');
+      this.errorMessage.set(() => this.i18n.t('catalog.chooseAPublicationStatus'));
       this.publicationStatus()?.nativeElement.focus();
       return;
     }
@@ -939,7 +1010,7 @@ export class Catalog implements OnInit, OnDestroy {
         details: this.details(reusing ? {} : this.values),
       };
       if (!input.title.trim()) {
-        this.error.set('Enter a title.');
+        this.errorMessage.set(() => this.i18n.t('catalog.enterATitle'));
         const matchingDetails = this.matchingDetails()?.nativeElement;
         if (matchingDetails) {
           matchingDetails.open = true;
@@ -952,7 +1023,7 @@ export class Catalog implements OnInit, OnDestroy {
         return;
       }
       this.loading.set(true);
-      this.error.set('');
+      this.errorMessage.set(null);
       if (this.library && !editing) {
         const expected = this.native.activeContext();
         if (!expected || context !== this.contextKey) return;
@@ -1000,7 +1071,7 @@ export class Catalog implements OnInit, OnDestroy {
     const cover =
       stagedCover && this.canApplyReviewCover(review, stagedCover.scope) ? stagedCover : undefined;
     this.loading.set(true);
-    this.error.set('');
+    this.errorMessage.set(null);
     try {
       const result = await this.native.confirmExternal({
         media_type: input.details.media_type,
@@ -1016,9 +1087,7 @@ export class Catalog implements OnInit, OnDestroy {
       if (!current()) return;
       if (result.kind === 'reconfirm') {
         this.externalReview.set({ ...review, preview: result.preview });
-        this.renewal.set(
-          this.compareReviews(review.preview, result.preview, result.reason, this.library),
-        );
+        this.renewalInput.set([review.preview, result.preview, result.reason, this.library]);
         afterNextRender(() => this.reviewNotice()?.nativeElement.focus(), {
           injector: this.injector,
         });
@@ -1037,9 +1106,10 @@ export class Catalog implements OnInit, OnDestroy {
       });
     } catch (error: unknown) {
       if (!current()) return;
-      const message = discoveryError(error, providerLabels[review.preview.reference.provider]);
-      if (message) {
-        this.error.set(message);
+      const message = () =>
+        discoveryError(this.i18n, error, providerLabels[review.preview.reference.provider]);
+      if (message()) {
+        this.errorMessage.set(message);
         if (
           error &&
           typeof error === 'object' &&
@@ -1093,14 +1163,14 @@ export class Catalog implements OnInit, OnDestroy {
       if (operation === this.sequence) this.loading.set(false);
     }
   }
-  private addedMessage(outcome: unknown): string {
+  private addedMessage(outcome: unknown): CatalogFeedbackKey | '' {
     switch (outcome) {
       case 'created':
-        return 'Work created and added to your library.';
+        return 'catalog.workCreatedAndAddedToYourLibrary';
       case 'reused':
-        return 'Existing work added to your library.';
+        return 'catalog.existingWorkAddedToYourLibrary';
       case 'already_present':
-        return 'This work is already in your library.';
+        return 'catalog.thisWorkIsAlreadyInYourLibrary';
       default:
         return '';
     }
@@ -1126,7 +1196,7 @@ export class Catalog implements OnInit, OnDestroy {
       this.view === 'list' &&
       !this.library &&
       this.pendingAdds().has(item.id);
-    this.error.set('');
+    this.errorMessage.set(null);
     this.quickFeedback.set('');
     try {
       const result = await this.client.add(item.id, expected);
@@ -1208,7 +1278,7 @@ export class Catalog implements OnInit, OnDestroy {
     const operation = this.sequence;
     const current = () => operation === this.sequence && context === this.currentContextKey();
     this.loading.set(true);
-    this.error.set('');
+    this.errorMessage.set(null);
     this.feedback.set('');
     try {
       const result: LibraryAddResult | undefined = dialog
@@ -1219,7 +1289,7 @@ export class Catalog implements OnInit, OnDestroy {
       if (current()) {
         this.media.set(media);
         this.feedback.set(
-          result ? this.addedMessage(result.outcome) : 'Work removed from your library.',
+          result ? this.addedMessage(result.outcome) : 'catalog.workRemovedFromYourLibrary',
         );
       }
     } catch (e: unknown) {
@@ -1229,7 +1299,7 @@ export class Catalog implements OnInit, OnDestroy {
     }
   }
   private fail(error: unknown): void {
-    const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
+    const code = ipcErrorCode(error);
     if (
       code === 'invalid_field' &&
       typeof error === 'object' &&
@@ -1240,32 +1310,34 @@ export class Catalog implements OnInit, OnDestroy {
         (item) => item.key === error.field && (item.kind === 'integer' || item.kind === 'decimal'),
       );
       if (field) {
-        this.numericErrors.set({ [field.key]: this.numericMessage(field) });
+        this.numericErrors.set({ [field.key]: field });
         return;
       }
     }
     if (code === 'cover_token_unavailable') {
-      this.error.set('The cover selection expired. Choose the image again and retry.');
+      this.errorMessage.set(() =>
+        this.i18n.t('catalog.theCoverSelectionExpiredChooseTheImageAgainAndRetry'),
+      );
       return;
     }
     const media = this.media();
     if (code === 'media_referenced' && media) {
       this.media.set({ ...media, referenced_by_library: true });
     }
-    this.error.set(
+    this.errorMessage.set(() =>
       code === 'media_referenced'
-        ? 'This work cannot be deleted while referenced by a library.'
+        ? this.i18n.t('catalog.thisWorkCannotBeDeletedWhileReferencedByALibrary')
         : code === 'stale_context'
-          ? 'The active profile changed. Open the work again to continue.'
+          ? this.i18n.t('catalog.theActiveProfileChangedOpenTheWorkAgainToContinue')
           : code === 'duplicate_media'
-            ? 'A work with this title, type and date already exists.'
+            ? this.i18n.t('catalog.aWorkWithThisTitleTypeAndDateAlreadyExists')
             : code === 'busy'
-              ? 'Vault is busy. Please try again.'
+              ? this.i18n.t('catalog.vaultIsBusyPleaseTryAgain')
               : code === 'missing_media'
-                ? 'This work is no longer available.'
+                ? this.i18n.t('catalog.thisWorkIsNoLongerAvailable')
                 : code === 'invalid_field'
-                  ? 'Check the work information and try again.'
-                  : 'Could not complete the request. Please try again.',
+                  ? this.i18n.t('catalog.checkTheWorkInformationAndTryAgain')
+                  : this.i18n.t('catalog.couldNotCompleteTheRequestPleaseTryAgain'),
     );
   }
 }

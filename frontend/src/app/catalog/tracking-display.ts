@@ -1,4 +1,7 @@
-import type { ConsumptionStatus, TrackingProgress } from '../native/generated/contracts';
+import { formatNumber } from '../i18n/formats';
+import type { I18n } from '../i18n/i18n';
+import type { MessageKey } from '../i18n/messages';
+import type { ConsumptionStatus, MediaType, TrackingProgress } from '../native/generated/contracts';
 
 export const consumptionStatuses: readonly ConsumptionStatus[] = [
   'TO_CONSUME',
@@ -7,30 +10,33 @@ export const consumptionStatuses: readonly ConsumptionStatus[] = [
   'DROPPED',
 ];
 
-export const consumptionLabels: Record<ConsumptionStatus, string> = {
-  TO_CONSUME: 'To consume',
-  IN_PROGRESS: 'In progress',
-  FINISHED: 'Finished',
-  DROPPED: 'Dropped',
-};
+const consumptionKeys = {
+  TO_CONSUME: 'tracking.planned',
+  IN_PROGRESS: 'tracking.inProgress',
+  FINISHED: 'tracking.completed',
+  DROPPED: 'tracking.dropped',
+} as const satisfies Record<ConsumptionStatus, MessageKey>;
 
-export function progressLabel(progress: TrackingProgress): string {
+export function consumptionLabel(i18n: I18n, status: ConsumptionStatus, type?: MediaType): string {
+  if (status === 'TO_CONSUME' && type) {
+    const reading = type === 'BOOK' || type === 'MANGA' || type === 'COMICS';
+    return i18n.t(reading ? 'tracking.planToRead' : 'tracking.planToWatch');
+  }
+  return i18n.t(consumptionKeys[status]);
+}
+
+export function progressLabel(i18n: I18n, progress: TrackingProgress): string {
   switch (progress.kind) {
     case 'page':
-      return `Page ${progress.page}`;
+      return i18n.t('tracking.position.page', { count: progress.page });
     case 'volume':
-      return `Volume ${progress.volume}`;
+      return i18n.t('tracking.position.volume', { count: progress.volume });
     case 'chapter':
-      return `Chapter ${progress.chapter}`;
+      return i18n.t('tracking.position.chapter', { count: progress.chapter });
     case 'episode':
-      return `Season ${progress.season} · Episode ${progress.episode}`;
+      return i18n.t('tracking.position.episode', {
+        season: formatNumber(progress.season, i18n.language()),
+        episode: formatNumber(progress.episode, i18n.language()),
+      });
   }
-}
-
-export function personalRating(halfPoints: number): string {
-  return `${Math.floor(halfPoints / 2)}.${halfPoints % 2 ? '5' : '0'}`;
-}
-
-export function sharedRating(hundredths: number): string {
-  return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, '0')}`;
 }

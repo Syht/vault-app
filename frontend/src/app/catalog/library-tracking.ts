@@ -1,4 +1,7 @@
-import { Component, DestroyRef, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { formatPersonalRating } from '../i18n/formats';
+import { I18n } from '../i18n/i18n';
+import type { MessageKey } from '../i18n/messages';
 import type {
   MediaType,
   Tracking,
@@ -6,9 +9,10 @@ import type {
   TrackingProgress,
 } from '../native/generated/contracts';
 import { StarRating } from './star-rating';
-import { consumptionLabels, consumptionStatuses, personalRating } from './tracking-display';
+import { consumptionLabel, consumptionStatuses } from './tracking-display';
 
 type Unit = 'page' | 'volume' | 'chapter' | 'season' | 'episode';
+type TrackingSuccess = Extract<MessageKey, `tracking.${'saved' | 'cleared'}.${string}`>;
 const unitsByType: Record<MediaType, readonly Unit[]> = {
   BOOK: ['page'],
   COMICS: ['volume'],
@@ -39,15 +43,25 @@ export class LibraryTracking {
   readonly save = input.required<(entryId: string, change: TrackingChange) => Promise<boolean>>();
   private readonly lifetime = inject(DestroyRef);
   protected readonly statuses = consumptionStatuses;
-  protected readonly labels = consumptionLabels;
-  protected readonly ratingLabel = personalRating;
+  protected readonly i18n = inject(I18n);
+  protected readonly consumptionLabel = consumptionLabel;
+  protected readonly ratingLabel = computed(() => {
+    const rating = this.displayedRating;
+    return rating === null
+      ? this.i18n.t('tracking.notRated')
+      : this.i18n.t('tracking.ratingScale', {
+          rating: formatPersonalRating(rating, this.i18n.language()),
+        });
+  });
   protected readonly maxPosition = maxPosition;
   protected readonly draft = signal(emptyDraft());
   protected readonly pendingProgress = signal(0);
   protected readonly pendingStatus = signal(false);
   protected readonly ratingIntent = signal<number | null | undefined>(undefined);
-  protected readonly errors = signal<Partial<Record<TrackingChange['kind'], string>>>({});
-  protected readonly message = signal('');
+  protected readonly errors = signal<Partial<Record<TrackingChange['kind'], 'tracking.saveError'>>>(
+    {},
+  );
+  protected readonly message = signal<TrackingSuccess | null>(null);
   protected readonly clearFailed = signal(false);
   protected readonly invalidField = signal<Unit | null>(null);
   protected get units(): readonly Unit[] {
@@ -75,15 +89,19 @@ export class LibraryTracking {
     });
   }
 
-  protected title(unit: Unit): string {
-    return unit[0].toUpperCase() + unit.slice(1);
+  protected unitLabel(unit: Unit): string {
+    return this.i18n.t(`tracking.unit.${unit}`);
+  }
+
+  protected stepLabel(direction: 'increase' | 'decrease', unit: Unit): string {
+    return this.i18n.t(`tracking.${direction}.${unit}`);
   }
 
   protected selectStatus(select: HTMLSelectElement): void {
     const status = this.statuses.find((value) => value === select.value);
     if (!status || this.unavailable() || this.pendingStatus()) return;
     this.pendingStatus.set(true);
-    this.enqueue({ kind: 'status', status }, 'Status saved.', (ok) => {
+    this.enqueue({ kind: 'status', status }, 'tracking.saved.status', (ok) => {
       if (!ok) select.value = this.tracking().status;
       this.pendingStatus.set(false);
     });
@@ -206,7 +224,7 @@ export class LibraryTracking {
     this.pendingProgress.update((count) => count + 1);
     const done = this.enqueue(
       { kind: 'progress', progress },
-      progress ? 'Progress saved.' : 'Progress cleared.',
+      progress ? 'tracking.saved.progress' : 'tracking.cleared.progress',
       (ok) => {
         if (ok) this.savedProgress = progress;
         this.pendingProgress.update((count) => count - 1);
@@ -223,7 +241,7 @@ export class LibraryTracking {
     this.ratingIntent.set(value);
     this.enqueue(
       { kind: 'rating', rating_half_points: value },
-      value === null ? 'Rating cleared.' : 'Rating saved.',
+      value === null ? 'tracking.cleared.rating' : 'tracking.saved.rating',
       () => {
         if (revision === this.ratingRevision) this.ratingIntent.set(undefined);
       },
@@ -258,12 +276,12 @@ export class LibraryTracking {
 
   private enqueue(
     change: TrackingChange,
-    success: string,
+    success: TrackingSuccess,
     settled: (ok: boolean) => void,
   ): Promise<boolean> {
     const entryId = this.tracking().entry_id;
     this.errors.update((errors) => ({ ...errors, [change.kind]: undefined }));
-    this.message.set('');
+    this.message.set(null);
     const done = this.queue.then(async () => {
       if (this.lifetime.destroyed || this.tracking().entry_id !== entryId) return false;
       let ok = false;
@@ -275,10 +293,10 @@ export class LibraryTracking {
         }
       } catch {
         if (!this.lifetime.destroyed) {
-          this.message.set('');
+          this.message.set(null);
           this.errors.update((errors) => ({
             ...errors,
-            [change.kind]: 'Could not save this change. Please try again.',
+            [change.kind]: 'tracking.saveError',
           }));
         }
       } finally {

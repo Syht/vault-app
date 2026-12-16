@@ -1,15 +1,49 @@
+import { catalogEn, catalogFr } from './catalog-messages';
+import { coverEn, coverFr } from './cover-messages';
+import { dashboardEn, dashboardFr } from './dashboard-messages';
+import { discoveryEn, discoveryFr } from './discovery-messages';
 import type { Message } from './message-types';
 import { navigationEn, navigationFr } from './navigation-messages';
 import { profileEn, profileFr } from './profile-messages';
 import { settingsEn, settingsFr } from './settings-messages';
+import { sourceEn, sourceFr } from './source-messages';
+import { trackingEn, trackingFr } from './tracking-messages';
 
-const en = { ...navigationEn, ...profileEn, ...settingsEn } as const;
-const fr = { ...navigationFr, ...profileFr, ...settingsFr } as const;
+const en = {
+  ...catalogEn,
+  ...coverEn,
+  ...dashboardEn,
+  ...discoveryEn,
+  ...navigationEn,
+  ...profileEn,
+  ...settingsEn,
+  ...sourceEn,
+  ...trackingEn,
+} as const;
+const fr = {
+  ...catalogFr,
+  ...coverFr,
+  ...dashboardFr,
+  ...discoveryFr,
+  ...navigationFr,
+  ...profileFr,
+  ...settingsFr,
+  ...sourceFr,
+  ...trackingFr,
+} as const;
 
 export const messages = { en, fr } as const;
 
 export type MessageKey = keyof typeof en;
 export type EnglishMessage<Key extends MessageKey> = (typeof en)[Key];
+
+export type StaticMessageKey = {
+  [Key in MessageKey]: EnglishMessage<Key> extends string
+    ? EnglishMessage<Key> extends `${string}{${string}}${string}`
+      ? never
+      : Key
+    : never;
+}[MessageKey];
 
 export function renderMessage(
   message: Message,

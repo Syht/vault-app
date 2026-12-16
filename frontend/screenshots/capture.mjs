@@ -21,7 +21,7 @@ const screenshotPaths = {
   covers: '../.agent/screenshots/covers',
   dashboard: '../.agent/screenshots/dashboard',
   discovery: '../.agent/screenshots/discovery',
-  internationalization: '../.agent/screenshots/internationalization-ergonomics',
+  internationalization: '../.agent/screenshots/l722',
 };
 const output = resolve(
   frontend,

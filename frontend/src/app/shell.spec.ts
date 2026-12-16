@@ -244,13 +244,45 @@ describe('application navigation', () => {
         mobileTrigger.closest('header')!.style.display = 'flex';
       }
 
-      settings
-        .querySelector<HTMLButtonElement>('.settings-close')!
-        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      settings.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await fixture.whenStable();
       expect(view.querySelector('.settings-workspace')).toBeNull();
       expect(draft.closest('.shell-content')?.hasAttribute('hidden')).toBe(false);
       expect(document.activeElement).toBe(resizeToMobile ? mobileTrigger : trigger);
     },
   );
+
+  it('unwinds Android settings history without navigating away from the draft', async () => {
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Android');
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const push = vi.spyOn(history, 'pushState').mockImplementation(() => undefined);
+    const native = {
+      available: true,
+      activeProfile: signal({ id: 'a', name: 'Alice', created_at: '' }),
+      profilePending: signal(false),
+    };
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: NativeClient, useValue: native }],
+    });
+    const fixture = TestBed.createComponent(Shell);
+    fixture.detectChanges();
+    const view = fixture.nativeElement as HTMLElement;
+    view.querySelector<HTMLButtonElement>('.mobile-header .settings-trigger')!.click();
+    fixture.detectChanges();
+    view.querySelector<HTMLButtonElement>('.settings-category')!.click();
+    fixture.detectChanges();
+    expect(view.querySelector('.settings-general')).not.toBeNull();
+    expect(push.mock.calls.map(([state]) => state.vaultSettingsDepth)).toEqual([1, 2]);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { vaultSettingsDepth: 1 } }));
+    fixture.detectChanges();
+    expect(view.querySelector('.settings-category')).not.toBeNull();
+    expect(view.querySelector('.settings-general')).toBeNull();
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    await fixture.whenStable();
+    expect(view.querySelector('.settings-workspace')).toBeNull();
+  });
 });

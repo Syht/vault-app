@@ -35,11 +35,8 @@ let nextMenuId = 0;
       (click)="toggle()"
       (keydown)="handleTriggerKey($event)"
     >
-      <img [src]="active().flag" alt="" />
       <span>{{ active().language.toUpperCase() }}</span>
-      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
-        <path d="m4 6 4 4 4-4" />
-      </svg>
+      <img [src]="active().flag" alt="" />
     </button>
     @if (open()) {
       <div
@@ -92,9 +89,9 @@ let nextMenuId = 0;
     }
     .language-trigger {
       padding-inline: 0.5rem;
-      border: 1px solid var(--border);
+      border: 0;
       border-radius: var(--radius);
-      background: var(--surface);
+      background: transparent;
       font-size: 0.8rem;
       font-weight: 700;
     }

@@ -1,21 +1,48 @@
-import type { MediaDetails } from '../native/generated/contracts';
+import type { I18n } from '../i18n/i18n';
+import { catalogEn } from '../i18n/catalog-messages';
+import type { MediaDetails, MediaType, ReleaseState } from '../native/generated/contracts';
 
 export const MAX_TITLE_CHARACTERS = 255;
 
-export function mediaLabel(value: string): string {
-  if (value === 'SCI-FI') return 'Sci-Fi';
-  return value
-    .toLowerCase()
-    .replaceAll('_', ' ')
-    .replace(/(^|[ -])[a-z]/g, (start) => start.toUpperCase());
+type MediaLabelKey = Extract<keyof typeof catalogEn, `media.${string}`>;
+
+export function mediaLabel(value: string, i18n: I18n): string {
+  const key = `media.${value}` as MediaLabelKey;
+  return Object.hasOwn(catalogEn, key) ? i18n.t(key) : value;
 }
 
-export function primaryMetadata(details: MediaDetails): string | null {
+export function publicationLabel(i18n: I18n, state: ReleaseState, type?: MediaType | null): string {
+  if (state === 'COMPLETE') {
+    if (type === 'BOOK') return i18n.t('media.published');
+    if (type === 'FILM') return i18n.t('media.released');
+    if (type === 'SERIES') return i18n.t('media.seriesEnded');
+    if (type === 'ANIME') return i18n.t('media.ended');
+  }
+  if (state === 'ONGOING' && (type === 'SERIES' || type === 'ANIME')) return i18n.t('media.airing');
+  if (state === 'UPCOMING' && (type === 'BOOK' || type === 'MANGA' || type === 'COMICS'))
+    return i18n.t('media.forthcoming');
+  if (state === 'CANCELED' && type === 'SERIES') return i18n.t('media.seriesCanceled');
+  return mediaLabel(state, i18n);
+}
+
+export function publicationField(i18n: I18n, type?: MediaType | null): string {
+  if (type === 'SERIES' || type === 'ANIME') return i18n.t('media.airingStatus');
+  if (type === 'FILM') return i18n.t('media.releaseStatus');
+  return i18n.t('catalog.publicationStatus');
+}
+
+export function releaseDateLabel(i18n: I18n, type: MediaType): string {
+  if (type === 'SERIES' || type === 'ANIME') return i18n.t('media.firstAired');
+  if (type === 'FILM') return i18n.t('catalog.releaseDate');
+  return i18n.t('media.publishedDate');
+}
+
+export function primaryMetadata(details: MediaDetails, i18n: I18n): string | null {
   switch (details.media_type) {
     case 'BOOK':
       return details.author;
     case 'FILM':
-      return details.director ? `Directed by ${details.director}` : null;
+      return details.director ? i18n.t('catalog.directed', { name: details.director }) : null;
     case 'SERIES':
       return details.showrunner;
     case 'ANIME':

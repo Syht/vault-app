@@ -1,5 +1,6 @@
-import { Component, computed, input, output, signal } from '@angular/core';
-import { personalRating } from './tracking-display';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { formatPersonalRating } from '../i18n/formats';
+import { I18n } from '../i18n/i18n';
 
 @Component({
   selector: 'app-star-rating',
@@ -9,7 +10,7 @@ import { personalRating } from './tracking-display';
       role="slider"
       [attr.tabindex]="disabled() ? -1 : 0"
       [attr.aria-disabled]="disabled()"
-      aria-label="My rating"
+      [attr.aria-label]="i18n.t('tracking.myRating')"
       aria-valuemin="1"
       aria-valuemax="10"
       [attr.aria-valuenow]="(rating() ?? 2) / 2"
@@ -70,6 +71,7 @@ export class StarRating {
   readonly rating = input.required<number | null>();
   readonly disabled = input(false);
   readonly rated = output<number>();
+  protected readonly i18n = inject(I18n);
   protected readonly stars = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18];
   protected readonly shape =
     'm12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9z';
@@ -77,7 +79,11 @@ export class StarRating {
   protected readonly shown = computed(() => this.preview() ?? this.rating() ?? 0);
   protected readonly ratingText = computed(() => {
     const value = this.rating();
-    return value === null ? 'No rating' : `${personalRating(value)} out of 10`;
+    return value === null
+      ? this.i18n.t('tracking.noRating')
+      : this.i18n.t('tracking.accessibleRating', {
+          rating: formatPersonalRating(value, this.i18n.language()),
+        });
   });
   private pointer: { id: number; target: HTMLElement } | null = null;
 

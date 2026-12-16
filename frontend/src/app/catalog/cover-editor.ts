@@ -9,6 +9,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { I18n } from '../i18n/i18n';
+import { ipcErrorCode } from '../i18n/ipc-error';
+import type { MessageKey } from '../i18n/messages';
 import type {
   CoverEdit,
   CoverScope,
@@ -21,6 +24,8 @@ import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
 import { CoverClient } from './cover-client';
 import { MediaPortrait } from './media-portrait';
+
+type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
 
 @Component({
   selector: 'app-cover-editor',
@@ -46,7 +51,7 @@ import { MediaPortrait } from './media-portrait';
             type="button"
             class="cover-trigger"
             #trigger
-            aria-label="Personal cover options"
+            [attr.aria-label]="i18n.t('cover.options')"
             aria-controls="personal-cover-actions"
             [attr.aria-expanded]="expanded()"
             [attr.aria-disabled]="disabled() || busy()"
@@ -65,12 +70,14 @@ import { MediaPortrait } from './media-portrait';
             aria-labelledby="personal-cover-label"
             [hidden]="!expanded()"
           >
-            <p id="personal-cover-label">Personal cover</p>
+            <p id="personal-cover-label">{{ i18n.t('cover.personalTitle') }}</p>
             <button type="button" (click)="closeOptions(trigger); choose()">
               {{ chooseLabel() }}
             </button>
             @if (storedCover()) {
-              <button type="button" (click)="closeOptions(trigger); remove()">Remove cover</button>
+              <button type="button" (click)="closeOptions(trigger); remove()">
+                {{ i18n.t('cover.remove') }}
+              </button>
             }
           </div>
         </div>
@@ -81,7 +88,7 @@ import { MediaPortrait } from './media-portrait';
           [disabled]="disabled() || busy()"
           (click)="choose()"
         >
-          Choose cover
+          {{ i18n.t('cover.choose') }}
         </button>
       } @else {
         <button type="button" class="preview" [disabled]="disabled() || busy()" (click)="choose()">
@@ -97,7 +104,7 @@ import { MediaPortrait } from './media-portrait';
       }
       @if (target().kind === 'create_library' && !personalOnly()) {
         <fieldset [disabled]="disabled() || busy()">
-          <legend>Cover type</legend>
+          <legend>{{ i18n.t('cover.scope') }}</legend>
           <div class="segments">
             <label
               ><input
@@ -106,7 +113,7 @@ import { MediaPortrait } from './media-portrait';
                 [checked]="scope() === 'personal'"
                 (change)="libraryScope.set('personal')"
               />
-              <span>Personal</span></label
+              <span>{{ i18n.t('cover.personal') }}</span></label
             >
             <label
               ><input
@@ -115,15 +122,11 @@ import { MediaPortrait } from './media-portrait';
                 [checked]="scope() === 'shared'"
                 (change)="libraryScope.set('shared')"
               />
-              <span>Shared</span></label
+              <span>{{ i18n.t('cover.shared') }}</span></label
             >
           </div>
           <p>
-            {{
-              scope() === 'personal'
-                ? 'Only visible to the active profile.'
-                : 'Available to every profile.'
-            }}
+            {{ i18n.t(scope() === 'personal' ? 'cover.personalHint' : 'cover.sharedHint') }}
           </p>
         </fieldset>
       }
@@ -133,10 +136,9 @@ import { MediaPortrait } from './media-portrait';
             type="button"
             class="secondary"
             [disabled]="disabled() || busy()"
-            aria-label="Undo cover change"
             (click)="reset()"
           >
-            Undo cover change
+            {{ i18n.t('cover.undo') }}
           </button>
         }
         @if (target().kind === 'edit_catalog' && storedCover() && !removed() && !selected()) {
@@ -146,16 +148,16 @@ import { MediaPortrait } from './media-portrait';
             [disabled]="disabled() || busy()"
             (click)="remove()"
           >
-            Remove cover
+            {{ i18n.t('cover.remove') }}
           </button>
         }
         @if (busy()) {
           <p role="status" [class.visually-hidden]="target().kind === 'edit_personal'">
-            Preparing or saving cover…
+            {{ i18n.t('cover.busy') }}
           </p>
         }
-        @if (error()) {
-          <p role="alert">{{ error() }}</p>
+        @if (error(); as errorKey) {
+          <p role="alert">{{ i18n.t(errorKey) }}</p>
         }
       </div>
     </div>
@@ -311,11 +313,12 @@ export class CoverEditor {
   private readonly catalog = inject(CatalogClient);
   private readonly native = inject(NativeClient);
   private readonly lifetime = inject(DestroyRef);
+  protected readonly i18n = inject(I18n);
   protected readonly selected = signal<{ token: string; url: string } | null>(null);
   protected readonly expanded = signal(false);
   protected readonly removed = signal(false);
   readonly busy = signal(false);
-  protected readonly error = signal('');
+  protected readonly error = signal<CoverErrorKey | null>(null);
   protected readonly libraryScope = signal<CoverScope>('personal');
   protected readonly scope = computed(() => {
     switch (this.target().kind) {
@@ -343,9 +346,11 @@ export class CoverEditor {
         : this.storedCover(),
   );
   protected readonly chooseLabel = computed(() =>
-    this.visibleSelection() || (this.storedCover() && !this.removed())
-      ? 'Replace cover'
-      : 'Choose cover',
+    this.i18n.t(
+      this.visibleSelection() || (this.storedCover() && !this.removed())
+        ? 'cover.replace'
+        : 'cover.choose',
+    ),
   );
   private sequence = 0;
 
@@ -397,7 +402,7 @@ export class CoverEditor {
       await this.updateCover(false);
     } else {
       this.removed.set(true);
-      this.error.set('');
+      this.error.set(null);
     }
   }
 
@@ -410,7 +415,7 @@ export class CoverEditor {
     const context = this.contextKey();
     const current = () => seq === this.sequence && context === this.contextKey();
     this.busy.set(true);
-    this.error.set('');
+    this.error.set(null);
     let token: string | undefined;
     try {
       if (selectImage) {
@@ -437,7 +442,7 @@ export class CoverEditor {
         this.removed.set(false);
       }
     } catch (error: unknown) {
-      if (current()) this.error.set(this.errorMessage(error));
+      if (current()) this.error.set(this.errorKey(error));
     } finally {
       if (token) this.client.discard(token);
       if (seq === this.sequence) this.busy.set(false);
@@ -449,7 +454,7 @@ export class CoverEditor {
     this.releaseSelection();
     this.busy.set(false);
     this.removed.set(false);
-    this.error.set('');
+    this.error.set(null);
   }
 
   change(): CoverEdit | undefined {
@@ -477,17 +482,16 @@ export class CoverEditor {
     this.selected.set(null);
   }
 
-  private errorMessage(error: unknown): string {
-    const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
-    switch (code) {
+  private errorKey(error: unknown): CoverErrorKey {
+    switch (ipcErrorCode(error)) {
       case 'cover_input_too_large':
       case 'cover_invalid_dimensions':
-        return 'Choose a JPEG or PNG of at most 10 MiB and 20 million pixels.';
+        return 'cover.error.size';
       case 'cover_invalid_image':
       case 'cover_unsupported_format':
-        return 'This file could not be prepared as a JPEG or PNG cover.';
+        return 'cover.error.format';
       default:
-        return 'Could not change the cover. The saved cover was preserved.';
+        return 'cover.error.change';
     }
   }
 }

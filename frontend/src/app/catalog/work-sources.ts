@@ -1,5 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
+import { formatNumber } from '../i18n/formats';
+import { I18n } from '../i18n/i18n';
 import type {
   ExternalAttribution,
   ExternalOfferedFields,
@@ -7,7 +9,7 @@ import type {
   OpenExternalLinkRequest,
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
-import { externalFieldLabels, offeredValues, providerLabels } from './external-display';
+import { externalFieldLabel, offeredValues, providerLabels } from './external-display';
 
 const TVMAZE_LICENSE = 'CC-BY-SA-4.0';
 const WIKIDATA_LICENSE = 'CC0-1.0';
@@ -23,31 +25,43 @@ const WIKIDATA_LICENSE = 'CC0-1.0';
             <strong>
               {{ providerLabels[source.reference.provider] }}
               @if (source.reference.provider === 'open_library') {
-                · {{ source.reference.namespace }}
+                ·
+                {{
+                  i18n.t(
+                    source.reference.namespace === 'edition'
+                      ? 'source.editionNamespace'
+                      : 'source.workNamespace'
+                  )
+                }}
               }
             </strong>
             <button type="button" class="source-action" (click)="openLink(source, 'source')">
-              View source <ng-container [ngTemplateOutlet]="externalIcon" />
+              {{ i18n.t('source.view') }} <ng-container [ngTemplateOutlet]="externalIcon" />
             </button>
           </div>
           @if (source.attributions.length) {
             @let credit = commonCredit(source.attributions);
             @if (credit) {
               <small>
-                Metadata provided by {{ credit.credit }} · {{ policyLabel(credit.rights_policy) }}
+                {{
+                  i18n.t('source.credit', {
+                    credit: credit.credit,
+                    policy: policyLabel(credit.rights_policy),
+                  })
+                }}
               </small>
             }
-            <span class="fields-heading">Imported fields</span>
+            <span class="fields-heading">{{ i18n.t('source.fields') }}</span>
             <ul class="attributions">
               @for (attribution of source.attributions; track attribution.field) {
                 <li>
-                  {{ labels[attribution.field] }}
+                  {{ fieldLabel(attribution.field, i18n) }}
                   @let value = facts()[attribution.field];
                   @if (value !== null && value !== undefined) {
-                    <span class="offered-value">{{ value }}</span>
+                    <span class="offered-value">{{ factLabel(value) }}</span>
                   }
                   @if (attribution.modified) {
-                    <span class="modified">Edited in Vault</span>
+                    <span class="modified">{{ i18n.t('source.modified') }}</span>
                   }
                   @if (!credit) {
                     <small
@@ -67,14 +81,14 @@ const WIKIDATA_LICENSE = 'CC0-1.0';
                 class="source-action license"
                 (click)="openLink(source, 'license')"
               >
-                View license <ng-container [ngTemplateOutlet]="externalIcon" />
+                {{ i18n.t('source.license') }} <ng-container [ngTemplateOutlet]="externalIcon" />
               </button>
             }
           } @else {
-            <span class="matching">Identification reference</span>
+            <span class="matching">{{ i18n.t('source.identification') }}</span>
           }
           @if (linkError() === source.canonical_url) {
-            <p class="link-error" role="alert">Could not open the link. Try again.</p>
+            <p class="link-error" role="alert">{{ i18n.t('source.linkError') }}</p>
           }
         </li>
       }
@@ -180,14 +194,19 @@ export class WorkSources {
   readonly sources = input.required<readonly ExternalSource[]>();
   readonly offered = input<ExternalOfferedFields | null>(null);
   private readonly native = inject(NativeClient);
+  protected readonly i18n = inject(I18n);
   protected readonly providerLabels = providerLabels;
-  protected readonly labels = externalFieldLabels;
+  protected readonly fieldLabel = externalFieldLabel;
   protected readonly linkError = signal('');
   protected readonly facts = computed(() => {
     const offered = this.offered();
-    return offered ? offeredValues(offered) : {};
+    return offered ? offeredValues(offered, this.i18n) : {};
   });
   private linkRequest = 0;
+
+  protected factLabel(value: string | number): string {
+    return typeof value === 'number' ? formatNumber(value, this.i18n.language()) : value;
+  }
 
   protected async openLink(
     source: ExternalSource,
@@ -224,7 +243,7 @@ export class WorkSources {
   protected policyLabel(policy: string): string {
     switch (policy) {
       case 'LicenseRef-OpenLibrary-Factual-Metadata':
-        return 'Vault factual metadata policy';
+        return this.i18n.t('source.factualPolicy');
       case TVMAZE_LICENSE:
         return 'CC BY-SA 4.0';
       case WIKIDATA_LICENSE:

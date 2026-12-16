@@ -1,12 +1,14 @@
 <main #dashboard id="vault-main" class="page dashboard" [class.mobile-device]="mobileDevice">
   <ng-template #actions>
     <div class="actions">
-      <a class="secondary" routerLink="/catalog">Browse catalog</a>
-      <a class="primary" routerLink="/library/new"><span aria-hidden="true">+</span> Add a work</a>
+      <a class="secondary" routerLink="/catalog">{{ i18n.t('dashboard.browseCatalog') }}</a>
+      <a class="primary" routerLink="/library/new">
+        <span aria-hidden="true">+</span> {{ i18n.t('discovery.addTitle') }}
+      </a>
     </div>
   </ng-template>
   <header class="heading dashboard-heading">
-    <h1>Dashboard</h1>
+    <h1>{{ i18n.t('navigation.dashboard') }}</h1>
     @if (result()?.data?.total) {
       <ng-container [ngTemplateOutlet]="actions" />
     }
@@ -21,20 +23,21 @@
               <path d="M4 4h4v16H4zm5 0h4v16H9zm5 1 4-1 4 15-4 1z" />
             </svg>
           </div>
-          <h2 id="empty-heading">Your library is empty</h2>
-          <p>Add your first work to start building your collection.</p>
+          <h2 id="empty-heading">{{ i18n.t('dashboard.empty') }}</h2>
+          <p>{{ i18n.t('dashboard.firstTitle') }}</p>
           <ng-container [ngTemplateOutlet]="actions" />
         </section>
       } @else {
         <section aria-labelledby="journey-heading">
           <div class="heading">
-            <h2 id="journey-heading">Continue your journey</h2>
+            <h2 id="journey-heading">{{ i18n.t('dashboard.continue') }}</h2>
             @if (data.in_progress.length) {
               <a
                 class="library-link"
                 routerLink="/library"
                 [queryParams]="{ status: 'IN_PROGRESS' }"
-                >View all <span class="visually-hidden">works in progress</span></a
+                [attr.aria-label]="i18n.t('dashboard.viewInProgress')"
+                >{{ i18n.t('dashboard.viewAll') }}</a
               >
             }
           </div>
@@ -55,9 +58,9 @@
                     />
                     <div class="work-info">
                       <strong>{{ work.input.title }}</strong>
-                      <span>{{ types[work.input.details.media_type] }}</span>
+                      <span>{{ mediaLabel(work.input.details.media_type, i18n) }}</span>
                       @if (work.my_tracking?.progress; as progress) {
-                        <span class="position">{{ progressLabel(progress) }}</span>
+                        <span class="position">{{ progressLabel(i18n, progress) }}</span>
                       }
                       @if (work.my_tracking?.rating_half_points; as rating) {
                         <app-rating-summary kind="personal" [value]="rating" />
@@ -68,18 +71,20 @@
               }
             </ul>
           } @else {
-            <p class="empty">No works are in progress yet.</p>
+            <p class="empty">{{ i18n.t('dashboard.noneInProgress') }}</p>
           }
         </section>
         <section aria-labelledby="collection-heading">
           <div class="heading">
-            <h2 id="collection-heading">My collection</h2>
-            <a class="library-link" routerLink="/library">Browse library</a>
+            <h2 id="collection-heading">{{ i18n.t('dashboard.collection') }}</h2>
+            <a class="library-link" routerLink="/library">{{
+              i18n.t('dashboard.browseLibrary')
+            }}</a>
           </div>
           <div class="collection">
             <div class="panel">
-              <h3>Total works</h3>
-              <strong class="total">{{ data.total }}</strong>
+              <h3>{{ i18n.t('dashboard.total') }}</h3>
+              <strong class="total">{{ formatNumber(data.total, i18n.language()) }}</strong>
               <div class="status-bar" aria-hidden="true">
                 @for (item of data.by_status; track item.status) {
                   <span
@@ -97,14 +102,13 @@
                         routerLink="/library"
                         [queryParams]="{ status: item.status }"
                       >
-                        <span>{{ consumptionLabels[item.status] }}</span><span>{{
-                          item.count
-                        }}</span>
+                        <span>{{ consumptionLabel(i18n, item.status) }}</span>
+                        <span>{{ formatNumber(item.count, i18n.language()) }}</span>
                       </a>
                     } @else {
                       <span class="count"
-                        ><span>{{ consumptionLabels[item.status] }}</span
-                        ><span>0</span></span
+                        ><span>{{ consumptionLabel(i18n, item.status) }}</span
+                        ><span>{{ formatNumber(0, i18n.language()) }}</span></span
                       >
                     }
                   </li>
@@ -112,7 +116,7 @@
               </ul>
             </div>
             <div class="panel">
-              <h3>By media type</h3>
+              <h3>{{ i18n.t('dashboard.byType') }}</h3>
               <ul>
                 @for (item of data.by_media_type; track item.media_type) {
                   <li class="type">
@@ -122,12 +126,13 @@
                         routerLink="/library"
                         [queryParams]="{ media_type: item.media_type }"
                       >
-                        <span>{{ types[item.media_type] }}</span><span>{{ item.count }}</span>
+                        <span>{{ mediaLabel(item.media_type, i18n) }}</span>
+                        <span>{{ formatNumber(item.count, i18n.language()) }}</span>
                       </a>
                     } @else {
                       <span class="count"
-                        ><span>{{ types[item.media_type] }}</span
-                        ><span>0</span></span
+                        ><span>{{ mediaLabel(item.media_type, i18n) }}</span
+                        ><span>{{ formatNumber(0, i18n.language()) }}</span></span
                       >
                     }
                     <div class="bar" aria-hidden="true">
@@ -141,10 +146,12 @@
         </section>
       }
     } @else {
-      <p role="alert">Could not load your dashboard.</p>
-      <button type="button" class="secondary" (click)="retry()">Retry</button>
+      <p role="alert">{{ i18n.t('dashboard.error') }}</p>
+      <button type="button" class="secondary" (click)="retry()">
+        {{ i18n.t('dashboard.retry') }}
+      </button>
     }
   } @else {
-    <p role="status">Loading your dashboard…</p>
+    <p role="status">{{ i18n.t('dashboard.loading') }}</p>
   }
 </main>
