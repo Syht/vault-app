@@ -94,6 +94,7 @@ fn shared_cover_follows_work_and_replacement_invalidates_previous_revision() {
                 title: None,
                 media_type: None,
                 release_state: None,
+                missing_release_state: false,
                 genre: None,
                 page: 0,
                 size: 10,
@@ -154,7 +155,7 @@ fn shared_cover_follows_work_and_replacement_invalidates_previous_revision() {
 }
 
 #[test]
-fn reuse_applies_personal_cover_only_to_new_entry_and_never_overwrites() {
+fn explicit_reuse_keeps_shared_and_personal_cover_isolation() {
     let database = TestDatabase::new();
     let profiles = database.start().unwrap();
     let a = create(&profiles, "A", None).unwrap().active.unwrap();
@@ -184,13 +185,19 @@ fn reuse_applies_personal_cover_only_to_new_entry_and_never_overwrites() {
     let a_ref = a_media.personal_cover.as_ref().unwrap();
     let mut proposal = input.clone();
     proposal.description = Some("Do not write".to_owned());
-    let present = create_and_add(
-        &profiles,
-        proposal.clone(),
-        &a,
-        CoverScope::Personal,
-        b_cover.clone(),
-    )
+    assert_eq!(
+        create_and_add(
+            &profiles,
+            proposal.clone(),
+            &a,
+            CoverScope::Personal,
+            b_cover.clone()
+        ),
+        Err(CatalogError::ReviewRequired),
+    );
+    let present = catalog_job(&profiles, |reply| {
+        Job::AddToLibrary(a_media.id.clone(), a.clone(), reply)
+    })
     .unwrap();
     assert_eq!(present.outcome, LibraryAddOutcome::AlreadyPresent);
     assert!(!present.cover_applied);
@@ -225,39 +232,32 @@ fn reuse_applies_personal_cover_only_to_new_entry_and_never_overwrites() {
         set_personal(&profiles, &a_media, &b, CoverChange::Remove),
         Err(CatalogError::MissingLibraryEntry),
     );
-    let reused = create_and_add(
-        &profiles,
-        proposal.clone(),
-        &b,
-        CoverScope::Shared,
-        b_cover.clone(),
-    )
-    .unwrap();
-    assert_eq!(reused.outcome, LibraryAddOutcome::Reused);
-    assert!(!reused.cover_applied);
-    assert_eq!(reused.media.shared_cover.as_ref(), Some(&shared_ref));
-    assert_eq!(reused.media.input, input);
-    catalog_job(&profiles, |reply| {
-        Job::RemoveFromLibrary(a_media.id.clone(), b.clone(), reply)
+    assert_eq!(
+        create_and_add(&profiles, proposal, &b, CoverScope::Shared, b_cover.clone()),
+        Err(CatalogError::ReviewRequired),
+    );
+    let associated = catalog_job(&profiles, |reply| {
+        Job::AddToLibrary(a_media.id.clone(), b.clone(), reply)
     })
     .unwrap();
-    let reused = create_and_add(
+    assert_eq!(associated.outcome, LibraryAddOutcome::Reused);
+    assert!(!associated.cover_applied);
+    assert_eq!(associated.media.input, input);
+    assert_eq!(associated.media.shared_cover.as_ref(), Some(&shared_ref));
+    let reused = set_personal(
         &profiles,
-        proposal,
+        &associated.media,
         &b,
-        CoverScope::Personal,
-        b_cover.clone(),
+        CoverChange::Replace(b_cover.clone()),
     )
     .unwrap();
-    assert_eq!(reused.outcome, LibraryAddOutcome::Reused);
-    assert!(reused.cover_applied);
-    assert_eq!(reused.media.shared_cover.as_ref(), Some(&shared_ref));
-    let b_ref = reused.media.personal_cover.as_ref().unwrap();
+    assert_eq!(reused.shared_cover.as_ref(), Some(&shared_ref));
+    let b_ref = reused.personal_cover.as_ref().unwrap();
     assert_ne!(b_ref, a_ref);
     assert_eq!(
         read(
             &profiles,
-            &reused.media,
+            &reused,
             CoverScope::Personal,
             b_ref,
             Some(b.clone())
@@ -271,16 +271,16 @@ fn reuse_applies_personal_cover_only_to_new_entry_and_never_overwrites() {
     .unwrap();
     assert_eq!(listed.items[0].personal_cover.as_ref(), Some(b_ref));
     assert!(
-        set_personal(&profiles, &reused.media, &b, CoverChange::Remove)
+        set_personal(&profiles, &reused, &b, CoverChange::Remove)
             .unwrap()
             .personal_cover
             .is_none()
     );
     assert_eq!(
-        get(&profiles, &reused.media).shared_cover.as_ref(),
+        get(&profiles, &reused).shared_cover.as_ref(),
         Some(&shared_ref)
     );
-    set_personal(&profiles, &reused.media, &b, CoverChange::Replace(b_cover)).unwrap();
+    set_personal(&profiles, &reused, &b, CoverChange::Replace(b_cover)).unwrap();
     assert_eq!(count_covers(&database), (1, 2));
     delete(&profiles, &b, Some(b.clone()), true).unwrap();
     assert_eq!(count_covers(&database), (1, 1));
@@ -447,7 +447,8 @@ fn v5_data_is_rejected_without_writing_to_the_database() {
         .unwrap();
     connection.execute_batch(v5_schema).unwrap();
     connection.execute_batch(
-        "PRAGMA foreign_keys = ON;
+        "ALTER TABLE library_entry ADD COLUMN page INTEGER;
+         PRAGMA foreign_keys = ON;
          PRAGMA user_version = 5;
          INSERT INTO profile (id, name)
              VALUES (x'00000000000040008000000000000001', 'Preserved profile');

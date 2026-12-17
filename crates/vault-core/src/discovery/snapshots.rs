@@ -117,6 +117,14 @@ pub(crate) struct Lease {
 }
 
 impl Lease {
+    pub(crate) fn renew(self, revision: String) {
+        if let Ok(mut entries) = self.entries.lock()
+            && let Some(entry) = entries.iter_mut().find(|entry| entry.token == self.token)
+        {
+            entry.revision = revision;
+        }
+    }
+
     pub(crate) fn consume(self) {
         if let Ok(mut entries) = self.entries.lock() {
             entries.retain(|entry| entry.token != self.token);
@@ -151,19 +159,22 @@ mod tests {
             preview_token: String::new(),
             input: MediaInput {
                 title: "A book".into(),
+                original_title: None,
                 description: None,
                 release_date: None,
                 end_date: None,
-                release_state: ReleaseState::Complete,
+                release_state: Some(ReleaseState::Complete),
                 genres: Vec::new(),
                 details: MediaDetails::Book {
-                    author: None,
+                    authors: Vec::new(),
                     edition: None,
                     page_count: None,
+                    series: None,
                 },
             },
             destination: ExternalDestination::Catalog,
             expected_media_id: None,
+            decision: None,
             cover_context: None,
         };
         (snapshot, request)

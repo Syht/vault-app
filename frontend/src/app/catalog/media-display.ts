@@ -40,16 +40,18 @@ export function releaseDateLabel(i18n: I18n, type: MediaType): string {
 export function primaryMetadata(details: MediaDetails, i18n: I18n): string | null {
   switch (details.media_type) {
     case 'BOOK':
-      return details.author;
+      return details.authors.join(', ') || null;
     case 'FILM':
-      return details.director ? i18n.t('catalog.directed', { name: details.director }) : null;
+      return details.directors.length
+        ? i18n.t('catalog.directed', { name: details.directors.join(', ') })
+        : null;
     case 'SERIES':
-      return details.showrunner;
+      return details.creators.join(', ') || null;
     case 'ANIME':
-      return details.studio;
+      return details.studios.join(', ') || null;
     case 'MANGA':
-      return details.mangaka;
+      return details.authors.join(', ') || null;
     case 'COMICS':
-      return details.scenarist;
+      return details.writers.join(', ') || null;
   }
 }

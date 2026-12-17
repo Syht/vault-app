@@ -14,7 +14,19 @@ Record each check with the revision, OS, WebView, ABI or device, relevant data c
 
 Useful checks include Unicode identity and literal search, privacy-safe diagnostics, profile A → B → A context, timed and bounded provider handling, offline snapshot confirmation, prepared cover lease behavior, atomic rollback, duplicate detection, exact ratings and means, cover precedence, and reopened Sources and Dashboard. For interface changes use the [capture tooling](../frontend/screenshots/README.md) in both themes and relevant viewport sizes.
 
-The [Windows native validation harnesses](../frontend/native-validation/README.md) exercise packaged WebView2 IPC, library persistence, covers and Dashboard on isolated v7 candidates.
+The [historical Windows native validation harnesses](../frontend/native-validation/README.md) exercise packaged WebView2 IPC, library persistence, covers and Dashboard on isolated v7 candidates. The v8 integration gate needs fixtures and assertions for the new DTOs, candidate decisions and progress rules.
+
+## L7.4 model checkpoint
+
+Use the locked workspace tests and generated-contract drift check on Windows. The SQLite tests exercise the STRICT v8 schema, contributor order, partial dates, version rejection, transaction rollback, candidate changes and profile isolation. The provider tests use controlled responses and verified snapshots. The Angular tests and browser captures cover the temporary bridge, including operations that require an L7.5 decision interface. Browser captures use simulated IPC.
+
+The locked Windows workspace run passed 110 core tests and 20 Tauri tests with debug symbols disabled locally. The lock-owner subprocess fixture is ignored as a standalone test and exercised by its parent test. Clippy with warnings denied, Rust formatting and the TypeScript contract drift check passed. The native tests cover the wire payloads. Runtime invocation in a packaged WebView remains part of the shared integration gate.
+
+The Windows production frontend build reached 545.63 kB against the existing 500 kB warning threshold. The standard Angular run passed all 146 tests, and ESLint and Prettier passed. The discovery, tracking and Dashboard browser suites completed across light and dark themes at desktop and mobile widths. See the [browser capture guide](../frontend/screenshots/README.md).
+
+L7.5 must exercise the complete native flows on v8 before the shared integration PR, including reviewed writes with staged covers, profile changes during confirmation, offline import, and current library and Dashboard projections. See the [roadmap](roadmap.md) and [technical overview](technical-overview.md).
+
+The L7.4 follow-up passed 113 core tests and 21 Tauri tests on Windows, with the same subprocess fixture ignored as a standalone test. The regression coverage checks confirmed catalog creation and editing with shared covers, rollback and retry after a failed personal cover write, refusal to apply a submitted cover on reuse, and the typed cover request. The Wikidata regression checks year precision, absent inferred status and exclusion of season-scoped episode counts. Contract drift, Clippy, Rust formatting and the simulated discovery suite passed. Independent review approved the follow-up.
 
 ## Accepted coverage
 

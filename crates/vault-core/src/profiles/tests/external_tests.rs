@@ -1,5 +1,8 @@
 use super::{TestDatabase, cover_tests::cover, work};
-use crate::catalog::{CatalogError, LibraryAddOutcome, Media, MediaDetails};
+use crate::catalog::{
+    CatalogError, LibraryAddOutcome, Media, MediaDetails, PartialDate,
+    identity::{IdentityAction, IdentityDecision},
+};
 use crate::covers::{CoverChange, CoverScope};
 use crate::discovery::{
     Discovery, ExternalAttribution, ExternalConfirmation, ExternalConfirmationResult,
@@ -104,7 +107,9 @@ async fn prepared_import_keeps_snapshot_and_cover_after_reconfirmation_and_rollb
         ExternalReconfirmationReason::LocalResolutionChanged,
     );
     assert_eq!(renewed_preview.preview_token, preview.preview_token);
-    confirmation.expected_media_id = Some(local.id);
+    assert_eq!(renewed_preview.resolution.candidates[0].id, local.id);
+    confirmation.revision = renewed_preview.revision;
+    confirmation.decision = Some(IdentityDecision::Reuse { id: local.id });
     database
         .inspect()
         .execute_batch(
@@ -151,40 +156,38 @@ fn request(preview: &ExternalPreview, destination: ExternalDestination) -> Exter
     ) {
         input.genres.clone_from(&preview.offered.genres);
     }
-    if let Some(state) = preview.offered.release_state {
-        input.release_state = state;
-    }
+    input
+        .original_title
+        .clone_from(&preview.offered.original_title);
+    input.release_state = preview.offered.release_state;
     input.details = match &preview.offered.details {
         ExternalOfferedDetails::Book {
-            author,
+            authors,
             edition,
             page_count,
         } => MediaDetails::Book {
-            author: author.clone(),
+            authors: authors.clone(),
+            series: None,
             edition: edition.clone(),
             page_count: *page_count,
         },
         ExternalOfferedDetails::Series {
-            network,
             seasons_count,
             episodes_count,
         } => MediaDetails::Series {
-            network: network.clone(),
             seasons_count: *seasons_count,
             episodes_count: *episodes_count,
-            showrunner: None,
-            episode_format: None,
+            creators: Vec::new(),
+            episode_duration: None,
         },
         ExternalOfferedDetails::Film {
-            director,
+            directors,
             duration,
             saga,
         } => MediaDetails::Film {
-            director: director.clone(),
+            directors: directors.clone(),
             duration: *duration,
             saga: saga.clone(),
-            budget: None,
-            box_office: None,
         },
         _ => panic!("Unexpected media type in transaction fixture"),
     };
@@ -201,6 +204,7 @@ fn request(preview: &ExternalPreview, destination: ExternalDestination) -> Exter
             .target
             .as_ref()
             .map(|target| target.id.clone()),
+        decision: None,
         cover_context: None,
     }
 }
@@ -214,12 +218,13 @@ fn wikidata_film(duration: i32) -> VerifiedPreview {
     let url = reference.public_url().unwrap();
     let offered = ExternalOfferedFields {
         title: "Oldboy".into(),
-        release_date: Some("2003-11-21".into()),
+        original_title: None,
+        release_date: PartialDate::from_iso("2003-11-21"),
         end_date: None,
         release_state: None,
         genres: vec![],
         details: ExternalOfferedDetails::Film {
-            director: Some("Park Chan-wook".into()),
+            directors: vec!["Park Chan-wook".into()],
             duration: Some(duration),
             saga: None,
         },
@@ -310,20 +315,24 @@ async fn series_preview_resolves_the_dated_work_and_keeps_reuse_unattributed() {
         }))
     };
     let mut existing = work("A series", "SERIES");
-    existing.release_date = Some("2008-01-20".into());
+    existing.release_date = PartialDate::from_iso("2008-01-20");
     let media = profiles.create_media(existing.clone()).await.unwrap();
     let preview = profiles
         .resolve_external(fixture(), ExternalDestination::Catalog)
         .await
         .unwrap();
-    assert_eq!(preview.resolution.target.as_ref().unwrap().id, media.id);
+    assert_eq!(preview.resolution.candidates[0].id, media.id);
+    let request = choose_reuse(
+        &profiles,
+        &preview,
+        ExternalDestination::Catalog,
+        fixture(),
+        &media.id,
+    )
+    .await;
     saved(
         profiles
-            .confirm_external(
-                request(&preview, ExternalDestination::Catalog),
-                fixture(),
-                None,
-            )
+            .confirm_external(request, fixture(), None)
             .await
             .unwrap(),
         LibraryAddOutcome::Reused,
@@ -336,6 +345,26 @@ async fn series_preview_resolves_the_dated_work_and_keeps_reuse_unattributed() {
     assert_eq!(sources.len(), 1);
     assert!(sources[0].attributions.is_empty());
     assert_eq!(profiles.get_media(media.id).await.unwrap().input, existing);
+}
+
+async fn choose_reuse(
+    profiles: &Profiles,
+    preview: &ExternalPreview,
+    destination: ExternalDestination,
+    verified: VerifiedPreview,
+    id: &str,
+) -> ExternalConfirmation {
+    let mut confirmation = request(preview, destination);
+    let next = renewed(
+        profiles
+            .confirm_external(confirmation.clone(), verified, None)
+            .await
+            .unwrap(),
+        ExternalReconfirmationReason::LocalResolutionChanged,
+    );
+    confirmation.revision = next.revision;
+    confirmation.decision = Some(IdentityDecision::Reuse { id: id.into() });
+    confirmation
 }
 
 fn saved(result: ExternalConfirmationResult, expected: LibraryAddOutcome, applied: bool) -> Media {
@@ -428,10 +457,10 @@ async fn catalog_import_persists_retained_facts_and_latches_edits_offline() {
     );
 
     let mut confirmation = request(&preview, ExternalDestination::Catalog);
-    let MediaDetails::Book { author, .. } = &mut confirmation.input.details else {
+    let MediaDetails::Book { authors, .. } = &mut confirmation.input.details else {
         unreachable!()
     };
-    *author = Some("A locally edited author".into());
+    *authors = vec!["A locally edited author".into()];
     let media = saved(
         profiles
             .confirm_external(
@@ -446,7 +475,7 @@ async fn catalog_import_persists_retained_facts_and_latches_edits_offline() {
     );
     assert!(media.shared_cover.is_some());
     assert!(!media.referenced_by_library);
-    assert!(media.input.release_date.is_none());
+    assert_eq!(media.input.release_date, PartialDate::from_iso("1980"));
     assert_eq!(media.input.description.as_deref(), Some("Original"));
     assert_eq!(media.input.genres, ["SCI-FI"]);
     profiles.shutdown().unwrap();
@@ -484,6 +513,7 @@ async fn catalog_import_persists_retained_facts_and_latches_edits_offline() {
     assert_eq!(
         fields(&sources),
         [
+            (ExternalFieldCode::ReleaseDate, false),
             (ExternalFieldCode::Title, false),
             (ExternalFieldCode::Edition, false),
             (ExternalFieldCode::PageCount, false)
@@ -507,6 +537,7 @@ async fn catalog_import_persists_retained_facts_and_latches_edits_offline() {
     assert_eq!(
         fields(&after),
         [
+            (ExternalFieldCode::ReleaseDate, false),
             (ExternalFieldCode::Title, true),
             (ExternalFieldCode::Edition, false),
             (ExternalFieldCode::PageCount, true)
@@ -536,10 +567,17 @@ async fn library_reuse_preserves_shared_metadata_and_only_covers_new_personal_en
         .resolve_external(test_preview(WORK_ID, TITLE, None), destination.clone())
         .await
         .unwrap();
-    let target = preview.resolution.target.as_ref().unwrap();
+    let target = &preview.resolution.candidates[0];
     assert_eq!(target.id, local.id);
     assert!(!target.in_my_library);
-    let confirmation = request(&preview, destination.clone());
+    let confirmation = choose_reuse(
+        &profiles,
+        &preview,
+        destination.clone(),
+        test_preview(WORK_ID, TITLE, None),
+        &local.id,
+    )
+    .await;
     let media = saved(
         profiles
             .confirm_external(
@@ -555,10 +593,14 @@ async fn library_reuse_preserves_shared_metadata_and_only_covers_new_personal_en
     assert_eq!(media.input, local.input);
     assert_eq!(media.shared_cover, local.shared_cover);
     assert!(media.personal_cover.is_some());
+    let linked = profiles
+        .resolve_external(test_preview(WORK_ID, TITLE, None), destination.clone())
+        .await
+        .unwrap();
     let repeated = saved(
         profiles
             .confirm_external(
-                confirmation,
+                request(&linked, destination),
                 test_preview(WORK_ID, TITLE, None),
                 Some((CoverScope::Personal, cover([80, 53, 73]))),
             )
@@ -617,7 +659,11 @@ async fn provider_changes_and_ineligible_rights_leave_the_database_untouched() {
     let preview = catalog_preview(&profiles, WORK_ID, TITLE, Some(EDITION_ID)).await;
     let duplicate = catalog_preview(&profiles, WORK_ID, TITLE, Some(EDITION_ID)).await;
     assert_eq!(preview.revision, duplicate.revision);
-    assert_eq!(preview.revision.len(), 64);
+    let (provider_revision, local_revision) = preview.revision.split_once('.').unwrap();
+    for digest in [provider_revision, local_revision] {
+        assert_eq!(digest.len(), 64);
+        assert!(digest.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
     let mut confirmation = request(&preview, ExternalDestination::Catalog);
     confirmation.input.title = "User-edited draft".into();
     let changed = renewed(
@@ -682,7 +728,7 @@ async fn concurrent_creation_requires_review_when_the_target_changes() {
     let created = saved(first, LibraryAddOutcome::Created, false);
     let changed = renewed(second, ExternalReconfirmationReason::LocalResolutionChanged);
     assert_eq!(changed.resolution.target.as_ref().unwrap().id, created.id);
-    assert_eq!(changed.revision, preview.revision);
+    assert_ne!(changed.revision, preview.revision);
     assert!(changed.resolution.new_references.is_empty());
     assert_eq!(count(&database, "SELECT count(*) FROM library_entry"), 1);
     let repeated = saved(
@@ -702,7 +748,7 @@ async fn concurrent_creation_requires_review_when_the_target_changes() {
 }
 
 #[tokio::test]
-async fn existing_references_cannot_override_conflicting_title_date_or_edition_matches() {
+async fn verified_owners_take_precedence_over_homonyms_and_conflicting_references_fail() {
     let database = TestDatabase::new();
     let profiles = database.start().unwrap();
     let preview = catalog_preview(&profiles, WORK_ID, TITLE, Some(EDITION_ID)).await;
@@ -719,28 +765,76 @@ async fn existing_references_cannot_override_conflicting_title_date_or_edition_m
         false,
     );
     let mut other = work(TITLE, "BOOK");
-    other.release_date = Some("2000-01-02".into());
-    let second = profiles.create_media(other.clone()).await.unwrap();
-    let mut confirmation = request(&preview, ExternalDestination::Catalog);
-    confirmation.expected_media_id = Some(first.id.clone());
-    confirmation.input = other;
+    other.release_date = PartialDate::from_iso("2000-01-02");
+    let action = IdentityAction::CreateCatalog;
     assert_eq!(
+        profiles.create_media(other.clone()).await,
+        Err(CatalogError::ReviewRequired)
+    );
+    let review = profiles
+        .review_identity(action.clone(), other.clone(), None)
+        .await
+        .unwrap();
+    let second = profiles
+        .confirm_identity(
+            action,
+            other.clone(),
+            None,
+            review.token,
+            IdentityDecision::SaveDistinct,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_ne!(first.id, second.id);
+
+    let linked = catalog_preview(&profiles, WORK_ID, TITLE, Some(EDITION_ID)).await;
+    let mut confirmation = request(&linked, ExternalDestination::Catalog);
+    confirmation.input = other;
+    let reused = saved(
         profiles
             .confirm_external(
                 confirmation,
                 test_preview(WORK_ID, TITLE, Some(EDITION_ID)),
-                None
+                None,
             )
-            .await,
-        Err(ExternalError::ReferenceConflict)
+            .await
+            .unwrap(),
+        LibraryAddOutcome::Reused,
+        false,
     );
-    let mismatched_edition = profiles
+    assert_eq!(reused.id, first.id);
+    assert_eq!(reused.input, first.input);
+
+    let alternate = catalog_preview(&profiles, "OL24W", TITLE, None).await;
+    let alternate_verified = test_preview("OL24W", TITLE, None);
+    let confirmation = choose_reuse(
+        &profiles,
+        &alternate,
+        ExternalDestination::Catalog,
+        alternate_verified.clone(),
+        &second.id,
+    )
+    .await;
+    assert_eq!(
+        saved(
+            profiles
+                .confirm_external(confirmation, alternate_verified, None)
+                .await
+                .unwrap(),
+            LibraryAddOutcome::Reused,
+            false,
+        )
+        .id,
+        second.id
+    );
+    let conflict = profiles
         .resolve_external(
-            test_preview("OL24W", "A different work", Some(EDITION_ID)),
+            test_preview("OL24W", TITLE, Some(EDITION_ID)),
             ExternalDestination::Catalog,
         )
         .await;
-    assert_eq!(mismatched_edition, Err(ExternalError::ReferenceConflict));
+    assert_eq!(conflict, Err(ExternalError::ReferenceConflict));
     assert_eq!(
         profiles
             .list_external_sources(first.id)
@@ -749,12 +843,13 @@ async fn existing_references_cannot_override_conflicting_title_date_or_edition_m
             .len(),
         2
     );
-    assert!(
+    assert_eq!(
         profiles
             .list_external_sources(second.id)
             .await
             .unwrap()
-            .is_empty()
+            .len(),
+        1
     );
     profiles.shutdown().unwrap();
 }

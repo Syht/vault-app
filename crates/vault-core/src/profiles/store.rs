@@ -112,7 +112,7 @@ impl Store {
         }
     }
 
-    fn with_profile_context<T, E>(
+    pub(super) fn with_profile_context<T, E>(
         &mut self,
         expected: Option<Option<&ProfileContext>>,
         behavior: TransactionBehavior,

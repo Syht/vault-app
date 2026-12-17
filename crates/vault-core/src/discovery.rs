@@ -16,9 +16,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 
+use crate::catalog::identity::{IdentityCandidate, IdentityDecision};
 use crate::catalog::{
-    AdaptedFrom, CatalogError, Demographic, LibraryAddOutcome, Media, MediaDetails, MediaInput,
-    MediaType, ReleaseState,
+    CatalogError, ComicsFormat, Demographic, LibraryAddOutcome, MangaFormat, Media, MediaDetails,
+    MediaInput, MediaType, PartialDate, ReleaseState, SourceMaterial,
 };
 use crate::covers::{CoverRef, CoverScope, PreparedCover};
 use crate::network::transport::{Transport, TransportFailure, TransportResponse};
@@ -152,7 +153,6 @@ pub struct ExternalSearchCandidate {
     pub authors: Vec<String>,
     pub first_publish_year: Option<u16>,
     pub suggested_edition: Option<ExternalEditionHint>,
-    pub network: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -170,8 +170,9 @@ pub enum ExternalDestination {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ExternalOfferedFields {
     pub title: String,
-    pub release_date: Option<String>,
-    pub end_date: Option<String>,
+    pub original_title: Option<String>,
+    pub release_date: Option<PartialDate>,
+    pub end_date: Option<PartialDate>,
     pub release_state: Option<ReleaseState>,
     pub genres: Vec<String>,
     pub details: ExternalOfferedDetails,
@@ -181,37 +182,38 @@ pub struct ExternalOfferedFields {
 #[serde(tag = "media_type", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ExternalOfferedDetails {
     Book {
-        author: Option<String>,
+        authors: Vec<String>,
         edition: Option<String>,
         page_count: Option<i32>,
     },
     Series {
-        network: Option<String>,
         seasons_count: Option<i32>,
         episodes_count: Option<i32>,
     },
     Film {
-        director: Option<String>,
+        directors: Vec<String>,
         duration: Option<i32>,
         saga: Option<String>,
     },
     Anime {
-        studio: Option<String>,
+        studios: Vec<String>,
         episodes_count: Option<i32>,
-        adapted_from: Option<AdaptedFrom>,
+        source_material: Option<SourceMaterial>,
     },
     Manga {
-        mangaka: Option<String>,
-        illustrator: Option<String>,
+        format: Option<MangaFormat>,
+        authors: Vec<String>,
+        illustrators: Vec<String>,
         chapters_count: Option<i32>,
         volume_count: Option<i32>,
         demographic: Option<Demographic>,
     },
     Comics {
-        scenarist: Option<String>,
+        format: Option<ComicsFormat>,
+        writers: Vec<String>,
         volume_count: Option<i32>,
-        illustrator: Option<String>,
-        colorist: Option<String>,
+        illustrators: Vec<String>,
+        colorists: Vec<String>,
         publisher: Option<String>,
     },
 }
@@ -220,119 +222,125 @@ impl ExternalOfferedFields {
     pub(crate) fn from_input(input: &MediaInput) -> Self {
         let details = match &input.details {
             MediaDetails::Book {
-                author,
+                authors,
                 edition,
                 page_count,
+                ..
             } => ExternalOfferedDetails::Book {
-                author: author.clone(),
+                authors: authors.clone(),
                 edition: edition.clone(),
                 page_count: *page_count,
             },
             MediaDetails::Series {
-                network,
                 seasons_count,
                 episodes_count,
                 ..
             } => ExternalOfferedDetails::Series {
-                network: network.clone(),
                 seasons_count: *seasons_count,
                 episodes_count: *episodes_count,
             },
             MediaDetails::Film {
-                director,
+                directors,
                 duration,
                 saga,
                 ..
             } => ExternalOfferedDetails::Film {
-                director: director.clone(),
+                directors: directors.clone(),
                 duration: *duration,
                 saga: saga.clone(),
             },
             MediaDetails::Anime {
-                studio,
+                studios,
                 episodes_count,
-                adapted_from,
+                source_material,
+                ..
             } => ExternalOfferedDetails::Anime {
-                studio: studio.clone(),
+                studios: studios.clone(),
                 episodes_count: *episodes_count,
-                adapted_from: *adapted_from,
+                source_material: *source_material,
             },
             MediaDetails::Manga {
-                mangaka,
-                illustrator,
+                format,
+                authors,
+                illustrators,
                 chapters_count,
                 volume_count,
                 demographic,
             } => ExternalOfferedDetails::Manga {
-                mangaka: mangaka.clone(),
-                illustrator: illustrator.clone(),
+                format: Some(*format),
+                authors: authors.clone(),
+                illustrators: illustrators.clone(),
                 chapters_count: *chapters_count,
                 volume_count: *volume_count,
                 demographic: *demographic,
             },
             MediaDetails::Comics {
-                scenarist,
+                format,
+                writers,
                 volume_count,
-                illustrator,
-                colorist,
+                illustrators,
+                colorists,
                 publisher,
+                ..
             } => ExternalOfferedDetails::Comics {
-                scenarist: scenarist.clone(),
+                format: Some(*format),
+                writers: writers.clone(),
                 volume_count: *volume_count,
-                illustrator: illustrator.clone(),
-                colorist: colorist.clone(),
+                illustrators: illustrators.clone(),
+                colorists: colorists.clone(),
                 publisher: publisher.clone(),
             },
         };
         Self {
             title: input.title.clone(),
-            release_date: input.release_date.clone(),
-            end_date: input.end_date.clone(),
-            release_state: Some(input.release_state),
+            original_title: input.original_title.clone(),
+            release_date: input.release_date,
+            end_date: input.end_date,
+            release_state: input.release_state,
             genres: input.genres.clone(),
             details,
         }
     }
 
-    pub(crate) fn value(&self, field: ExternalFieldCode) -> Option<ExternalFieldValue<'_>> {
+    pub(crate) fn value<'a>(&'a self, field: ExternalFieldCode) -> Option<ExternalFieldValue<'a>> {
         use ExternalFieldCode as Field;
         use ExternalFieldValue as Value;
         use ExternalOfferedDetails as Details;
 
+        let names = |names: &'a [String]| (!names.is_empty()).then_some(Value::Names(names));
         match (field, &self.details) {
             (Field::Title, _) => Some(Value::Text(&self.title)),
-            (Field::ReleaseDate, _) => self.release_date.as_deref().map(Value::Text),
-            (Field::EndDate, _) => self.end_date.as_deref().map(Value::Text),
+            (Field::OriginalTitle, _) => self.original_title.as_deref().map(Value::Text),
+            (Field::ReleaseDate, _) => self.release_date.map(Value::Date),
+            (Field::EndDate, _) => self.end_date.map(Value::Date),
             (Field::ReleaseState, _) => self.release_state.map(Value::State),
             (Field::Genres, _) => (!self.genres.is_empty())
                 .then(|| Value::Genres(self.genres.iter().map(String::as_str).collect())),
-            (Field::Author, Details::Book { author, .. }) => author.as_deref().map(Value::Text),
+            (Field::Author, Details::Book { authors, .. }) => names(authors),
             (Field::Edition, Details::Book { edition, .. }) => edition.as_deref().map(Value::Text),
             (Field::PageCount, Details::Book { page_count, .. }) => page_count.map(Value::Count),
-            (Field::Network, Details::Series { network, .. }) => {
-                network.as_deref().map(Value::Text)
-            }
             (Field::SeasonsCount, Details::Series { seasons_count, .. }) => {
                 seasons_count.map(Value::Count)
             }
-            (Field::Director, Details::Film { director, .. }) => {
-                director.as_deref().map(Value::Text)
-            }
+            (Field::Director, Details::Film { directors, .. }) => names(directors),
             (Field::Duration, Details::Film { duration, .. }) => duration.map(Value::Count),
             (Field::Saga, Details::Film { saga, .. }) => saga.as_deref().map(Value::Text),
-            (Field::Studio, Details::Anime { studio, .. }) => studio.as_deref().map(Value::Text),
+            (Field::Studio, Details::Anime { studios, .. }) => names(studios),
             (
                 Field::EpisodesCount,
                 Details::Series { episodes_count, .. } | Details::Anime { episodes_count, .. },
             ) => episodes_count.map(Value::Count),
-            (Field::AdaptedFrom, Details::Anime { adapted_from, .. }) => {
-                adapted_from.map(Value::AdaptedFrom)
-            }
-            (Field::Mangaka, Details::Manga { mangaka, .. }) => mangaka.as_deref().map(Value::Text),
+            (
+                Field::SourceMaterial,
+                Details::Anime {
+                    source_material, ..
+                },
+            ) => source_material.map(Value::SourceMaterial),
+            (Field::Mangaka, Details::Manga { authors, .. }) => names(authors),
             (
                 Field::Illustrator,
-                Details::Manga { illustrator, .. } | Details::Comics { illustrator, .. },
-            ) => illustrator.as_deref().map(Value::Text),
+                Details::Manga { illustrators, .. } | Details::Comics { illustrators, .. },
+            ) => names(illustrators),
             (Field::ChaptersCount, Details::Manga { chapters_count, .. }) => {
                 chapters_count.map(Value::Count)
             }
@@ -343,15 +351,13 @@ impl ExternalOfferedFields {
             (Field::Demographic, Details::Manga { demographic, .. }) => {
                 demographic.map(Value::Demographic)
             }
-            (Field::Scenarist, Details::Comics { scenarist, .. }) => {
-                scenarist.as_deref().map(Value::Text)
-            }
-            (Field::Colorist, Details::Comics { colorist, .. }) => {
-                colorist.as_deref().map(Value::Text)
-            }
+            (Field::Scenarist, Details::Comics { writers, .. }) => names(writers),
+            (Field::Colorist, Details::Comics { colorists, .. }) => names(colorists),
             (Field::Publisher, Details::Comics { publisher, .. }) => {
                 publisher.as_deref().map(Value::Text)
             }
+            (Field::Format, Details::Manga { format, .. }) => format.map(Value::MangaFormat),
+            (Field::Format, Details::Comics { format, .. }) => format.map(Value::ComicsFormat),
             _ => None,
         }
     }
@@ -368,9 +374,13 @@ impl ExternalOfferedFields {
 #[derive(PartialEq, Eq, Serialize)]
 pub(crate) enum ExternalFieldValue<'a> {
     Text(&'a str),
+    Names(&'a [String]),
+    Date(PartialDate),
+    MangaFormat(MangaFormat),
+    ComicsFormat(ComicsFormat),
     Count(i32),
     State(ReleaseState),
-    AdaptedFrom(AdaptedFrom),
+    SourceMaterial(SourceMaterial),
     Demographic(Demographic),
     Genres(BTreeSet<&'a str>),
 }
@@ -386,14 +396,15 @@ pub enum ExternalFieldCode {
     EndDate,
     ReleaseState,
     Genres,
-    Network,
+    OriginalTitle,
+    Format,
     SeasonsCount,
     EpisodesCount,
     Director,
     Duration,
     Saga,
     Studio,
-    AdaptedFrom,
+    SourceMaterial,
     Mangaka,
     Illustrator,
     ChaptersCount,
@@ -405,7 +416,7 @@ pub enum ExternalFieldCode {
 }
 
 impl ExternalFieldCode {
-    const ALL: [Self; 24] = [
+    const ALL: [Self; 25] = [
         Self::Title,
         Self::Author,
         Self::Edition,
@@ -414,14 +425,15 @@ impl ExternalFieldCode {
         Self::EndDate,
         Self::ReleaseState,
         Self::Genres,
-        Self::Network,
+        Self::OriginalTitle,
+        Self::Format,
         Self::SeasonsCount,
         Self::EpisodesCount,
         Self::Director,
         Self::Duration,
         Self::Saga,
         Self::Studio,
-        Self::AdaptedFrom,
+        Self::SourceMaterial,
         Self::Mangaka,
         Self::Illustrator,
         Self::ChaptersCount,
@@ -442,14 +454,15 @@ impl ExternalFieldCode {
             Self::EndDate => "end_date",
             Self::ReleaseState => "release_state",
             Self::Genres => "genres",
-            Self::Network => "network",
+            Self::OriginalTitle => "original_title",
+            Self::Format => "format",
             Self::SeasonsCount => "seasons_count",
             Self::EpisodesCount => "episodes_count",
             Self::Director => "director",
             Self::Duration => "duration",
             Self::Saga => "saga",
             Self::Studio => "studio",
-            Self::AdaptedFrom => "adapted_from",
+            Self::SourceMaterial => "source_material",
             Self::Mangaka => "mangaka",
             Self::Illustrator => "illustrator",
             Self::ChaptersCount => "chapters_count",
@@ -496,6 +509,7 @@ impl ExternalSource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ExternalResolution {
     pub target: Option<ExternalLocalTarget>,
+    pub candidates: Vec<IdentityCandidate>,
     pub new_references: Vec<ExternalReference>,
 }
 
@@ -504,7 +518,7 @@ pub struct ExternalLocalTarget {
     pub id: String,
     pub title: String,
     pub in_my_library: bool,
-    pub release_date: Option<String>,
+    pub release_date: Option<PartialDate>,
     pub details: MediaDetails,
     pub shared_cover: Option<CoverRef>,
 }
@@ -531,6 +545,7 @@ pub struct ExternalConfirmation {
     pub input: MediaInput,
     pub destination: ExternalDestination,
     pub expected_media_id: Option<String>,
+    pub decision: Option<IdentityDecision>,
     pub cover_context: Option<ProfileContext>,
 }
 
@@ -678,6 +693,7 @@ impl Discovery {
     }
 
     pub fn check_preview(&self, request: &ExternalConfirmation) -> Result<(), ExternalError> {
+        crate::catalog::identity::check_input_size(&request.input)?;
         self.snapshots.check(request)
     }
 
@@ -687,6 +703,7 @@ impl Discovery {
         request: ExternalConfirmation,
         cover: Option<(CoverScope, PreparedCover)>,
     ) -> Result<ExternalConfirmationResult, ExternalError> {
+        crate::catalog::identity::check_input_size(&request.input)?;
         if request.media_type != request.input.details.media_type() {
             return Err(ExternalError::InvalidInput("media_type"));
         }

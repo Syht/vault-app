@@ -86,7 +86,7 @@ export async function captureDiscovery(browser, base, output) {
         await page.getByRole('searchbox', { name: 'Title' }).fill('Breaking Bad');
         await page.getByRole('button', { name: 'Search online' }).click();
         const tvmaze = page.getByRole('region', { name: 'TVmaze results' });
-        const breakingBad = tvmaze.getByRole('button', { name: /Breaking Bad.*2008 · AMC/ });
+        const breakingBad = tvmaze.getByRole('button', { name: /Breaking Bad.*2008/ });
         await breakingBad.waitFor();
         await local.getByText('No results found in the local catalog.').waitFor();
         await capture('tvmaze-results');
@@ -102,11 +102,12 @@ export async function captureDiscovery(browser, base, output) {
         await page.locator('summary').filter({ hasText: 'TVmaze source values' }).click();
         await capture('tvmaze-review', true);
 
-        await page.getByLabel('Network', { exact: true }).fill('AMC Networks');
+        await page.getByLabel('Episodes', { exact: true }).fill('61');
         await page.getByRole('button', { name: 'Create', exact: true }).click();
         await page.getByRole('heading', { name: 'Breaking Bad' }).waitFor();
         const sources = page.getByRole('region', { name: 'Sources' });
-        await sources.getByText('Edited in Vault').waitFor();
+        await sources.getByText(/Metadata provided by TVmaze/).waitFor();
+        assert.equal(await sources.getByText('Edited in Vault').count(), 0);
         await sources.getByRole('button', { name: 'View source' }).click();
         await sources.getByRole('button', { name: 'View license' }).click();
         await page.waitForFunction(() => globalThis.fixtureExternalLinks.length === 2);
@@ -130,13 +131,16 @@ export async function captureDiscovery(browser, base, output) {
         await capture('tvmaze-review-without-counts', true);
 
         for (const [type, title, field, value] of [
-          ['Film', 'Oldboy', 'director', 'Park Chan-wook'],
-          ['Anime', 'Frieren', 'adapted_from', 'MANGA'],
+          ['Film', 'Oldboy', 'directors', 'Park Chan-wook'],
+          ['Anime', 'Frieren', 'source_material', 'MANGA'],
           ['Manga', 'Berserk', 'demographic', 'SEINEN'],
-          ['Comics', 'La Foire aux immortels', 'scenarist', 'Enki Bilal'],
+          ['Comics', 'La Foire aux immortels', 'writers', 'Enki Bilal'],
         ]) {
           await page.goto(base + 'library/new');
-          await page.locator('.type-picker label').filter({ hasText: type }).click();
+          await page
+            .locator('.type-picker label')
+            .filter({ hasText: type })
+            .click({ timeout: 90000 });
           await page.getByRole('searchbox', { name: 'Title' }).fill(title);
           await page.getByRole('button', { name: 'Search online' }).click();
           const wikidata = page.getByRole('region', { name: 'Wikidata results' });
@@ -164,10 +168,30 @@ export async function captureDiscovery(browser, base, output) {
           await matches.first().click();
           await page.getByRole('heading', { name: 'Review Wikidata title' }).waitFor();
           assert.equal(await page.locator('.edition-panel').count(), 0);
-          assert.equal(await page.locator(`#field-${field}`).inputValue(), value);
           const statusLabel =
             { Film: 'Release status', Anime: 'Airing status' }[type] ?? 'Publication status';
-          await page.getByLabel(statusLabel).selectOption('COMPLETE');
+          assert.equal(await page.getByLabel(statusLabel).inputValue(), '');
+          if (type === 'Manga') {
+            await page
+              .getByText('This title requires a publication format.', { exact: false })
+              .waitFor();
+            assert.equal(
+              await page.getByRole('button', { name: 'Create', exact: true }).isEnabled(),
+              false,
+            );
+            await capture('wikidata-manga-review', true);
+            continue;
+          }
+          assert.equal(await page.locator(`#field-${field}`).inputValue(), value);
+          if (type === 'Anime') {
+            assert.equal(await page.getByLabel('Episodes', { exact: true }).inputValue(), '');
+          }
+          if (type === 'Comics') {
+            assert.equal(
+              await page.getByLabel('Publication date', { exact: true }).inputValue(),
+              '1980',
+            );
+          }
           await capture(`wikidata-${type.toLowerCase()}-review`, true);
           if (type === 'Film') {
             await page.getByLabel('Director', { exact: true }).fill('Park Chan-Wook');
@@ -176,7 +200,7 @@ export async function captureDiscovery(browser, base, output) {
           const wikidataSources = page.getByRole('region', { name: 'Sources' });
           await wikidataSources.getByText(/Metadata provided by Wikidata · CC0 1.0/).waitFor();
           if (type === 'Film') {
-            await wikidataSources.getByText('Edited in Vault').waitFor();
+            assert.equal(await wikidataSources.getByText('Edited in Vault').count(), 0);
             await wikidataSources.getByRole('button', { name: 'View license' }).click();
             await page.waitForFunction(() => globalThis.fixtureExternalLinks.length === 1);
             await page.mouse.move(0, 0);

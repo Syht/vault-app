@@ -5,7 +5,7 @@ use serde_json::Value;
 use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
 use tokio::time::Instant;
 
-use crate::catalog::{GENRES, MediaType, ReleaseState, is_date};
+use crate::catalog::{GENRES, MediaType, PartialDate, ReleaseState, is_date};
 use crate::network::transport::ProviderBudget;
 use crate::network::{NetworkProbeOutcome, PROJECT_CONTACT, application_user_agent};
 
@@ -172,7 +172,6 @@ fn search_candidates(
                 authors: Vec::new(),
                 first_publish_year: premiere_year(calendar_date(&show["premiered"])),
                 suggested_edition: None,
-                network: network(show).map(str::to_owned),
             })
         })
         .take(SEARCH_LIMIT)
@@ -224,12 +223,12 @@ fn show_preview(
     });
     let offered = ExternalOfferedFields {
         title: title.to_owned(),
-        release_date: premiered.map(str::to_owned),
-        end_date: end_date.map(str::to_owned),
+        original_title: None,
+        release_date: premiered.and_then(PartialDate::from_iso),
+        end_date: end_date.and_then(PartialDate::from_iso),
         release_state,
         genres: genres(show),
         details: ExternalOfferedDetails::Series {
-            network: network(show).map(str::to_owned),
             seasons_count: aired.as_ref().map(|episodes| episodes.seasons_count),
             episodes_count: aired.map(|episodes| episodes.episodes_count),
         },
@@ -284,10 +283,6 @@ fn calendar_date(value: &Value) -> Option<&str> {
 
 fn premiere_year(date: Option<&str>) -> Option<u16> {
     date?.get(..4)?.parse().ok()
-}
-
-fn network(show: &Value) -> Option<&str> {
-    text(&show["network"]["name"], 255).or_else(|| text(&show["webChannel"]["name"], 255))
 }
 
 fn is_anime(show: &Value) -> bool {

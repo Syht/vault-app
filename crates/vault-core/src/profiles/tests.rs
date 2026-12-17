@@ -5,12 +5,13 @@ use uuid::Uuid;
 
 use super::*;
 use crate::catalog::{
-    ConsumptionStatus, LibraryAddOutcome, MediaDetails, MediaType, ReleaseState, TrackingProgress,
-    store as catalog,
+    ComicsFormat, ConsumptionStatus, LibraryAddOutcome, MangaFormat, MediaDetails, MediaType,
+    PartialDate, ReleaseState, TrackingProgress, store as catalog,
 };
 
 mod cover_tests;
 mod external_tests;
+mod identity_tests;
 
 struct TestDatabase {
     directory: PathBuf,
@@ -98,49 +99,55 @@ fn catalog_job<T>(
 fn work(title: &str, media_type: &str) -> MediaInput {
     MediaInput {
         title: title.into(),
+        original_title: None,
         description: Some("Original".into()),
         release_date: None,
         end_date: None,
-        release_state: ReleaseState::Complete,
+        release_state: Some(ReleaseState::Complete),
         genres: vec!["SCI-FI".into()],
         details: match media_type {
             "BOOK" => MediaDetails::Book {
-                author: None,
+                authors: Vec::new(),
+                series: None,
                 edition: None,
                 page_count: None,
             },
             "FILM" => MediaDetails::Film {
-                director: None,
+                directors: Vec::new(),
                 duration: None,
-                box_office: None,
-                budget: None,
+
                 saga: None,
             },
             "SERIES" => MediaDetails::Series {
                 seasons_count: None,
                 episodes_count: None,
-                showrunner: None,
-                network: None,
-                episode_format: None,
+                creators: Vec::new(),
+
+                episode_duration: None,
             },
             "ANIME" => MediaDetails::Anime {
-                studio: None,
+                studios: Vec::new(),
+                seasons_count: None,
+                episode_duration: None,
                 episodes_count: None,
-                adapted_from: None,
+                source_material: None,
             },
             "MANGA" => MediaDetails::Manga {
-                mangaka: None,
-                illustrator: None,
+                format: MangaFormat::Series,
+                authors: Vec::new(),
+                illustrators: Vec::new(),
                 chapters_count: None,
                 volume_count: None,
                 demographic: None,
             },
             "COMICS" => MediaDetails::Comics {
-                scenarist: None,
+                format: ComicsFormat::Series,
+                writers: Vec::new(),
                 volume_count: None,
-                illustrator: None,
-                colorist: None,
+                illustrators: Vec::new(),
+                colorists: Vec::new(),
                 publisher: None,
+                cycle: None,
             },
             _ => panic!("unexpected fixture type"),
         },
@@ -184,14 +191,14 @@ fn track(
 #[test]
 fn tracking_uses_type_specific_positions_and_keeps_fields_independent() {
     use ConsumptionStatus::{Dropped, Finished, InProgress, ToConsume};
-    use TrackingProgress::{Chapter, Episode, Page, Volume};
+    use TrackingProgress::{Chapter, Episode, Volume};
 
     let database = TestDatabase::new();
     let profiles = database.start().unwrap();
     let context = create(&profiles, "Owner", None).unwrap().active.unwrap();
     for (kind, position, invalid) in [
-        ("BOOK", Some(Page { page: i32::MAX }), Page { page: 0 }),
-        ("COMICS", Some(Volume { volume: 2 }), Page { page: 1 }),
+        ("BOOK", None, Chapter { chapter: 1 }),
+        ("COMICS", Some(Volume { volume: 2 }), Volume { volume: 0 }),
         (
             "MANGA",
             Some(Chapter { chapter: 10 }),
@@ -252,13 +259,18 @@ fn tracking_uses_type_specific_positions_and_keeps_fields_independent() {
         )
         .unwrap();
         assert_eq!(rated.average_rating_hundredths, Some(850));
-        let positioned = track(
+        let actual = track(
             &profiles,
             &context,
             &entry,
             TrackingChange::Progress { progress: position },
-        )
-        .unwrap();
+        );
+        let positioned = if position.is_some() {
+            actual.unwrap()
+        } else {
+            assert_eq!(actual, Err(CatalogError::InvalidField("progress")));
+            rated
+        };
         let personal = positioned.my_tracking.unwrap();
         assert_eq!(personal.progress, position);
         assert_eq!(personal.rating_half_points, Some(17));
@@ -305,9 +317,13 @@ fn tracking_uses_type_specific_positions_and_keeps_fields_independent() {
             &context,
             &entry,
             TrackingChange::Progress { progress: None },
-        )
-        .unwrap();
-        let personal = cleared.my_tracking.unwrap();
+        );
+        let personal = if position.is_some() {
+            cleared.unwrap().my_tracking.unwrap()
+        } else {
+            assert_eq!(cleared, Err(CatalogError::InvalidField("progress")));
+            repeated.media.my_tracking.unwrap()
+        };
         assert_eq!(personal.progress, None);
         assert_eq!(personal.status, Finished);
         assert_eq!(personal.rating_half_points, Some(17));
@@ -407,16 +423,16 @@ fn queued_updates_keep_distinct_fields_and_status_filtered_pages_project_related
     let database = TestDatabase::new();
     let profiles = database.start().unwrap();
     let context = create(&profiles, "A", None).unwrap().active.unwrap();
-    let entry = create_entry(&profiles, &context, work("Beta %_ title", "BOOK"));
+    let entry = create_entry(&profiles, &context, work("Beta %_ title", "MANGA"));
     let second = create_entry(
         &profiles,
         &context,
         MediaInput {
             genres: vec!["SCI-FI".into(), "ACTION".into()],
-            ..work("Alpha %_ title", "BOOK")
+            ..work("Alpha %_ title", "MANGA")
         },
     );
-    create_entry(&profiles, &context, work("Gamma %_ title", "BOOK"));
+    create_entry(&profiles, &context, work("Gamma %_ title", "MANGA"));
     let status_change = TrackingChange::Status {
         status: ConsumptionStatus::InProgress,
     };
@@ -435,7 +451,7 @@ fn queued_updates_keep_distinct_fields_and_status_filtered_pages_project_related
     for change in [
         status_change,
         TrackingChange::Progress {
-            progress: Some(TrackingProgress::Page { page: 245 }),
+            progress: Some(TrackingProgress::Chapter { chapter: 245 }),
         },
         TrackingChange::Rating {
             rating_half_points: Some(19),
@@ -462,7 +478,7 @@ fn queued_updates_keep_distinct_fields_and_status_filtered_pages_project_related
             Job::ListLibrary(
                 LibraryQuery {
                     title: Some("%_".into()),
-                    media_type: Some(MediaType::Book),
+                    media_type: Some(MediaType::Manga),
                     status: Some(ConsumptionStatus::InProgress),
                     page,
                     size,
@@ -485,7 +501,7 @@ fn queued_updates_keep_distinct_fields_and_status_filtered_pages_project_related
     assert_eq!(tracking.status, ConsumptionStatus::InProgress);
     assert_eq!(
         tracking.progress,
-        Some(TrackingProgress::Page { page: 245 })
+        Some(TrackingProgress::Chapter { chapter: 245 })
     );
     assert_eq!(tracking.rating_half_points, Some(19));
     assert_eq!(page(1, 1).items, library.items[1..]);
@@ -513,7 +529,13 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
             assert!(result.media.in_my_library && result.media.referenced_by_library);
             assert_eq!(result.media.input, input);
             assert_eq!(
-                add(input.clone(), &a).outcome,
+                catalog_job(&profiles, |reply| Job::AddToLibrary(
+                    result.media.id.clone(),
+                    a.clone(),
+                    reply
+                ))
+                .unwrap()
+                .outcome,
                 LibraryAddOutcome::AlreadyPresent
             );
             result.media
@@ -526,11 +548,10 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
     .unwrap();
     assert_eq!(initial_page.total, 0);
     for original in &originals {
-        let mut changed = original.input.clone();
-        changed.title = "dune %_".into();
-        changed.description = None;
-        changed.genres.clear();
-        let result = add(changed, &b);
+        let result = catalog_job(&profiles, |reply| {
+            Job::AddToLibrary(original.id.clone(), b.clone(), reply)
+        })
+        .unwrap();
         assert_eq!(result.outcome, LibraryAddOutcome::Reused);
         assert_ne!(result.media.my_tracking, original.my_tracking);
         assert_eq!(
@@ -541,15 +562,32 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
             }
         );
     }
-    let dated = add(
-        MediaInput {
-            release_date: Some("1984-12-14".into()),
-            ..work("Dune %_", "FILM")
-        },
-        &b,
-    );
-    assert_eq!(dated.outcome, LibraryAddOutcome::Created);
-    assert_ne!(dated.media.id, originals[1].id);
+    let input = MediaInput {
+        release_date: PartialDate::from_iso("1984-12-14"),
+        ..work("Dune %_", "FILM")
+    };
+    let review = catalog_job(&profiles, |reply| {
+        Job::ReviewIdentity(
+            IdentityAction::CreateLibrary,
+            Box::new(input.clone()),
+            Some(b.clone()),
+            reply,
+        )
+    })
+    .unwrap();
+    let dated = catalog_job(&profiles, |reply| {
+        Job::ConfirmIdentity(
+            IdentityAction::CreateLibrary,
+            Box::new(input),
+            Some(b.clone()),
+            review.token,
+            IdentityDecision::SaveDistinct,
+            None,
+            reply,
+        )
+    })
+    .unwrap();
+    assert_ne!(dated.id, originals[1].id);
     add(work("Dune extra", "FILM"), &b);
     let mut ids = Vec::new();
     for page in [0, 1, 2] {
@@ -565,7 +603,7 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
         assert_eq!(result.total, 2);
         ids.extend(result.items.into_iter().map(|media| media.id));
     }
-    let mut expected = vec![originals[1].id.clone(), dated.media.id];
+    let mut expected = vec![originals[1].id.clone(), dated.id];
     expected.sort();
     assert_eq!(ids, expected);
     profiles.shutdown().unwrap();
@@ -1021,7 +1059,7 @@ fn refuses_version_schema_and_empty_file_mismatches_without_reset() {
     let v2_before = fs::read(&database.path).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(fs::read(&database.path).unwrap(), v2_before);
-    connection.pragma_update(None, "user_version", 7).unwrap();
+    connection.pragma_update(None, "user_version", 8).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(
         connection
@@ -1078,17 +1116,14 @@ fn v4_library_and_catalog_are_preserved_byte_for_byte() {
         .unwrap()
         .0
         .replace(
-            "BETWEEN 0 AND 2147483647",
-            "BETWEEN -2147483648 AND 2147483647",
-        )
-        .replace(
-            "BETWEEN 0 AND 999999999999999",
-            "BETWEEN -999999999999999 AND 999999999999999",
+            "duration INTEGER CHECK (duration BETWEEN 1 AND 2147483647)",
+            "duration INTEGER CHECK (duration BETWEEN -2147483648 AND 2147483647)",
         );
     connection.execute_batch(&v4_schema).unwrap();
     connection
         .execute_batch(
-            "PRAGMA foreign_keys = ON;
+            "ALTER TABLE media ADD COLUMN budget INTEGER;
+             PRAGMA foreign_keys = ON;
              PRAGMA user_version = 4;
              INSERT INTO profile (id, name)
                  VALUES (x'00000000000040008000000000000001', 'Preserved profile');
@@ -1263,13 +1298,15 @@ fn resolves_competing_catalog_creates_on_the_profile_connection() {
     let profiles = database.start().unwrap();
     let input = |title: &str| MediaInput {
         title: title.into(),
+        original_title: None,
         description: None,
         release_date: None,
         end_date: None,
-        release_state: ReleaseState::Complete,
+        release_state: Some(ReleaseState::Complete),
         genres: vec![],
         details: MediaDetails::Book {
-            author: None,
+            authors: Vec::new(),
+            series: None,
             edition: None,
             page_count: None,
         },
@@ -1302,7 +1339,7 @@ fn resolves_competing_catalog_creates_on_the_profile_connection() {
     );
     assert_eq!(
         second.blocking_recv().unwrap(),
-        Err(CatalogError::DuplicateMedia)
+        Err(CatalogError::ReviewRequired)
     );
     profiles.shutdown().unwrap();
 }
@@ -1343,7 +1380,7 @@ fn dashboard_summarizes_only_the_active_profile_and_reuses_library_order() {
     assert!(empty.in_progress.is_empty());
 
     for title in ["Zulu", "Beta", "alpha", "Gamma"] {
-        let media = create_entry(&profiles, &a, work(title, "BOOK"));
+        let media = create_entry(&profiles, &a, work(title, "MANGA"));
         catalog_job(&profiles, |reply| {
             Job::UpdateLibraryTracking(
                 media.my_tracking.unwrap().entry_id,
@@ -1383,7 +1420,7 @@ fn dashboard_summarizes_only_the_active_profile_and_reuses_library_order() {
             .iter()
             .map(|count| count.count)
             .collect::<Vec<_>>(),
-        [4, 1, 0, 0, 0, 0]
+        [0, 1, 0, 0, 4, 0]
     );
     assert_eq!(
         ahead
@@ -1424,7 +1461,7 @@ fn dashboard_summarizes_only_the_active_profile_and_reuses_library_order() {
             first.my_tracking.as_ref().unwrap().entry_id.clone(),
             restored.clone(),
             TrackingChange::Progress {
-                progress: Some(TrackingProgress::Page { page: 42 }),
+                progress: Some(TrackingProgress::Chapter { chapter: 42 }),
             },
             reply,
         )
@@ -1438,7 +1475,7 @@ fn dashboard_summarizes_only_the_active_profile_and_reuses_library_order() {
             .as_ref()
             .unwrap()
             .progress,
-        Some(TrackingProgress::Page { page: 42 })
+        Some(TrackingProgress::Chapter { chapter: 42 })
     );
     catalog_job(&profiles, |reply| {
         Job::RemoveFromLibrary(first.id.clone(), restored.clone(), reply)

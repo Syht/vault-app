@@ -25,12 +25,13 @@ describe('personal cover editor', () => {
     referenced_by_library: true,
     input: {
       title: 'Book',
+      original_title: null,
       description: null,
       release_date: null,
       end_date: null,
       release_state: 'COMPLETE',
       genres: [],
-      details: { media_type: 'BOOK', author: null, edition: null, page_count: null },
+      details: { media_type: 'BOOK', authors: [], edition: null, page_count: null, series: null },
     },
   };
   const replacement: Media = {

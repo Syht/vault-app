@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::{Config, TS};
 
 use super::{
-    AdaptedFrom, CoverRef, Demographic, LibraryAddOutcome, LibraryCreationCover, Media,
-    MediaDetails, MediaInput, MediaType, ProfileContext, ReleaseState,
+    ComicsFormat, CoverRef, Demographic, IdentityCandidate, IdentityDecision, LibraryAddOutcome,
+    LibraryCreationCover, MangaFormat, Media, MediaDetails, MediaInput, MediaType, PartialDate,
+    ProfileContext, ReleaseState, SourceMaterial,
 };
 
 #[derive(Clone, Copy, Serialize, Deserialize, TS)]
@@ -45,7 +46,6 @@ pub struct ExternalSearchCandidate {
     pub authors: Vec<String>,
     pub first_publish_year: Option<u16>,
     pub suggested_edition: Option<ExternalEditionHint>,
-    pub network: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, TS)]
@@ -64,8 +64,9 @@ pub enum ExternalDestination {
 #[derive(Serialize, Deserialize, TS)]
 pub struct ExternalOfferedFields {
     pub title: String,
-    pub release_date: Option<String>,
-    pub end_date: Option<String>,
+    pub original_title: Option<String>,
+    pub release_date: Option<PartialDate>,
+    pub end_date: Option<PartialDate>,
     pub release_state: Option<ReleaseState>,
     pub genres: Vec<String>,
     pub details: ExternalOfferedDetails,
@@ -75,37 +76,38 @@ pub struct ExternalOfferedFields {
 #[serde(tag = "media_type", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ExternalOfferedDetails {
     Book {
-        author: Option<String>,
+        authors: Vec<String>,
         edition: Option<String>,
         page_count: Option<i32>,
     },
     Series {
-        network: Option<String>,
         seasons_count: Option<i32>,
         episodes_count: Option<i32>,
     },
     Film {
-        director: Option<String>,
+        directors: Vec<String>,
         duration: Option<i32>,
         saga: Option<String>,
     },
     Anime {
-        studio: Option<String>,
+        studios: Vec<String>,
         episodes_count: Option<i32>,
-        adapted_from: Option<AdaptedFrom>,
+        source_material: Option<SourceMaterial>,
     },
     Manga {
-        mangaka: Option<String>,
-        illustrator: Option<String>,
+        format: Option<MangaFormat>,
+        authors: Vec<String>,
+        illustrators: Vec<String>,
         chapters_count: Option<i32>,
         volume_count: Option<i32>,
         demographic: Option<Demographic>,
     },
     Comics {
-        scenarist: Option<String>,
+        format: Option<ComicsFormat>,
+        writers: Vec<String>,
         volume_count: Option<i32>,
-        illustrator: Option<String>,
-        colorist: Option<String>,
+        illustrators: Vec<String>,
+        colorists: Vec<String>,
         publisher: Option<String>,
     },
 }
@@ -121,14 +123,15 @@ pub enum ExternalFieldCode {
     EndDate,
     ReleaseState,
     Genres,
-    Network,
+    OriginalTitle,
+    Format,
     SeasonsCount,
     EpisodesCount,
     Director,
     Duration,
     Saga,
     Studio,
-    AdaptedFrom,
+    SourceMaterial,
     Mangaka,
     Illustrator,
     ChaptersCount,
@@ -161,7 +164,7 @@ pub struct ExternalLocalTarget {
     pub id: String,
     pub title: String,
     pub in_my_library: bool,
-    pub release_date: Option<String>,
+    pub release_date: Option<PartialDate>,
     pub details: MediaDetails,
     pub shared_cover: Option<CoverRef>,
 }
@@ -169,6 +172,7 @@ pub struct ExternalLocalTarget {
 #[derive(Serialize, Deserialize, TS)]
 pub struct ExternalResolution {
     pub target: Option<ExternalLocalTarget>,
+    pub candidates: Vec<IdentityCandidate>,
     pub new_references: Vec<ExternalReference>,
 }
 
@@ -212,6 +216,8 @@ pub struct ConfirmExternalRequest {
     pub preview_token: String,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub expected_media_id: Option<String>,
+    #[ts(optional)]
+    pub decision: Option<IdentityDecision>,
     #[ts(optional)]
     pub cover: Option<LibraryCreationCover>,
 }
@@ -305,7 +311,7 @@ mod tests {
                 "title": "The Hobbit",
                 "release_state": "COMPLETE",
                 "genres": [],
-                "details": {"media_type": "BOOK"}
+                "details": {"media_type": "BOOK", "authors": ["J. R. R. Tolkien"]}
             },
             "revision": "verified",
             "preview_token": "prepared",

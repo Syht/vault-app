@@ -27,8 +27,6 @@ export function consumptionLabel(i18n: I18n, status: ConsumptionStatus, type?: M
 
 export function progressLabel(i18n: I18n, progress: TrackingProgress): string {
   switch (progress.kind) {
-    case 'page':
-      return i18n.t('tracking.position.page', { count: progress.page });
     case 'volume':
       return i18n.t('tracking.position.volume', { count: progress.volume });
     case 'chapter':

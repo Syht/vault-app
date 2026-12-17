@@ -75,11 +75,14 @@
           <label>
             {{ stateField(query.media_type) }}
             <select
-              [value]="query.release_state ?? ''"
+              [value]="query.missing_release_state ? 'missing' : (query.release_state ?? '')"
               (change)="setQuery('release_state', $any($event.target).value)"
             >
-              <option value="" [selected]="!query.release_state">
+              <option value="" [selected]="!query.release_state && !query.missing_release_state">
                 {{ i18n.t('catalog.allStatuses') }}
+              </option>
+              <option value="missing" [selected]="query.missing_release_state">
+                {{ i18n.t('catalog.notSpecified') }}
               </option>
               @for (s of states; track s) {
                 <option [value]="s" [selected]="query.release_state === s">
@@ -203,7 +206,7 @@
                 <p class="card-context">
                   {{ label(item.input.details.media_type) }}
                   @if (item.input.release_date; as date) {
-                    · {{ date.slice(0, 4) }}
+                    · {{ date.year }}
                   }
                 </p>
                 <strong class="card-title">{{ item.input.title }}</strong>
@@ -219,9 +222,11 @@
                       <app-rating-summary kind="personal" [value]="rating" />
                     }
                   } @else {
-                    <span class="status-pill" [attr.data-status]="item.input.release_state">{{
-                      stateLabel(item.input.release_state, item.input.details.media_type)
-                    }}</span>
+                    @if (item.input.release_state; as state) {
+                      <span class="status-pill" [attr.data-status]="state">{{
+                        stateLabel(state, item.input.details.media_type)
+                      }}</span>
+                    }
                     @if (!library && item.average_rating_hundredths; as average) {
                       <app-rating-summary kind="shared" [value]="average" />
                     }
@@ -331,16 +336,24 @@
           <div class="detail-identity">
             <p class="card-context">
               {{ label(info.details.media_type) }}
+              @if (info.original_title && info.original_title !== info.title) {
+                <div>
+                  <dt>{{ i18n.t('catalog.originalTitle') }}</dt>
+                  <dd>{{ info.original_title }}</dd>
+                </div>
+              }
               @if (info.release_date; as date) {
-                · {{ date.slice(0, 4) }}
+                · {{ date.year }}
               }
             </p>
             <h1>{{ info.title }}</h1>
-            <p>
-              <span class="status-pill" [attr.data-status]="info.release_state">{{
-                stateLabel(info.release_state, info.details.media_type)
-              }}</span>
-            </p>
+            @if (info.release_state; as state) {
+              <p>
+                <span class="status-pill" [attr.data-status]="state">{{
+                  stateLabel(state, info.details.media_type)
+                }}</span>
+              </p>
+            }
             @if (item.average_rating_hundredths; as average) {
               <app-rating-summary kind="shared" [value]="average" [detailed]="true" />
             }
@@ -363,6 +376,8 @@
             class="detail-section"
             [tracking]="tracking"
             [mediaType]="info.details.media_type"
+            [format]="'format' in info.details ? info.details.format : null"
+            [seasonsCount]="'seasons_count' in info.details ? info.details.seasons_count : null"
             [unavailable]="loading()"
             [save]="saveTracking"
           />
@@ -383,15 +398,26 @@
             </ul>
           </section>
         }
-        @if (info.release_date || info.end_date || details.length) {
+        @if (
+          (info.original_title && info.original_title !== info.title) ||
+          info.release_date ||
+          info.end_date ||
+          details.length
+        ) {
           <section class="detail-section">
             <h2>{{ i18n.t('catalog.details') }}</h2>
             <dl>
+              @if (info.original_title && info.original_title !== info.title) {
+                <div>
+                  <dt>{{ i18n.t('catalog.originalTitle') }}</dt>
+                  <dd>{{ info.original_title }}</dd>
+                </div>
+              }
               @if (info.release_date; as date) {
                 <div>
                   <dt>{{ dateLabel(info.details.media_type) }}</dt>
                   <dd>
-                    <time [attr.datetime]="date">{{ displayDate(date) }}</time>
+                    <time [attr.datetime]="partialDateIso(date)">{{ displayDate(date) }}</time>
                   </dd>
                 </div>
               }
@@ -399,7 +425,7 @@
                 <div>
                   <dt>{{ i18n.t('catalog.endDate') }}</dt>
                   <dd>
-                    <time [attr.datetime]="date">{{ displayDate(date) }}</time>
+                    <time [attr.datetime]="partialDateIso(date)">{{ displayDate(date) }}</time>
                   </dd>
                 </div>
               }
@@ -633,7 +659,9 @@
                     @if (target.release_date || metadata) {
                       <p>
                         @if (target.release_date; as date) {
-                          <time [attr.datetime]="date">{{ displayDate(date) }}</time>
+                          <time [attr.datetime]="partialDateIso(date)">{{
+                            displayDate(date)
+                          }}</time>
                         }
                         @if (target.release_date && metadata) {
                           ·
@@ -706,7 +734,9 @@
                 <label
                   >{{ dateLabel(type) }}
                   <input
-                    type="date"
+                    type="text"
+                    [placeholder]="i18n.t('catalog.datePrecisionPlaceholder')"
+                    maxlength="10"
                     [value]="releaseDate"
                     [disabled]="loading()"
                     (input)="releaseDate = $any($event.target).value"
@@ -764,20 +794,16 @@
                     </label>
                   }
                   <label
-                    >{{ stateField(type) }} <span aria-hidden="true">*</span>
+                    >{{ stateField(type) }}
                     <select
-                      #publicationStatus
-                      required
                       [value]="releaseState ?? ''"
                       [disabled]="loading()"
-                      (change)="releaseState = $any($event.target).value"
+                      (change)="releaseState = $any($event.target).value || null"
                     >
-                      @if (!releaseState) {
-                        <option value="" disabled selected>
-                          {{ i18n.t('catalog.chooseAStatus') }}
-                        </option>
-                      }
-                      @for (s of states; track s) {
+                      <option value="" [selected]="!releaseState">
+                        {{ i18n.t('catalog.notSpecified') }}
+                      </option>
+                      @for (s of allowedStates; track s) {
                         <option [value]="s" [selected]="releaseState === s">
                           {{ stateLabel(s, type) }}
                         </option>
@@ -794,24 +820,38 @@
                       (input)="title = $any($event.target).value"
                     />
                   </label>
+                  <label class="wide-field"
+                    >{{ i18n.t('catalog.originalTitle') }}
+                    <input
+                      [value]="originalTitle"
+                      [disabled]="loading()"
+                      (input)="originalTitle = $any($event.target).value"
+                    />
+                  </label>
                   <label
                     >{{ dateLabel(type) }}
                     <input
-                      type="date"
+                      type="text"
+                      [placeholder]="i18n.t('catalog.datePrecisionPlaceholder')"
+                      maxlength="10"
                       [value]="releaseDate"
                       [disabled]="loading()"
                       (input)="releaseDate = $any($event.target).value"
                     />
                   </label>
-                  <label
-                    >{{ i18n.t('catalog.endDate') }}
-                    <input
-                      type="date"
-                      [value]="endDate"
-                      [disabled]="loading()"
-                      (input)="endDate = $any($event.target).value"
-                    />
-                  </label>
+                  @if (showEndDate) {
+                    <label
+                      >{{ i18n.t('catalog.endDate') }}
+                      <input
+                        type="text"
+                        [placeholder]="i18n.t('catalog.datePrecisionPlaceholder')"
+                        maxlength="10"
+                        [value]="endDate"
+                        [disabled]="loading()"
+                        (input)="endDate = $any($event.target).value"
+                      />
+                    </label>
+                  }
                   <label class="wide-field"
                     >{{ i18n.t('catalog.description') }}
                     <textarea
@@ -824,7 +864,13 @@
               }
             </div>
           </section>
-          @if (!target) {
+          @if (formatBlocked) {
+            <p role="status">{{ i18n.t('catalog.formatSelectionUnavailable') }}</p>
+          }
+          @if (externalIdentityBlocked) {
+            <p role="status">{{ i18n.t('catalog.decisionUnavailable') }}</p>
+          }
+          @if (!target && !formatBlocked) {
             <section class="form-section" aria-labelledby="specific-heading">
               <h2 id="specific-heading">
                 {{ i18n.t('catalog.mediaDetails', { name: label(type) }) }}
@@ -843,7 +889,19 @@
                 }
               }
               <div class="catalog-form-grid">
-                @for (f of fields[type]; track f.key) {
+                @if (publicationFormat; as format) {
+                  <div class="readonly-field">
+                    <span>{{ i18n.t('catalog.format') }}</span>
+                    <p>
+                      {{
+                        format === 'SERIES'
+                          ? i18n.t('catalog.serialPublicationFormat')
+                          : label(format)
+                      }}
+                    </p>
+                  </div>
+                }
+                @for (f of formFields; track f.key) {
                   <label [attr.for]="'field-' + f.key"
                     >{{ i18n.t(f.label) }}
                     @if (f.kind === 'enum') {
@@ -858,18 +916,24 @@
                         </option>
                         @for (option of f.options; track option) {
                           <option [value]="option" [selected]="values[f.key] === option">
-                            {{ fieldOption(f, option) }}
+                            {{ fieldOption(option) }}
                           </option>
                         }
                       </select>
+                    } @else if (f.kind === 'contributors') {
+                      <textarea
+                        [id]="'field-' + f.key"
+                        [value]="values[f.key] ?? ''"
+                        [disabled]="loading()"
+                        [placeholder]="i18n.t('catalog.oneContributorPerLine')"
+                        (input)="setValue(f.key, $event)"
+                      ></textarea>
                     } @else {
                       <input
                         [id]="'field-' + f.key"
                         [type]="f.kind === 'integer' ? 'number' : 'text'"
-                        [attr.inputmode]="
-                          f.kind === 'decimal' ? 'decimal' : f.kind === 'integer' ? 'numeric' : null
-                        "
-                        [attr.min]="f.kind === 'integer' ? 0 : null"
+                        [attr.inputmode]="f.kind === 'integer' ? 'numeric' : null"
+                        [attr.min]="f.kind === 'integer' ? numericMinimum(f) : null"
                         [attr.max]="f.kind === 'integer' ? 2147483647 : null"
                         [attr.step]="f.kind === 'integer' ? 1 : null"
                         [attr.aria-invalid]="numericErrors()[f.key] ? true : null"
@@ -985,7 +1049,13 @@
               <button
                 type="submit"
                 class="primary"
-                [disabled]="loading() || coverEditor()?.busy() || confirmationSuspended()"
+                [disabled]="
+                  loading() ||
+                  coverEditor()?.busy() ||
+                  confirmationSuspended() ||
+                  formatBlocked ||
+                  externalIdentityBlocked
+                "
               >
                 {{
                   i18n.t(

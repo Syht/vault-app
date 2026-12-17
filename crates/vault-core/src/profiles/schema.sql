@@ -23,63 +23,92 @@ CREATE TABLE media (
     media_type TEXT NOT NULL CHECK (media_type IN ('BOOK', 'FILM', 'SERIES', 'ANIME', 'MANGA', 'COMICS')),
     title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 255 AND instr(title, char(0)) = 0),
     normalized_title TEXT NOT NULL CHECK (length(normalized_title) BETWEEN 1 AND 768 AND instr(normalized_title, char(0)) = 0),
+    original_title TEXT CHECK (length(original_title) BETWEEN 1 AND 255 AND instr(original_title, char(0)) = 0),
+    normalized_original_title TEXT CHECK (length(normalized_original_title) BETWEEN 1 AND 768 AND instr(normalized_original_title, char(0)) = 0),
     description TEXT CHECK (instr(description, char(0)) = 0),
-    release_date TEXT CHECK (release_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
-    end_date TEXT CHECK (end_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
-    release_state TEXT NOT NULL CHECK (release_state IN ('UPCOMING', 'ONGOING', 'HIATUS', 'COMPLETE', 'CANCELED')),
+    release_date TEXT CHECK (substr(release_date, 1, 4) BETWEEN '0001' AND '9999'
+        AND CASE length(release_date)
+            WHEN 4 THEN date(release_date || '-01-01', '+0 days') IS release_date || '-01-01'
+            WHEN 7 THEN date(release_date || '-01', '+0 days') IS release_date || '-01'
+            WHEN 10 THEN date(release_date, '+0 days') IS release_date
+            ELSE release_date IS NULL END),
+    end_date TEXT CHECK (substr(end_date, 1, 4) BETWEEN '0001' AND '9999'
+        AND CASE length(end_date)
+            WHEN 4 THEN date(end_date || '-01-01', '+0 days') IS end_date || '-01-01'
+            WHEN 7 THEN date(end_date || '-01', '+0 days') IS end_date || '-01'
+            WHEN 10 THEN date(end_date, '+0 days') IS end_date
+            ELSE end_date IS NULL END),
+    release_state TEXT CHECK (release_state IN ('UPCOMING', 'ONGOING', 'HIATUS', 'COMPLETE', 'CANCELED')),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    author TEXT CHECK (length(author) <= 255 AND instr(author, char(0)) = 0),
-    edition TEXT CHECK (length(edition) <= 255 AND instr(edition, char(0)) = 0),
-    page_count INTEGER CHECK (page_count BETWEEN 0 AND 2147483647),
-    director TEXT CHECK (length(director) <= 255 AND instr(director, char(0)) = 0),
-    duration INTEGER CHECK (duration BETWEEN 0 AND 2147483647),
-    box_office INTEGER CHECK (box_office BETWEEN 0 AND 999999999999999),
-    budget INTEGER CHECK (budget BETWEEN 0 AND 999999999999999),
-    saga TEXT CHECK (length(saga) <= 255 AND instr(saga, char(0)) = 0),
+    publication_format TEXT,
+    edition TEXT CHECK (length(edition) BETWEEN 1 AND 255 AND instr(edition, char(0)) = 0),
+    page_count INTEGER CHECK (page_count BETWEEN 1 AND 2147483647),
+    series TEXT CHECK (length(series) BETWEEN 1 AND 255 AND instr(series, char(0)) = 0),
+    duration INTEGER CHECK (duration BETWEEN 1 AND 2147483647),
+    saga TEXT CHECK (length(saga) BETWEEN 1 AND 255 AND instr(saga, char(0)) = 0),
     seasons_count INTEGER CHECK (seasons_count BETWEEN 0 AND 2147483647),
     episodes_count INTEGER CHECK (episodes_count BETWEEN 0 AND 2147483647),
-    showrunner TEXT CHECK (length(showrunner) <= 255 AND instr(showrunner, char(0)) = 0),
-    network TEXT CHECK (length(network) <= 255 AND instr(network, char(0)) = 0),
-    episode_format TEXT CHECK (episode_format IN ('VARIABLE_LENGTH', 'FIVE_MIN', 'TEN_MIN', 'TWENTY_MIN', 'THIRTY_MIN', 'FORTY_MIN', 'FIFTY_MIN')),
-    studio TEXT CHECK (length(studio) <= 255 AND instr(studio, char(0)) = 0),
-    adapted_from TEXT CHECK (adapted_from IN ('MANGA', 'LIGHT_NOVEL', 'VISUAL_NOVEL', 'VIDEO_GAME', 'WEBTOON', 'ANIME_ORIGINAL', 'DRAMA')),
-    mangaka TEXT CHECK (length(mangaka) <= 255 AND instr(mangaka, char(0)) = 0),
-    illustrator TEXT CHECK (length(illustrator) <= 255 AND instr(illustrator, char(0)) = 0),
+    episode_duration_minutes INTEGER CHECK (episode_duration_minutes BETWEEN 1 AND 2147483647),
+    episode_duration_variable INTEGER NOT NULL DEFAULT 0 CHECK (episode_duration_variable IN (0, 1)),
+    source_material TEXT CHECK (source_material IN ('ORIGINAL', 'MANGA', 'LIGHT_NOVEL', 'NOVEL_OR_SHORT_STORY',
+        'VISUAL_NOVEL', 'VIDEO_GAME', 'WEBTOON', 'COMICS', 'FILM', 'TV_SERIES', 'OTHER_SOURCE')),
     chapters_count INTEGER CHECK (chapters_count BETWEEN 0 AND 2147483647),
     volume_count INTEGER CHECK (volume_count BETWEEN 0 AND 2147483647),
-    demographic TEXT CHECK (demographic IN ('SHONEN', 'SEINEN', 'SHOJO', 'JOSEI')),
-    scenarist TEXT CHECK (length(scenarist) <= 255 AND instr(scenarist, char(0)) = 0),
-    colorist TEXT CHECK (length(colorist) <= 255 AND instr(colorist, char(0)) = 0),
-    publisher TEXT CHECK (length(publisher) <= 255 AND instr(publisher, char(0)) = 0),
-    CHECK (author IS NULL OR media_type = 'BOOK'),
+    demographic TEXT CHECK (demographic IN ('SHONEN', 'SEINEN', 'SHOJO', 'JOSEI', 'KODOMO')),
+    publisher TEXT CHECK (length(publisher) BETWEEN 1 AND 255 AND instr(publisher, char(0)) = 0),
+    CHECK ((original_title IS NULL) = (normalized_original_title IS NULL)),
+    CHECK (CASE media_type
+        WHEN 'MANGA' THEN COALESCE(publication_format IN ('ONE_SHOT', 'SERIES'), 0)
+        WHEN 'COMICS' THEN COALESCE(publication_format IN ('STANDALONE_ALBUM', 'SERIES'), 0)
+        ELSE publication_format IS NULL END),
+    CHECK (release_state NOT IN ('ONGOING', 'HIATUS')
+        OR media_type IN ('SERIES', 'ANIME') OR COALESCE(publication_format = 'SERIES', 0)),
+    CHECK (end_date IS NULL OR (
+        (release_state IS NULL OR release_state IN ('COMPLETE', 'CANCELED'))
+        AND (media_type IN ('SERIES', 'ANIME') OR COALESCE(publication_format = 'SERIES', 0))
+    )),
     CHECK (edition IS NULL OR media_type = 'BOOK'),
     CHECK (page_count IS NULL OR media_type = 'BOOK'),
-    CHECK (director IS NULL OR media_type = 'FILM'),
+    CHECK (series IS NULL OR media_type = 'BOOK'
+        OR (media_type = 'COMICS' AND publication_format = 'STANDALONE_ALBUM')),
     CHECK (duration IS NULL OR media_type = 'FILM'),
-    CHECK (box_office IS NULL OR media_type = 'FILM'),
-    CHECK (budget IS NULL OR media_type = 'FILM'),
     CHECK (saga IS NULL OR media_type = 'FILM'),
-    CHECK (seasons_count IS NULL OR media_type = 'SERIES'),
+    CHECK (seasons_count IS NULL OR media_type IN ('SERIES', 'ANIME')),
     CHECK (episodes_count IS NULL OR media_type IN ('SERIES', 'ANIME')),
-    CHECK (showrunner IS NULL OR media_type = 'SERIES'),
-    CHECK (network IS NULL OR media_type = 'SERIES'),
-    CHECK (episode_format IS NULL OR media_type = 'SERIES'),
-    CHECK (studio IS NULL OR media_type = 'ANIME'),
-    CHECK (adapted_from IS NULL OR media_type = 'ANIME'),
-    CHECK (mangaka IS NULL OR media_type = 'MANGA'),
-    CHECK (illustrator IS NULL OR media_type IN ('MANGA', 'COMICS')),
-    CHECK (chapters_count IS NULL OR media_type = 'MANGA'),
-    CHECK (volume_count IS NULL OR media_type IN ('MANGA', 'COMICS')),
+    CHECK (episode_duration_minutes IS NULL OR episode_duration_variable = 0),
+    CHECK ((episode_duration_minutes IS NULL AND episode_duration_variable = 0) OR media_type IN ('SERIES', 'ANIME')),
+    CHECK (source_material IS NULL OR media_type = 'ANIME'),
+    CHECK (chapters_count IS NULL OR (media_type = 'MANGA' AND COALESCE(publication_format = 'SERIES', 0))),
+    CHECK (volume_count IS NULL OR COALESCE(publication_format = 'SERIES', 0)),
     CHECK (demographic IS NULL OR media_type = 'MANGA'),
-    CHECK (scenarist IS NULL OR media_type = 'COMICS'),
-    CHECK (colorist IS NULL OR media_type = 'COMICS'),
-    CHECK (publisher IS NULL OR media_type = 'COMICS')
-
+    CHECK (publisher IS NULL OR media_type = 'COMICS'),
+    UNIQUE (id, media_type)
 ) STRICT;
 
-CREATE UNIQUE INDEX media_dated_identity ON media (media_type, normalized_title, release_date) WHERE release_date IS NOT NULL;
-CREATE UNIQUE INDEX media_undated_identity ON media (media_type, normalized_title) WHERE release_date IS NULL;
+CREATE INDEX media_title_candidates ON media (media_type, normalized_title);
+CREATE INDEX media_original_title_candidates ON media (media_type, normalized_original_title)
+    WHERE normalized_original_title IS NOT NULL;
 CREATE INDEX media_catalog_order ON media (normalized_title, id);
+
+CREATE TABLE media_contributor (
+    media_id BLOB NOT NULL,
+    media_type TEXT NOT NULL,
+    role TEXT NOT NULL,
+    position INTEGER NOT NULL CHECK (position BETWEEN 0 AND 99),
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 255 AND instr(name, char(0)) = 0),
+    normalized_name TEXT NOT NULL CHECK (length(normalized_name) > 0 AND instr(normalized_name, char(0)) = 0),
+    CHECK (CASE media_type
+        WHEN 'BOOK' THEN role = 'authors'
+        WHEN 'FILM' THEN role = 'directors'
+        WHEN 'SERIES' THEN role = 'creators'
+        WHEN 'ANIME' THEN role = 'studios'
+        WHEN 'MANGA' THEN role IN ('authors', 'illustrators')
+        WHEN 'COMICS' THEN role IN ('writers', 'illustrators', 'colorists')
+        ELSE 0 END),
+    PRIMARY KEY (media_id, role, position),
+    UNIQUE (media_id, role, normalized_name),
+    FOREIGN KEY (media_id, media_type) REFERENCES media(id, media_type) ON DELETE CASCADE
+) STRICT;
 
 CREATE TABLE genre (
     code TEXT NOT NULL PRIMARY KEY
@@ -104,13 +133,12 @@ CREATE TABLE library_entry (
     status TEXT NOT NULL DEFAULT 'TO_CONSUME'
         CHECK (status IN ('TO_CONSUME', 'IN_PROGRESS', 'FINISHED', 'DROPPED')),
     rating_half_points INTEGER CHECK (rating_half_points BETWEEN 2 AND 20),
-    page INTEGER CHECK (page BETWEEN 1 AND 2147483647),
     volume INTEGER CHECK (volume BETWEEN 1 AND 2147483647),
     chapter INTEGER CHECK (chapter BETWEEN 1 AND 2147483647),
     season INTEGER CHECK (season BETWEEN 1 AND 2147483647),
     episode INTEGER CHECK (episode BETWEEN 1 AND 2147483647),
     CHECK ((season IS NULL) = (episode IS NULL)),
-    CHECK ((page IS NOT NULL) + (volume IS NOT NULL) + (chapter IS NOT NULL) + (season IS NOT NULL) <= 1),
+    CHECK ((volume IS NOT NULL) + (chapter IS NOT NULL) + (season IS NOT NULL) <= 1),
     UNIQUE (profile_id, media_id)
 ) STRICT;
 

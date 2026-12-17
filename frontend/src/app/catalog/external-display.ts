@@ -38,14 +38,15 @@ export const externalFieldLabels = {
   author: 'catalog.author',
   edition: 'catalog.edition',
   page_count: 'catalog.pages',
-  network: 'catalog.network',
+  original_title: 'catalog.originalTitle',
+  format: 'catalog.format',
   seasons_count: 'catalog.seasons',
   episodes_count: 'catalog.episodes',
   director: 'catalog.director',
   duration: 'catalog.durationMinutes',
   saga: 'catalog.saga',
   studio: 'catalog.studio',
-  adapted_from: 'catalog.adaptedFrom',
+  source_material: 'catalog.adaptedFrom',
   mangaka: 'catalog.mangaka',
   illustrator: 'catalog.illustrator',
   chapters_count: 'catalog.chapters',
@@ -68,13 +69,29 @@ export function offeredValues(
   return {
     ...common,
     ...details,
+    author: details.media_type === 'BOOK' ? details.authors.join(', ') || null : null,
+    director: details.media_type === 'FILM' ? details.directors.join(', ') || null : null,
+    studio: details.media_type === 'ANIME' ? details.studios.join(', ') || null : null,
+    mangaka: details.media_type === 'MANGA' ? details.authors.join(', ') || null : null,
+    illustrator:
+      details.media_type === 'MANGA' || details.media_type === 'COMICS'
+        ? details.illustrators.join(', ') || null
+        : null,
+    scenarist: details.media_type === 'COMICS' ? details.writers.join(', ') || null : null,
+    colorist: details.media_type === 'COMICS' ? details.colorists.join(', ') || null : null,
+    format:
+      (details.media_type === 'MANGA' || details.media_type === 'COMICS') && details.format
+        ? details.format === 'SERIES'
+          ? i18n.t('catalog.serialPublicationFormat')
+          : mediaLabel(details.format, i18n)
+        : null,
     release_date: common.release_date
       ? formatCalendarDate(common.release_date, i18n.language())
       : null,
     end_date: common.end_date ? formatCalendarDate(common.end_date, i18n.language()) : null,
-    adapted_from:
-      details.media_type === 'ANIME' && details.adapted_from
-        ? mediaLabel(details.adapted_from === 'DRAMA' ? 'sourceTv' : details.adapted_from, i18n)
+    source_material:
+      details.media_type === 'ANIME' && details.source_material
+        ? mediaLabel(details.source_material, i18n)
         : null,
     demographic:
       details.media_type === 'MANGA' && details.demographic

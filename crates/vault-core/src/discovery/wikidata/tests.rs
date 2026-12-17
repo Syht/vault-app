@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::catalog::{AdaptedFrom, Demographic};
+use crate::catalog::{Demographic, SourceMaterial};
 use crate::discovery::ExternalOfferedDetails;
 
 #[tokio::test]
@@ -131,7 +131,7 @@ fn canonical_redirects_and_missing_entities_are_resolved_without_losing_hit_orde
 }
 
 #[test]
-fn film_keeps_a_french_label_and_only_exact_ranked_values() {
+fn film_keeps_the_original_title_and_the_verified_month_precision() {
     let mut entity = labeled("Q9", "English title");
     entity["labels"]["fr"]["value"] = json!("Titre français");
     entity["claims"] = json!({
@@ -149,13 +149,17 @@ fn film_keeps_a_french_label_and_only_exact_ranked_values() {
         &related,
     );
     assert_eq!(mapped.title, "Titre français");
-    assert_eq!(mapped.release_date, None);
+    assert_eq!(mapped.original_title.as_deref(), Some("Original title"));
+    assert_eq!(
+        mapped.release_date,
+        crate::catalog::PartialDate::from_iso("2013-01")
+    );
     assert_eq!(metadata::release(&entity, Kind::Film).unwrap().year, 2013);
     assert_eq!(mapped.genres, ["CRIME", "THRILLER"]);
     assert_eq!(
         mapped.details,
         ExternalOfferedDetails::Film {
-            director: Some("Director".to_owned()),
+            directors: vec!["Director".to_owned()],
             duration: Some(90),
             saga: None,
         }
@@ -169,11 +173,42 @@ fn film_keeps_a_french_label_and_only_exact_ranked_values() {
     assert_eq!(
         mapped.details,
         ExternalOfferedDetails::Film {
-            director: None,
+            directors: Vec::new(),
             duration: None,
             saga: None,
         }
     );
+}
+
+#[test]
+fn publication_year_and_season_scoped_episode_counts_stay_at_their_verified_scope() {
+    let album = json!({"claims": {
+        "P577": [date("+1980-01-01T00:00:00Z", 9)]
+    }});
+    let offered = metadata::offered(&album, Kind::OriginalComic, "Album", &BTreeMap::new());
+    assert_eq!(
+        offered.release_date,
+        crate::catalog::PartialDate::from_iso("1980")
+    );
+    assert_eq!(offered.release_state, None);
+
+    let mut episodes = claim(json!({"amount": "+28", "unit": "1"}));
+    episodes["qualifiers"] = json!({"P518": [{"datavalue": {"value": {"id": "Q123"}}}]});
+    let anime = json!({"claims": {
+        "P1113": [episodes],
+        "P580": [date("+2023-09-29T00:00:00Z", 11)],
+        "P582": [date("+2024-03-22T00:00:00Z", 11)]
+    }});
+    let offered = metadata::offered(&anime, Kind::Anime, "Series", &BTreeMap::new());
+    assert!(matches!(
+        offered.details,
+        ExternalOfferedDetails::Anime {
+            episodes_count: None,
+            ..
+        }
+    ));
+    assert!(offered.end_date.is_some());
+    assert_eq!(offered.release_state, None);
 }
 
 #[test]
@@ -196,15 +231,19 @@ fn manga_counts_require_a_unit_or_a_sole_part_qualifier() {
     assert_eq!(
         mapped.details,
         ExternalOfferedDetails::Manga {
-            mangaka: Some("Mangaka".to_owned()),
-            illustrator: None,
+            format: None,
+            authors: vec!["Mangaka".to_owned()],
+            illustrators: Vec::new(),
             chapters_count: Some(100),
             volume_count: Some(12),
             demographic: Some(Demographic::Shonen),
         }
     );
     let mapped = metadata::offered(&entity, Kind::OneShotManga, "One-shot", &related);
-    assert_eq!(mapped.release_date.as_deref(), Some("2010-03-10"));
+    assert_eq!(
+        mapped.release_date,
+        crate::catalog::PartialDate::from_iso("2010-03-10")
+    );
 }
 
 #[test]
@@ -231,9 +270,9 @@ fn anime_keeps_distinct_studio_and_source_roles_and_drops_inconsistent_end_date(
     assert_eq!(
         mapped.details,
         ExternalOfferedDetails::Anime {
-            studio: Some("Studio".to_owned()),
+            studios: vec!["Studio".to_owned()],
             episodes_count: Some(13),
-            adapted_from: Some(AdaptedFrom::VisualNovel),
+            source_material: Some(SourceMaterial::VisualNovel),
         }
     );
 }
@@ -283,10 +322,11 @@ async fn classification_distinguishes_homonyms_original_albums_parts_and_cycles(
     assert_eq!(
         mapped.details,
         ExternalOfferedDetails::Comics {
-            scenarist: Some("Writer".to_owned()),
+            format: Some(crate::catalog::ComicsFormat::StandaloneAlbum),
+            writers: vec!["Writer".to_owned()],
             volume_count: None,
-            illustrator: None,
-            colorist: None,
+            illustrators: Vec::new(),
+            colorists: Vec::new(),
             publisher: None,
         }
     );

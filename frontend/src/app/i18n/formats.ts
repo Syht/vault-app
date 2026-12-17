@@ -1,6 +1,25 @@
+import type { PartialDate } from '../native/generated/contracts';
 import type { Language } from './i18n';
 
-export function formatCalendarDate(value: string, language: Language): string {
+export function partialDateIso(value: PartialDate): string {
+  const year = String(value.year).padStart(4, '0');
+  if (value.precision === 'year') return year;
+  const month = String(value.month).padStart(2, '0');
+  if (value.precision === 'month') return `${year}-${month}`;
+  return `${year}-${month}-${String(value.day).padStart(2, '0')}`;
+}
+
+export function parsePartialDate(value: string): PartialDate | null {
+  const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(value);
+  if (!match) return null;
+  const [, year, month, day] = match;
+  if (day) return { precision: 'day', year: Number(year), month: Number(month), day: Number(day) };
+  if (month) return { precision: 'month', year: Number(year), month: Number(month) };
+  return { precision: 'year', year: Number(year) };
+}
+
+export function formatCalendarDate(value: string | PartialDate, language: Language): string {
+  if (typeof value !== 'string') value = partialDateIso(value);
   const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(value);
   if (!match) return value;
 

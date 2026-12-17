@@ -1,16 +1,20 @@
 //! Shared catalog models and persistence.
 
+mod date;
+pub mod identity;
 pub(crate) mod store;
 #[cfg(test)]
 mod tests;
 mod titles;
 mod tracking;
-mod validation;
+pub(crate) mod validation;
+pub mod warnings;
 
 use serde::{Deserialize, Serialize};
 
 use crate::covers::CoverRef;
 use crate::profiles::ProfileError;
+pub use date::PartialDate;
 pub use tracking::{Tracking, TrackingChange, TrackingProgress};
 pub(crate) use validation::is_date;
 
@@ -30,9 +34,10 @@ macro_rules! catalog_enum {
 
 catalog_enum!(MediaType { Book => "BOOK", Film => "FILM", Series => "SERIES", Anime => "ANIME", Manga => "MANGA", Comics => "COMICS" });
 catalog_enum!(ReleaseState { Upcoming => "UPCOMING", Ongoing => "ONGOING", Hiatus => "HIATUS", Complete => "COMPLETE", Canceled => "CANCELED" });
-catalog_enum!(EpisodeFormat { VariableLength => "VARIABLE_LENGTH", FiveMin => "FIVE_MIN", TenMin => "TEN_MIN", TwentyMin => "TWENTY_MIN", ThirtyMin => "THIRTY_MIN", FortyMin => "FORTY_MIN", FiftyMin => "FIFTY_MIN" });
-catalog_enum!(AdaptedFrom { Manga => "MANGA", LightNovel => "LIGHT_NOVEL", VisualNovel => "VISUAL_NOVEL", VideoGame => "VIDEO_GAME", Webtoon => "WEBTOON", AnimeOriginal => "ANIME_ORIGINAL", Drama => "DRAMA" });
-catalog_enum!(Demographic { Shonen => "SHONEN", Seinen => "SEINEN", Shojo => "SHOJO", Josei => "JOSEI" });
+catalog_enum!(MangaFormat { OneShot => "ONE_SHOT", Series => "SERIES" });
+catalog_enum!(ComicsFormat { StandaloneAlbum => "STANDALONE_ALBUM", Series => "SERIES" });
+catalog_enum!(SourceMaterial { Original => "ORIGINAL", Manga => "MANGA", LightNovel => "LIGHT_NOVEL", NovelOrShortStory => "NOVEL_OR_SHORT_STORY", VisualNovel => "VISUAL_NOVEL", VideoGame => "VIDEO_GAME", Webtoon => "WEBTOON", Comics => "COMICS", Film => "FILM", TvSeries => "TV_SERIES", OtherSource => "OTHER_SOURCE" });
+catalog_enum!(Demographic { Shonen => "SHONEN", Seinen => "SEINEN", Shojo => "SHOJO", Josei => "JOSEI", Kodomo => "KODOMO" });
 catalog_enum!(ConsumptionStatus { ToConsume => "TO_CONSUME", InProgress => "IN_PROGRESS", Finished => "FINISHED", Dropped => "DROPPED" });
 
 pub(crate) const GENRES: &[&str] = &[
@@ -66,7 +71,16 @@ pub(crate) const GENRES: &[&str] = &[
     "CYBERPUNK",
     "POST-APOCALYPTIC",
     "STEAMPUNK",
+    "NON-FICTION",
+    "DYSTOPIAN",
 ];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum EpisodeDuration {
+    Minutes { minutes: i32 },
+    Variable,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
@@ -76,42 +90,54 @@ pub(crate) const GENRES: &[&str] = &[
 )]
 pub enum MediaDetails {
     Book {
-        author: Option<String>,
+        #[serde(default)]
+        authors: Vec<String>,
         edition: Option<String>,
         page_count: Option<i32>,
+        series: Option<String>,
     },
     Film {
-        director: Option<String>,
+        #[serde(default)]
+        directors: Vec<String>,
         duration: Option<i32>,
-        box_office: Option<String>,
-        budget: Option<String>,
         saga: Option<String>,
     },
     Series {
         seasons_count: Option<i32>,
         episodes_count: Option<i32>,
-        showrunner: Option<String>,
-        network: Option<String>,
-        episode_format: Option<EpisodeFormat>,
+        #[serde(default)]
+        creators: Vec<String>,
+        episode_duration: Option<EpisodeDuration>,
     },
     Anime {
-        studio: Option<String>,
+        #[serde(default)]
+        studios: Vec<String>,
+        seasons_count: Option<i32>,
         episodes_count: Option<i32>,
-        adapted_from: Option<AdaptedFrom>,
+        episode_duration: Option<EpisodeDuration>,
+        source_material: Option<SourceMaterial>,
     },
     Manga {
-        mangaka: Option<String>,
-        illustrator: Option<String>,
+        format: MangaFormat,
+        #[serde(default)]
+        authors: Vec<String>,
+        #[serde(default)]
+        illustrators: Vec<String>,
         chapters_count: Option<i32>,
         volume_count: Option<i32>,
         demographic: Option<Demographic>,
     },
     Comics {
-        scenarist: Option<String>,
+        format: ComicsFormat,
+        #[serde(default)]
+        writers: Vec<String>,
         volume_count: Option<i32>,
-        illustrator: Option<String>,
-        colorist: Option<String>,
+        #[serde(default)]
+        illustrators: Vec<String>,
+        #[serde(default)]
+        colorists: Vec<String>,
         publisher: Option<String>,
+        cycle: Option<String>,
     },
 }
 
@@ -126,16 +152,61 @@ impl MediaDetails {
             Self::Comics { .. } => MediaType::Comics,
         }
     }
+
+    pub(crate) fn is_serialized(&self) -> bool {
+        matches!(
+            self,
+            Self::Series { .. }
+                | Self::Anime { .. }
+                | Self::Manga {
+                    format: MangaFormat::Series,
+                    ..
+                }
+                | Self::Comics {
+                    format: ComicsFormat::Series,
+                    ..
+                }
+        )
+    }
+
+    fn contributor_lists(&mut self) -> Vec<(&'static str, &mut Vec<String>)> {
+        match self {
+            Self::Book { authors, .. } => vec![("authors", authors)],
+            Self::Film { directors, .. } => vec![("directors", directors)],
+            Self::Series { creators, .. } => vec![("creators", creators)],
+            Self::Anime { studios, .. } => vec![("studios", studios)],
+            Self::Manga {
+                authors,
+                illustrators,
+                ..
+            } => {
+                vec![("authors", authors), ("illustrators", illustrators)]
+            }
+            Self::Comics {
+                writers,
+                illustrators,
+                colorists,
+                ..
+            } => {
+                vec![
+                    ("writers", writers),
+                    ("illustrators", illustrators),
+                    ("colorists", colorists),
+                ]
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MediaInput {
     pub title: String,
+    pub original_title: Option<String>,
     pub description: Option<String>,
-    pub release_date: Option<String>,
-    pub end_date: Option<String>,
-    pub release_state: ReleaseState,
+    pub release_date: Option<PartialDate>,
+    pub end_date: Option<PartialDate>,
+    pub release_state: Option<ReleaseState>,
     #[serde(default)]
     pub genres: Vec<String>,
     pub details: MediaDetails,
@@ -160,6 +231,8 @@ pub struct CatalogQuery {
     pub title: Option<String>,
     pub media_type: Option<MediaType>,
     pub release_state: Option<ReleaseState>,
+    #[serde(default)]
+    pub missing_release_state: bool,
     pub genre: Option<String>,
     pub page: u32,
     pub size: u32,
@@ -209,6 +282,7 @@ impl From<LibraryQuery> for CatalogQuery {
             title: query.title,
             media_type: query.media_type,
             release_state: None,
+            missing_release_state: false,
             genre: None,
             page: query.page,
             size: query.size,
@@ -237,7 +311,8 @@ pub enum CatalogError {
     InvalidField(&'static str),
     MissingMedia,
     MissingLibraryEntry,
-    DuplicateMedia,
+    ReviewRequired,
+    ReviewExpired,
     ImmutableType,
     MediaReferenced,
     CoverChanged,

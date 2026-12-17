@@ -5,7 +5,6 @@ use super::{CatalogError, ConsumptionStatus, MediaType};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TrackingProgress {
-    Page { page: i32 },
     Volume { volume: i32 },
     Chapter { chapter: i32 },
     Episode { season: i32, episode: i32 },
@@ -14,7 +13,6 @@ pub enum TrackingProgress {
 impl TrackingProgress {
     pub(super) fn validate(self, media_type: MediaType) -> Result<(), CatalogError> {
         let valid = match (self, media_type) {
-            (Self::Page { page }, MediaType::Book) => page > 0,
             (Self::Volume { volume }, MediaType::Comics) => volume > 0,
             (Self::Chapter { chapter }, MediaType::Manga) => chapter > 0,
             (Self::Episode { season, episode }, MediaType::Anime | MediaType::Series) => {

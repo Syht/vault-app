@@ -17,6 +17,7 @@ use std::{
 use rusqlite::TransactionBehavior;
 use tokio::sync::oneshot;
 
+use crate::catalog::identity::{self, IdentityAction, IdentityDecision, IdentityReview, Reviews};
 use crate::catalog::{
     CatalogError, CatalogPage, CatalogQuery, DashboardSummary, LibraryAddResult, LibraryQuery,
     Media, MediaInput, TrackingChange,
@@ -31,6 +32,11 @@ use store::{Mutation, Store};
 
 // Keep short bursts useful while bounding wait time and memory under contention.
 const QUEUE_CAPACITY: usize = 16;
+
+pub enum IdentityCover {
+    Catalog(CoverChange),
+    Library(CoverScope, PreparedCover),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProfileError {
@@ -127,6 +133,21 @@ enum Job {
         Option<Option<ProfileContext>>,
         CatalogReply<Media>,
     ),
+    ReviewIdentity(
+        IdentityAction,
+        Box<MediaInput>,
+        Option<ProfileContext>,
+        CatalogReply<IdentityReview>,
+    ),
+    ConfirmIdentity(
+        IdentityAction,
+        Box<MediaInput>,
+        Option<ProfileContext>,
+        String,
+        IdentityDecision,
+        Option<IdentityCover>,
+        CatalogReply<Media>,
+    ),
     DeleteMedia(String, CatalogReply<()>),
     ListGenres(CatalogReply<Vec<String>>),
     Dashboard(ProfileContext, u32, CatalogReply<DashboardSummary>),
@@ -154,7 +175,7 @@ type CatalogReply<T> = oneshot::Sender<Result<T, CatalogError>>;
 type ExternalReply<T> = oneshot::Sender<Result<T, ExternalError>>;
 
 impl Job {
-    fn execute(self, store: &mut Store) {
+    fn execute(self, store: &mut Store, reviews: &mut Reviews) {
         use crate::catalog::store as catalog;
         match self {
             Self::Profile { request, reply } => {
@@ -203,23 +224,150 @@ impl Job {
                     },
                 );
                 if let Some(lease) = lease {
-                    if matches!(result, Ok(ExternalConfirmationResult::Saved { .. })) {
-                        lease.consume();
-                    } else {
-                        drop(lease);
+                    match &result {
+                        Ok(ExternalConfirmationResult::Saved { .. }) => lease.consume(),
+                        Ok(ExternalConfirmationResult::Reconfirm { preview, .. }) => {
+                            lease.renew(preview.revision.clone());
+                        }
+                        Err(_) => drop(lease),
                     }
                 }
                 let _ = reply.send(result);
             }
             Self::SaveMedia(id, input, cover, expected, reply) => {
                 let validate_context = store.cover_context_validator(expected);
-                let _ = reply.send(catalog::save_with_cover(
-                    &mut store.connection,
-                    id.as_deref(),
-                    *input,
-                    cover,
-                    validate_context,
-                ));
+                let result = (|| {
+                    let transaction = store
+                        .connection
+                        .transaction_with_behavior(TransactionBehavior::Immediate)?;
+                    validate_context(&transaction)?;
+                    let action = id.clone().map_or(IdentityAction::CreateCatalog, |id| {
+                        IdentityAction::Edit { id }
+                    });
+                    if identity::facts(&transaction, &action, &input, None)?.required() {
+                        return Err(CatalogError::ReviewRequired);
+                    }
+                    let media = catalog::save_catalog_in_transaction(
+                        &transaction,
+                        id.as_deref(),
+                        *input,
+                        cover,
+                    )?;
+                    transaction.commit()?;
+                    Ok(media)
+                })();
+                let _ = reply.send(result);
+            }
+            Self::ReviewIdentity(action, input, expected, reply) => {
+                let result = store.with_profile_context(
+                    Some(expected.as_ref()),
+                    TransactionBehavior::Deferred,
+                    |transaction, profile| {
+                        if matches!(action, IdentityAction::CreateLibrary) && profile.is_none() {
+                            return Err(ProfileError::StaleContext.into());
+                        }
+                        let facts = identity::facts(transaction, &action, &input, profile)?;
+                        reviews.issue(&action, &input, expected.as_ref(), facts)
+                    },
+                );
+                let _ = reply.send(result);
+            }
+            Self::ConfirmIdentity(action, input, expected, token, decision, cover, reply) => {
+                let result = store.with_profile_context(
+                    Some(expected.as_ref()),
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| {
+                        let facts = identity::facts(transaction, &action, &input, profile)?;
+                        reviews.verify(
+                            &token,
+                            &action,
+                            &input,
+                            expected.as_ref(),
+                            &facts,
+                            &decision,
+                        )?;
+                        match (action, decision, cover) {
+                            (
+                                IdentityAction::CreateCatalog,
+                                IdentityDecision::Reuse { id },
+                                None,
+                            ) => catalog::read_media(transaction, catalog::media_id(&id)?),
+                            (
+                                IdentityAction::CreateLibrary,
+                                IdentityDecision::Reuse { id },
+                                None,
+                            ) => {
+                                let profile = profile.ok_or(ProfileError::StaleContext)?;
+                                Ok(catalog::add_to_library(transaction, profile, &id)?.media)
+                            }
+                            (
+                                IdentityAction::CreateCatalog,
+                                IdentityDecision::SaveDistinct,
+                                cover,
+                            ) => {
+                                let change = match cover {
+                                    None => CoverChange::Keep,
+                                    Some(IdentityCover::Catalog(
+                                        change @ CoverChange::Replace(_),
+                                    )) => change,
+                                    _ => return Err(CatalogError::InvalidField("cover")),
+                                };
+                                catalog::save_catalog_in_transaction(
+                                    transaction,
+                                    None,
+                                    *input,
+                                    change,
+                                )
+                            }
+                            (
+                                IdentityAction::Edit { id },
+                                IdentityDecision::SaveDistinct,
+                                cover,
+                            ) => {
+                                let change = match cover {
+                                    None => CoverChange::Keep,
+                                    Some(IdentityCover::Catalog(change)) => change,
+                                    _ => return Err(CatalogError::InvalidField("cover")),
+                                };
+                                catalog::save_catalog_in_transaction(
+                                    transaction,
+                                    Some(&id),
+                                    *input,
+                                    change,
+                                )
+                            }
+                            (
+                                IdentityAction::CreateLibrary,
+                                IdentityDecision::SaveDistinct,
+                                cover,
+                            ) => {
+                                let profile = profile.ok_or(ProfileError::StaleContext)?;
+                                let cover = match cover {
+                                    None => None,
+                                    Some(IdentityCover::Library(scope, image)) => {
+                                        Some((scope, image))
+                                    }
+                                    _ => return Err(CatalogError::InvalidField("cover")),
+                                };
+                                Ok(catalog::create_and_add_to_library(
+                                    transaction,
+                                    profile,
+                                    *input,
+                                    cover,
+                                )?
+                                .media)
+                            }
+                            (_, IdentityDecision::Reuse { .. }, Some(_)) => {
+                                Err(CatalogError::InvalidField("cover"))
+                            }
+                            _ => Err(CatalogError::InvalidField("decision")),
+                        }
+                    },
+                );
+                if result.is_ok() {
+                    reviews.consume(&token);
+                }
+                let _ = reply.send(result);
             }
             Self::DeleteMedia(id, reply) => {
                 let _ = reply.send(catalog::delete(&mut store.connection, &id));
@@ -253,6 +401,16 @@ impl Job {
                     &expected,
                     TransactionBehavior::Immediate,
                     |transaction, profile| {
+                        if identity::facts(
+                            transaction,
+                            &IdentityAction::CreateLibrary,
+                            &input,
+                            Some(profile),
+                        )?
+                        .required()
+                        {
+                            return Err(CatalogError::ReviewRequired);
+                        }
                         catalog::create_and_add_to_library(transaction, profile, *input, cover)
                     },
                 ));
@@ -326,8 +484,9 @@ impl Profiles {
                     }
                 };
                 if ready.send(Ok(())).is_ok() {
+                    let mut reviews = Reviews::default();
                     for job in jobs {
-                        job.execute(&mut store);
+                        job.execute(&mut store, &mut reviews);
                     }
                 }
                 store.close()
@@ -441,6 +600,7 @@ impl Profiles {
     }
 
     pub async fn create_media(&self, input: MediaInput) -> Result<Media, CatalogError> {
+        identity::check_input_size(&input)?;
         self.catalog_request(|reply| {
             Job::SaveMedia(None, Box::new(input), CoverChange::Keep, None, reply)
         })
@@ -448,6 +608,7 @@ impl Profiles {
     }
 
     pub async fn update_media(&self, id: String, input: MediaInput) -> Result<Media, CatalogError> {
+        identity::check_input_size(&input)?;
         self.catalog_request(|reply| {
             Job::SaveMedia(Some(id), Box::new(input), CoverChange::Keep, None, reply)
         })
@@ -461,8 +622,44 @@ impl Profiles {
         cover: CoverChange,
         expected: Option<ProfileContext>,
     ) -> Result<Media, CatalogError> {
+        identity::check_input_size(&input)?;
         self.catalog_request(|reply| {
             Job::SaveMedia(id, Box::new(input), cover, Some(expected), reply)
+        })
+        .await
+    }
+
+    pub async fn review_identity(
+        &self,
+        action: IdentityAction,
+        input: MediaInput,
+        expected: Option<ProfileContext>,
+    ) -> Result<IdentityReview, CatalogError> {
+        identity::check_input_size(&input)?;
+        self.catalog_request(|reply| Job::ReviewIdentity(action, Box::new(input), expected, reply))
+            .await
+    }
+
+    pub async fn confirm_identity(
+        &self,
+        action: IdentityAction,
+        input: MediaInput,
+        expected: Option<ProfileContext>,
+        token: String,
+        decision: IdentityDecision,
+        cover: Option<IdentityCover>,
+    ) -> Result<Media, CatalogError> {
+        identity::check_input_size(&input)?;
+        self.catalog_request(|reply| {
+            Job::ConfirmIdentity(
+                action,
+                Box::new(input),
+                expected,
+                token,
+                decision,
+                cover,
+                reply,
+            )
         })
         .await
     }
@@ -517,6 +714,7 @@ impl Profiles {
         expected: ProfileContext,
         cover: Option<(CoverScope, PreparedCover)>,
     ) -> Result<LibraryAddResult, CatalogError> {
+        identity::check_input_size(&input)?;
         self.catalog_request(|reply| {
             Job::CreateAndAddToLibrary(Box::new(input), expected, cover, reply)
         })

@@ -2,7 +2,7 @@
 
 This document describes the delivered Lot 6 baseline. See the [Lot 7 specification](lot7-functional-specification.md) for planned behavior and the [roadmap](roadmap.md) for delivery.
 
-Vault uses Angular for presentation, Tauri 2 for the native boundary, Rust for application logic, and SQLite v7 for local data. The [functional reference](functional-overview.md) defines user-visible guarantees. The [provider reference](external-providers.md) covers external search and imports.
+Vault uses Angular for presentation, Tauri 2 for the native boundary, Rust for application logic, and SQLite for local data. The baseline below describes Lot 6 and the accepted settings increments. The L7.4 section records the v8 catalog model. The [functional reference](functional-overview.md) defines user-visible guarantees. The [provider reference](external-providers.md) covers external search and imports.
 
 ## Boundaries and execution
 
@@ -56,3 +56,13 @@ Settings is a full-page shell workspace with a category navigation and content a
 Settings keeps the current route mounted and restores focus and scroll when it closes. The WebView keeps installation-wide appearance preferences in `vault.theme` and `vault.palette`. A missing or invalid mode follows the system and an unknown palette falls back to Indigo. Startup restores the CSS attributes before Angular renders. CSS follows the system scheme in the absence of an explicit mode, and the theme service observes live changes for the quick toggle. Palette overrides share the existing component tokens, with separate semantic status, rating and danger colors.
 
 The creation and edit routes use the same discard confirmation and compare the current title form against its baseline. The router restores history position when Back is declined. Successful persistence clears the dirty state before navigation. The confirmation never persists drafts or changes the rules for profile context and verified external imports.
+
+## Lot 7.4 catalog model
+
+L7.4 uses the existing SQLite owner and the initial STRICT schema at version 8. An incompatible version or schema fingerprint is refused without modifying the database. The shared media record stores scalar metadata and exact partial-date precision. The series column holds the literary series for a book or the cycle for a standalone comic album. Ordered contributors are stored per title and role with no shared people registry. Each role accepts at most 100 contributors with names of at most 255 Unicode scalars.
+
+Title lookup compares both normalized title keys without an identity uniqueness constraint. Equal partial dates describe equal metadata and do not establish identity. Reuse and distinct creation are explicit decisions. Ephemeral review tokens bind the draft, action, applicable profile context and exhaustive candidate state. Writes re-evaluate that state inside the transaction. A material identity change with candidates requires review. Unrelated edits do not. Bound serialized write drafts to 512 KiB and candidate projections to 1 MiB. Report overflow rather than silently truncating candidates. Candidate-specific pagination is deferred until a demonstrated need.
+
+Progress is dormant when a manga or comic changes to an autonomous format and reappears when the series format returns. Reuse preserves catalog and personal data. One known season implies season 1 in presentation unless stored progress is higher. Unknown and variable duration remain distinct. Ratings use exact half-points and an arithmetic HALF_UP mean rounded to two decimals. Provider facts retain their verified scope, provenance and precision. Unknown formats and statuses remain unknown.
+
+L7.4 adapts Angular to the target contracts. Manual writes that require review and external previews with unlinked candidates show that confirmation is unavailable. A missing required comics or manga format blocks import, and manual comics creation awaits the format selector. The native confirmation command accepts an optional prepared cover for a distinct creation or a shared cover replacement or removal for an edit. Rust commits the work, library association when applicable, and cover together. The native lease is consumed after success and remains available after rollback if still valid. Reuse preserves covers. L7.5 connects the decision UI and field warnings to these contracts. Both milestones share one branch and one integration PR.

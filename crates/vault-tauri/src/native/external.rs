@@ -138,6 +138,7 @@ pub(super) async fn confirm_external(
         input: convert(request.input)?,
         destination: request.destination.clone().into(),
         expected_media_id: request.expected_media_id,
+        decision: convert(request.decision)?,
         cover_context: None,
     };
     let (cover, lease, cover_context) = if let Some(cover) = request.cover {

@@ -427,7 +427,7 @@ try {
         await page.locator('.catalog-detail').waitFor();
         await check();
         await page.locator('.catalog-detail .dialog-actions a').click();
-        await page.locator('#field-director').waitFor();
+        await page.locator('#field-directors').waitFor();
         await check();
         if (width === 1920)
           await page.screenshot({
@@ -535,7 +535,7 @@ try {
               await assertDisplay('.detail-hero', 'grid');
               await shot('detail', true);
               await page.locator('.catalog-detail .dialog-actions a').click();
-              await page.locator('#field-director').waitFor();
+              await page.locator('#field-directors').waitFor();
               await assertDisplay('.catalog-form form', 'grid');
               await shot('form', true);
               if (mode === 'mobile' && theme === 'light') {
