@@ -5,5 +5,5 @@ model_reasoning_effort = "low"
 [agents]
 enabled = true
 
-# Bound concurrent agent work to reduce overlapping edits.
+# Maximum, not a target. Select specialists, models, and effort as specified in AGENTS.md.
 max_concurrent_threads_per_session = 2

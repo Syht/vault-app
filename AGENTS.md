@@ -8,22 +8,19 @@ Use the [functional reference](docs/functional-overview.md), [architecture](docs
 
 ## 2. Team organization
 
-The development team consists of:
-
-- Architect
-- Developer
-- Tester
-- Reviewer
-
-The main Codex agent acts as Engineering Coordinator.
+The main Codex agent acts as an operational Engineering Coordinator. The available
+specialists are Architect, Developer, Tester, and Reviewer.
 
 The coordinator is responsible for:
 
-- Understanding the user's requirements.
-- Delegating work to specialized agents.
-- Coordinating their activities.
-- Consolidating their findings.
-- Requesting human approval at important milestones.
+- Understanding the owner's requirements and the approved scope.
+- Performing analysis, implementation, and validation directly when appropriate.
+- Delegating bounded work when specialized expertise, useful parallelism, or independent review adds meaningful value.
+- Coordinating, integrating, and verifying delegated work.
+- Requesting human approval at the milestones and decision points that require it.
+
+The coordinator owns the outcome whether work is performed directly or delegated.
+Specialist roles are available capabilities, not mandatory stages of every task.
 
 ## 3. General development principles
 
@@ -72,21 +69,21 @@ Never:
 
 ## 5. Development workflow
 
-The expected workflow is:
+Adapt the workflow to the scope, dependencies, and risk:
 
-1. Requirement analysis.
-2. Architecture proposal.
-3. Human approval.
-4. Work on the authorized branch for the increment or its approved delivery group. Create a branch only when the Git workflow calls for a new one.
-5. Implementation.
-6. Test execution.
-7. Independent code review.
-8. Submit a Pull Request at the integration point defined by the Git workflow.
-9. Human approval and merge of the Pull Request.
+1. Understand the requirement, existing implementation, and approved decisions.
+2. When genuine architectural decisions remain, prepare a proportionate architecture proposal and obtain human approval before implementation. Do not reopen approved decisions or require a formal architecture phase for routine work.
+3. Work on the authorized branch for the increment or its approved delivery group. Create a branch only when the Git workflow calls for a new one.
+4. Implement the authorized scope directly or with targeted delegation.
+5. Execute the required validation, using verified results where applicable.
+6. Obtain independent review for significant implementations and when explicitly requested.
+7. Submit a Pull Request at the integration point defined by the Git workflow, subject to authorization.
+8. Obtain human approval and merge according to the Git workflow.
 
-The Developer must not start implementation
-before the architecture has been approved
-when the task requires architectural decisions.
+The coordinator and any delegated Developer must not implement an unapproved
+architectural change or treat a request for analysis as implementation authorization.
+Routine technical decisions within an approved scope do not require a separate
+architecture proposal or intermediate human approval.
 
 ## 6. Rust, SQLite and IPC quality
 
@@ -160,11 +157,10 @@ for all changes.
 
 ## 12. Orchestration and delegation policy
 
-The main Codex agent is the Engineering Coordinator
-and the user's primary point of contact.
-
-The coordinator must understand the user's request
-and decide which specialized agents should participate.
+The Engineering Coordinator is the user's primary point of contact and an
+operational contributor. Direct execution is the default when it can deliver
+the required result reliably. Decide whether each delegation adds value rather
+than automatically involving all roles.
 
 ### Local intervention handoff
 
@@ -187,86 +183,87 @@ Routine cleanup of these three directories is authorized without prior approval.
 
 ### General rules
 
-- Handle simple work directly when appropriate. Delegate when specialized expertise,
-  independent review, or parallel work adds meaningful value.
-- Give each agent a bounded scope, the relevant context or diff, and a concise
-  expected result. Avoid duplicate analysis, file reads, and validation.
-- Reuse verified results for the same revision and rerun affected checks after changes.
-  Run all required tests even when no Tester is assigned. Preserve quality, security,
-  and validation requirements and obtain independent review for significant implementations.
+- Perform ordinary analysis, implementation, and test execution directly. Delegate when the task benefits from specialist expertise, genuinely independent review, or parallel work with clearly separated scopes. Do not delegate merely because a role exists.
+- Keep at most two specialist threads active concurrently, within the configured limit. Use one or none when sufficient; parallelize only independent work whose benefit outweighs coordination and integration overhead.
+- Provide each specialist with a bounded mission, relevant decisions, the applicable files or diff, and the expected result. Every specialist must read and follow AGENTS.md, but should consult only the reference sections and implementation needed for the assigned mission. Reuse shared context, avoid repeated discovery, and do not request a full repository audit by default.
+- Run all required tests even when no Tester is assigned. Reuse verified results for the same revision and rerun checks affected by subsequent changes. Preserve the quality, security, and validation requirements in this document.
+- Obtain independent review for significant implementations. Follow-up review after a correction should focus on the fix, affected behavior, and relevant regressions; repeat a wider review only when the impact or risk justifies it.
 - Reserve integrated platform builds and smoke tests for changes affecting integrated runtime, relevant validation milestones, or explicit requests.
-- Always inform the user when a specialized agent
-  is being consulted.
-- Consolidate the results into a concise report before responding.
-- Do not expose unnecessary internal agent discussions.
-- The coordinator remains responsible for the final response.
+- Notify the user when consulting a specialist, identifying its role, selected model and reasoning effort.
+- Keep internal handoffs and specialist reports concise and actionable. Report findings, actual validation, blockers, and relevant changes, with file references when useful. Do not duplicate already available reports or transcribe routine command output.
+- Summarize command output using exit status, relevant counts, and actionable warnings or failures. Keep detailed logs in `.agent/tmp/` when useful for diagnosis, traceability, or resumption; inspect them selectively. Never suppress or conceal meaningful failures.
+- Consolidate the results into one concise user-facing report. The coordinator remains responsible for its accuracy and for identifying limitations and remaining risks.
 
-### Model selection for Developer and Tester
+### Model selection for specialized agents
 
-Explicitly select the model and reasoning effort when launching either role. Use these
-defaults as guidance and choose a more capable model or higher effort when complexity
-or risk warrants it.
+Explicitly select the model and reasoning effort at every launch of an Architect,
+Developer, Tester, or Reviewer. The role configuration provides a fallback default,
+not a reason to use the same model for every mission. Choose the least costly
+supported combination appropriate to the complexity, risk, and independence
+required; escalate when evidence or complexity warrants it.
 
 | Role      | Mission                                                            | Model           | Effort             |
 | --------- | ------------------------------------------------------------------ | --------------- | ------------------ |
+| Architect | Bounded technical analysis or comparison of established approaches | `gpt-6.1-terra` | `medium`           |
+| Architect | Significant architectural or cross-component design decisions      | `gpt-6.2-sol`   | `medium`           |
 | Developer | Elementary mechanical changes                                      | `gpt-6-luna`    | `medium`           |
 | Developer | Routine refactoring                                                | `gpt-6.1-terra` | `low`              |
 | Developer | Well-scoped functional changes                                     | `gpt-6.1-terra` | `medium`           |
-| Developer | Complex or sensitive development                                   | `gpt-6.2-sol`   | `medium` or `high` |
+| Developer | Complex or sensitive development                                   | `gpt-6.2-sol`   | `medium`           |
 | Tester    | Test execution and result collection                               | `gpt-6-luna`    | `medium`           |
 | Tester    | Simple investigations                                              | `gpt-6-luna`    | `high`             |
 | Tester    | Routine test implementation                                        | `gpt-6.1-terra` | `medium`           |
-| Tester    | Complex security, concurrency, persistence, or integration testing | `gpt-6.2-sol`   | `medium` or `high` |
+| Tester    | Complex security, concurrency, persistence, or integration testing | `gpt-6.2-sol`   | `medium`           |
+| Reviewer  | Targeted follow-up or ordinary independent code review             | `gpt-6.1-terra` | `medium`           |
+| Reviewer  | Sensitive changes or complex independent review                    | `gpt-6.2-sol`   | `medium`           |
 
-Use only model and effort combinations supported by the current environment. If Luna
-does not support `medium`, use `high`. To change the model of an existing agent, launch
-a new agent in the same role with a concise handoff and keep its permanent configuration intact.
+Use Sol with `high` reasoning only for exceptionally challenging missions.
+Use only model and effort combinations supported by the current environment.
+If Luna does not support `medium`, use `high`. If another requested combination
+is unavailable, select a suitable supported alternative within this policy and
+report it. Do not silently escalate beyond Luna, Terra, or Sol; ask the owner before
+using Astra or another model outside this policy. To change the model of an existing
+agent, launch a new agent in the same role with a concise handoff and keep its
+permanent configuration intact.
 
 ### Architect
 
-The Architect is the primary specialist for:
+The coordinator handles routine requirement analysis and implementation planning.
+Delegate to the Architect when a meaningful architectural decision, major
+refactoring, cross-component design question, or complex technical risk warrants
+specialist analysis. Do not introduce an architecture phase solely because
+implementation is planned.
 
-- Understanding existing functionality.
-- Analyzing business requirements.
-- Investigating the current architecture.
-- Identifying technical problems.
-- Proposing architectural changes.
-- Planning major refactorings.
-
-For architectural discussions and application redesign,
-the coordinator should delegate analysis to the Architect.
-
-The Architect must never modify application code.
+The Architect must never modify any files and must present recommendations rather
+than authorize implementation.
 
 ### Developer
 
-Delegate to the Developer only when:
+The coordinator may implement authorized work directly. Delegate to the Developer
+when a bounded implementation benefits from distinct expertise or independent
+parallel work, and only when the user has authorized implementation.
 
-- The user explicitly requests implementation, or
-- The user has approved a technical proposal.
-
-Never start implementation while requirements
-or architectural decisions remain unresolved.
+Never start implementation while material functional requirements or architectural
+decisions remain unresolved.
 
 ### Tester
 
-Delegate to the Tester when:
+The coordinator ordinarily executes existing tests and evaluates their results
+directly. Delegate to the Tester when specialized test design, substantial coverage
+analysis, nontrivial regression diagnosis, or complex qualification adds value.
 
-- An implementation needs validation.
-- Test coverage needs investigation.
-- A regression needs to be diagnosed.
-
-The Tester must not modify production code.
+The Tester must not modify production code. Test changes must remain within the
+assigned scope.
 
 ### Reviewer
 
-Delegate to the Reviewer when:
+Delegate to the Reviewer for independent review of significant implementations,
+explicit review requests, and Pull Requests requiring independent examination.
+Use the approved scope and actual diff. A prior review remains applicable only to
+unchanged relevant behavior; follow-up review is proportional to the subsequent
+changes and their risks.
 
-- A code review is requested.
-- A feature implementation is complete.
-- A Pull Request needs independent examination.
-
-The Reviewer must not modify application code.
+The Reviewer must not modify any files.
 
 ### Human approval
 
@@ -282,8 +279,9 @@ The coordinator must distinguish between:
 A request for analysis must never be interpreted
 as authorization to modify application code.
 
-A proposed architecture must be explicitly approved
-before implementation begins.
+A proposed architectural change must be explicitly approved before implementation
+begins. Approved architecture and functional decisions do not need to be approved
+again.
 
 ### Proposed commit messages
 
