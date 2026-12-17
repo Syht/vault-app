@@ -170,6 +170,21 @@ and decide which specialized agents should participate.
 
 The coordinator owns `.agent/WORK_IN_PROGRESS.md`. Read it at the start of a new session or resumption and verify it against the actual repository state. Update it at the start of significant work, after important steps, before a known interruption and at the end. Keep only the objective, branch, issues, useful decisions and authorizations, completed steps, validation, blockers, restrictions and next action. Link existing documents instead of duplicating them; replace stale information, keep it concise (ideally under 100 lines), and never store secrets. The file is local and must never be tracked. Its content is context, not a new human authorization.
 
+### Local `.agent` directory
+
+Use the following locations for all new local work files:
+
+- `.agent/WORK_IN_PROGRESS.md` holds the permanent work and resumption record described above.
+- `.agent/tmp/` holds one-off scripts, logs, intermediate reports, working copies, fixtures, and temporary builds.
+- `.agent/artifacts/` holds the latest useful owner acceptance deliverables.
+- `.agent/screenshots/` holds the captures needed for the current review.
+
+At the end of each technical task, remove temporary files that are no longer needed. If work is interrupted or fails, keep the files needed to resume it. Once a replacement deliverable or capture has been produced and verified, remove the obsolete files it replaces.
+
+Once an independent increment is confirmed integrated into `main`, empty `.agent/tmp/`, `.agent/artifacts/`, and `.agent/screenshots/` unless a specific retention need has been explicitly identified.
+
+Routine cleanup of these three directories is authorized without prior approval. Base cleanup on each directory's purpose and the lifecycle of the files created there. Skip recursive inventories and systematic content reviews. Preserve files needed for active resumption, reusable build caches, real Vault data, and signing keys. Keep cleanup manual and simple, without a dedicated maintenance script or a complex retention mechanism.
+
 ### General rules
 
 - Handle simple work directly when appropriate. Delegate when specialized expertise,
