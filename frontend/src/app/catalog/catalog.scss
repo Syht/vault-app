@@ -216,18 +216,18 @@
   padding: 0.12rem 0.5rem;
   border-radius: 1rem;
   color: var(--text);
-  background: color-mix(in srgb, var(--status-tone, var(--accent)) 17%, var(--surface));
+  background: color-mix(in srgb, var(--status-tone, var(--status-neutral)) 17%, var(--surface));
   font-size: 0.76rem;
   font-weight: 650;
 }
 .status-pill[data-status='COMPLETE'] {
-  --status-tone: #62af92;
+  --status-tone: var(--status-finished);
 }
 .status-pill[data-status='HIATUS'] {
-  --status-tone: #c4a164;
+  --status-tone: var(--status-paused);
 }
 .status-pill[data-status='CANCELED'] {
-  --status-tone: #c77988;
+  --status-tone: var(--status-dropped);
 }
 .catalog-results:not(.grid):has(li) {
   border: 1px solid var(--border);

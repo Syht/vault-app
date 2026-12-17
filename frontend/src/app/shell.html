@@ -77,16 +77,6 @@
           ><img src="vault-logo.svg" alt="" /><span>Vault</span></a
         >
         <ng-container [ngTemplateOutlet]="themeControl" />
-        <button
-          type="button"
-          class="icon-button menu-close"
-          [attr.aria-label]="i18n.t('navigation.closeMenu')"
-          (click)="closeMenu()"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-            <path d="m6 6 12 12M18 6 6 18" />
-          </svg>
-        </button>
       </div>
       <p class="navigation-label">{{ i18n.t('navigation.yourVault') }}</p>
       <nav
@@ -175,8 +165,8 @@
           <button
             type="button"
             class="icon-button settings-back"
-            [attr.aria-label]="i18n.t(categoryOpen() ? 'settings.back' : 'settings.return')"
-            (click)="categoryOpen() ? closeCategory() : closeSettings()"
+            [attr.aria-label]="i18n.t(category() ? 'settings.back' : 'settings.return')"
+            (click)="category() ? closeCategory() : closeSettings()"
           >
             <ng-container [ngTemplateOutlet]="backIcon" />
           </button>
@@ -186,43 +176,55 @@
         </h1>
       </header>
       <div class="settings-body">
-        @if (!compact() || !categoryOpen()) {
-          <nav class="settings-categories" [attr.aria-label]="i18n.t('settings.categories')">
-            @if (compact()) {
+        @if (!compact() || !category()) {
+          <nav
+            #categoryList
+            class="settings-categories"
+            [attr.aria-label]="i18n.t('settings.categories')"
+          >
+            @for (option of categories; track option) {
               <button
-                #settingsCategory
                 type="button"
                 class="settings-category"
-                (click)="openCategory()"
+                [attr.data-category]="option"
+                [attr.aria-current]="category() === option ? 'true' : null"
+                (click)="openCategory(option)"
               >
-                <ng-container [ngTemplateOutlet]="generalIcon" />
-                <span>{{ i18n.t('settings.general') }}</span>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                  <path d="m9 6 6 6-6 6" />
-                </svg>
+                <ng-container
+                  [ngTemplateOutlet]="option === 'general' ? generalIcon : appearanceIcon"
+                />
+                <span>{{ categoryLabel(option) }}</span>
+                @if (compact()) {
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                }
               </button>
-            } @else {
-              <div class="settings-category" aria-current="true">
-                <ng-container [ngTemplateOutlet]="generalIcon" />
-                {{ i18n.t('settings.general') }}
-              </div>
             }
           </nav>
         }
-        @if (!compact() || categoryOpen()) {
-          <section class="settings-general" aria-labelledby="general-heading">
-            <h2 #categoryHeading id="general-heading" tabindex="-1">
-              {{ i18n.t('settings.general') }}
+        @if (category(); as selected) {
+          <section
+            class="settings-content"
+            [class.settings-general]="selected === 'general'"
+            aria-labelledby="settings-category-heading"
+          >
+            <h2 #categoryHeading id="settings-category-heading" tabindex="-1">
+              {{ categoryLabel(selected) }}
             </h2>
-            <div class="settings-language">
-              <div>
-                <div>{{ i18n.t('settings.language') }}</div>
-                <small class="settings-language-hint">{{
-                  i18n.t('settings.languageShared')
-                }}</small>
+            @if (selected === 'general') {
+              <div class="settings-language">
+                <div>
+                  <div>{{ i18n.t('settings.language') }}</div>
+                  <small class="settings-language-hint">{{
+                    i18n.t('settings.languageShared')
+                  }}</small>
+                </div>
+                <app-language-selector />
               </div>
-              <app-language-selector />
-            </div>
+            } @else {
+              <app-appearance-settings />
+            }
           </section>
         }
       </div>
@@ -248,5 +250,13 @@
     <path d="M4 7h3m4 0h9M4 17h9m4 0h3" />
     <circle cx="9" cy="7" r="2" />
     <circle cx="15" cy="17" r="2" />
+  </svg>
+</ng-template>
+<ng-template #appearanceIcon>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+    <path
+      d="M12 3a9 9 0 1 0 0 18h1.3a1.8 1.8 0 0 0 1.4-3c-.8-.9-.2-2.2 1-2.2H18a3 3 0 0 0 3-3C21 7 17 3 12 3Z"
+    />
+    <path d="M7.5 11h.01M10 7.5h.01m4.5 0h.01M17 11h.01" stroke-width="2.6" />
   </svg>
 </ng-template>

@@ -1,0 +1,84 @@
+<fieldset class="appearance-group">
+  <legend>{{ i18n.t('settings.colorMode') }}</legend>
+  <div class="mode-options">
+    @for (mode of modes; track mode) {
+      <label class="appearance-option mode-option">
+        <input
+          type="radio"
+          name="appearance-mode"
+          [value]="mode"
+          [checked]="theme.mode() === mode"
+          (change)="theme.setMode(mode)"
+        />
+        <span class="mode-illustration" [attr.data-mode]="mode" aria-hidden="true">
+          <span class="mode-window"><span></span></span>
+        </span>
+        <span>{{ modeLabel(mode) }}</span>
+        <svg
+          class="selection-mark"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <path d="m6 12 4 4 8-8" />
+        </svg>
+      </label>
+    }
+  </div>
+</fieldset>
+
+<fieldset class="appearance-group">
+  <legend>{{ i18n.t('settings.accentPalette') }}</legend>
+  <div class="palette-options">
+    @for (palette of palettes; track palette) {
+      <label class="appearance-option palette-option">
+        <input
+          type="radio"
+          name="appearance-palette"
+          [value]="palette"
+          [checked]="theme.palette() === palette"
+          (change)="theme.setPalette(palette)"
+        />
+        <span
+          class="palette-sample"
+          [attr.data-palette-preview]="palette"
+          aria-hidden="true"
+        ></span>
+        <span>{{ paletteLabel(palette) }}</span>
+        <svg
+          class="selection-mark"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <path d="m6 12 4 4 8-8" />
+        </svg>
+      </label>
+    }
+  </div>
+</fieldset>
+
+<figure class="appearance-preview">
+  <figcaption>{{ i18n.t('settings.preview') }}</figcaption>
+  <div class="preview-frame" aria-hidden="true">
+    <div class="preview-sidebar">
+      <img src="vault-logo.svg" alt="" />
+      <span class="preview-link">{{ i18n.t('navigation.catalog') }}</span>
+    </div>
+    <div class="preview-content">
+      <span class="preview-title">{{ i18n.t('navigation.catalog') }}</span>
+      <div class="preview-example">
+        <span class="preview-status" data-status="FINISHED">{{
+          i18n.t('tracking.completed')
+        }}</span>
+        <span class="primary preview-action">{{ i18n.t('catalog.createAction') }}</span>
+      </div>
+    </div>
+  </div>
+</figure>
+
+<button type="button" class="secondary appearance-reset" (click)="theme.reset()">
+  {{ i18n.t('settings.resetAppearance') }}
+</button>

@@ -92,8 +92,8 @@ Use the same action labels in the catalog and personal library, and apply them t
 
 | Action | English | French |
 | --- | --- | --- |
-| Submit manual creation | Create | Créer |
-| Confirm external import | Confirm | Confirmer |
+| Create a title manually or from a verified provider preview | Create | Créer |
+| Confirm verified reuse of an existing title from a provider preview | Confirm | Confirmer |
 | Save changes to a title | Save | Enregistrer |
 | Add an existing title to the library | Add | Ajouter |
 | Cancel | Cancel | Annuler |
@@ -108,7 +108,7 @@ Use the same action labels in the catalog and personal library, and apply them t
 | COMPLETE | Published / Publié | Completed / Terminé | Released / Sorti | Ended / Terminé |
 | CANCELED | Canceled / Annulé | Canceled / Annulé | Canceled / Annulé | Canceled / Annulé |
 
-Apply grammatical agreement in context. Validate both languages across Windows, Linux/WSLg and Android, including mobile overflow and offline mid-edit switching. Translation mechanism, catalogs and localization of IPC errors remain technical decisions.
+Apply grammatical agreement in context. Validate both languages on Windows and Android, including mobile overflow and offline mid-edit switching. Apply the platform validation strategy in [AGENTS.md](../AGENTS.md#platform-strategy-from-l73-onward) for local Linux checks. Translation mechanism, catalogs and localization of IPC errors remain technical decisions.
 
 ## Settings and visual design
 
@@ -120,6 +120,14 @@ Apply grammatical agreement in context. Validate both languages across Windows, 
 - Remove the mobile sidebar close icon and retain the other closing mechanisms.
 - Move the quick theme toggle closer to the right edge of the sidebar on desktop and mobile.
 - Widen the desktop sidebar to approximately 260 px and retain the current mobile width. Confirm both indicative dimensions during L7.3 visual review.
+
+### Unsaved title changes
+
+Protect manual creation, creation from a provider preview and edits to an existing title whenever leaving would discard unsaved changes. This covers the main navigation, profile management, Cancel and Back, including Android system Back. Compare the current form against its initial values. An untouched form, a form restored to its initial values and a successfully saved form can close normally. Settings and appearance or language changes keep the draft open without prompting.
+
+Use one localized confirmation. The English title and message are “Discard changes?” and “Unsaved changes will be lost.” The actions are “Continue editing” and “Discard”. The French equivalents are “Abandonner les modifications ?”, “Les modifications non enregistrées seront perdues.”, “Continuer l’édition” and “Abandonner”. Continuing keeps the entire form and its context. Drafts are held only while editing. Keep the existing profile, verified preview and provenance safeguards.
+
+### Appearance
 
 Provide populated sections only. General holds language, Appearance holds mode, palette and preview, External providers and Data arrive with their features, and About requires useful content. Light / Clair, Dark / Sombre and System / Système are independent of palette. New installations follow live system appearance and retain explicit existing preferences. Install-wide mode and palette apply immediately and persist offline. Reset appearance to Indigo and System alone. Quick toggle selects the opposite of effective brightness and keeps the palette. Return to System in Settings. Preserve grid/list preference and never recolor cover images.
 
@@ -141,7 +149,7 @@ Desktop has one instance. A second launch restores and raises the existing windo
 
 L7.1 starts with a separate historical diagnostic, using only already completed CI executions. Examine caching, redundant compilation and independent parallelism. Submit recommendations before workflow changes. Preserve platform and test coverage and use subsequent comparable regular runs, including warm and cold cache when available. No artificial duration target or measurement-only runs.
 
-L7.10 qualifies the integrated application without a public beta. Validate native Windows, Linux/WSLg and Android workflows, both languages, offline operation, integration boundaries, portability and representative appearance. Preserve preproduction schema version and fingerprint checks. Incompatible development databases may be consciously recreated. Consolidation of SQLite schema version 1 belongs to future preproduction release preparation, with immutable ordered migrations only after the first production delivery.
+L7.10 qualifies the integrated application without a public beta. Validate native Windows and Android workflows, both languages, offline operation, integration boundaries, portability and representative appearance. Exercise Linux-specific compatibility risks locally, keep Linux CI coverage, and complete full native Linux qualification with manual acceptance before the first production release. Preserve preproduction schema version and fingerprint checks. Incompatible development databases may be consciously recreated. Consolidation of SQLite schema version 1 belongs to future preproduction release preparation, with immutable ordered migrations only after the first production delivery.
 
 ## Implementation gaps and decisions
 

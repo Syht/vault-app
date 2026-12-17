@@ -22,10 +22,21 @@ import { NativeClient } from './native/native-client';
 import { ThemePreference } from './theme-preference';
 import { I18n } from './i18n/i18n';
 import { LanguageSelector } from './language-selector';
+import { AppearanceSettings } from './appearance-settings';
+
+const settingsCategories = ['general', 'appearance'] as const;
+type SettingsCategory = (typeof settingsCategories)[number];
 
 @Component({
   selector: 'app-root',
-  imports: [LanguageSelector, NgTemplateOutlet, RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [
+    AppearanceSettings,
+    LanguageSelector,
+    NgTemplateOutlet,
+    RouterLink,
+    RouterLinkActive,
+    RouterOutlet,
+  ],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
   host: { '(document:keydown.escape)': 'dismissOverlay($event)' },
@@ -41,7 +52,7 @@ export class Shell {
   @ViewChild('settingsHeading') private settingsHeading?: ElementRef<HTMLElement>;
   @ViewChild('desktopSettingsTrigger')
   private desktopSettingsTrigger?: ElementRef<HTMLButtonElement>;
-  @ViewChild('settingsCategory') private settingsCategory?: ElementRef<HTMLButtonElement>;
+  @ViewChild('categoryList') private categoryList?: ElementRef<HTMLElement>;
   @ViewChild('categoryHeading') private categoryHeading?: ElementRef<HTMLElement>;
   private pageScroll: { left: number; top: number } | null = null;
   private settingsHistoryDepth = 0;
@@ -54,7 +65,8 @@ export class Shell {
   protected readonly menuOpen = signal(false);
   protected readonly settingsOpen = signal(false);
   protected readonly compact = signal(this.viewport?.matches ?? false);
-  protected readonly categoryOpen = signal(false);
+  protected readonly categories = settingsCategories;
+  protected readonly category = signal<SettingsCategory | null>(null);
 
   constructor() {
     const destroy = inject(DestroyRef);
@@ -150,7 +162,8 @@ export class Shell {
       this.compact.set(event.matches);
       if (!event.matches) this.menuOpen.set(false);
       if (this.settingsOpen()) {
-        this.categoryOpen.set(false);
+        if (!event.matches && !this.category()) this.category.set('general');
+        if (event.matches && this.settingsHistoryDepth === 1) this.category.set(null);
         this.focusSettings(() => this.settingsHeading);
       }
     };
@@ -191,7 +204,7 @@ export class Shell {
     const scroller = this.document.scrollingElement ?? this.document.documentElement;
     this.pageScroll = { left: scroller.scrollLeft, top: scroller.scrollTop };
     this.menuOpen.set(false);
-    this.categoryOpen.set(false);
+    this.category.set(this.compact() ? null : 'general');
     this.settingsOpen.set(true);
     this.pushSettingsHistory();
     afterNextRender(
@@ -205,11 +218,17 @@ export class Shell {
     );
   }
 
-  protected openCategory(): void {
-    if (!this.compact()) return;
-    this.categoryOpen.set(true);
-    if (this.settingsHistoryDepth === 1) this.pushSettingsHistory();
-    this.focusSettings(() => this.categoryHeading);
+  protected openCategory(category: SettingsCategory): void {
+    if (this.settingsHistoryPending) return;
+    this.category.set(category);
+    if (this.compact()) {
+      if (this.settingsHistoryDepth === 1) this.pushSettingsHistory();
+      this.focusSettings(() => this.categoryHeading);
+    }
+  }
+
+  protected categoryLabel(category: SettingsCategory): string {
+    return this.i18n.t(`settings.${category}`);
   }
 
   protected closeCategory(): void {
@@ -221,8 +240,15 @@ export class Shell {
   }
 
   private showCategories(): void {
-    this.categoryOpen.set(false);
-    this.focusSettings(() => this.settingsCategory);
+    const category = this.category() ?? 'general';
+    this.category.set(this.compact() ? null : category);
+    afterNextRender(
+      () =>
+        this.categoryList?.nativeElement
+          .querySelector<HTMLButtonElement>(`[data-category="${category}"]`)
+          ?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected closeSettings(): void {
@@ -257,19 +283,14 @@ export class Shell {
     if (this.menuOpen()) {
       this.closeMenu();
     } else if (this.settingsOpen()) {
-      if (this.compact() && this.categoryOpen()) this.closeCategory();
+      if (this.compact() && this.category()) this.closeCategory();
       else this.closeSettings();
     }
   }
 
   private pushSettingsHistory(): void {
     const window = this.document.defaultView;
-    if (
-      !window ||
-      !this.compact() ||
-      !this.native.available ||
-      !/\bAndroid\b/i.test(window.navigator.userAgent)
-    ) {
+    if (!window || !this.native.available || !/\bAndroid\b/i.test(window.navigator.userAgent)) {
       return;
     }
     const depth = this.settingsHistoryDepth + 1;

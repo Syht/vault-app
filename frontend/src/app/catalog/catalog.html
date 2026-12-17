@@ -528,6 +528,7 @@
     @if (view === 'new') {
       <app-work-discovery
         [hidden]="newForm()"
+        [formOpen]="newForm()"
         [library]="library"
         [types]="types"
         (manual)="openManual($event)"
@@ -988,7 +989,7 @@
               >
                 {{
                   i18n.t(
-                    review
+                    target
                       ? 'catalog.confirmAction'
                       : view === 'new'
                         ? 'catalog.createAction'
@@ -1003,4 +1004,22 @@
     }
   }
 </main>
+<dialog
+  #discardDialog
+  class="dialog"
+  aria-labelledby="discard-draft-title"
+  aria-describedby="discard-draft-description"
+  (cancel)="$event.preventDefault(); resolveDiscard(false)"
+>
+  <h2 id="discard-draft-title">{{ i18n.t('catalog.discardDraftTitle') }}</h2>
+  <p id="discard-draft-description">{{ i18n.t('catalog.discardDraftDescription') }}</p>
+  <div class="dialog-actions">
+    <button type="button" class="secondary" autofocus (click)="resolveDiscard(false)">
+      {{ i18n.t('catalog.continueEditing') }}
+    </button>
+    <button type="button" class="destructive" (click)="resolveDiscard(true)">
+      {{ i18n.t('catalog.discardDraft') }}
+    </button>
+  </div>
+</dialog>
 <app-pending-indicator [pending]="loading()" />

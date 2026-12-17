@@ -10,6 +10,7 @@ import { captureDashboard } from './dashboard.mjs';
 import { captureCovers } from './covers.mjs';
 import { captureTracking } from './tracking.mjs';
 import { captureDiscovery } from './discovery.mjs';
+import { captureAppearance } from './appearance.mjs';
 import { captureInternationalization } from './internationalization.mjs';
 
 const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -22,6 +23,7 @@ const screenshotPaths = {
   dashboard: '../.agent/screenshots/dashboard',
   discovery: '../.agent/screenshots/discovery',
   internationalization: '../.agent/screenshots/l723',
+  appearance: '../.agent/screenshots/l73',
 };
 const output = resolve(
   frontend,
@@ -53,10 +55,11 @@ if (
     'dashboard',
     'discovery',
     'internationalization',
+    'appearance',
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery or internationalization',
+    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery, internationalization or appearance',
   );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -104,7 +107,9 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'internationalization') {
+  if (suite === 'appearance') {
+    await captureAppearance(browser, base, output);
+  } else if (suite === 'internationalization') {
     await captureInternationalization(browser, base, output);
   } else if (suite === 'discovery') {
     await captureDiscovery(browser, base, output);
@@ -186,7 +191,7 @@ try {
           if (mobile) await menu.click();
           await page.getByRole('link', { name: /Active profile: Camille Martin/ }).waitFor();
           await capture('active-profile');
-          if (mobile) await page.locator('.menu-close').click();
+          if (mobile) await page.keyboard.press('Escape');
           await page.goto(base + 'library?empty=1');
           await page.getByText('Your library is empty.', { exact: false }).waitFor();
           await capture('library-empty');
@@ -520,7 +525,7 @@ try {
               if (mode === 'mobile' && theme === 'light') {
                 await page.locator('.menu-toggle').click();
                 await shot('menu');
-                await page.locator('.menu-close').click();
+                await page.keyboard.press('Escape');
               }
               await page.getByLabel('List view').click();
               await page.locator('.catalog-results:not(.grid)').waitFor();

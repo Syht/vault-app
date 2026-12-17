@@ -136,6 +136,10 @@ export const catalogEn = {
   'catalog.removeFromMyLibraryAction': 'Remove from library?',
   'catalog.thisWorkWillRemainInTheSharedCatalog': 'This title will remain in the shared catalog.',
   'catalog.cancel': 'Cancel',
+  'catalog.discardDraftTitle': 'Discard changes?',
+  'catalog.discardDraftDescription': 'Unsaved changes will be lost.',
+  'catalog.continueEditing': 'Continue editing',
+  'catalog.discardDraft': 'Discard',
   'catalog.removeWork': 'Remove from library',
   'catalog.deleteThisWork': 'Delete this title?',
   'catalog.thisWorkWillBePermanentlyRemovedFromTheSharedCatalog':
@@ -389,6 +393,10 @@ export const catalogFr = {
   'catalog.removeFromMyLibraryAction': 'Retirer de la bibliothèque ?',
   'catalog.thisWorkWillRemainInTheSharedCatalog': 'Cette œuvre restera dans le catalogue partagé.',
   'catalog.cancel': 'Annuler',
+  'catalog.discardDraftTitle': 'Abandonner les modifications ?',
+  'catalog.discardDraftDescription': 'Les modifications non enregistrées seront perdues.',
+  'catalog.continueEditing': 'Continuer l’édition',
+  'catalog.discardDraft': 'Abandonner',
   'catalog.removeWork': 'Retirer de la bibliothèque',
   'catalog.deleteThisWork': 'Supprimer cette œuvre ?',
   'catalog.thisWorkWillBePermanentlyRemovedFromTheSharedCatalog':

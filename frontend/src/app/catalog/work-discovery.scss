@@ -79,7 +79,7 @@
   background: var(--hover-surface);
 }
 .type-picker input:checked + span {
-  color: #fff;
+  color: var(--primary-text);
   background: var(--primary);
 }
 .type-picker input:focus-visible + span,

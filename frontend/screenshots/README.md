@@ -31,3 +31,5 @@ The `discovery` suite writes to `.agent/screenshots/discovery/`. It captures ind
 The `internationalization` suite captures the Settings control and profile row, a creation form and an import preview. It samples English and French at desktop and mobile widths in light and dark themes. It checks keyboard language selection, persistence after reload and preservation of the active view and draft when returning from Settings. Captures are saved in `.agent/screenshots/internationalization-ergonomics/`.
 
 The fixtures deliberately simulate Tauri IPC and supply demonstration data. These browser screenshots do not validate native runtime, SQLite, or actual IPC serialization. No browser binaries or screenshots belong in version control. Vitest remains the frontend unit and component test runner.
+
+Run `npm run screenshots -- appearance` to qualify the twenty palette and luminosity combinations and capture representative English and French desktop and mobile layouts in `.agent/screenshots/l73/`. The suite uses simulated IPC.

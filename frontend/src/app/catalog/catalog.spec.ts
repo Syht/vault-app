@@ -194,6 +194,12 @@ describe('catalog', () => {
   }
   beforeEach(() => {
     vi.resetAllMocks();
+    HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+      this.open = true;
+    });
+    HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+      this.open = false;
+    });
     client.genres.mockResolvedValue(['ACTION']);
     client.list.mockResolvedValue({ items: [], total: 0 });
     native.searchExternal.mockResolvedValue({ candidates: [candidate], partial: false });
@@ -838,6 +844,118 @@ describe('catalog', () => {
     return { ...discovery, result };
   }
 
+  it('only asks to discard actual manual changes and keeps the draft when the dialog is canceled', async () => {
+    const { fixture, root, query } = await showDiscovery('catalog/new');
+    enter(query, 'Book');
+    openManual(root);
+    fixture.detectChanges();
+    const title = root.querySelector<HTMLInputElement>('.catalog-form input[required]')!;
+    const genre = root.querySelector<HTMLInputElement>('.genre-option input')!;
+    const author = root.querySelector<HTMLInputElement>('#field-author')!;
+    expect(title.value).toBe('Book');
+    expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
+
+    enter(title, 'Edited title');
+    genre.click();
+    enter(author, 'Edited author');
+    root.querySelector<HTMLButtonElement>('.discovery-back')!.click();
+    const dialog = root.querySelector<HTMLDialogElement>('dialog[open]')!;
+    expect(dialog.textContent).toContain('Discard changes?');
+    expect(dialog.textContent).toContain('Unsaved changes will be lost.');
+    expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
+    await fixture.whenStable();
+    expect(title.value).toBe('Edited title');
+    expect(genre.checked).toBe(true);
+    expect(author.value).toBe('Edited author');
+
+    enter(title, 'Book');
+    genre.click();
+    enter(author, '');
+    expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
+    expect(dialog.open).toBe(false);
+
+    enter(title, 'Another title');
+    root.querySelector<HTMLButtonElement>('.discovery-back')!.click();
+    button(dialog, 'Discard').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.catalog-form')).toBeNull();
+    expect(query.value).toBe('Book');
+    expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
+  });
+
+  it('preserves a modified edit across query changes and releases its guard after saving', async () => {
+    route.snapshot.routeConfig.path = 'catalog/:id/edit';
+    route.snapshot.paramMap = convertToParamMap({ id: work.id });
+    client.get.mockResolvedValue(work);
+    client.update.mockResolvedValue(work);
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const title = root.querySelector<HTMLInputElement>('.catalog-form input[required]')!;
+    expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
+    enter(title, 'Edited book');
+
+    queryParamMap.next(convertToParamMap({ page: '2' }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(client.get).toHaveBeenCalledTimes(1);
+    const decision = fixture.componentInstance.canLeaveDraft();
+    button(root, 'Continue editing').click();
+    expect(await decision).toBe(false);
+    expect(title.value).toBe('Edited book');
+
+    button(root, 'Save').click();
+    await fixture.whenStable();
+    expect(client.update).toHaveBeenCalledWith(
+      work.id,
+      expect.objectContaining({ title: 'Edited book' }),
+    );
+    expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
+  });
+
+  it('keeps the provider review, discovery results and staged cover when navigation is declined', async () => {
+    const events = new Subject<NavigationStart>();
+    vi.spyOn(TestBed.inject(Router), 'events', 'get').mockReturnValue(events);
+    cover.prepare.mockResolvedValue({ token: 'cover-token', width: 200, height: 300 });
+    let finishPreview!: (url: string) => void;
+    cover.preview.mockReturnValue(new Promise((resolve) => (finishPreview = resolve)));
+    native.confirmExternal.mockResolvedValue({ kind: 'saved', ...addedWork });
+    const { fixture, root } = await openExternalReview();
+    expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
+    const result = root.querySelector('.external-list button');
+    expect(result).not.toBeNull();
+    button(root, 'Choose cover').click();
+    expect(fixture.componentInstance.canLeaveDraft()).toBe(false);
+    expect(root.querySelector('dialog[open]')).toBeNull();
+    finishPreview('blob:staged-cover');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    events.next(new NavigationStart(2, '/profiles'));
+    const decision = fixture.componentInstance.canLeaveDraft();
+    button(root, 'Continue editing').click();
+    expect(await decision).toBe(false);
+    fixture.detectChanges();
+    expect(root.querySelector('.external-list button')).toBe(result);
+    expect(cover.discard).not.toHaveBeenCalled();
+
+    enter(root.querySelector<HTMLSelectElement>('.catalog-form select')!, 'COMPLETE');
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reference,
+        preview_token: 'original-token',
+        destination: { kind: 'library', expected: profile },
+        cover: { token: 'cover-token', scope: 'personal' },
+      }),
+    );
+    expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
+  });
+
   it('reviews a TVmaze series directly and confirms editable facts with typed links', async () => {
     native.previewExternal.mockResolvedValue(seriesPreview);
     native.openExternalLink.mockResolvedValue(undefined);
@@ -876,7 +994,7 @@ describe('catalog', () => {
     const network = root.querySelector<HTMLInputElement>('#field-network')!;
     expect(network.value).toBe('AMC');
     enter(network, 'AMC Networks');
-    button(root, 'Confirm').click();
+    button(root, 'Create').click();
     await fixture.whenStable();
     expect(native.confirmExternal).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -924,7 +1042,7 @@ describe('catalog', () => {
     fixture.detectChanges();
     const episodes = root.querySelector<HTMLInputElement>('#field-episodes_count')!;
     enter(episodes, '61');
-    button(root, 'Confirm').click();
+    button(root, 'Create').click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.textContent).toContain('TVmaze result updated');
@@ -1178,14 +1296,14 @@ describe('catalog', () => {
     expect(root.querySelector<HTMLInputElement>('.catalog-form input[type="date"]')?.value).toBe(
       '',
     );
-    button(root, 'Confirm').click();
+    button(root, 'Create').click();
     fixture.detectChanges();
     expect(root.textContent).toContain('Choose a status.');
     expect(native.confirmExternal).not.toHaveBeenCalled();
     const title = root.querySelector<HTMLInputElement>('.catalog-form input[required]')!;
     enter(title, 'My edited title');
     enter(root.querySelector<HTMLSelectElement>('.catalog-form select')!, 'COMPLETE');
-    button(root, 'Confirm').click();
+    button(root, 'Create').click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.textContent).toContain('Use Existing Book');
@@ -1286,12 +1404,12 @@ describe('catalog', () => {
     expect(form.textContent).toContain('Now Create a title in the catalog');
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
     expect(form.querySelector<HTMLSelectElement>('select[required]')?.value).toBe('');
-    button(root, 'Confirm').click();
+    button(root, 'Create').click();
     fixture.detectChanges();
     expect(native.confirmExternal).toHaveBeenCalledTimes(1);
     expect(root.textContent).toContain('Choose a status.');
     enter(form.querySelector<HTMLSelectElement>('select[required]')!, 'COMPLETE');
-    button(root, 'Confirm').click();
+    button(root, 'Create').click();
     await fixture.whenStable();
     expect(native.confirmExternal).toHaveBeenNthCalledWith(
       2,
@@ -1349,7 +1467,7 @@ describe('catalog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    button(root, 'Confirm').click();
+    button(root, 'Create').click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.textContent).toContain('This preview is no longer available.');
@@ -1371,7 +1489,7 @@ describe('catalog', () => {
     expect(native.confirmExternal).toHaveBeenCalledTimes(1);
     expect(cover.discard).not.toHaveBeenCalled();
 
-    button(root, 'Confirm').click();
+    button(root, 'Create').click();
     await fixture.whenStable();
     expect(native.confirmExternal).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -1405,7 +1523,7 @@ describe('catalog', () => {
     button(root, 'Choose cover').click();
     await fixture.whenStable();
     fixture.detectChanges();
-    button(root, 'Confirm').click();
+    button(root, 'Create').click();
     await fixture.whenStable();
     fixture.detectChanges();
     expect(native.confirmExternal).toHaveBeenNthCalledWith(

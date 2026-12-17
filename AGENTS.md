@@ -129,6 +129,14 @@ Use the scripts and tools that actually exist in the current revision. Use the c
 - Report tests that could not be executed.
 - Distinguish existing failures from newly introduced failures.
 
+### Platform strategy from L7.3 onward
+
+- Use Windows as the primary platform for local development and validation.
+- Run local Linux or WSL checks when changes introduce a compatibility risk specific to Linux or when investigating an observed Linux issue. Reuse Windows results for equivalent tests, static analysis and builds when no such risk exists.
+- Keep the existing Windows and Linux coverage in GitHub Actions.
+- Qualify Android locally when the changed functionality affects Android behavior.
+- Before the first production release of Vault, perform full qualification on native Linux, including manual acceptance.
+
 ## 10. Security and permissions
 
 - Never expose credentials or secrets.
