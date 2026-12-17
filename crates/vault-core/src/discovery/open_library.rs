@@ -1,7 +1,7 @@
 use serde_json::Value;
 use tokio::time::Instant;
 
-use crate::catalog::MediaType;
+use crate::catalog::{MediaType, PartialDate, identity::contributor_key};
 use crate::network::transport::ProviderBudget;
 use crate::network::{
     OPEN_LIBRARY_SEARCH_FIELDS, OPEN_LIBRARY_SEARCH_URL, PROJECT_CONTACT,
@@ -190,7 +190,6 @@ fn search_candidate(document: &Value) -> Option<ExternalSearchCandidate> {
         authors: authors(document),
         first_publish_year: year(document),
         suggested_edition: suggested_edition(&document["editions"]["docs"][0]),
-        network: None,
     })
 }
 
@@ -207,12 +206,15 @@ fn work_preview(document: &Value, expected: &str) -> Option<VerifiedPreview> {
         return None;
     }
     let title = text(&document["title"], 255)?.to_owned();
-    let names = authors(document).join(", ");
-    let author = constrained_text(&names, 255).map(str::to_owned);
+    let authors = authors(document);
+    let release_date = year(document).and_then(|year| PartialDate::from_iso(&format!("{year:04}")));
     let reference = reference(expected, ExternalNamespace::Work);
     let mut fields = vec![ExternalFieldCode::Title];
-    if author.is_some() {
+    if !authors.is_empty() {
         fields.push(ExternalFieldCode::Author);
+    }
+    if release_date.is_some() {
+        fields.push(ExternalFieldCode::ReleaseDate);
     }
     let source = source(reference.clone(), fields)?;
     Some(VerifiedPreview {
@@ -221,12 +223,13 @@ fn work_preview(document: &Value, expected: &str) -> Option<VerifiedPreview> {
         edition_id: None,
         offered: ExternalOfferedFields {
             title,
-            release_date: None,
+            original_title: None,
+            release_date,
             end_date: None,
             release_state: None,
             genres: Vec::new(),
             details: ExternalOfferedDetails::Book {
-                author,
+                authors,
                 edition: None,
                 page_count: None,
             },
@@ -328,7 +331,9 @@ pub(super) fn rights_allowed(source: &ExternalSource) -> bool {
                     (reference.namespace, attribution.field),
                     (
                         ExternalNamespace::Work,
-                        ExternalFieldCode::Title | ExternalFieldCode::Author
+                        ExternalFieldCode::Title
+                            | ExternalFieldCode::Author
+                            | ExternalFieldCode::ReleaseDate
                     ) | (
                         ExternalNamespace::Edition,
                         ExternalFieldCode::Edition | ExternalFieldCode::PageCount
@@ -338,15 +343,25 @@ pub(super) fn rights_allowed(source: &ExternalSource) -> bool {
 }
 
 fn authors(work: &Value) -> Vec<String> {
-    work["author_name"]
+    let Some(authors) = work["author_name"]
         .as_array()
-        .and_then(|authors| {
-            authors
-                .iter()
-                .map(|author| text(author, 255).map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
+        .filter(|names| names.len() <= 100)
+    else {
+        return Vec::new();
+    };
+    let Some(names) = authors
+        .iter()
+        .map(|author| text(author, 255))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return Vec::new();
+    };
+    let mut keys = std::collections::BTreeSet::new();
+    names
+        .into_iter()
+        .filter(|name| keys.insert(contributor_key(name)))
+        .map(str::to_owned)
+        .collect()
 }
 
 fn year(work: &Value) -> Option<u16> {

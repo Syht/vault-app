@@ -38,12 +38,13 @@ describe('catalog', () => {
     referenced_by_library: false,
     input: {
       title: 'Book',
+      original_title: null,
       description: null,
       release_date: null,
       end_date: null,
       release_state: 'COMPLETE',
       genres: [],
-      details: { media_type: 'BOOK', author: null, edition: null, page_count: null },
+      details: { media_type: 'BOOK', authors: [], edition: null, page_count: null, series: null },
     },
   };
   const addedWork: LibraryAddResult = {
@@ -67,6 +68,8 @@ describe('catalog', () => {
     list: vi.fn(),
     get: vi.fn(),
     create: vi.fn(),
+    reviewIdentity: vi.fn(),
+    confirmIdentity: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
     add: vi.fn(),
@@ -89,11 +92,10 @@ describe('catalog', () => {
     authors: ['Book Author'],
     first_publish_year: 1965,
     suggested_edition: { external_id: 'OL2M', title: 'Paperback', language: 'eng' },
-    network: null,
   };
   const bookDetails = {
     media_type: 'BOOK',
-    author: 'Book Author',
+    authors: ['Book Author'],
     edition: null,
     page_count: null,
   } satisfies ExternalOfferedDetails;
@@ -101,10 +103,10 @@ describe('catalog', () => {
     id: work.id,
     title: work.input.title,
     in_my_library: false,
-    release_date: '1965-08-01',
-    details: bookDetails,
+    release_date: { precision: 'day', year: 1965, month: 8, day: 1 },
+    details: { ...bookDetails, series: null },
     shared_cover: null,
-  } as const;
+  } satisfies NonNullable<ExternalPreview['resolution']['target']>;
   const externalPreview: ExternalPreview = {
     reference,
     edition_id: null,
@@ -112,6 +114,7 @@ describe('catalog', () => {
     preview_token: 'original-token',
     offered: {
       title: 'Book',
+      original_title: null,
       release_date: null,
       end_date: null,
       release_state: null,
@@ -135,7 +138,7 @@ describe('catalog', () => {
         ],
       },
     ],
-    resolution: { target: null, new_references: [reference] },
+    resolution: { candidates: [], target: null, new_references: [reference] },
   };
   const showReference = { provider: 'tvmaze', namespace: 'show', external_id: '169' } as const;
   const seriesCandidate: ExternalSearchCandidate = {
@@ -144,7 +147,6 @@ describe('catalog', () => {
     authors: [],
     first_publish_year: 2008,
     suggested_edition: null,
-    network: 'AMC',
   };
   const canonicalUrl = 'https://www.tvmaze.com/shows/169/breaking-bad';
   const seriesPreview: ExternalPreview = {
@@ -155,11 +157,12 @@ describe('catalog', () => {
     first_publish_year: 2008,
     offered: {
       title: seriesCandidate.title,
-      release_date: '2008-01-20',
-      end_date: '2013-09-29',
+      original_title: null,
+      release_date: { precision: 'day', year: 2008, month: 1, day: 20 },
+      end_date: { precision: 'day', year: 2013, month: 9, day: 29 },
       release_state: 'COMPLETE',
       genres: ['DRAMA'],
-      details: { media_type: 'SERIES', episodes_count: 62, seasons_count: 5, network: 'AMC' },
+      details: { media_type: 'SERIES', episodes_count: 62, seasons_count: 5 },
     },
     sources: [
       {
@@ -168,7 +171,7 @@ describe('catalog', () => {
         verified_at: null,
         attributions: [
           {
-            field: 'network',
+            field: 'episodes_count',
             source_url: canonicalUrl,
             rights_policy: 'CC-BY-SA-4.0',
             credit: 'TVmaze',
@@ -177,14 +180,17 @@ describe('catalog', () => {
         ],
       },
     ],
-    resolution: { target: null, new_references: [showReference] },
+    resolution: { candidates: [], target: null, new_references: [showReference] },
   };
 
   function button(root: HTMLElement, label: string): HTMLButtonElement {
     return [...root.querySelectorAll('button')].find((item) => item.textContent?.trim() === label)!;
   }
 
-  function enter(control: HTMLInputElement | HTMLSelectElement, value: string): void {
+  function enter(
+    control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
+    value: string,
+  ): void {
     control.value = value;
     control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? 'change' : 'input'));
   }
@@ -361,68 +367,70 @@ describe('catalog', () => {
     const title = root.querySelector('input[required]') as HTMLInputElement;
     title.value = 'Film';
     title.dispatchEvent(new Event('input'));
-    const money = root.querySelector('input[inputmode=decimal]') as HTMLInputElement;
-    money.value = '1.005';
-    money.dispatchEvent(new Event('input'));
+    const runtime = root.querySelector('#field-duration') as HTMLInputElement;
+    runtime.value = '120';
+    runtime.dispatchEvent(new Event('input'));
     root
       .querySelector('.catalog-form form')!
       .dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
     expect(client.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        details: expect.objectContaining({ media_type: 'FILM', box_office: '1.005' }),
+        release_state: null,
+        details: expect.objectContaining({ media_type: 'FILM', duration: 120 }),
       }),
     );
   });
   it.each([
     ['BOOK', 'page_count'],
     ['FILM', 'duration'],
-    ['FILM', 'budget'],
-    ['FILM', 'box_office'],
     ['SERIES', 'seasons_count'],
     ['SERIES', 'episodes_count'],
     ['ANIME', 'episodes_count'],
     ['MANGA', 'chapters_count'],
     ['MANGA', 'volume_count'],
-    ['COMICS', 'volume_count'],
-  ])('rejects a negative catalog value in %s.%s and accepts zero', async (mediaType, field) => {
-    route.snapshot.routeConfig.path = 'catalog/new';
-    client.create.mockResolvedValue({ id: 'id' });
-    const fixture = TestBed.createComponent(Catalog);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const root = fixture.nativeElement as HTMLElement;
-    openManual(root);
-    fixture.detectChanges();
-    const type = root.querySelector<HTMLSelectElement>('.catalog-form select')!;
-    type.value = mediaType;
-    type.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    const set = (input: HTMLInputElement, value: string) => {
-      input.value = value;
-      input.dispatchEvent(new Event('input'));
-    };
-    const submit = () =>
-      root
-        .querySelector('.catalog-form form')!
-        .dispatchEvent(new Event('submit', { cancelable: true }));
-    set(root.querySelector<HTMLInputElement>('input[required]')!, 'Valid title');
-    const input = root.querySelector<HTMLInputElement>('#field-' + field)!;
-    set(input, '-1');
-    submit();
-    fixture.detectChanges();
-    expect(client.create).not.toHaveBeenCalled();
-    expect(input.getAttribute('aria-invalid')).toBe('true');
-    expect(root.querySelector('#numeric-error-' + field)?.textContent).toContain('must be');
-    set(input, '0');
-    submit();
-    await fixture.whenStable();
-    expect(client.create).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        details: expect.objectContaining({ [field]: input.type === 'number' ? 0 : '0' }),
-      }),
-    );
-  });
+  ])(
+    'rejects a negative catalog value in %s.%s and accepts a valid value',
+    async (mediaType, field) => {
+      route.snapshot.routeConfig.path = 'catalog/new';
+      client.create.mockResolvedValue({ id: 'id' });
+      const fixture = TestBed.createComponent(Catalog);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const root = fixture.nativeElement as HTMLElement;
+      openManual(root);
+      fixture.detectChanges();
+      const type = root.querySelector<HTMLSelectElement>('.catalog-form select')!;
+      type.value = mediaType;
+      type.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      const set = (input: HTMLInputElement, value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+      };
+      const submit = () =>
+        root
+          .querySelector('.catalog-form form')!
+          .dispatchEvent(new Event('submit', { cancelable: true }));
+      set(root.querySelector<HTMLInputElement>('input[required]')!, 'Valid title');
+      const input = root.querySelector<HTMLInputElement>('#field-' + field)!;
+      set(input, '-1');
+      submit();
+      fixture.detectChanges();
+      expect(client.create).not.toHaveBeenCalled();
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(root.querySelector('#numeric-error-' + field)?.textContent).toContain('must be');
+      const validValue = field === 'page_count' || field === 'duration' ? 1 : 0;
+      set(input, String(validValue));
+      submit();
+      await fixture.whenStable();
+      expect(client.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          details: expect.objectContaining({ [field]: validValue }),
+        }),
+      );
+    },
+  );
 
   it('restores a genre after its options arrive asynchronously', async () => {
     let resolve!: (genres: string[]) => void;
@@ -456,14 +464,23 @@ describe('catalog', () => {
         end_date: null,
         release_state: 'COMPLETE',
         genres: [],
-        details: { media_type: 'ANIME', studio: null, episodes_count: null, adapted_from: 'MANGA' },
+        details: {
+          media_type: 'ANIME',
+          studios: [],
+          seasons_count: null,
+          episodes_count: null,
+          episode_duration: null,
+          source_material: 'MANGA',
+        },
       },
     });
     const fixture = TestBed.createComponent(Catalog);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    const select = fixture.nativeElement.querySelector('#field-adapted_from') as HTMLSelectElement;
+    const select = fixture.nativeElement.querySelector(
+      '#field-source_material',
+    ) as HTMLSelectElement;
     expect(select.value).toBe('MANGA');
   });
   it('does not expose a create form when loading an existing work fails', async () => {
@@ -612,10 +629,8 @@ describe('catalog', () => {
         genres: [],
         details: {
           media_type: 'FILM',
-          director: null,
-          duration: null,
-          box_office: '1.00',
-          budget: null,
+          directors: [],
+          duration: 100,
           saga: null,
         },
       },
@@ -640,7 +655,7 @@ describe('catalog', () => {
       'film-id',
       expect.objectContaining({
         release_state: 'COMPLETE',
-        details: expect.objectContaining({ media_type: 'FILM', box_office: '1.00' }),
+        details: expect.objectContaining({ media_type: 'FILM', duration: 100 }),
       }),
     );
   });
@@ -718,7 +733,7 @@ describe('catalog', () => {
       expect.objectContaining({ genres: ['SLICE OF LIFE'] }),
     );
   });
-  it('shows only populated work details and formats money without losing digits', async () => {
+  it('shows only populated film details and formats the runtime and date', async () => {
     route.snapshot.routeConfig.path = 'catalog/:id';
     route.snapshot.paramMap = convertToParamMap({ id: 'film-id' });
     client.get.mockResolvedValue({
@@ -726,16 +741,14 @@ describe('catalog', () => {
       input: {
         title: 'Film',
         description: null,
-        release_date: '2024-04-04',
+        release_date: { precision: 'day', year: 2024, month: 4, day: 4 },
         end_date: null,
         release_state: 'COMPLETE',
         genres: [],
         details: {
           media_type: 'FILM',
-          director: null,
-          duration: 0,
-          box_office: '-9999999999999.99',
-          budget: null,
+          directors: [],
+          duration: 120,
           saga: null,
         },
       },
@@ -745,10 +758,9 @@ describe('catalog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const details = (fixture.nativeElement as HTMLElement).querySelector('dl')!;
-    expect(details.textContent).toContain('-9,999,999,999,999.99');
-    expect(details.textContent).toContain('0 minutes');
+    expect(details.textContent).toContain('120 minutes');
     expect(details.querySelector('time')?.dateTime).toBe('2024-04-04');
-    expect(details.textContent).not.toContain('Budget');
+    expect(details.querySelectorAll('dd')).toHaveLength(2);
     expect(details.textContent).not.toContain('End date');
   });
   it('resizes desktop pages while preserving the first visible item', async () => {
@@ -844,6 +856,42 @@ describe('catalog', () => {
     return { ...discovery, result };
   }
 
+  it('adds contributors with Enter and the add button and saves the remaining chips in order', async () => {
+    client.create.mockResolvedValue(work);
+    const { fixture, root, query } = await showDiscovery('catalog/new');
+    enter(query, 'Book');
+    openManual(root);
+    fixture.detectChanges();
+    const editor = root.querySelector('app-contributor-input')!;
+    const author = root.querySelector<HTMLInputElement>('#field-authors')!;
+    enter(author, 'First Author');
+    fixture.detectChanges();
+    const enterKey = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    author.dispatchEvent(enterKey);
+    expect(enterKey.defaultPrevented).toBe(true);
+    fixture.detectChanges();
+    enter(author, 'Second Author');
+    fixture.detectChanges();
+    button(editor as HTMLElement, 'Add').click();
+    fixture.detectChanges();
+    enter(author, 'Third Author');
+    fixture.detectChanges();
+    author.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    fixture.detectChanges();
+    editor.querySelector<HTMLButtonElement>('[aria-label="Remove Second Author"]')!.click();
+    fixture.detectChanges();
+    expect(
+      [...editor.querySelectorAll('.chip button')].map((chip) => chip.getAttribute('aria-label')),
+    ).toEqual(['Remove First Author', 'Remove Third Author']);
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    expect(client.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: expect.objectContaining({ authors: ['First Author', 'Third Author'] }),
+      }),
+    );
+  });
+
   it('only asks to discard actual manual changes and keeps the draft when the dialog is canceled', async () => {
     const { fixture, root, query } = await showDiscovery('catalog/new');
     enter(query, 'Book');
@@ -851,7 +899,7 @@ describe('catalog', () => {
     fixture.detectChanges();
     const title = root.querySelector<HTMLInputElement>('.catalog-form input[required]')!;
     const genre = root.querySelector<HTMLInputElement>('.genre-option input')!;
-    const author = root.querySelector<HTMLInputElement>('#field-author')!;
+    const author = root.querySelector<HTMLInputElement>('#field-authors')!;
     expect(title.value).toBe('Book');
     expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
 
@@ -963,7 +1011,8 @@ describe('catalog', () => {
     const { fixture, root, result } = await findSeries();
     expect(root.textContent).toContain('via TVmaze');
     expect(root.textContent).toContain('TVmaze results');
-    expect(result.textContent).toContain('2008 · AMC');
+    expect(result.textContent).toContain('2008');
+    expect(result.textContent).not.toContain('AMC');
     expect(native.searchExternal).toHaveBeenCalledWith({
       media_type: 'SERIES',
       query: 'Breaking Bad',
@@ -991,9 +1040,8 @@ describe('catalog', () => {
       [{ reference: showReference, kind: 'license' }],
     ]);
 
-    const network = root.querySelector<HTMLInputElement>('#field-network')!;
-    expect(network.value).toBe('AMC');
-    enter(network, 'AMC Networks');
+    expect(root.querySelector('#field-network')).toBeNull();
+    enter(root.querySelector<HTMLInputElement>('#field-episodes_count')!, '61');
     button(root, 'Create').click();
     await fixture.whenStable();
     expect(native.confirmExternal).toHaveBeenCalledWith(
@@ -1006,9 +1054,9 @@ describe('catalog', () => {
           description: null,
           details: {
             ...seriesPreview.offered.details,
-            network: 'AMC Networks',
-            showrunner: null,
-            episode_format: null,
+            episodes_count: 61,
+            creators: [],
+            episode_duration: null,
           },
         },
       }),
@@ -1024,7 +1072,7 @@ describe('catalog', () => {
         end_date: null,
         details: {
           media_type: 'SERIES',
-          network: 'AMC',
+
           seasons_count: null,
           episodes_count: null,
         },
@@ -1264,6 +1312,97 @@ describe('catalog', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  const candidateResolution: ExternalPreview['resolution'] = {
+    target: null,
+    candidates: [{ ...localTarget, original_title: null }],
+    new_references: [reference],
+  };
+
+  it('requires local identity confirmation after continuing manually from an external preview', async () => {
+    native.previewExternal.mockResolvedValue({
+      ...externalPreview,
+      resolution: candidateResolution,
+    });
+    client.create.mockRejectedValueOnce({ code: 'review_required' });
+    client.reviewIdentity.mockResolvedValue({
+      token: 'manual-review',
+      candidates: candidateResolution.candidates,
+      removed_fields: [],
+    });
+    client.confirmIdentity.mockResolvedValue(work);
+    const { fixture, root } = await openExternalReview('catalog/new');
+    button(root, 'Continue manually').click();
+    fixture.detectChanges();
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(client.reviewIdentity).toHaveBeenCalledOnce();
+    expect(client.confirmIdentity).not.toHaveBeenCalled();
+    button(root, 'Use existing title').click();
+    await fixture.whenStable();
+    expect(client.confirmIdentity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: 'manual-review',
+        decision: { kind: 'reuse', id: localTarget.id },
+      }),
+    );
+    expect(native.confirmExternal).not.toHaveBeenCalled();
+  });
+
+  it('obtains a bound external review before explicitly reusing an existing title', async () => {
+    native.previewExternal.mockResolvedValue({
+      ...externalPreview,
+      resolution: candidateResolution,
+    });
+    native.confirmExternal
+      .mockResolvedValueOnce({
+        kind: 'reconfirm',
+        reason: 'local_resolution_changed',
+        preview: { ...externalPreview, revision: 'bound', resolution: candidateResolution },
+      })
+      .mockResolvedValueOnce({ kind: 'saved', ...addedWork });
+    const { fixture, root } = await openExternalReview('catalog/new');
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Matching titles');
+    expect(native.confirmExternal.mock.calls[0][0]).not.toHaveProperty('decision');
+    button(root, 'Use existing title').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        revision: 'bound',
+        decision: { kind: 'reuse', id: localTarget.id },
+      }),
+    );
+    expect(native.confirmExternal.mock.calls[1][0]).not.toHaveProperty('cover');
+  });
+
+  it('keeps the edited draft and requires a distinct creation decision for a renewed preview', async () => {
+    native.confirmExternal
+      .mockResolvedValueOnce({
+        kind: 'reconfirm',
+        reason: 'local_resolution_changed',
+        preview: { ...externalPreview, revision: 'renewed', resolution: candidateResolution },
+      })
+      .mockResolvedValueOnce({ kind: 'saved', ...addedWork, outcome: 'created' });
+    const { fixture, root } = await openExternalReview();
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Matching titles');
+    expect(root.querySelector('.catalog-form button[type="submit"]')).toBeNull();
+    expect(native.confirmExternal).toHaveBeenCalledTimes(1);
+    button(root, 'Create a distinct title').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        revision: 'renewed',
+        decision: { kind: 'save_distinct' },
+      }),
+    );
+  });
+
   it('previews a suggested edition and keeps edits across renewed catalog confirmation', async () => {
     native.previewExternal.mockResolvedValue({ ...externalPreview, edition_id: 'OL2M' });
     const renewal: ExternalConfirmationResult = {
@@ -1274,6 +1413,7 @@ describe('catalog', () => {
         edition_id: 'OL2M',
         revision: 'renewed',
         resolution: {
+          candidates: [],
           target: { ...localTarget, title: 'Existing Book' },
           new_references: [reference],
         },
@@ -1293,13 +1433,9 @@ describe('catalog', () => {
       destination: { kind: 'catalog' },
     });
     expect(native.confirmExternal).not.toHaveBeenCalled();
-    expect(root.querySelector<HTMLInputElement>('.catalog-form input[type="date"]')?.value).toBe(
+    expect(root.querySelector<HTMLInputElement>('.catalog-form input[maxlength="10"]')?.value).toBe(
       '',
     );
-    button(root, 'Create').click();
-    fixture.detectChanges();
-    expect(root.textContent).toContain('Choose a status.');
-    expect(native.confirmExternal).not.toHaveBeenCalled();
     const title = root.querySelector<HTMLInputElement>('.catalog-form input[required]')!;
     enter(title, 'My edited title');
     enter(root.querySelector<HTMLSelectElement>('.catalog-form select')!, 'COMPLETE');
@@ -1337,6 +1473,7 @@ describe('catalog', () => {
     const localPreview: ExternalPreview = {
       ...externalPreview,
       resolution: {
+        candidates: [],
         target: { ...localTarget, title: 'Local catalog title' },
         new_references: [reference],
       },
@@ -1351,7 +1488,7 @@ describe('catalog', () => {
           revision: 'renewed',
           offered: {
             ...externalPreview.offered,
-            details: { ...bookDetails, author: 'Updated author' },
+            details: { ...bookDetails, authors: ['Updated author'] },
           },
         },
       })
@@ -1382,7 +1519,7 @@ describe('catalog', () => {
     )!;
     matching.open = true;
     expect(matching.querySelector<HTMLInputElement>('input[required]')?.value).toBe('Book');
-    enter(matching.querySelector<HTMLInputElement>('input[type="date"]')!, '2000-01-01');
+    enter(matching.querySelector<HTMLInputElement>('input[maxlength="10"]')!, '2000-01-01');
     button(root, 'Choose cover').click();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -1394,7 +1531,10 @@ describe('catalog', () => {
       expect.objectContaining({
         expected_media_id: 'book-id',
         destination: { kind: 'library', expected: profile },
-        input: expect.objectContaining({ title: 'Book', release_date: '2000-01-01' }),
+        input: expect.objectContaining({
+          title: 'Book',
+          release_date: { precision: 'day', year: 2000, month: 1, day: 1 },
+        }),
         cover: { token: 'personal-token', scope: 'personal' },
       }),
     );
@@ -1403,12 +1543,7 @@ describe('catalog', () => {
     expect(form.textContent).toContain('Now Updated author');
     expect(form.textContent).toContain('Now Create a title in the catalog');
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
-    expect(form.querySelector<HTMLSelectElement>('select[required]')?.value).toBe('');
-    button(root, 'Create').click();
-    fixture.detectChanges();
-    expect(native.confirmExternal).toHaveBeenCalledTimes(1);
-    expect(root.textContent).toContain('Choose a status.');
-    enter(form.querySelector<HTMLSelectElement>('select[required]')!, 'COMPLETE');
+    expect(form.querySelector<HTMLSelectElement>('select')?.value).toBe('');
     button(root, 'Create').click();
     await fixture.whenStable();
     expect(native.confirmExternal).toHaveBeenNthCalledWith(
@@ -1417,9 +1552,9 @@ describe('catalog', () => {
         expected_media_id: null,
         revision: 'renewed',
         input: expect.objectContaining({
-          release_state: 'COMPLETE',
-          release_date: '2000-01-01',
-          details: expect.objectContaining({ author: 'Book Author' }),
+          release_state: null,
+          release_date: { precision: 'day', year: 2000, month: 1, day: 1 },
+          details: expect.objectContaining({ authors: ['Book Author'] }),
         }),
         cover: { token: 'personal-token', scope: 'personal' },
       }),
@@ -1430,6 +1565,7 @@ describe('catalog', () => {
     native.previewExternal.mockResolvedValue({
       ...externalPreview,
       resolution: {
+        candidates: [],
         target: { ...localTarget, title: 'Local catalog title' },
         new_references: [reference],
       },
@@ -1461,7 +1597,7 @@ describe('catalog', () => {
     const form = root.querySelector('.catalog-form')!;
     const title = form.querySelector<HTMLInputElement>('input[required]')!;
     enter(title, 'My edited title');
-    enter(form.querySelector<HTMLSelectElement>('select[required]')!, 'COMPLETE');
+    enter(form.querySelector<HTMLSelectElement>('select')!, 'COMPLETE');
     [...form.querySelectorAll<HTMLInputElement>('[name="cover-scope"]')][1].click();
     button(root, 'Choose cover').click();
     await fixture.whenStable();
@@ -1508,6 +1644,7 @@ describe('catalog', () => {
         preview: {
           ...externalPreview,
           resolution: {
+            candidates: [],
             target: localTarget,
             new_references: [],
           },
@@ -1518,7 +1655,7 @@ describe('catalog', () => {
     cover.preview.mockResolvedValue('blob:shared-cover');
     const { fixture, root } = await openExternalReview();
     const form = root.querySelector('.catalog-form')!;
-    enter(form.querySelector<HTMLSelectElement>('select[required]')!, 'COMPLETE');
+    enter(form.querySelector<HTMLSelectElement>('select')!, 'COMPLETE');
     [...form.querySelectorAll<HTMLInputElement>('[name="cover-scope"]')][1].click();
     button(root, 'Choose cover').click();
     await fixture.whenStable();

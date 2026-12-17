@@ -12,6 +12,7 @@ import { captureTracking } from './tracking.mjs';
 import { captureDiscovery } from './discovery.mjs';
 import { captureAppearance } from './appearance.mjs';
 import { captureInternationalization } from './internationalization.mjs';
+import { captureErgonomics } from './ergonomics.mjs';
 
 const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const assets = resolve(frontend, process.env.VAULT_SCREENSHOT_ASSETS ?? 'dist/vault-app/browser');
@@ -24,6 +25,7 @@ const screenshotPaths = {
   discovery: '../.agent/screenshots/discovery',
   internationalization: '../.agent/screenshots/l723',
   appearance: '../.agent/screenshots/l73',
+  ergonomics: '../.agent/screenshots/l75-ergonomics',
 };
 const output = resolve(
   frontend,
@@ -56,10 +58,11 @@ if (
     'discovery',
     'internationalization',
     'appearance',
+    'ergonomics',
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery, internationalization or appearance',
+    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery, internationalization, ergonomics or appearance',
   );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -109,6 +112,8 @@ try {
   const base = `http://127.0.0.1:${server.address().port}/`;
   if (suite === 'appearance') {
     await captureAppearance(browser, base, output);
+  } else if (suite === 'ergonomics') {
+    await captureErgonomics(browser, base, output);
   } else if (suite === 'internationalization') {
     await captureInternationalization(browser, base, output);
   } else if (suite === 'discovery') {
@@ -427,7 +432,7 @@ try {
         await page.locator('.catalog-detail').waitFor();
         await check();
         await page.locator('.catalog-detail .dialog-actions a').click();
-        await page.locator('#field-director').waitFor();
+        await page.locator('#field-directors').waitFor();
         await check();
         if (width === 1920)
           await page.screenshot({
@@ -535,7 +540,7 @@ try {
               await assertDisplay('.detail-hero', 'grid');
               await shot('detail', true);
               await page.locator('.catalog-detail .dialog-actions a').click();
-              await page.locator('#field-director').waitFor();
+              await page.locator('#field-directors').waitFor();
               await assertDisplay('.catalog-form form', 'grid');
               await shot('form', true);
               if (mode === 'mobile' && theme === 'light') {

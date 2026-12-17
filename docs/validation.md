@@ -14,7 +14,63 @@ Record each check with the revision, OS, WebView, ABI or device, relevant data c
 
 Useful checks include Unicode identity and literal search, privacy-safe diagnostics, profile A → B → A context, timed and bounded provider handling, offline snapshot confirmation, prepared cover lease behavior, atomic rollback, duplicate detection, exact ratings and means, cover precedence, and reopened Sources and Dashboard. For interface changes use the [capture tooling](../frontend/screenshots/README.md) in both themes and relevant viewport sizes.
 
-The [Windows native validation harnesses](../frontend/native-validation/README.md) exercise packaged WebView2 IPC, library persistence, covers and Dashboard on isolated v7 candidates.
+The [historical Windows native validation harnesses](../frontend/native-validation/README.md) exercise packaged WebView2 IPC, library persistence, covers and Dashboard on isolated v7 candidates. The v8 integration gate needs fixtures and assertions for the new DTOs, candidate decisions and progress rules.
+
+## L7.4 model checkpoint
+
+Use the locked workspace tests and generated-contract drift check on Windows. The SQLite tests exercise the STRICT v8 schema, contributor order, partial dates, version rejection, transaction rollback, candidate changes and profile isolation. The provider tests use controlled responses and verified snapshots. The Angular tests and browser captures cover the temporary bridge, including operations that require an L7.5 decision interface. Browser captures use simulated IPC.
+
+The locked Windows workspace run passed 110 core tests and 20 Tauri tests with debug symbols disabled locally. The lock-owner subprocess fixture is ignored as a standalone test and exercised by its parent test. Clippy with warnings denied, Rust formatting and the TypeScript contract drift check passed. The native tests cover the wire payloads. Runtime invocation in a packaged WebView remains part of the shared integration gate.
+
+The Windows production frontend build reached 545.63 kB against the existing 500 kB warning threshold. The standard Angular run passed all 146 tests, and ESLint and Prettier passed. The discovery, tracking and Dashboard browser suites completed across light and dark themes at desktop and mobile widths. See the [browser capture guide](../frontend/screenshots/README.md).
+
+L7.5 must exercise the complete native flows on v8 before the shared integration PR, including reviewed writes with staged covers, profile changes during confirmation, offline import, and current library and Dashboard projections. See the [roadmap](roadmap.md) and [technical overview](technical-overview.md).
+
+The L7.4 follow-up passed 113 core tests and 21 Tauri tests on Windows, with the same subprocess fixture ignored as a standalone test. The regression coverage checks confirmed catalog creation and editing with shared covers, rollback and retry after a failed personal cover write, refusal to apply a submitted cover on reuse, and the typed cover request. The Wikidata regression checks year precision, absent inferred status and exclusion of season-scoped episode counts. Contract drift, Clippy, Rust formatting and the simulated discovery suite passed. Independent review approved the follow-up.
+
+## L7.4 and L7.5 owner acceptance
+
+Start from an empty, isolated installation on Windows and Android. Use two profiles for the tracking and confirmation checks. Exercise the following journeys in both interface languages.
+
+- Create a title with a partial date, ordered contributors and a cover. Create another with the same title, compare the candidates, return to editing, then choose reuse or distinct creation. Check that reuse preserves the existing covers and tracking. Repeat an identity-changing edit and verify that an unrelated edit does not require the same review.
+- Create a serialized manga or comics title with published counts and track it in both profiles. Change to an autonomous format, inspect the populated fields listed for removal and confirm. Check the library and Dashboard in both profiles, then restore Series and verify that the prior progress reappears. Check that ratings, statuses and personal covers survive.
+- Check typical episode duration in minutes, variable and unknown, including restoring hidden minutes in the draft. Check a date or published-count warning and progress above a comparable total. Save the valid values and verify that the warnings do not prevent persistence.
+- Combine Genre, type, title and personal status in the library. Verify the total and clear filters on both desktop and mobile. Check the layout in light and dark themes and use Android system Back during a modified draft and during a review.
+- Preview a title with each existing provider. For a Wikidata title without an established format, select the required format before creation. Disconnect after a verified preview, confirm while offline, then reopen the item and inspect Sources. Also exercise a profile change during a library preview and a reviewed write with a staged cover.
+
+The packaged Windows v8 suite is documented with the [native validation harness](../frontend/native-validation/README.md). The discovery, tracking and Dashboard browser captures exercise simulated IPC. See the [capture guide](../frontend/screenshots/README.md).
+
+### L7.5 candidate checks
+
+The candidate based on `661f717` with the L7.5 changes passed the locked Windows workspace suites (113 core and 21 Tauri tests), contract drift, Clippy, Rust formatting, 146 Angular tests, ESLint and Prettier. One subprocess fixture is ignored as a standalone test and exercised by its parent. The frontend build completed at 564.28 kB against the existing 500 kB warning threshold.
+
+The standalone Windows executable was tested from disposable copies. The native L7.5 suite exercised WebView2 IPC for identity review and reuse, catalog and library Genre filters, two-profile dormancy and progress restoration, the Dashboard and persistence after restart. Read-only SQLite v8 integrity and foreign-key checks passed. A fresh copy opened the first-profile screen without forced navigation. The owner artifact starts with separate, empty storage and keeps it next to the executable.
+
+The signed ARM64 debug APK installed and started on the Android 17 emulator with Chromium WebView 145. The native L7.5 scenario passed for identity review, Genre filtering, progress across profiles, Dashboard and restart. A read-only copy of its SQLite database passed v8, integrity and foreign-key checks. Using the three existing providers, the Android app obtained verified previews and confirmed them with airplane mode enabled. Sources were available after each write. Physical device interaction and the native cover picker remain owner acceptance checks.
+
+| Owner artifact | SHA-256 |
+| --- | --- |
+| `Vault-L7.5-Windows.exe` | `90DB133E6CF0E969B9302C7F58DFE89D782948839F3B95D9462383DA59D8C89F` |
+| `Vault-L7.5-Android-arm64.apk` | `F975A865D9908DD218177300D8490A52B6EF66249DED3600629AA5E907BECA7C` |
+
+Both artifacts embed `main-UAYJNTG7.js`. The Android acceptance application ID is `com.syht.vault.acceptance.l75`. Captures in `.agent/screenshots/discovery/`, `.agent/screenshots/tracking/`, `.agent/screenshots/dashboard/` and `.agent/screenshots/l723/` use simulated IPC.
+
+### Owner result and complementary acceptance
+
+The owner reported 12 of 12 passed checks for the common candidate on Windows and physical Android. The approved refinements are recorded in the [functional specification](lot7-functional-specification.md#l75-owner-acceptance-follow-up). Earlier results remain the baseline for the native model, transactions and provider behavior. The complementary review focuses on layout, controls, contributor order, tab and Enter behavior, metadata visibility in an unknown-format import, and the transition from a verified preview to local identity review.
+
+The owner then reported 8 of 8 complementary checks passed on Windows and physical Android, bringing the cumulative owner acceptance to 20 of 20. The final CSS adjustment compacts the Manage title groups and adds a 14 px gap above the confirmation message. Its targeted browser check covers desktop and mobile, in both themes, with simulated IPC. The acceptance binaries and previous qualification evidence apply to the accepted candidate before this CSS adjustment.
+
+The complementary candidate passed 148 Angular tests, ESLint, Prettier and the production build. The startup and ergonomic smoke tests on packaged Windows WebView2 and the Android 17 emulator verified the manual Manga default, contributor addition by Enter and button, persisted order, and detail navigation and management controls. The browser suites covered filters, provider previews and Sources, contributor controls and a non-blocking field warning with simulated IPC. Independent review covered the final application changes. The bundle reached 568.71 kB against the existing 500 kB warning threshold.
+
+The updated artifacts embed `main-CXZ3P7CE.js`. Windows uses the initially empty `vault-l75-review-data` directory next to the executable. The ARM64 APK is signed and uses `com.syht.vault.acceptance.l75review`. Both variants keep the previously accepted candidate's data separate.
+
+| Updated owner artifact | SHA-256 |
+| --- | --- |
+| `Vault-L7.5-Windows.exe` | `3963CD174F80FD67D27BCDAB5047EEBBF60799FF0AA8CE834ECC1D2E6672C524` |
+| `Vault-L7.5-Android-arm64.apk` | `F849E2D0477A1EB248C263D1E9990DA225EE45A76115974A7458525B26539A91` |
+
+The four labeled boards in `.agent/screenshots/l75-ergonomics/` cover light and dark themes with four desktop or six mobile views per board. Individual full-page detail and Manga form captures are available in the same directory. The [L7.4 issue record](https://github.com/Syht/vault-app/issues/34#issuecomment-7823978562) and the [L7.5 issue record](https://github.com/Syht/vault-app/issues/59#issuecomment-7823978434) record the owner result and approved follow-up.
 
 ## Accepted coverage
 

@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 pub(crate) mod external;
+pub(crate) use super::validation::media_id;
 
 use rusqlite::{
     Connection, OptionalExtension, Row, Transaction, TransactionBehavior, named_params,
@@ -14,16 +15,14 @@ use crate::{
 };
 
 use super::{
-    AdaptedFrom, CatalogError, CatalogPage, CatalogQuery, ConsumptionStatus,
-    DashboardMediaTypeCount, DashboardStatusCount, DashboardSummary, Demographic, EpisodeFormat,
-    GENRES, LibraryAddOutcome, LibraryAddResult, LibraryQuery, Media, MediaDetails, MediaInput,
-    MediaType, ReleaseState, Tracking, TrackingChange, TrackingProgress,
+    CatalogError, CatalogPage, CatalogQuery, ComicsFormat, ConsumptionStatus,
+    DashboardMediaTypeCount, DashboardStatusCount, DashboardSummary, Demographic, EpisodeDuration,
+    GENRES, LibraryAddOutcome, LibraryAddResult, LibraryQuery, MangaFormat, Media, MediaDetails,
+    MediaInput, MediaType, PartialDate, ReleaseState, SourceMaterial, Tracking, TrackingChange,
+    TrackingProgress,
     titles::normalize_title,
     tracking::{average_rating_hundredths, validate_rating},
-    validation::{
-        entity_id, format_cents, is_genre, media_id, nonnegative_cents, nonnegative_integer,
-        title_key,
-    },
+    validation::{entity_id, is_genre, normalize_input},
 };
 
 const MEDIA_SOURCE: &str = "FROM media m
@@ -33,16 +32,18 @@ const MEDIA_SOURCE: &str = "FROM media m
 const COVER_JOINS: &str = "LEFT JOIN media_cover shared ON shared.media_id = m.id
     LEFT JOIN personal_cover personal ON personal.entry_id = mine.id";
 
-const FILTER: &str = "WHERE (:title IS NULL OR instr(m.normalized_title, :title) > 0)
+const FILTER: &str = "WHERE (:title IS NULL OR instr(m.normalized_title, :title) > 0
+      OR instr(m.normalized_original_title, :title) > 0)
       AND (:media_type IS NULL OR m.media_type = :media_type)
       AND (:release_state IS NULL OR m.release_state = :release_state)
+      AND (NOT :missing_release_state OR m.release_state IS NULL)
       AND (:genre IS NULL OR EXISTS (SELECT 1 FROM media_genre g WHERE g.media_id = m.id AND g.genre_code = :genre))
       AND (:library_profile IS NULL OR mine.profile_id = :library_profile)
       AND (:status IS NULL OR mine.status = :status)";
 
 const MEDIA_FIELDS: &str = "m.*,
     mine.id AS entry_id, mine.status, mine.rating_half_points,
-    mine.page, mine.volume, mine.chapter, mine.season, mine.episode,
+    mine.volume, mine.chapter, mine.season, mine.episode,
     shared.revision AS shared_revision, shared.width AS shared_width, shared.height AS shared_height,
     personal.revision AS personal_revision, personal.width AS personal_width, personal.height AS personal_height";
 
@@ -125,6 +126,7 @@ pub(crate) fn dashboard(
             title: None,
             media_type: None,
             release_state: None,
+            missing_release_state: false,
             genre: None,
             page: 0,
             size: limit,
@@ -156,6 +158,9 @@ fn list_filtered(
     if query.genre.as_deref().is_some_and(|genre| !is_genre(genre)) {
         return Err(CatalogError::InvalidField("genre"));
     }
+    if query.missing_release_state && query.release_state.is_some() {
+        return Err(CatalogError::InvalidField("release_state"));
+    }
     let offset = i64::try_from(offset).map_err(|_| CatalogError::InvalidField("pagination"))?;
     let title = query
         .title
@@ -170,7 +175,7 @@ fn list_filtered(
         Some(total) => total,
         None => u64::try_from(connection.query_row(
             &format!("SELECT count(*) {MEDIA_SOURCE} {FILTER}"),
-            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status},
+            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":missing_release_state": query.missing_release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status},
             |row| row.get::<_, i64>(0),
         )?).map_err(|_| ProfileError::Internal)?,
     };
@@ -179,7 +184,7 @@ fn list_filtered(
             "SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} {FILTER} ORDER BY m.normalized_title COLLATE BINARY, m.id LIMIT :size OFFSET :offset"
         ))?;
         let rows = statement.query_map(
-            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status, ":size": query.size, ":offset": offset},
+            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":missing_release_state": query.missing_release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status, ":size": query.size, ":offset": offset},
             read_row,
         )?;
         rows.collect::<Result<Vec<_>, _>>()?
@@ -205,20 +210,18 @@ pub(crate) fn save(
     id: Option<&str>,
     input: MediaInput,
 ) -> Result<Media, CatalogError> {
-    save_with_cover(connection, id, input, CoverChange::Keep, |_| Ok(()))
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let media = save_catalog_in_transaction(&transaction, id, input, CoverChange::Keep)?;
+    transaction.commit()?;
+    Ok(media)
 }
 
-pub(crate) fn save_with_cover(
-    connection: &mut Connection,
+pub(crate) fn save_catalog_in_transaction(
+    transaction: &Transaction<'_>,
     id: Option<&str>,
     input: MediaInput,
     cover: CoverChange,
-    validate_context: impl FnOnce(&Transaction<'_>) -> Result<(), ProfileError>,
 ) -> Result<Media, CatalogError> {
-    let normalized_title = title_key(&input)?;
-    let details = Columns::from_details(&input.details)?;
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    validate_context(&transaction)?;
     let updating = id.is_some();
     let id = if let Some(id) = id {
         let id = media_id(id)?;
@@ -237,41 +240,59 @@ pub(crate) fn save_with_cover(
     } else {
         Uuid::new_v4()
     };
-    save_work(
-        &transaction,
-        id,
-        &input,
-        &normalized_title,
-        &details,
-        updating,
-    )?;
-    change_cover(&transaction, CoverScope::Shared, id, cover)?;
-    let media = read_media(&transaction, id)?;
-    transaction.commit()?;
-    Ok(media)
+    save_work(transaction, id, input, updating)?;
+    change_cover(transaction, CoverScope::Shared, id, cover)?;
+    read_media(transaction, id)
 }
 
 fn save_work(
     connection: &Connection,
     id: Uuid,
-    input: &MediaInput,
-    normalized_title: &str,
-    details: &Columns<'_>,
+    mut input: MediaInput,
     updating: bool,
 ) -> Result<(), CatalogError> {
+    let (title, original_title) = normalize_input(&mut input)?;
     if updating {
-        external::mark_modified(connection, id, input)?;
+        external::mark_modified(connection, id, &input)?;
     }
-    write_media(connection, id, input, normalized_title, details, updating)?;
+    write_media(
+        connection,
+        id,
+        &input,
+        &title,
+        original_title.as_deref(),
+        updating,
+    )?;
     connection.execute(
         "DELETE FROM media_genre WHERE media_id = ?1",
         [id.as_bytes().as_slice()],
     )?;
-    for code in &input.genres {
+    for code in input.genres {
         connection.execute(
-            "INSERT INTO media_genre (media_id, genre_code) VALUES (?1, ?2) ON CONFLICT(media_id, genre_code) DO NOTHING",
+            "INSERT INTO media_genre (media_id, genre_code) VALUES (?1, ?2)",
             (id.as_bytes().as_slice(), code),
         )?;
+    }
+    connection.execute(
+        "DELETE FROM media_contributor WHERE media_id = ?1",
+        [id.as_bytes().as_slice()],
+    )?;
+    let media_type = input.details.media_type().code();
+    let mut statement = connection.prepare_cached(
+        "INSERT INTO media_contributor (media_id, media_type, role, position, name, normalized_name)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?;
+    for (role, contributors) in input.details.contributor_lists() {
+        for (position, name) in contributors.iter().enumerate() {
+            statement.execute((
+                id.as_bytes().as_slice(),
+                media_type,
+                role,
+                u32::try_from(position).map_err(|_| CatalogError::InvalidField(role))?,
+                name,
+                normalize_title(name),
+            ))?;
+        }
     }
     Ok(())
 }
@@ -326,33 +347,9 @@ pub(crate) fn create_and_add_to_library(
     input: MediaInput,
     cover: Option<(CoverScope, PreparedCover)>,
 ) -> Result<LibraryAddResult, CatalogError> {
-    let normalized_title = title_key(&input)?;
-    let details = Columns::from_details(&input.details)?;
-    let existing = exact_identity(
-        connection,
-        input.details.media_type(),
-        &normalized_title,
-        input.release_date.as_deref(),
-    )?;
-    if let Some(id) = existing {
-        return attach_work(connection, profile, id, LibraryAddOutcome::Reused, cover);
-    }
     let id = Uuid::new_v4();
-    save_work(connection, id, &input, &normalized_title, &details, false)?;
+    save_work(connection, id, input, false)?;
     attach_work(connection, profile, id, LibraryAddOutcome::Created, cover)
-}
-
-fn exact_identity(
-    connection: &Connection,
-    media_type: MediaType,
-    normalized_title: &str,
-    release_date: Option<&str>,
-) -> Result<Option<Uuid>, CatalogError> {
-    Ok(connection.query_row(
-        "SELECT id FROM media WHERE media_type = ?1 AND normalized_title = ?2 AND release_date IS ?3",
-        (media_type.code(), normalized_title, release_date),
-        |row| row.get(0).map(Uuid::from_bytes),
-    ).optional()?)
 }
 
 fn attach_work(
@@ -509,17 +506,12 @@ pub(crate) fn update_library_tracking(
     let id = entity_id(entry_id, "entry_id")?;
     let id = id.as_bytes().as_slice();
     let profile = profile.as_bytes().as_slice();
-    let (media_id, media_type) = connection
+    let (media_id, details) = connection
         .query_row(
-            "SELECT m.id, m.media_type FROM library_entry l JOIN media m ON m.id = l.media_id
+            "SELECT m.* FROM library_entry l JOIN media m ON m.id = l.media_id
              WHERE l.id = ?1 AND l.profile_id = ?2",
             (id, profile),
-            |row| {
-                Ok((
-                    Uuid::from_bytes(row.get(0)?),
-                    read_code(row, "media_type", MediaType::from_code)?,
-                ))
-            },
+            |row| Ok((Uuid::from_bytes(row.get("id")?), read_details(row)?)),
         )
         .optional()?
         .ok_or(CatalogError::MissingLibraryEntry)?;
@@ -537,11 +529,13 @@ pub(crate) fn update_library_tracking(
             )?
         }
         TrackingChange::Progress { progress } => {
+            if !details.is_serialized() {
+                return Err(CatalogError::InvalidField("progress"));
+            }
             let mut fields = ProgressColumns::default();
             if let Some(position) = progress {
-                position.validate(media_type)?;
+                position.validate(details.media_type())?;
                 match position {
-                    TrackingProgress::Page { page } => fields.page = Some(page),
                     TrackingProgress::Volume { volume } => fields.volume = Some(volume),
                     TrackingProgress::Chapter { chapter } => fields.chapter = Some(chapter),
                     TrackingProgress::Episode { season, episode } => {
@@ -551,12 +545,11 @@ pub(crate) fn update_library_tracking(
                 }
             }
             connection.execute(
-                "UPDATE library_entry SET page = ?3, volume = ?4, chapter = ?5, season = ?6,
-                 episode = ?7 WHERE id = ?1 AND profile_id = ?2",
+                "UPDATE library_entry SET volume = ?3, chapter = ?4, season = ?5,
+                 episode = ?6 WHERE id = ?1 AND profile_id = ?2",
                 (
                     id,
                     profile,
-                    fields.page,
                     fields.volume,
                     fields.chapter,
                     fields.season,
@@ -568,7 +561,7 @@ pub(crate) fn update_library_tracking(
     read_media(connection, media_id)
 }
 
-fn read_media(connection: &Connection, id: Uuid) -> Result<Media, CatalogError> {
+pub(crate) fn read_media(connection: &Connection, id: Uuid) -> Result<Media, CatalogError> {
     let mut item = connection
         .query_row(
             &format!("SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} WHERE m.id = ?1"),
@@ -603,6 +596,35 @@ fn read_related_media(
         let id = Uuid::from_bytes(row.get(0)?);
         let media = by_id.get_mut(&id).ok_or(ProfileError::Internal)?;
         media.input.genres.push(row.get(1)?);
+    }
+
+    let mut contributors = connection.prepare_cached(&format!(
+        "SELECT media_id, role, name FROM media_contributor
+         WHERE media_id IN ({placeholders}) ORDER BY media_id, role, position"
+    ))?;
+    let mut rows = contributors.query(params_from_iter(
+        by_id.keys().map(|id| id.as_bytes().as_slice()),
+    ))?;
+    let mut by_role = HashMap::<_, HashMap<String, Vec<String>>>::new();
+    while let Some(row) = rows.next()? {
+        let id = Uuid::from_bytes(row.get(0)?);
+        by_role
+            .entry(id)
+            .or_default()
+            .entry(row.get(1)?)
+            .or_default()
+            .push(row.get(2)?);
+    }
+    for (id, mut roles) in by_role {
+        let media = by_id.get_mut(&id).ok_or(ProfileError::Internal)?;
+        for (role, names) in media.input.details.contributor_lists() {
+            if let Some(contributors) = roles.remove(role) {
+                *names = contributors;
+            }
+        }
+        if !roles.is_empty() {
+            return Err(ProfileError::Corrupt.into());
+        }
     }
 
     let mut averages = connection.prepare_cached(&format!(
@@ -646,48 +668,8 @@ fn read_optional_code<T>(
 
 fn read_row(row: &Row<'_>) -> rusqlite::Result<(Uuid, Media)> {
     let id = Uuid::from_bytes(row.get("id")?);
-    let media_type = read_code(row, "media_type", MediaType::from_code)?;
-    let details = match media_type {
-        MediaType::Book => MediaDetails::Book {
-            author: row.get("author")?,
-            edition: row.get("edition")?,
-            page_count: row.get("page_count")?,
-        },
-        MediaType::Film => MediaDetails::Film {
-            director: row.get("director")?,
-            duration: row.get("duration")?,
-            box_office: row.get::<_, Option<i64>>("box_office")?.map(format_cents),
-            budget: row.get::<_, Option<i64>>("budget")?.map(format_cents),
-            saga: row.get("saga")?,
-        },
-        MediaType::Series => MediaDetails::Series {
-            seasons_count: row.get("seasons_count")?,
-            episodes_count: row.get("episodes_count")?,
-            showrunner: row.get("showrunner")?,
-            network: row.get("network")?,
-            episode_format: read_optional_code(row, "episode_format", EpisodeFormat::from_code)?,
-        },
-        MediaType::Anime => MediaDetails::Anime {
-            studio: row.get("studio")?,
-            episodes_count: row.get("episodes_count")?,
-            adapted_from: read_optional_code(row, "adapted_from", AdaptedFrom::from_code)?,
-        },
-        MediaType::Manga => MediaDetails::Manga {
-            mangaka: row.get("mangaka")?,
-            illustrator: row.get("illustrator")?,
-            chapters_count: row.get("chapters_count")?,
-            volume_count: row.get("volume_count")?,
-            demographic: read_optional_code(row, "demographic", Demographic::from_code)?,
-        },
-        MediaType::Comics => MediaDetails::Comics {
-            scenarist: row.get("scenarist")?,
-            volume_count: row.get("volume_count")?,
-            illustrator: row.get("illustrator")?,
-            colorist: row.get("colorist")?,
-            publisher: row.get("publisher")?,
-        },
-    };
-    let my_tracking = read_tracking(row, media_type)?;
+    let details = read_details(row)?;
+    let my_tracking = read_tracking(row, &details)?;
     Ok((
         id,
         Media {
@@ -706,15 +688,73 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<(Uuid, Media)> {
             )?,
             input: MediaInput {
                 title: row.get("title")?,
+                original_title: row.get("original_title")?,
                 description: row.get("description")?,
-                release_date: row.get("release_date")?,
-                end_date: row.get("end_date")?,
-                release_state: read_code(row, "release_state", ReleaseState::from_code)?,
+                release_date: read_optional_code(row, "release_date", PartialDate::from_iso)?,
+                end_date: read_optional_code(row, "end_date", PartialDate::from_iso)?,
+                release_state: read_optional_code(row, "release_state", ReleaseState::from_code)?,
                 genres: Vec::new(),
                 details,
             },
         },
     ))
+}
+
+fn read_details(row: &Row<'_>) -> rusqlite::Result<MediaDetails> {
+    let media_type = read_code(row, "media_type", MediaType::from_code)?;
+    let episode_duration = || {
+        let minutes = row.get("episode_duration_minutes")?;
+        let variable = row.get("episode_duration_variable")?;
+        match (minutes, variable) {
+            (None, false) => Ok(None),
+            (None, true) => Ok(Some(EpisodeDuration::Variable)),
+            (Some(minutes), false) => Ok(Some(EpisodeDuration::Minutes { minutes })),
+            (Some(_), true) => Err(rusqlite::Error::InvalidQuery),
+        }
+    };
+    Ok(match media_type {
+        MediaType::Book => MediaDetails::Book {
+            authors: Vec::new(),
+            edition: row.get("edition")?,
+            page_count: row.get("page_count")?,
+            series: row.get("series")?,
+        },
+        MediaType::Film => MediaDetails::Film {
+            directors: Vec::new(),
+            duration: row.get("duration")?,
+            saga: row.get("saga")?,
+        },
+        MediaType::Series => MediaDetails::Series {
+            seasons_count: row.get("seasons_count")?,
+            episodes_count: row.get("episodes_count")?,
+            creators: Vec::new(),
+            episode_duration: episode_duration()?,
+        },
+        MediaType::Anime => MediaDetails::Anime {
+            studios: Vec::new(),
+            seasons_count: row.get("seasons_count")?,
+            episodes_count: row.get("episodes_count")?,
+            episode_duration: episode_duration()?,
+            source_material: read_optional_code(row, "source_material", SourceMaterial::from_code)?,
+        },
+        MediaType::Manga => MediaDetails::Manga {
+            format: read_code(row, "publication_format", MangaFormat::from_code)?,
+            authors: Vec::new(),
+            illustrators: Vec::new(),
+            chapters_count: row.get("chapters_count")?,
+            volume_count: row.get("volume_count")?,
+            demographic: read_optional_code(row, "demographic", Demographic::from_code)?,
+        },
+        MediaType::Comics => MediaDetails::Comics {
+            format: read_code(row, "publication_format", ComicsFormat::from_code)?,
+            writers: Vec::new(),
+            volume_count: row.get("volume_count")?,
+            illustrators: Vec::new(),
+            colorists: Vec::new(),
+            publisher: row.get("publisher")?,
+            cycle: row.get("series")?,
+        },
+    })
 }
 
 fn read_cover_ref(
@@ -736,159 +776,131 @@ fn read_cover_ref(
 
 #[derive(Default)]
 struct ProgressColumns {
-    page: Option<i32>,
     volume: Option<i32>,
     chapter: Option<i32>,
     season: Option<i32>,
     episode: Option<i32>,
 }
 
-fn read_tracking(row: &Row<'_>, media_type: MediaType) -> rusqlite::Result<Option<Tracking>> {
+fn read_tracking(row: &Row<'_>, details: &MediaDetails) -> rusqlite::Result<Option<Tracking>> {
     let Some(entry_id) = row.get::<_, Option<[u8; 16]>>("entry_id")? else {
         return Ok(None);
     };
     let progress = match (
-        row.get("page")?,
         row.get("volume")?,
         row.get("chapter")?,
         row.get("season")?,
         row.get("episode")?,
     ) {
-        (None, None, None, None, None) => None,
-        (Some(page), None, None, None, None) => Some(TrackingProgress::Page { page }),
-        (None, Some(volume), None, None, None) => Some(TrackingProgress::Volume { volume }),
-        (None, None, Some(chapter), None, None) => Some(TrackingProgress::Chapter { chapter }),
-        (None, None, None, Some(season), Some(episode)) => {
+        (None, None, None, None) => None,
+        (Some(volume), None, None, None) => Some(TrackingProgress::Volume { volume }),
+        (None, Some(chapter), None, None) => Some(TrackingProgress::Chapter { chapter }),
+        (None, None, Some(season), Some(episode)) => {
             Some(TrackingProgress::Episode { season, episode })
         }
         _ => return Err(rusqlite::Error::InvalidQuery),
     };
     if let Some(position) = progress {
         position
-            .validate(media_type)
+            .validate(details.media_type())
             .map_err(|_| rusqlite::Error::InvalidQuery)?;
     }
     Ok(Some(Tracking {
         entry_id: Uuid::from_bytes(entry_id).to_string(),
         status: read_code(row, "status", ConsumptionStatus::from_code)?,
-        progress,
+        progress: progress.filter(|_| details.is_serialized()),
         rating_half_points: row.get("rating_half_points")?,
     }))
 }
 
 #[derive(Default)]
 struct Columns<'a> {
-    author: Option<&'a str>,
+    publication_format: Option<&'static str>,
     edition: Option<&'a str>,
     page_count: Option<i32>,
-    director: Option<&'a str>,
+    series: Option<&'a str>,
     duration: Option<i32>,
-    box_office: Option<i64>,
-    budget: Option<i64>,
     saga: Option<&'a str>,
     seasons_count: Option<i32>,
     episodes_count: Option<i32>,
-    showrunner: Option<&'a str>,
-    network: Option<&'a str>,
-    episode_format: Option<&'static str>,
-    studio: Option<&'a str>,
-    adapted_from: Option<&'static str>,
-    mangaka: Option<&'a str>,
-    illustrator: Option<&'a str>,
+    episode_duration: Option<EpisodeDuration>,
+    source_material: Option<&'static str>,
     chapters_count: Option<i32>,
     volume_count: Option<i32>,
     demographic: Option<&'static str>,
-    scenarist: Option<&'a str>,
-    colorist: Option<&'a str>,
     publisher: Option<&'a str>,
 }
 
 impl<'a> Columns<'a> {
-    fn from_details(details: &'a MediaDetails) -> Result<Self, CatalogError> {
-        let amount = |value: &Option<String>, field| {
-            value
-                .as_deref()
-                .map(|value| nonnegative_cents(value).ok_or(CatalogError::InvalidField(field)))
-                .transpose()
-        };
-        Ok(match details {
+    fn from_details(details: &'a MediaDetails) -> Self {
+        match details {
             MediaDetails::Book {
-                author,
                 edition,
                 page_count,
+                series,
+                ..
             } => Self {
-                author: author.as_deref(),
                 edition: edition.as_deref(),
-                page_count: nonnegative_integer(*page_count, "page_count")?,
+                page_count: *page_count,
+                series: series.as_deref(),
                 ..Self::default()
             },
-            MediaDetails::Film {
-                director,
-                duration,
-                box_office,
-                budget,
-                saga,
-            } => Self {
-                director: director.as_deref(),
-                duration: nonnegative_integer(*duration, "duration")?,
-                box_office: amount(box_office, "box_office")?,
-                budget: amount(budget, "budget")?,
+            MediaDetails::Film { duration, saga, .. } => Self {
+                duration: *duration,
                 saga: saga.as_deref(),
                 ..Self::default()
             },
             MediaDetails::Series {
                 seasons_count,
                 episodes_count,
-                showrunner,
-                network,
-                episode_format,
+                episode_duration,
+                ..
             } => Self {
-                seasons_count: nonnegative_integer(*seasons_count, "seasons_count")?,
-                episodes_count: nonnegative_integer(*episodes_count, "episodes_count")?,
-                showrunner: showrunner.as_deref(),
-                network: network.as_deref(),
-                episode_format: episode_format.map(EpisodeFormat::code),
+                seasons_count: *seasons_count,
+                episodes_count: *episodes_count,
+                episode_duration: *episode_duration,
                 ..Self::default()
             },
             MediaDetails::Anime {
-                studio,
+                seasons_count,
                 episodes_count,
-                adapted_from,
+                episode_duration,
+                source_material,
+                ..
             } => Self {
-                studio: studio.as_deref(),
-                episodes_count: nonnegative_integer(*episodes_count, "episodes_count")?,
-                adapted_from: adapted_from.map(AdaptedFrom::code),
+                seasons_count: *seasons_count,
+                episodes_count: *episodes_count,
+                episode_duration: *episode_duration,
+                source_material: source_material.map(SourceMaterial::code),
                 ..Self::default()
             },
             MediaDetails::Manga {
-                mangaka,
-                illustrator,
+                format,
                 chapters_count,
                 volume_count,
                 demographic,
+                ..
             } => Self {
-                mangaka: mangaka.as_deref(),
-                illustrator: illustrator.as_deref(),
-                chapters_count: nonnegative_integer(*chapters_count, "chapters_count")?,
-                volume_count: nonnegative_integer(*volume_count, "volume_count")?,
+                publication_format: Some(format.code()),
+                chapters_count: *chapters_count,
+                volume_count: *volume_count,
                 demographic: demographic.map(Demographic::code),
                 ..Self::default()
             },
             MediaDetails::Comics {
-                scenarist,
+                format,
                 volume_count,
-                illustrator,
-                colorist,
                 publisher,
+                cycle,
+                ..
             } => Self {
-                scenarist: scenarist.as_deref(),
-                volume_count: nonnegative_integer(*volume_count, "volume_count")?,
-                illustrator: illustrator.as_deref(),
-                colorist: colorist.as_deref(),
+                publication_format: Some(format.code()),
+                volume_count: *volume_count,
                 publisher: publisher.as_deref(),
+                series: cycle.as_deref(),
                 ..Self::default()
             },
-        })
+        }
     }
 }
 
@@ -897,73 +909,65 @@ fn write_media(
     id: Uuid,
     input: &MediaInput,
     normalized_title: &str,
-    details: &Columns<'_>,
+    normalized_original_title: Option<&str>,
     updating: bool,
 ) -> Result<(), CatalogError> {
+    let details = Columns::from_details(&input.details);
+    let minutes = match details.episode_duration {
+        Some(EpisodeDuration::Minutes { minutes }) => Some(minutes),
+        _ => None,
+    };
     let changed = connection.execute(
-        "INSERT INTO media (id, media_type, title, normalized_title, description,
-         release_date, end_date, release_state, author, edition,
-         page_count, director, duration, box_office, budget,
-         saga, seasons_count, episodes_count, showrunner, network,
-         episode_format, studio, adapted_from, mangaka, illustrator,
-         chapters_count, volume_count, demographic, scenarist, colorist,
-         publisher)
-         VALUES (:id, :media_type, :title, :normalized_title, :description,
-         :release_date, :end_date, :release_state, :author, :edition,
-         :page_count, :director, :duration, :box_office, :budget,
-         :saga, :seasons_count, :episodes_count, :showrunner, :network,
-         :episode_format, :studio, :adapted_from, :mangaka, :illustrator,
-         :chapters_count, :volume_count, :demographic, :scenarist, :colorist,
-         :publisher)
+        "INSERT INTO media (id, media_type, title, normalized_title, original_title, normalized_original_title,
+         description, release_date, end_date, release_state, publication_format, edition, page_count,
+         series, duration, saga, seasons_count, episodes_count, episode_duration_minutes,
+         episode_duration_variable, source_material, chapters_count, volume_count, demographic, publisher)
+         VALUES (:id, :media_type, :title, :normalized_title, :original_title, :normalized_original_title,
+         :description, :release_date, :end_date, :release_state, :publication_format, :edition, :page_count,
+         :series, :duration, :saga, :seasons_count, :episodes_count, :episode_duration_minutes,
+         :episode_duration_variable, :source_material, :chapters_count, :volume_count, :demographic, :publisher)
          ON CONFLICT(id) DO UPDATE SET
          title = excluded.title, normalized_title = excluded.normalized_title,
+         original_title = excluded.original_title, normalized_original_title = excluded.normalized_original_title,
          description = excluded.description, release_date = excluded.release_date,
          end_date = excluded.end_date, release_state = excluded.release_state,
-         author = excluded.author, edition = excluded.edition,
-         page_count = excluded.page_count, director = excluded.director,
-         duration = excluded.duration, box_office = excluded.box_office,
-         budget = excluded.budget, saga = excluded.saga,
-         seasons_count = excluded.seasons_count, episodes_count = excluded.episodes_count,
-         showrunner = excluded.showrunner, network = excluded.network,
-         episode_format = excluded.episode_format, studio = excluded.studio,
-         adapted_from = excluded.adapted_from, mangaka = excluded.mangaka,
-         illustrator = excluded.illustrator, chapters_count = excluded.chapters_count,
-         volume_count = excluded.volume_count, demographic = excluded.demographic,
-         scenarist = excluded.scenarist, colorist = excluded.colorist,
-         publisher = excluded.publisher
+         publication_format = excluded.publication_format, edition = excluded.edition,
+         page_count = excluded.page_count, series = excluded.series, duration = excluded.duration,
+         saga = excluded.saga, seasons_count = excluded.seasons_count, episodes_count = excluded.episodes_count,
+         episode_duration_minutes = excluded.episode_duration_minutes,
+         episode_duration_variable = excluded.episode_duration_variable, source_material = excluded.source_material,
+         chapters_count = excluded.chapters_count, volume_count = excluded.volume_count,
+         demographic = excluded.demographic, publisher = excluded.publisher
          WHERE :updating",
         named_params! {
-            ":id": id.as_bytes().as_slice(), ":media_type": input.details.media_type().code(), ":updating": updating,
-            ":title": input.title, ":normalized_title": normalized_title, ":description": input.description,
-            ":release_date": input.release_date, ":end_date": input.end_date, ":release_state": input.release_state.code(),
-            ":author": details.author,
+            ":id": id.as_bytes().as_slice(),
+            ":media_type": input.details.media_type().code(),
+            ":updating": updating,
+            ":title": input.title,
+            ":normalized_title": normalized_title,
+            ":original_title": input.original_title,
+            ":normalized_original_title": normalized_original_title,
+            ":description": input.description,
+            ":release_date": input.release_date.map(PartialDate::to_iso),
+            ":end_date": input.end_date.map(PartialDate::to_iso),
+            ":release_state": input.release_state.map(ReleaseState::code),
+            ":publication_format": details.publication_format,
             ":edition": details.edition,
             ":page_count": details.page_count,
-            ":director": details.director,
+            ":series": details.series,
             ":duration": details.duration,
-            ":box_office": details.box_office,
-            ":budget": details.budget,
             ":saga": details.saga,
             ":seasons_count": details.seasons_count,
             ":episodes_count": details.episodes_count,
-            ":showrunner": details.showrunner,
-            ":network": details.network,
-            ":episode_format": details.episode_format,
-            ":studio": details.studio,
-            ":adapted_from": details.adapted_from,
-            ":mangaka": details.mangaka,
-            ":illustrator": details.illustrator,
+            ":episode_duration_minutes": minutes,
+            ":episode_duration_variable": details.episode_duration == Some(EpisodeDuration::Variable),
+            ":source_material": details.source_material,
             ":chapters_count": details.chapters_count,
             ":volume_count": details.volume_count,
             ":demographic": details.demographic,
-            ":scenarist": details.scenarist,
-            ":colorist": details.colorist,
             ":publisher": details.publisher,
         },
-    ).map_err(|error| match &error {
-        rusqlite::Error::SqliteFailure(code, _) if code.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE => CatalogError::DuplicateMedia,
-        _ => ProfileError::from(error).into(),
-    })?;
+    )?;
     if changed != 1 {
         return Err(ProfileError::Internal.into());
     }

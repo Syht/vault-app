@@ -71,7 +71,7 @@ mod ipc_tests {
                 "end_date": null,
                 "release_state": "COMPLETE",
                 "genres": [],
-                "details": { "media_type": "BOOK" }
+                "details": { "media_type": "MANGA", "format": "SERIES" }
             },
             "in_my_library": true,
             "referenced_by_library": true,
@@ -79,7 +79,7 @@ mod ipc_tests {
             "my_tracking": {
                 "entry_id": "entry",
                 "status": "IN_PROGRESS",
-                "progress": {"kind":"page","page":245},
+                "progress": {"kind":"chapter","chapter":245},
                 "rating_half_points": 17
             }
         }))
@@ -105,7 +105,7 @@ mod ipc_tests {
                 serde_json::json!({
                     "entry_id": "entry",
                     "status": "IN_PROGRESS",
-                    "progress": {"kind":"page","page":245},
+                    "progress": {"kind":"chapter","chapter":245},
                     "rating_half_points": 17
                 })
             );
@@ -175,15 +175,19 @@ mod ipc_tests {
 
     #[test]
     fn catalog_wire_contract_round_trips_and_rejects_bad_values_safely() {
-        let input = serde_json::json!({"input":{"title":"A", "description":null, "release_date":null, "end_date":null, "release_state":"COMPLETE", "genres":[], "details":{"media_type":"FILM", "director":null, "duration":0, "box_office":"1.005", "budget":null, "saga":null}}});
+        let mut input = serde_json::json!({"input":{
+            "title": "A", "original_title": "A original", "description": null,
+            "release_date": {"precision": "month", "year": 2026, "month": 12},
+            "end_date": null, "release_state": null, "genres": [],
+            "details": {"media_type": "FILM", "directors": ["First", "Second"], "duration": 90, "saga": null}
+        }});
         let parsed: CreateMediaRequest =
-            parse_request(input).unwrap_or_else(|_| panic!("valid request"));
+            parse_request(input.clone()).unwrap_or_else(|_| panic!("valid request"));
         let core: vault_core::catalog::MediaInput =
             convert(parsed.input).unwrap_or_else(|_| panic!("compatible DTO"));
-        assert_eq!(
-            serde_json::to_value(core).unwrap()["details"]["box_office"],
-            "1.005"
-        );
+        assert_eq!(serde_json::to_value(core).unwrap(), input["input"]);
+        input["input"]["details"]["network"] = serde_json::json!("Rejected old field");
+        assert!(parse_request::<CreateMediaRequest>(input).is_err());
         let invalid = serde_json::json!({"id":"PRIVATE_SENTINEL", "extra":"PRIVATE_SENTINEL"});
         let err = match parse_request::<MediaIdRequest>(invalid) {
             Ok(_) => panic!("unexpected request"),
@@ -221,6 +225,30 @@ mod ipc_tests {
             parse_request::<CoverEdit>(json!({
                 "kind": "replace", "token": "prepared", "profile_id": "other"
             }))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn identity_cover_wire_rejects_unknown_fields() {
+        use crate::contracts::ConfirmIdentityCover;
+        use serde_json::json;
+        assert!(
+            parse_request::<ConfirmIdentityCover>(
+                json!({"kind":"catalog", "cover":{"kind":"remove"}})
+            )
+            .is_ok()
+        );
+        assert!(
+            parse_request::<ConfirmIdentityCover>(
+                json!({"kind":"library", "cover":{"token":"prepared", "scope":"personal"}})
+            )
+            .is_ok()
+        );
+        assert!(
+            parse_request::<ConfirmIdentityCover>(
+                json!({"kind":"catalog", "cover":{"kind":"remove"}, "extra":true})
+            )
             .is_err()
         );
     }
@@ -336,9 +364,11 @@ async fn delete_profile(
 }
 
 use crate::contracts::{
-    CatalogPage, CoverReplacement, CoverTarget, CreateLibraryMediaRequest, CreateMediaRequest,
+    CatalogPage, ConfirmIdentityCover, ConfirmIdentityRequest, CoverReplacement, CoverTarget,
+    CreateLibraryMediaRequest, CreateMediaRequest, FieldWarning, IdentityAction, IdentityReview,
     LibraryAddResult, LibraryMediaRequest, ListCatalogRequest, ListLibraryRequest, Media,
-    MediaIdRequest, UpdateLibraryTrackingRequest, UpdateMediaRequest,
+    MediaIdRequest, ReviewIdentityRequest, UpdateLibraryTrackingRequest, UpdateMediaRequest,
+    ValidateCatalogDraftRequest,
 };
 use vault_core::catalog::CatalogError;
 use vault_core::covers::CoverChange;
@@ -351,7 +381,8 @@ fn map_catalog_error(error: CatalogError) -> IpcError {
         },
         CatalogError::MissingMedia => IpcError::MissingMedia,
         CatalogError::MissingLibraryEntry => IpcError::MissingLibraryEntry,
-        CatalogError::DuplicateMedia => IpcError::DuplicateMedia,
+        CatalogError::ReviewRequired => IpcError::ReviewRequired,
+        CatalogError::ReviewExpired => IpcError::ReviewExpired,
         CatalogError::ImmutableType => IpcError::ImmutableType,
         CatalogError::MediaReferenced => IpcError::MediaReferenced,
         CatalogError::CoverChanged => IpcError::CoverChanged,
@@ -446,6 +477,90 @@ async fn update_media(
         .map_err(map_catalog_error)?;
     consume(&lease);
     convert(media)
+}
+#[tauri::command]
+async fn review_identity(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<IdentityReview, IpcError> {
+    let request: ReviewIdentityRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .review_identity(
+                convert(request.action)?,
+                convert(request.input)?,
+                request.expected.map(Into::into),
+            )
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+#[tauri::command]
+async fn confirm_identity(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    covers: tauri::State<'_, CoverState>,
+    request: Option<serde_json::Value>,
+) -> Result<Media, IpcError> {
+    let request: ConfirmIdentityRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let (cover, lease) = match request.cover {
+        Some(ConfirmIdentityCover::Catalog { cover }) => {
+            let target = match &request.action {
+                IdentityAction::CreateCatalog => CoverTarget::CreateCatalog,
+                IdentityAction::Edit { id } => CoverTarget::EditCatalog {
+                    media_id: id.clone(),
+                },
+                IdentityAction::CreateLibrary => return Err(IpcError::InvalidRequest),
+            };
+            let (change, lease) = resolve_edit(&covers, target, &request.expected, cover)?;
+            (
+                Some(vault_core::profiles::IdentityCover::Catalog(change)),
+                lease,
+            )
+        }
+        Some(ConfirmIdentityCover::Library { cover }) => {
+            if !matches!(&request.action, IdentityAction::CreateLibrary) {
+                return Err(IpcError::InvalidRequest);
+            }
+            let lease =
+                covers.lease(&cover.token, &CoverTarget::CreateLibrary, &request.expected)?;
+            (
+                Some(vault_core::profiles::IdentityCover::Library(
+                    cover.scope.into(),
+                    lease.image.clone(),
+                )),
+                Some(lease),
+            )
+        }
+        None => (None, None),
+    };
+    let result = profiles
+        .confirm_identity(
+            convert(request.action)?,
+            convert(request.input)?,
+            request.expected.map(Into::into),
+            request.token,
+            convert(request.decision)?,
+            cover,
+        )
+        .await
+        .map_err(map_catalog_error)?;
+    consume(&lease);
+    convert(result)
+}
+#[tauri::command]
+fn validate_catalog_draft(
+    request: Option<serde_json::Value>,
+) -> Result<Vec<FieldWarning>, IpcError> {
+    let request: ValidateCatalogDraftRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        vault_core::catalog::warnings::validate_draft(
+            &convert(request.input)?,
+            convert(request.local_date)?,
+            convert(request.progress)?,
+        )
+        .map_err(map_catalog_error)?,
+    )
 }
 #[tauri::command]
 async fn delete_media(
@@ -732,6 +847,9 @@ pub fn run() {
             get_media,
             create_media,
             update_media,
+            review_identity,
+            confirm_identity,
+            validate_catalog_draft,
             delete_media,
             list_genres,
             list_library,

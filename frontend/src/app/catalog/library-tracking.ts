@@ -4,6 +4,8 @@ import { I18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/messages';
 import type {
   MediaType,
+  MangaFormat,
+  ComicsFormat,
   Tracking,
   TrackingChange,
   TrackingProgress,
@@ -11,10 +13,10 @@ import type {
 import { StarRating } from './star-rating';
 import { consumptionLabel, consumptionStatuses } from './tracking-display';
 
-type Unit = 'page' | 'volume' | 'chapter' | 'season' | 'episode';
+type Unit = 'volume' | 'chapter' | 'season' | 'episode';
 type TrackingSuccess = Extract<MessageKey, `tracking.${'saved' | 'cleared'}.${string}`>;
 const unitsByType: Record<MediaType, readonly Unit[]> = {
-  BOOK: ['page'],
+  BOOK: [],
   COMICS: ['volume'],
   MANGA: ['chapter'],
   ANIME: ['season', 'episode'],
@@ -23,7 +25,6 @@ const unitsByType: Record<MediaType, readonly Unit[]> = {
 };
 const maxPosition = 2147483647;
 const emptyDraft = (): Record<Unit, string> => ({
-  page: '',
   volume: '',
   chapter: '',
   season: '',
@@ -39,7 +40,11 @@ const emptyDraft = (): Record<Unit, string> => ({
 export class LibraryTracking {
   readonly tracking = input.required<Tracking>();
   readonly mediaType = input.required<MediaType>();
+  readonly format = input<MangaFormat | ComicsFormat | null>(null);
+  readonly seasonsCount = input<number | null>(null);
   readonly unavailable = input(false);
+  readonly checkWarnings = input<(progress: TrackingProgress) => Promise<string[]>>();
+  protected readonly warnedUnits = signal<string[]>([]);
   readonly save = input.required<(entryId: string, change: TrackingChange) => Promise<boolean>>();
   private readonly lifetime = inject(DestroyRef);
   protected readonly statuses = consumptionStatuses;
@@ -65,7 +70,18 @@ export class LibraryTracking {
   protected readonly clearFailed = signal(false);
   protected readonly invalidField = signal<Unit | null>(null);
   protected get units(): readonly Unit[] {
-    return unitsByType[this.mediaType()];
+    const type = this.mediaType();
+    const format = this.format();
+    if (format && format !== 'SERIES') return [];
+    if (
+      (type === 'SERIES' || type === 'ANIME') &&
+      this.seasonsCount() === 1 &&
+      (!this.savedProgress ||
+        (this.savedProgress.kind === 'episode' && this.savedProgress.season === 1))
+    ) {
+      return ['episode'];
+    }
+    return unitsByType[type];
   }
 
   private draftEntryId: string | null = null;
@@ -86,6 +102,24 @@ export class LibraryTracking {
         this.draftEntryId = entry.entry_id;
         this.syncDraft(entry.progress);
       }
+    });
+    effect((onCleanup) => {
+      const check = this.checkWarnings();
+      const progress = this.readProgress();
+      this.warnedUnits.set([]);
+      if (!check || !progress) return;
+      let current = true;
+      const timer = setTimeout(() => {
+        void check(progress)
+          .then((fields) => {
+            if (current) this.warnedUnits.set(fields);
+          })
+          .catch(() => undefined);
+      }, 500);
+      onCleanup(() => {
+        current = false;
+        clearTimeout(timer);
+      });
     });
   }
 
@@ -152,8 +186,8 @@ export class LibraryTracking {
     switch (this.units[0]) {
       case 'season':
         return { kind: 'episode', season: Number(draft.season), episode: Number(draft.episode) };
-      case 'page':
-        return { kind: 'page', page: Number(draft.page) };
+      case 'episode':
+        return { kind: 'episode', season: 1, episode: Number(draft.episode) };
       case 'volume':
         return { kind: 'volume', volume: Number(draft.volume) };
       default:
@@ -257,9 +291,6 @@ export class LibraryTracking {
     this.invalidField.set(null);
     const draft = emptyDraft();
     switch (progress?.kind) {
-      case 'page':
-        draft.page = String(progress.page);
-        break;
       case 'volume':
         draft.volume = String(progress.volume);
         break;

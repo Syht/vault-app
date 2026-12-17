@@ -82,11 +82,9 @@ fn search_filters_deduplicates_and_preserves_provider_order_at_the_limit() {
     assert_eq!(candidates.len(), SEARCH_LIMIT);
     assert_eq!(candidates[0].reference, reference(9));
     assert_eq!(candidates[0].first_publish_year, Some(2000));
-    assert_eq!(candidates[0].network.as_deref(), Some("Channel"));
     assert_eq!(candidates[0].suggested_edition, None);
     assert_eq!(candidates[1].reference, reference(2));
     assert_eq!(candidates[1].first_publish_year, None);
-    assert_eq!(candidates[1].network.as_deref(), Some("Streaming"));
     assert_eq!(candidates.last().unwrap().reference, reference(109));
     assert!(matches!(
         search_candidates(response(json!({}))),
@@ -110,15 +108,20 @@ fn search_filters_deduplicates_and_preserves_provider_order_at_the_limit() {
 fn series_preview_offers_supported_metadata_and_attribution_for_every_retained_field() {
     let preview = show_preview(response(show()), 42, true, now()).unwrap();
     assert_eq!(preview.offered.title, "Dark");
-    assert_eq!(preview.offered.release_date.as_deref(), Some("2017-12-01"));
-    assert_eq!(preview.offered.end_date.as_deref(), Some("2020-06-27"));
+    assert_eq!(
+        preview.offered.release_date,
+        PartialDate::from_iso("2017-12-01")
+    );
+    assert_eq!(
+        preview.offered.end_date,
+        PartialDate::from_iso("2020-06-27")
+    );
     assert_eq!(preview.offered.release_state, Some(ReleaseState::Complete));
     assert_eq!(preview.offered.genres, ["DRAMA", "HISTORICAL", "SCI-FI"]);
     assert_eq!(preview.first_publish_year, Some(2017));
     assert_eq!(
         preview.offered.details,
         ExternalOfferedDetails::Series {
-            network: Some("Netflix".into()),
             seasons_count: Some(2),
             episodes_count: Some(2),
         }
@@ -126,7 +129,7 @@ fn series_preview_offers_supported_metadata_and_attribution_for_every_retained_f
     assert_eq!(preview.sources.len(), 1);
     let source = &preview.sources[0];
     assert_eq!(source.canonical_url, "https://www.tvmaze.com/shows/42/dark");
-    assert_eq!(source.attributions.len(), 8);
+    assert_eq!(source.attributions.len(), 7);
     assert!(source.attributions.iter().all(|attribution| {
         attribution.source_url == source.canonical_url
             && attribution.rights_policy == "CC-BY-SA-4.0"
@@ -258,6 +261,7 @@ fn revision_changes_only_with_authoritative_fields_or_sources() {
             .unwrap()
             .resolve(ExternalResolution {
                 target: None,
+                candidates: Vec::new(),
                 new_references: Vec::new(),
             })
             .unwrap()
@@ -312,7 +316,10 @@ async fn oversized_embedded_response_retries_once_without_episode_metadata() {
     )
     .unwrap();
     assert_eq!(preview.offered.end_date, None);
-    assert_eq!(preview.offered.release_date.as_deref(), Some("2017-12-01"));
+    assert_eq!(
+        preview.offered.release_date,
+        PartialDate::from_iso("2017-12-01")
+    );
     assert!(matches!(
         preview.offered.details,
         ExternalOfferedDetails::Series {

@@ -392,7 +392,6 @@ impl<'a> Lookup<'a> {
                 authors: Vec::new(),
                 first_publish_year: metadata::release(entity, kind).map(|date| date.year),
                 suggested_edition: None,
-                network: None,
             });
         }
     }
@@ -538,7 +537,6 @@ pub(crate) fn rights_allowed(source: &ExternalSource) -> bool {
                     ExternalFieldCode::Author
                         | ExternalFieldCode::Edition
                         | ExternalFieldCode::PageCount
-                        | ExternalFieldCode::Network
                         | ExternalFieldCode::SeasonsCount
                         | ExternalFieldCode::ReleaseState
                 )

@@ -117,6 +117,7 @@ export class WorkDiscovery implements OnDestroy {
             title: request.title,
             media_type: request.type,
             release_state: null,
+            missing_release_state: false,
             genre: null,
             page: 0,
             size: 12,
@@ -296,7 +297,7 @@ export class WorkDiscovery implements OnDestroy {
     const credits = new Intl.ListFormat(language).format(candidate.authors);
     const metadata = {
       open_library: [credits, year],
-      tvmaze: [year, candidate.network],
+      tvmaze: [year],
       wikidata: [year, credits],
     };
     return metadata[candidate.reference.provider]

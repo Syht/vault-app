@@ -21,7 +21,6 @@
     </div>
     <section
       class="catalog-filters"
-      [class.library-filters]="library"
       [attr.aria-label]="
         library ? i18n.t('catalog.libraryFilters') : i18n.t('catalog.catalogFilters')
       "
@@ -75,29 +74,19 @@
           <label>
             {{ stateField(query.media_type) }}
             <select
-              [value]="query.release_state ?? ''"
+              [value]="query.missing_release_state ? 'missing' : (query.release_state ?? '')"
               (change)="setQuery('release_state', $any($event.target).value)"
             >
-              <option value="" [selected]="!query.release_state">
+              <option value="" [selected]="!query.release_state && !query.missing_release_state">
                 {{ i18n.t('catalog.allStatuses') }}
+              </option>
+              <option value="missing" [selected]="query.missing_release_state">
+                {{ i18n.t('catalog.notSpecified') }}
               </option>
               @for (s of states; track s) {
                 <option [value]="s" [selected]="query.release_state === s">
                   {{ stateLabel(s, query.media_type) }}
                 </option>
-              }
-            </select>
-          </label>
-          <label class="genre-filter">
-            {{ i18n.t('catalog.genre') }}
-            <select
-              [attr.aria-label]="i18n.t('catalog.genreFilter')"
-              [value]="query.genre ?? ''"
-              (change)="setQuery('genre', $any($event.target).value)"
-            >
-              <option value="" [selected]="!query.genre">{{ i18n.t('catalog.allGenres') }}</option>
-              @for (g of genres(); track g) {
-                <option [value]="g" [selected]="query.genre === g">{{ label(g) }}</option>
               }
             </select>
           </label>
@@ -119,6 +108,19 @@
             </select>
           </label>
         }
+        <label class="genre-filter">
+          {{ i18n.t('catalog.genre') }}
+          <select
+            [attr.aria-label]="i18n.t('catalog.genreFilter')"
+            [value]="query.genre ?? ''"
+            (change)="setQuery('genre', $any($event.target).value)"
+          >
+            <option value="" [selected]="!query.genre">{{ i18n.t('catalog.allGenres') }}</option>
+            @for (g of genres(); track g) {
+              <option [value]="g" [selected]="query.genre === g">{{ label(g) }}</option>
+            }
+          </select>
+        </label>
         <button
           type="button"
           class="secondary clear-filters"
@@ -203,7 +205,7 @@
                 <p class="card-context">
                   {{ label(item.input.details.media_type) }}
                   @if (item.input.release_date; as date) {
-                    · {{ date.slice(0, 4) }}
+                    · {{ date.year }}
                   }
                 </p>
                 <strong class="card-title">{{ item.input.title }}</strong>
@@ -219,9 +221,15 @@
                       <app-rating-summary kind="personal" [value]="rating" />
                     }
                   } @else {
-                    <span class="status-pill" [attr.data-status]="item.input.release_state">{{
-                      stateLabel(item.input.release_state, item.input.details.media_type)
-                    }}</span>
+                    @if (item.input.release_state; as state) {
+                      <span class="status-pill" [attr.data-status]="state">{{
+                        stateLabel(
+                          state,
+                          item.input.details.media_type,
+                          'format' in item.input.details ? item.input.details.format : null
+                        )
+                      }}</span>
+                    }
                     @if (!library && item.average_rating_hundredths; as average) {
                       <app-rating-summary kind="shared" [value]="average" />
                     }
@@ -301,9 +309,21 @@
       }
     }
   } @else if (view === 'detail') {
-    <a [routerLink]="listPath" queryParamsHandling="preserve" class="back-link"
-      >← {{ library ? i18n.t('catalog.backToMyLibrary') : i18n.t('catalog.backToCatalog') }}</a
-    >
+    <nav class="detail-navigation">
+      <a [routerLink]="listPath" queryParamsHandling="preserve" class="back-link">
+        ← {{ library ? i18n.t('catalog.backToMyLibrary') : i18n.t('catalog.backToCatalog') }}
+      </a>
+      @if (media()) {
+        <a
+          class="primary catalog-button"
+          [routerLink]="[listPath, 'new']"
+          queryParamsHandling="preserve"
+        >
+          <span aria-hidden="true" class="plus">+</span>
+          {{ i18n.t('catalog.addAWork') }}
+        </a>
+      }
+    </nav>
     @if (media(); as item) {
       @let info = item.input;
       @let details = detailFields(info.details);
@@ -332,15 +352,21 @@
             <p class="card-context">
               {{ label(info.details.media_type) }}
               @if (info.release_date; as date) {
-                · {{ date.slice(0, 4) }}
+                · {{ date.year }}
               }
             </p>
             <h1>{{ info.title }}</h1>
-            <p>
-              <span class="status-pill" [attr.data-status]="info.release_state">{{
-                stateLabel(info.release_state, info.details.media_type)
-              }}</span>
-            </p>
+            @if (info.release_state; as state) {
+              <p>
+                <span class="status-pill" [attr.data-status]="state">{{
+                  stateLabel(
+                    state,
+                    info.details.media_type,
+                    'format' in info.details ? info.details.format : null
+                  )
+                }}</span>
+              </p>
+            }
             @if (item.average_rating_hundredths; as average) {
               <app-rating-summary kind="shared" [value]="average" [detailed]="true" />
             }
@@ -363,8 +389,11 @@
             class="detail-section"
             [tracking]="tracking"
             [mediaType]="info.details.media_type"
+            [format]="'format' in info.details ? info.details.format : null"
+            [seasonsCount]="'seasons_count' in info.details ? info.details.seasons_count : null"
             [unavailable]="loading()"
             [save]="saveTracking"
+            [checkWarnings]="checkTrackingWarnings"
           />
         }
         @if (info.description) {
@@ -373,25 +402,26 @@
             <p class="description">{{ info.description }}</p>
           </section>
         }
-        @if (info.genres.length) {
-          <section class="detail-section">
-            <h2>{{ i18n.t('catalog.genres') }}</h2>
-            <ul class="genre-tags">
-              @for (genre of info.genres; track genre) {
-                <li>{{ label(genre) }}</li>
-              }
-            </ul>
-          </section>
-        }
-        @if (info.release_date || info.end_date || details.length) {
+        @if (
+          (info.original_title && info.original_title !== info.title) ||
+          info.release_date ||
+          info.end_date ||
+          details.length
+        ) {
           <section class="detail-section">
             <h2>{{ i18n.t('catalog.details') }}</h2>
             <dl>
+              @if (info.original_title && info.original_title !== info.title) {
+                <div>
+                  <dt>{{ i18n.t('catalog.originalTitle') }}</dt>
+                  <dd>{{ info.original_title }}</dd>
+                </div>
+              }
               @if (info.release_date; as date) {
                 <div>
                   <dt>{{ dateLabel(info.details.media_type) }}</dt>
                   <dd>
-                    <time [attr.datetime]="date">{{ displayDate(date) }}</time>
+                    <time [attr.datetime]="partialDateIso(date)">{{ displayDate(date) }}</time>
                   </dd>
                 </div>
               }
@@ -399,7 +429,7 @@
                 <div>
                   <dt>{{ i18n.t('catalog.endDate') }}</dt>
                   <dd>
-                    <time [attr.datetime]="date">{{ displayDate(date) }}</time>
+                    <time [attr.datetime]="partialDateIso(date)">{{ displayDate(date) }}</time>
                   </dd>
                 </div>
               }
@@ -412,91 +442,96 @@
             </dl>
           </section>
         }
-        @if (sources().length || sourcesError()) {
-          <section class="detail-section" aria-labelledby="work-sources-heading">
-            <h2 id="work-sources-heading">{{ i18n.t('catalog.sources') }}</h2>
-            @if (sourcesError()) {
-              <p role="alert">{{ i18n.t('catalog.couldNotLoadTheSavedSourcesForThisWork') }}</p>
-            } @else {
-              <app-work-sources [sources]="sources()" />
-            }
+        @if (info.genres.length) {
+          <section class="detail-section">
+            <h2>{{ i18n.t('catalog.genres') }}</h2>
+            <ul class="genre-tags">
+              @for (genre of info.genres; track genre) {
+                <li>{{ label(genre) }}</li>
+              }
+            </ul>
           </section>
         }
-        <section class="detail-section" aria-labelledby="personal-library-heading">
-          <h2 id="personal-library-heading">{{ i18n.t('catalog.personalLibrary') }}</h2>
+        @if (sources().length || sourcesError()) {
+          <section class="detail-section" [attr.aria-label]="i18n.t('catalog.sources')">
+            <details class="sources-disclosure">
+              <summary>{{ i18n.t('catalog.sources') }}</summary>
+              @if (sourcesError()) {
+                <p role="alert">{{ i18n.t('catalog.couldNotLoadTheSavedSourcesForThisWork') }}</p>
+              } @else {
+                <app-work-sources [sources]="sources()" />
+              }
+            </details>
+          </section>
+        }
+        <section class="detail-section work-management" aria-labelledby="work-management-heading">
+          <h2 id="work-management-heading">{{ i18n.t('catalog.manageWork') }}</h2>
+          <div class="work-actions">
+            <div class="work-action-group">
+              <h3>{{ i18n.t('catalog.personalLibrary') }}</h3>
+              @if (item.in_my_library) {
+                <button
+                  type="button"
+                  class="danger"
+                  [disabled]="loading()"
+                  (click)="removeEntry.showModal()"
+                >
+                  {{ i18n.t('catalog.removeFromMyLibrary') }}
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="loading()"
+                  (click)="changeMembership()"
+                >
+                  {{ i18n.t('catalog.addAction') }}
+                </button>
+              }
+            </div>
+            <div class="work-action-group">
+              <h3>{{ i18n.t('catalog.sharedCatalog') }}</h3>
+              <a
+                class="secondary"
+                [routerLink]="[listPath, item.id, 'edit']"
+                queryParamsHandling="preserve"
+              >
+                {{ i18n.t('catalog.editWork') }}
+              </a>
+              <button
+                type="button"
+                class="danger"
+                [disabled]="loading()"
+                [attr.aria-disabled]="item.referenced_by_library ? true : null"
+                [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
+                (click)="requestDelete(confirm, deleteRestriction)"
+              >
+                {{ i18n.t('catalog.deleteAction') }}
+              </button>
+              <p
+                #deleteRestriction
+                tabindex="-1"
+                id="delete-restriction"
+                [hidden]="!item.referenced_by_library"
+              >
+                {{ i18n.t('catalog.thisWorkCannotBeDeletedWhileReferencedByALibrary') }}
+              </p>
+            </div>
+          </div>
           @if (coverIgnored()) {
             <p role="status">
               {{ i18n.t('catalog.theSelectedCoverWasNotAppliedToTheExistingWorkOrLibraryEntry') }}
             </p>
           }
-          @if (item.in_my_library) {
-            <button
-              type="button"
-              class="danger"
-              [disabled]="loading()"
-              (click)="removeEntry.showModal()"
-            >
-              {{ i18n.t('catalog.removeFromMyLibrary') }}
-            </button>
-          } @else {
-            <button
-              type="button"
-              class="primary"
-              [disabled]="loading()"
-              (click)="changeMembership()"
-            >
-              {{ i18n.t('catalog.addAction') }}
-            </button>
-          }
-          @if (feedback()) {
+          @if (feedback(); as message) {
             <p role="status" class="catalog-success">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" />
                 <path d="m8 12 3 3 5-6" />
               </svg>
-              @if (feedback(); as message) {
-                {{ i18n.t(message) }}
-              }
+              {{ i18n.t(message) }}
             </p>
           }
-        </section>
-        <section class="detail-section" aria-labelledby="shared-catalog-heading">
-          <h2 id="shared-catalog-heading">{{ i18n.t('catalog.sharedCatalog') }}</h2>
-          <p
-            #deleteRestriction
-            tabindex="-1"
-            id="delete-restriction"
-            [hidden]="!item.referenced_by_library"
-          >
-            {{ i18n.t('catalog.thisWorkCannotBeDeletedWhileReferencedByALibrary') }}
-          </p>
-          <div class="dialog-actions work-actions">
-            @if (created) {
-              <a
-                class="secondary"
-                [routerLink]="library ? '/library/new' : '/catalog/new'"
-                queryParamsHandling="preserve"
-                ><span aria-hidden="true" class="plus">+</span>
-                {{ library ? i18n.t('catalog.addAWork') : i18n.t('catalog.newWork') }}</a
-              >
-            }
-            <button
-              type="button"
-              class="danger"
-              [disabled]="loading()"
-              [attr.aria-disabled]="item.referenced_by_library ? true : null"
-              [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
-              (click)="requestDelete(confirm, deleteRestriction)"
-            >
-              {{ i18n.t('catalog.deleteAction') }}
-            </button>
-            <a
-              class="primary"
-              [routerLink]="[listPath, item.id, 'edit']"
-              queryParamsHandling="preserve"
-              >{{ i18n.t('catalog.editWork') }}</a
-            >
-          </div>
         </section>
       </article>
       <dialog #removeEntry class="dialog" aria-labelledby="remove-entry-title">
@@ -633,7 +668,9 @@
                     @if (target.release_date || metadata) {
                       <p>
                         @if (target.release_date; as date) {
-                          <time [attr.datetime]="date">{{ displayDate(date) }}</time>
+                          <time [attr.datetime]="partialDateIso(date)">{{
+                            displayDate(date)
+                          }}</time>
                         }
                         @if (target.release_date && metadata) {
                           ·
@@ -706,7 +743,9 @@
                 <label
                   >{{ dateLabel(type) }}
                   <input
-                    type="date"
+                    type="text"
+                    [placeholder]="i18n.t('catalog.datePrecisionPlaceholder')"
+                    maxlength="10"
                     [value]="releaseDate"
                     [disabled]="loading()"
                     (input)="releaseDate = $any($event.target).value"
@@ -764,25 +803,31 @@
                     </label>
                   }
                   <label
-                    >{{ stateField(type) }} <span aria-hidden="true">*</span>
+                    >{{ stateField(type) }}
                     <select
-                      #publicationStatus
-                      required
                       [value]="releaseState ?? ''"
+                      [attr.aria-invalid]="invalidMetadata() === 'release_state' ? true : null"
                       [disabled]="loading()"
-                      (change)="releaseState = $any($event.target).value"
+                      (change)="
+                        releaseState = $any($event.target).value || null;
+                        validateWarnings();
+                        clearMetadataError('release_state')
+                      "
                     >
-                      @if (!releaseState) {
-                        <option value="" disabled selected>
-                          {{ i18n.t('catalog.chooseAStatus') }}
-                        </option>
-                      }
-                      @for (s of states; track s) {
+                      <option value="" [selected]="!releaseState">
+                        {{ i18n.t('catalog.notSpecified') }}
+                      </option>
+                      @for (s of allowedStates; track s) {
                         <option [value]="s" [selected]="releaseState === s">
-                          {{ stateLabel(s, type) }}
+                          {{ stateLabel(s, type, publicationFormat) }}
                         </option>
                       }
                     </select>
+                    @if (invalidMetadata() === 'release_state') {
+                      <span role="alert" class="numeric-error">{{
+                        i18n.t('catalog.checkTheWorkInformationAndTryAgain')
+                      }}</span>
+                    }
                   </label>
                   <label class="wide-field"
                     >{{ i18n.t('catalog.title') }} <span aria-hidden="true">*</span>
@@ -790,40 +835,145 @@
                       required
                       maxlength="512"
                       [value]="title"
+                      [attr.aria-invalid]="invalidMetadata() === 'title' ? true : null"
                       [disabled]="loading()"
-                      (input)="title = $any($event.target).value"
+                      (input)="title = $any($event.target).value; clearMetadataError('title')"
                     />
+                    @if (invalidMetadata() === 'title') {
+                      <span role="alert" class="numeric-error">{{
+                        i18n.t('catalog.checkTheWorkInformationAndTryAgain')
+                      }}</span>
+                    }
+                  </label>
+                  <label class="wide-field"
+                    >{{ i18n.t('catalog.originalTitle') }}
+                    <input
+                      [value]="originalTitle"
+                      [attr.aria-invalid]="invalidMetadata() === 'original_title' ? true : null"
+                      [disabled]="loading()"
+                      (input)="
+                        originalTitle = $any($event.target).value;
+                        clearMetadataError('original_title')
+                      "
+                    />
+                    @if (invalidMetadata() === 'original_title') {
+                      <span role="alert" class="numeric-error">{{
+                        i18n.t('catalog.checkTheWorkInformationAndTryAgain')
+                      }}</span>
+                    }
                   </label>
                   <label
                     >{{ dateLabel(type) }}
                     <input
-                      type="date"
+                      type="text"
+                      [placeholder]="i18n.t('catalog.datePrecisionPlaceholder')"
+                      maxlength="10"
                       [value]="releaseDate"
+                      [attr.aria-invalid]="invalidMetadata() === 'release_date' ? true : null"
                       [disabled]="loading()"
-                      (input)="releaseDate = $any($event.target).value"
+                      (input)="
+                        releaseDate = $any($event.target).value; clearMetadataError('release_date')
+                      "
+                      (blur)="validateWarnings()"
                     />
+                    @for (warning of warningsFor('release_date'); track warning.code) {
+                      <span role="status" class="field-warning">{{
+                        warningLabel(warning.code)
+                      }}</span>
+                    }
+                    @if (invalidMetadata() === 'release_date') {
+                      <span role="alert" class="numeric-error">{{
+                        i18n.t('catalog.datePrecisionError')
+                      }}</span>
+                    }
                   </label>
-                  <label
-                    >{{ i18n.t('catalog.endDate') }}
-                    <input
-                      type="date"
-                      [value]="endDate"
-                      [disabled]="loading()"
-                      (input)="endDate = $any($event.target).value"
-                    />
-                  </label>
+                  @if (showEndDate) {
+                    <label
+                      >{{ i18n.t('catalog.endDate') }}
+                      <input
+                        type="text"
+                        [placeholder]="i18n.t('catalog.datePrecisionPlaceholder')"
+                        maxlength="10"
+                        [value]="endDate"
+                        [attr.aria-invalid]="invalidMetadata() === 'end_date' ? true : null"
+                        [disabled]="loading()"
+                        (input)="
+                          endDate = $any($event.target).value; clearMetadataError('end_date')
+                        "
+                        (blur)="validateWarnings()"
+                      />
+                      @for (warning of warningsFor('end_date'); track warning.code) {
+                        <span role="status" class="field-warning">{{
+                          warningLabel(warning.code)
+                        }}</span>
+                      }
+                      @if (invalidMetadata() === 'end_date') {
+                        <span role="alert" class="numeric-error">{{
+                          i18n.t('catalog.endDateFieldError')
+                        }}</span>
+                      }
+                    </label>
+                  }
                   <label class="wide-field"
                     >{{ i18n.t('catalog.description') }}
                     <textarea
                       [value]="description"
+                      [attr.aria-invalid]="invalidMetadata() === 'description' ? true : null"
                       [disabled]="loading()"
-                      (input)="description = $any($event.target).value"
+                      (input)="
+                        description = $any($event.target).value; clearMetadataError('description')
+                      "
                     ></textarea>
+                    @if (invalidMetadata() === 'description') {
+                      <span role="alert" class="numeric-error">{{
+                        i18n.t('catalog.checkTheWorkInformationAndTryAgain')
+                      }}</span>
+                    }
                   </label>
                 </div>
               }
             </div>
           </section>
+          @if (!target && publicationFormats.length) {
+            <section class="form-section">
+              <label>
+                {{ i18n.t('catalog.format') }} <span aria-hidden="true">*</span>
+                <select
+                  required
+                  [disabled]="loading()"
+                  [value]="publicationFormat ?? ''"
+                  (change)="publicationFormat = $any($event.target).value || null"
+                >
+                  <option value="" [selected]="!publicationFormat">
+                    {{ i18n.t('catalog.notSpecified') }}
+                  </option>
+                  @for (format of publicationFormats; track format) {
+                    <option [value]="format" [selected]="publicationFormat === format">
+                      {{ formatLabel(format) }}
+                    </option>
+                  }
+                </select>
+              </label>
+              @let saved = media()?.input?.details;
+              @if (
+                view === 'edit' &&
+                saved &&
+                'format' in saved &&
+                publicationFormat &&
+                saved.format !== publicationFormat
+              ) {
+                <p>
+                  {{
+                    i18n.t(
+                      publicationFormat === 'SERIES'
+                        ? 'catalog.progressRestored'
+                        : 'catalog.progressDormant'
+                    )
+                  }}
+                </p>
+              }
+            </section>
+          }
           @if (!target) {
             <section class="form-section" aria-labelledby="specific-heading">
               <h2 id="specific-heading">
@@ -843,62 +993,125 @@
                 }
               }
               <div class="catalog-form-grid">
-                @for (f of fields[type]; track f.key) {
-                  <label [attr.for]="'field-' + f.key"
-                    >{{ i18n.t(f.label) }}
-                    @if (f.kind === 'enum') {
-                      <select
-                        [id]="'field-' + f.key"
-                        [value]="values[f.key] ?? ''"
-                        [disabled]="loading()"
-                        (change)="setValue(f.key, $event)"
-                      >
-                        <option value="" [selected]="!values[f.key]">
-                          {{ i18n.t('catalog.notSpecified') }}
-                        </option>
-                        @for (option of f.options; track option) {
-                          <option [value]="option" [selected]="values[f.key] === option">
-                            {{ fieldOption(f, option) }}
-                          </option>
-                        }
-                      </select>
-                    } @else {
+                @if (type === 'SERIES' || type === 'ANIME') {
+                  <label>
+                    {{ i18n.t('catalog.episodeDuration') }}
+                    <select
+                      [value]="episodeMode"
+                      [disabled]="loading()"
+                      (change)="episodeMode = $any($event.target).value"
+                    >
+                      <option value="" [selected]="!episodeMode">
+                        {{ i18n.t('catalog.notSpecified') }}
+                      </option>
+                      <option value="minutes" [selected]="episodeMode === 'minutes'">
+                        {{ i18n.t('catalog.minutesUnit') }}
+                      </option>
+                      <option value="variable" [selected]="episodeMode === 'variable'">
+                        {{ i18n.t('catalog.variableDuration') }}
+                      </option>
+                    </select>
+                  </label>
+                  @if (episodeMode === 'minutes') {
+                    <label>
+                      {{ i18n.t('catalog.minutesUnit') }}
                       <input
-                        [id]="'field-' + f.key"
-                        [type]="f.kind === 'integer' ? 'number' : 'text'"
-                        [attr.inputmode]="
-                          f.kind === 'decimal' ? 'decimal' : f.kind === 'integer' ? 'numeric' : null
-                        "
-                        [attr.min]="f.kind === 'integer' ? 0 : null"
-                        [attr.max]="f.kind === 'integer' ? 2147483647 : null"
-                        [attr.step]="f.kind === 'integer' ? 1 : null"
-                        [attr.aria-invalid]="numericErrors()[f.key] ? true : null"
-                        [attr.aria-describedby]="
-                          numericErrors()[f.key] ? 'numeric-error-' + f.key : null
-                        "
-                        [value]="values[f.key] ?? ''"
+                        type="number"
+                        inputmode="numeric"
+                        min="1"
+                        max="2147483647"
+                        step="1"
                         [disabled]="loading()"
-                        (input)="setValue(f.key, $event)"
+                        [value]="episodeMinutes"
+                        (input)="episodeMinutes = $any($event.target).value"
                       />
-                      @if (numericErrors()[f.key]; as message) {
-                        <span class="numeric-error" [id]="'numeric-error-' + f.key" role="alert">{{
-                          numericMessage(message)
+                    </label>
+                  }
+                }
+                @for (f of formFields; track f.key) {
+                  @if (f.kind === 'contributors') {
+                    <div>
+                      <label [for]="'field-' + f.key">{{ i18n.t(f.label) }}</label>
+                      <app-contributor-input
+                        [inputId]="'field-' + f.key"
+                        [invalid]="invalidMetadata() === f.key"
+                        [value]="values[f.key] ?? ''"
+                        [draft]="pendingContributors[f.key] ?? ''"
+                        [disabled]="loading()"
+                        [addLabel]="i18n.t('catalog.addContributor')"
+                        [removeLabel]="i18n.t('catalog.removeContributor')"
+                        (draftChange)="pendingContributors[f.key] = $event"
+                        (valueChange)="setContributors(f.key, $event)"
+                      />
+                      @if (invalidMetadata() === f.key) {
+                        <p role="alert" class="numeric-error" [id]="'field-' + f.key + '-error'">
+                          {{ i18n.t('catalog.contributorsFieldError') }}
+                        </p>
+                      }
+                    </div>
+                  } @else {
+                    <label [attr.for]="'field-' + f.key"
+                      >{{ i18n.t(f.label) }}
+                      @if (f.kind === 'enum') {
+                        <select
+                          [id]="'field-' + f.key"
+                          [attr.aria-invalid]="invalidMetadata() === f.key ? true : null"
+                          [value]="values[f.key] ?? ''"
+                          [disabled]="loading()"
+                          (change)="setValue(f.key, $event)"
+                        >
+                          <option value="" [selected]="!values[f.key]">
+                            {{ i18n.t('catalog.notSpecified') }}
+                          </option>
+                          @for (option of f.options; track option) {
+                            <option [value]="option" [selected]="values[f.key] === option">
+                              {{ fieldOption(option) }}
+                            </option>
+                          }
+                        </select>
+                      } @else {
+                        <input
+                          [id]="'field-' + f.key"
+                          [type]="f.kind === 'integer' ? 'number' : 'text'"
+                          [attr.inputmode]="f.kind === 'integer' ? 'numeric' : null"
+                          [attr.min]="f.kind === 'integer' ? numericMinimum(f) : null"
+                          [attr.max]="f.kind === 'integer' ? 2147483647 : null"
+                          [attr.step]="f.kind === 'integer' ? 1 : null"
+                          [attr.aria-invalid]="
+                            numericErrors()[f.key] || invalidMetadata() === f.key ? true : null
+                          "
+                          [attr.aria-describedby]="
+                            numericErrors()[f.key] ? 'numeric-error-' + f.key : null
+                          "
+                          [value]="values[f.key] ?? ''"
+                          [disabled]="loading()"
+                          (input)="setValue(f.key, $event)"
+                          (blur)="validateWarnings()"
+                        />
+                        @if (numericErrors()[f.key]; as message) {
+                          <span
+                            class="numeric-error"
+                            [id]="'numeric-error-' + f.key"
+                            role="alert"
+                            >{{ numericMessage(message) }}</span
+                          >
+                        }
+                      }
+                      @if (invalidMetadata() === f.key) {
+                        <span role="alert" class="numeric-error">{{
+                          i18n.t('catalog.checkTheWorkInformationAndTryAgain')
                         }}</span>
                       }
-                    }
-                  </label>
+                      @for (warning of warningsFor(f.key); track warning.code) {
+                        <span role="status" class="field-warning">{{
+                          warningLabel(warning.code)
+                        }}</span>
+                      }
+                    </label>
+                  }
                 }
               </div>
             </section>
-          }
-          @if (review) {
-            <details class="form-section form-disclosure">
-              <summary>{{ i18n.t('catalog.sourceValues', { provider: provider }) }}</summary>
-              <app-work-sources
-                [sources]="review.preview.sources"
-                [offered]="review.preview.offered"
-              />
-            </details>
           }
           @if (!target) {
             <section class="form-section" aria-labelledby="genre-heading">
@@ -957,6 +1170,101 @@
               </div>
             </section>
           }
+          @if (review) {
+            <details class="form-section sources-disclosure">
+              <summary>{{ i18n.t('catalog.sourceValues', { provider: provider }) }}</summary>
+              <app-work-sources
+                [sources]="review.preview.sources"
+                [offered]="review.preview.offered"
+              />
+            </details>
+          }
+          @if (
+            (externalDeciding() || identityReview() || confirmedRemoval()) &&
+            !confirmationSuspended() &&
+            !previewUnavailable()
+          ) {
+            <section
+              #decisionPanel
+              tabindex="-1"
+              class="form-section identity-review"
+              aria-labelledby="identity-heading"
+            >
+              <h2 id="identity-heading">
+                {{
+                  i18n.t(candidates.length ? 'catalog.identityCandidates' : 'catalog.reviewChanges')
+                }}
+              </h2>
+              @if (removedFields.length) {
+                <p>{{ i18n.t('catalog.removedMetadata') }}</p>
+                <ul>
+                  @for (key of removedFields; track key) {
+                    <li>{{ removedFieldLabel(key) }}</li>
+                  }
+                </ul>
+              }
+              @for (candidate of candidates; track candidate.id) {
+                <div class="import-target">
+                  <app-media-portrait
+                    [type]="candidate.details.media_type"
+                    [mediaId]="candidate.id"
+                    [shared]="candidate.shared_cover"
+                  />
+                  <div>
+                    <strong>{{ candidate.title }}</strong>
+                    @if (candidate.original_title && candidate.original_title !== candidate.title) {
+                      <p>{{ candidate.original_title }}</p>
+                    }
+                    <p>
+                      @if (candidate.release_date; as date) {
+                        <time [attr.datetime]="partialDateIso(date)">{{ displayDate(date) }}</time>
+                      }
+                      @if ('format' in candidate.details) {
+                        {{ formatLabel(candidate.details.format) }}
+                      }
+                      {{ reuseMetadata(candidate.details) }}
+                    </p>
+                    @if (view !== 'edit') {
+                      <button
+                        type="button"
+                        class="secondary"
+                        [disabled]="loading() || coverEditor()?.busy()"
+                        (click)="save({ kind: 'reuse', id: candidate.id })"
+                      >
+                        {{ i18n.t('catalog.useExistingTitle') }}
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+              <div class="identity-actions">
+                <button
+                  type="button"
+                  class="primary"
+                  [disabled]="loading() || coverEditor()?.busy() || formatBlocked"
+                  (click)="save({ kind: 'save_distinct' })"
+                >
+                  {{
+                    i18n.t(
+                      view === 'edit'
+                        ? 'catalog.saveAction'
+                        : candidates.length
+                          ? 'catalog.createDistinctTitle'
+                          : 'catalog.createAction'
+                    )
+                  }}
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="loading()"
+                  (click)="returnToDraft()"
+                >
+                  {{ i18n.t('catalog.continueEditing') }}
+                </button>
+              </div>
+            </section>
+          }
           <div class="dialog-actions">
             @if (review) {
               @if (previewUnavailable()) {
@@ -981,11 +1289,34 @@
             <a class="secondary" [routerLink]="formBackLink" queryParamsHandling="preserve">{{
               i18n.t('catalog.cancel')
             }}</a>
-            @if (!previewUnavailable()) {
+            @if (
+              formatBlocked &&
+              candidates.length &&
+              !externalDeciding() &&
+              !confirmationSuspended() &&
+              !previewUnavailable()
+            ) {
+              <button
+                type="button"
+                class="secondary"
+                [disabled]="loading()"
+                (click)="openExternalDecision()"
+              >
+                {{ i18n.t('catalog.identityCandidates') }}
+              </button>
+            }
+            @if (
+              !previewUnavailable() &&
+              !identityReview() &&
+              !externalDeciding() &&
+              !confirmedRemoval()
+            ) {
               <button
                 type="submit"
                 class="primary"
-                [disabled]="loading() || coverEditor()?.busy() || confirmationSuspended()"
+                [disabled]="
+                  loading() || coverEditor()?.busy() || confirmationSuspended() || formatBlocked
+                "
               >
                 {{
                   i18n.t(

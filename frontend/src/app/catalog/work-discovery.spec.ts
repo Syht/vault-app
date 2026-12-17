@@ -74,7 +74,6 @@ describe('discovery language changes', () => {
       authors: ['Ada', 'Lou'],
       first_publish_year: 1985,
       suggested_edition: null,
-      network: null,
     };
     const native = {
       activeContext: signal(null),

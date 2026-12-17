@@ -8,7 +8,9 @@ Rust uses a reusable HTTPS client with fixed provider endpoints, verified TLS vi
 
 Each provider caches up to 64 complete search responses, keyed by media type and trimmed query, for two minutes. This includes valid empty responses. Cache lookup precedes provider budget checks. Erroneous and partial responses are outside the cache.
 
-## Provider mapping
+## Lot 6 provider mapping
+
+The following mapping records the accepted Lot 6 baseline. L7.4 changes to fields, precision and resolution are documented below.
 
 | Provider | Selection and offered facts | Rights |
 | --- | --- | --- |
@@ -29,7 +31,7 @@ Wikidata uses `wbsearchentities` and batched `wbgetentities`, up to two pages of
 
 Classify using positive work evidence, including animated features as Film, whole anime/ONA/OVA, manga works or one-shots, and comics series or positively identified original albums. Resolve names in batches. Ignore deprecated or out-of-scope statements, use applicable preferred statements, omit inconsistent scalars, and require exact validated Gregorian days for persisted dates. Month and year can supply an indicative year. End dates require a compatible start. Manga one-shots and original comics albums can use publication-date fallback. Supplementary credits, counts, units and optional fields require unambiguous evidence. Vault excludes provider prose, artwork and ratings from these imports. See [Open Library API](https://openlibrary.org/developers/api), [TVmaze API](https://www.tvmaze.com/api) and [Wikidata access](https://www.wikidata.org/wiki/Wikidata:Data_access).
 
-## Snapshot and attribution
+## Lot 6 snapshot and attribution
 
 Open Library offers no inferred publication status or free-form genres. The user supplies the publication status when creating a book. Work facts are attributed to the work reference and facts from a verified optional edition to the edition reference. Confirmation can proceed with work-level data alone.
 
@@ -37,9 +39,17 @@ Preview verifies rights and prepares an opaque UUID tied to reference, optional 
 
 Verify provider work-to-edition membership during preview or explicit refresh. In the SQLite transaction, resolve a validated provider reference before exact local identity and recheck local reference ownership, type, conflicts and destination. Conflicting references or a changed local resolution require an explicit error or renewed review. Retained unchanged offered values receive attribution on a new work. Edited draft values are local inputs. An added reference on reuse can serve as identification only. A later change or removal of an attributed field latches its modified flag. Canonical source and supported license links use the native allowlisted opener. Sources and modification markers are available offline.
 
+## L7.4 compatibility of existing providers
+
+The existing Open Library, TVmaze and Wikidata adapters use the target catalog model. Keep verified dates at their actual year, month or day precision. An Open Library publication year can populate a year-precision field. TVmaze channel and streaming platform are outside the target, including search cues and import previews. Wikidata supplies a format only where classification establishes it. A format required for persistence and absent from provider evidence remains a user choice.
+
+Wikidata leaves publication status unspecified, including when a compatible end date is available. The anime episode count uses a unique unqualified, unitless count on the classified whole-work item. Qualified counts and facts on season or part items do not supply a whole-work total.
+
+Verified work and edition reference owners take precedence over title candidates. Different owners for references in one verified preview produce a conflict. An unlinked reference uses the same exhaustive candidate resolution as manual creation. The preview lease permits offline confirmation and renews the review when relevant local state changes. Explicit reuse preserves existing metadata and tracking. Field attribution applies only to retained provider values on new titles. Reuse can attach a verified identification reference without attributing unused values.
+
 ## Lot 7 planned discovery
 
-The approved [Lot 7 specification](lot7-functional-specification.md) and this section define the target. The mappings above remain the Lot 6 baseline. The completed 16 December 2026 benchmark covered 25 titles on nine APIs, with successful authenticated access to TMDB, MyAnimeList and Metron. Its observations used the Lot 6 model and need remapping to the target, without a new benchmark.
+The approved [Lot 7 specification](lot7-functional-specification.md) and this section define the target provider configuration and workflows for L7.6. The completed 16 December 2026 benchmark covered 25 titles on nine APIs, with successful authenticated access to TMDB, MyAnimeList and Metron. Its observations used the Lot 6 model and need remapping to the target, without a new benchmark.
 
 | Media | Default | Alternatives |
 | --- | --- | --- |

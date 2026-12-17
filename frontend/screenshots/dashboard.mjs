@@ -46,11 +46,11 @@ export async function captureDashboard(browser, base, output) {
               .waitFor();
           } else if (state === 'inactive') {
             await page
-              .getByText(/no works (are )?in progress/i)
+              .getByText('No titles are in progress yet.', { exact: true })
               .first()
               .waitFor();
           } else {
-            await page.getByText('Page 126', { exact: true }).waitFor();
+            await page.getByText('Season 2 · Episode 4', { exact: true }).waitFor();
             if (state === 'populated') await waitForCapacity(page, viewport.height, viewport.width);
             await page.waitForFunction(() => {
               const images = [...document.querySelectorAll('.journey img')];
@@ -112,7 +112,7 @@ export async function captureDashboard(browser, base, output) {
               const requests = await page.evaluate(() => globalThis.dashboardRequests);
               assert.ok(requests.every((limit, index) => !index || requests[index - 1] !== limit));
             }
-            await page.getByRole('link', { name: /view all works in progress/i }).click();
+            await page.getByRole('link', { name: 'View all titles in progress' }).click();
             await page.waitForURL(new URL('library?status=IN_PROGRESS', base).href);
             await page.goBack();
             await page.locator('a[href="/library?media_type=BOOK"]').click();

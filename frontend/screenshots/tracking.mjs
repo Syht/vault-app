@@ -66,7 +66,9 @@ export async function captureTracking(browser, base, output) {
         for (const section of ['catalog', 'library']) {
           await page.goto(base + section);
           await workLink.waitFor();
-          await workLink.getByText(section === 'catalog' ? '8.25' : 'Page 126').waitFor();
+          await workLink
+            .getByText(section === 'catalog' ? '8.25' : '8.5', { exact: true })
+            .waitFor();
           const wholeRating = page
             .getByRole('link', { name: /Glass Garden/ })
             .getByText(section === 'catalog' ? '8.00' : '8.0', { exact: true });
@@ -96,7 +98,7 @@ export async function captureTracking(browser, base, output) {
         await workLink.click();
         await assertTrackingPlacement();
         const rating = page.getByRole('slider', { name: 'My rating' });
-        const status = page.getByLabel('Consumption status', { exact: true });
+        const status = tracking.getByLabel('Status', { exact: true });
         assert.equal(await rating.getAttribute('aria-valuenow'), '8.5');
         assert.equal(await status.inputValue(), 'IN_PROGRESS');
         await capture('my-tracking');
@@ -115,44 +117,13 @@ export async function captureTracking(browser, base, output) {
         await displayedMessage('Rating saved.');
         assert.equal(await rating.getAttribute('aria-valuenow'), '9');
         await tracking.getByText('9.0 / 10', { exact: true }).waitFor();
-        const progress = tracking.getByRole('spinbutton');
-        assert.equal(await tracking.getByRole('button', { name: 'Save progress' }).count(), 0);
-        assert.equal(await progress.inputValue(), '126');
-        await page.getByRole('button', { name: 'Increase page' }).click();
-        await displayedMessage('Progress saved.');
-        assert.equal(await progress.inputValue(), '127');
         const back = page.getByRole('link', { name: /Back to my library/ });
-        await back.click();
-        await workLink.getByText('Page 127').waitFor();
-        await workLink.click();
-        await page.getByRole('button', { name: 'Decrease page' }).click();
-        await displayedMessage('Progress saved.');
-        assert.equal(await progress.inputValue(), '126');
-        await progress.fill('127');
-        await displayedMessage('Progress saved.');
-        await progress.fill('128');
-        await progress.press('Enter');
-        await displayedMessage('Progress saved.');
-        await progress.fill('129');
-        await progress.press('Tab');
-        await displayedMessage('Progress saved.');
-        await back.click();
-        await workLink.click();
-        await progress.waitFor();
-        assert.equal(await progress.inputValue(), '129');
-        await progress.fill('130');
-        await back.evaluate((link) => link.click());
-        await workLink.getByText('Page 130').waitFor();
-        await workLink.click();
-        assert.equal(await progress.inputValue(), '130');
-        await page.getByRole('button', { name: 'Clear progress' }).click();
-        await displayedMessage('Progress cleared.');
-        assert.equal(await progress.inputValue(), '');
+        assert.equal(await tracking.getByRole('spinbutton').count(), 0);
         await status.selectOption('FINISHED');
         await displayedMessage('Status saved.');
         await back.click();
         const statusFilter = page.getByRole('combobox', {
-          name: 'Consumption status',
+          name: 'Status',
           exact: true,
         });
         const openFilters = async () => {
@@ -176,7 +147,7 @@ export async function captureTracking(browser, base, output) {
         await page.getByRole('heading', { name: 'My tracking' }).waitFor();
         assert.equal(await rating.getAttribute('aria-valuenow'), '9');
         assert.equal(await status.inputValue(), 'FINISHED');
-        assert.equal(await progress.inputValue(), '');
+        assert.equal(await tracking.getByRole('spinbutton').count(), 0);
         await tracking.getByRole('button', { name: 'Clear rating' }).click();
         await displayedMessage('Rating cleared.');
         assert.equal(await rating.getAttribute('aria-valuetext'), 'No rating');
@@ -184,10 +155,30 @@ export async function captureTracking(browser, base, output) {
         await back.click();
         await openFilters();
         await statusFilter.selectOption('');
-        await page.getByRole('link', { name: /City of Lanterns/ }).click();
+        const seriesLink = page.getByRole('link', { name: /City of Lanterns/ });
+        await seriesLink.click();
+        const episode = tracking.getByRole('spinbutton', { name: 'Episode' });
         assert.equal(await page.getByRole('spinbutton', { name: 'Season' }).inputValue(), '2');
-        assert.equal(await page.getByRole('spinbutton', { name: 'Episode' }).inputValue(), '4');
+        assert.equal(await episode.inputValue(), '4');
         await capture('my-tracking-series');
+        assert.equal(await tracking.getByRole('button', { name: 'Save progress' }).count(), 0);
+        await tracking.getByRole('button', { name: 'Increase episode' }).click();
+        await displayedMessage('Progress saved.');
+        assert.equal(await episode.inputValue(), '5');
+        await tracking.getByRole('button', { name: 'Decrease episode' }).click();
+        await displayedMessage('Progress saved.');
+        await episode.fill('7');
+        await displayedMessage('Progress saved.');
+        await episode.fill('8');
+        await episode.press('Enter');
+        await displayedMessage('Progress saved.');
+        await episode.fill('9');
+        await episode.press('Tab');
+        await displayedMessage('Progress saved.');
+        await back.click();
+        await seriesLink.getByText('Season 2 · Episode 9').waitFor();
+        await seriesLink.click();
+        assert.equal(await episode.inputValue(), '9');
         await tracking.getByRole('button', { name: 'Clear progress' }).click();
         await displayedMessage('Progress cleared.');
         await tracking.getByRole('button', { name: 'Increase episode' }).click();

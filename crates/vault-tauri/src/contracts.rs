@@ -57,26 +57,39 @@ pub enum ReleaseState {
     Canceled,
 }
 #[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "precision", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PartialDate {
+    Year { year: u16 },
+    Month { year: u16, month: u8 },
+    Day { year: u16, month: u8, day: u8 },
+}
+
+#[derive(Serialize, Deserialize, TS)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum EpisodeFormat {
-    VariableLength,
-    FiveMin,
-    TenMin,
-    TwentyMin,
-    ThirtyMin,
-    FortyMin,
-    FiftyMin,
+pub enum MangaFormat {
+    OneShot,
+    Series,
 }
 #[derive(Serialize, Deserialize, TS)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum AdaptedFrom {
+pub enum ComicsFormat {
+    StandaloneAlbum,
+    Series,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum SourceMaterial {
+    Original,
     Manga,
     LightNovel,
+    NovelOrShortStory,
     VisualNovel,
     VideoGame,
     Webtoon,
-    AnimeOriginal,
-    Drama,
+    Comics,
+    Film,
+    TvSeries,
+    OtherSource,
 }
 #[derive(Serialize, Deserialize, TS)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -85,7 +98,15 @@ pub enum Demographic {
     Seinen,
     Shojo,
     Josei,
+    Kodomo,
 }
+#[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum EpisodeDuration {
+    Minutes { minutes: i32 },
+    Variable,
+}
+
 #[derive(Serialize, Deserialize, TS)]
 #[serde(
     tag = "media_type",
@@ -94,52 +115,57 @@ pub enum Demographic {
 )]
 pub enum MediaDetails {
     Book {
-        author: Option<String>,
+        authors: Vec<String>,
         edition: Option<String>,
         page_count: Option<i32>,
+        series: Option<String>,
     },
     Film {
-        director: Option<String>,
+        directors: Vec<String>,
         duration: Option<i32>,
-        box_office: Option<String>,
-        budget: Option<String>,
         saga: Option<String>,
     },
     Series {
         seasons_count: Option<i32>,
         episodes_count: Option<i32>,
-        showrunner: Option<String>,
-        network: Option<String>,
-        episode_format: Option<EpisodeFormat>,
+        creators: Vec<String>,
+        episode_duration: Option<EpisodeDuration>,
     },
     Anime {
-        studio: Option<String>,
+        studios: Vec<String>,
+        seasons_count: Option<i32>,
         episodes_count: Option<i32>,
-        adapted_from: Option<AdaptedFrom>,
+        episode_duration: Option<EpisodeDuration>,
+        source_material: Option<SourceMaterial>,
     },
     Manga {
-        mangaka: Option<String>,
-        illustrator: Option<String>,
+        format: MangaFormat,
+        authors: Vec<String>,
+        illustrators: Vec<String>,
         chapters_count: Option<i32>,
         volume_count: Option<i32>,
         demographic: Option<Demographic>,
     },
     Comics {
-        scenarist: Option<String>,
+        format: ComicsFormat,
+        writers: Vec<String>,
         volume_count: Option<i32>,
-        illustrator: Option<String>,
-        colorist: Option<String>,
+        illustrators: Vec<String>,
+        colorists: Vec<String>,
         publisher: Option<String>,
+        cycle: Option<String>,
     },
 }
+
 #[derive(Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct MediaInput {
     pub title: String,
+    pub original_title: Option<String>,
     pub description: Option<String>,
-    pub release_date: Option<String>,
-    pub end_date: Option<String>,
-    pub release_state: ReleaseState,
+    pub release_date: Option<PartialDate>,
+    pub end_date: Option<PartialDate>,
+    pub release_state: Option<ReleaseState>,
     pub genres: Vec<String>,
     pub details: MediaDetails,
 }
@@ -149,6 +175,8 @@ pub struct CatalogQuery {
     pub title: Option<String>,
     pub media_type: Option<MediaType>,
     pub release_state: Option<ReleaseState>,
+    #[serde(default)]
+    pub missing_release_state: bool,
     pub genre: Option<String>,
     pub page: u32,
     pub size: u32,
@@ -164,7 +192,6 @@ pub enum ConsumptionStatus {
 #[derive(Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TrackingProgress {
-    Page { page: i32 },
     Volume { volume: i32 },
     Chapter { chapter: i32 },
     Episode { season: i32, episode: i32 },
@@ -317,6 +344,7 @@ pub struct UpdateMediaRequest {
 #[derive(Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryQuery {
+    pub genre: Option<String>,
     pub title: Option<String>,
     pub media_type: Option<MediaType>,
     pub status: Option<ConsumptionStatus>,
@@ -378,6 +406,81 @@ pub struct UpdateLibraryTrackingRequest {
     pub expected: ProfileContext,
     pub change: TrackingChange,
 }
+#[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum IdentityAction {
+    CreateCatalog,
+    Edit { id: String },
+    CreateLibrary,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum IdentityDecision {
+    SaveDistinct,
+    Reuse { id: String },
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct IdentityCandidate {
+    pub id: String,
+    pub title: String,
+    pub original_title: Option<String>,
+    pub release_date: Option<PartialDate>,
+    pub details: MediaDetails,
+    pub shared_cover: Option<CoverRef>,
+    pub in_my_library: bool,
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct IdentityReview {
+    pub token: String,
+    pub candidates: Vec<IdentityCandidate>,
+    pub removed_fields: Vec<String>,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewIdentityRequest {
+    pub action: IdentityAction,
+    pub input: MediaInput,
+    pub expected: Option<ProfileContext>,
+}
+#[derive(Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ConfirmIdentityCover {
+    Catalog { cover: CoverEdit },
+    Library { cover: LibraryCreationCover },
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmIdentityRequest {
+    pub action: IdentityAction,
+    pub input: MediaInput,
+    pub expected: Option<ProfileContext>,
+    pub token: String,
+    pub decision: IdentityDecision,
+    #[ts(optional)]
+    pub cover: Option<ConfirmIdentityCover>,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ValidateCatalogDraftRequest {
+    pub input: MediaInput,
+    pub local_date: PartialDate,
+    pub progress: Option<TrackingProgress>,
+}
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum WarningCode {
+    UpcomingStartPast,
+    ActiveStartFuture,
+    CompletedEndFuture,
+    UpcomingPublishedUnits,
+    CompletedZeroUnits,
+    ProgressAbovePublished,
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct FieldWarning {
+    pub code: WarningCode,
+    pub field: String,
+}
 #[derive(Serialize, TS)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum IpcError {
@@ -398,7 +501,8 @@ pub enum IpcError {
     },
     MissingMedia,
     MissingLibraryEntry,
-    DuplicateMedia,
+    ReviewRequired,
+    ReviewExpired,
     ImmutableType,
     MediaReferenced,
     CoverChanged,
@@ -479,8 +583,11 @@ pub fn typescript_contract() -> String {
         IpcError::decl(&c),
         MediaType::decl(&c),
         ReleaseState::decl(&c),
-        EpisodeFormat::decl(&c),
-        AdaptedFrom::decl(&c),
+        PartialDate::decl(&c),
+        MangaFormat::decl(&c),
+        ComicsFormat::decl(&c),
+        EpisodeDuration::decl(&c),
+        SourceMaterial::decl(&c),
         Demographic::decl(&c),
         MediaDetails::decl(&c),
         MediaInput::decl(&c),
@@ -516,6 +623,16 @@ pub fn typescript_contract() -> String {
         LibraryAddOutcome::decl(&c),
         LibraryAddResult::decl(&c),
         TrackingChange::decl(&c),
+        IdentityAction::decl(&c),
+        IdentityDecision::decl(&c),
+        IdentityCandidate::decl(&c),
+        IdentityReview::decl(&c),
+        ReviewIdentityRequest::decl(&c),
+        ConfirmIdentityCover::decl(&c),
+        ConfirmIdentityRequest::decl(&c),
+        ValidateCatalogDraftRequest::decl(&c),
+        WarningCode::decl(&c),
+        FieldWarning::decl(&c),
         UpdateLibraryTrackingRequest::decl(&c),
         ConnectivityPhase::decl(&c),
         ConnectivityOutcome::decl(&c),

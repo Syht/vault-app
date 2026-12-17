@@ -4,6 +4,11 @@ export function initializeFixture({
   dashboard = null,
   discovery = false,
 } = {}) {
+  const day = (value) => {
+    if (!value) return null;
+    const [year, month, day] = value.split('-').map(Number);
+    return { precision: 'day', year, month, day };
+  };
   const profiles = ['Camille Martin', 'Alex Morgan'].map((name, index) => ({
     name,
     id: '00000000-0000-4000-8000-00000000000' + (index + 1),
@@ -55,9 +60,10 @@ export function initializeFixture({
       ['ADVENTURE', 'MYSTERY'],
       {
         media_type: 'BOOK',
-        author: 'Maya Lowell',
+        authors: ['Maya Lowell'],
         edition: 'Paperback',
         page_count: 346,
+        series: null,
       },
     ],
     [
@@ -67,10 +73,8 @@ export function initializeFixture({
       ['DRAMA', 'SCI-FI'],
       {
         media_type: 'FILM',
-        director: 'Avery Quinn',
+        directors: ['Avery Quinn'],
         duration: 117,
-        box_office: '12750000.00',
-        budget: '4800000.00',
         saga: null,
       },
     ],
@@ -83,9 +87,8 @@ export function initializeFixture({
         media_type: 'SERIES',
         seasons_count: 2,
         episodes_count: 14,
-        showrunner: 'Nina Hale',
-        network: 'Westline',
-        episode_format: 'FORTY_MIN',
+        creators: ['Nina Hale'],
+        episode_duration: { kind: 'minutes', minutes: 40 },
       },
     ],
     [
@@ -95,9 +98,11 @@ export function initializeFixture({
       ['ANIMATION', 'FANTASY'],
       {
         media_type: 'ANIME',
-        studio: 'Northlight Studio',
+        studios: ['Northlight Studio'],
+        seasons_count: 1,
         episodes_count: 12,
-        adapted_from: 'ANIME_ORIGINAL',
+        episode_duration: null,
+        source_material: 'ORIGINAL',
       },
     ],
     [
@@ -107,8 +112,9 @@ export function initializeFixture({
       ['ADVENTURE', 'FANTASY'],
       {
         media_type: 'MANGA',
-        mangaka: 'Kei Morita',
-        illustrator: null,
+        format: 'SERIES',
+        authors: ['Kei Morita'],
+        illustrators: [],
         chapters_count: 48,
         volume_count: 6,
         demographic: 'SEINEN',
@@ -121,11 +127,13 @@ export function initializeFixture({
       ['ACTION', 'NOIR'],
       {
         media_type: 'COMICS',
-        scenarist: 'Owen Reed',
+        format: 'STANDALONE_ALBUM',
+        writers: ['Owen Reed'],
         volume_count: null,
-        illustrator: 'Ellis Ward',
-        colorist: 'Adrian Lane',
+        illustrators: ['Ellis Ward'],
+        colorists: ['Adrian Lane'],
         publisher: 'Red Fern',
+        cycle: null,
       },
     ],
   ];
@@ -135,7 +143,8 @@ export function initializeFixture({
     input: {
       title,
       release_state,
-      release_date,
+      original_title: null,
+      release_date: day(release_date),
       genres,
       details,
       end_date: null,
@@ -169,7 +178,6 @@ export function initializeFixture({
   if (tracking) {
     addMembership(works[0].id, {
       status: 'IN_PROGRESS',
-      progress: { kind: 'page', page: 126 },
       rating_half_points: 17,
     });
     addMembership(works[1].id);
@@ -239,8 +247,8 @@ export function initializeFixture({
   const dune = structuredClone(works[0]);
   dune.id = '00000000-0000-4000-8000-000000000910';
   dune.input.title = 'Dune';
-  dune.input.release_date = '1965-08-01';
-  dune.input.details.author = 'Frank Herbert';
+  dune.input.release_date = day('1965-08-01');
+  dune.input.details.authors = ['Frank Herbert'];
   if (discovery) {
     works.push(dune);
     const shared = covers.find((cover) => cover.id === works[0].id && cover.scope === 'shared');
@@ -254,14 +262,13 @@ export function initializeFixture({
     title,
     first_publish_year,
     authors: ['Frank Herbert'],
-    network: null,
     suggested_edition: edition
       ? { external_id: edition, title: 'Ace paperback', language: 'eng' }
       : null,
   }));
   const series = [
-    { external_id: '169', title: 'Breaking Bad', first_publish_year: 2008, network: 'AMC' },
-    { external_id: '83', title: 'The Simpsons', first_publish_year: 1989, network: 'FOX' },
+    { external_id: '169', title: 'Breaking Bad', first_publish_year: 2008 },
+    { external_id: '83', title: 'The Simpsons', first_publish_year: 1989 },
   ].map(({ external_id, ...facts }) => ({
     ...facts,
     reference: { external_id, provider: 'tvmaze', namespace: 'show' },
@@ -274,16 +281,16 @@ export function initializeFixture({
         'Q475693',
         'Oldboy',
         '2003-11-21',
-        { director: 'Park Chan-wook', duration: 120, saga: null },
+        { directors: ['Park Chan-wook'], duration: 120, saga: null },
       ],
-      ['Q1529637', 'Oldboy', '2013-11-27', { director: 'Spike Lee', duration: 104, saga: null }],
+      ['Q1529637', 'Oldboy', '2013-11-27', { directors: ['Spike Lee'], duration: 104, saga: null }],
     ],
     ANIME: [
       [
         'Q115792176',
         'Frieren',
         '2023-09-29',
-        { studio: 'Madhouse', episodes_count: 28, adapted_from: 'MANGA' },
+        { studios: ['Madhouse'], episodes_count: null, source_material: 'MANGA' },
       ],
     ],
     MANGA: [
@@ -292,8 +299,9 @@ export function initializeFixture({
         'Berserk',
         '1989-08-25',
         {
-          mangaka: 'Kentaro Miura',
-          illustrator: null,
+          authors: ['Kentaro Miura'],
+          illustrators: [],
+          format: null,
           chapters_count: null,
           volume_count: null,
           demographic: 'SEINEN',
@@ -304,11 +312,12 @@ export function initializeFixture({
       [
         'Q2261631',
         'La Foire aux immortels',
-        '1980-01-01',
+        '1980',
         {
-          scenarist: 'Enki Bilal',
-          illustrator: 'Enki Bilal',
-          colorist: null,
+          writers: ['Enki Bilal'],
+          illustrators: ['Enki Bilal'],
+          colorists: [],
+          format: 'STANDALONE_ALBUM',
           publisher: null,
           volume_count: null,
         },
@@ -325,8 +334,7 @@ export function initializeFixture({
           reference: { external_id, provider: 'wikidata', namespace: 'item' },
           title,
           first_publish_year: Number(releaseDate.slice(0, 4)),
-          authors: [Object.values(details)[0]],
-          network: null,
+          authors: Object.values(details)[0],
           suggested_edition: null,
         })),
       ]),
@@ -358,6 +366,15 @@ export function initializeFixture({
       })),
     };
   };
+  const contributorAttribution = {
+    author: 'authors',
+    director: 'directors',
+    studio: 'studios',
+    mangaka: 'authors',
+    illustrator: 'illustrators',
+    scenarist: 'writers',
+    colorist: 'colorists',
+  };
   const preview = ({ media_type, reference, edition_id, destination }) => {
     if (destination.kind === 'library') checkProfile(destination.expected);
     const candidate = (candidates[media_type] ?? []).find(
@@ -370,7 +387,14 @@ export function initializeFixture({
       const [, title, release_date, details] = wikidataEntries[media_type].find(
         ([id]) => id === reference.external_id,
       );
-      const fields = Object.keys(details).filter((key) => details[key] !== null);
+      const fields = Object.entries(details)
+        .filter(([, value]) => (Array.isArray(value) ? value.length > 0 : value !== null))
+        .map(
+          ([key]) =>
+            Object.keys(contributorAttribution).find(
+              (field) => field !== 'author' && contributorAttribution[field] === key,
+            ) ?? key,
+        );
       return {
         reference,
         edition_id: null,
@@ -378,7 +402,11 @@ export function initializeFixture({
         preview_token: 'simulated-wikidata-token',
         offered: {
           title,
-          release_date,
+          original_title: null,
+          release_date:
+            release_date.length === 4
+              ? { precision: 'year', year: Number(release_date) }
+              : day(release_date),
           end_date: null,
           release_state: null,
           genres: [],
@@ -386,7 +414,7 @@ export function initializeFixture({
         },
         first_publish_year: candidate.first_publish_year,
         sources: [source(reference, ['title', 'release_date', ...fields])],
-        resolution: { target: null, new_references: [reference] },
+        resolution: { target: null, candidates: [], new_references: [reference] },
       };
     }
     if (media_type === 'SERIES') {
@@ -399,7 +427,6 @@ export function initializeFixture({
           ...(completed ? ['end_date'] : []),
           'release_state',
           'genres',
-          'network',
           ...(completed ? ['seasons_count', 'episodes_count'] : []),
         ]),
       ];
@@ -410,23 +437,23 @@ export function initializeFixture({
         preview_token: 'simulated-tvmaze-token',
         offered: {
           title: candidate.title,
-          release_date: completed ? '2008-01-20' : '1989-12-17',
-          end_date: completed ? '2013-09-29' : null,
+          original_title: null,
+          release_date: day(completed ? '2008-01-20' : '1989-12-17'),
+          end_date: completed ? day('2013-09-29') : null,
           release_state: completed ? 'COMPLETE' : 'ONGOING',
           genres: completed ? ['DRAMA', 'THRILLER'] : ['COMEDY'],
           details: {
             media_type,
-            network: candidate.network,
             seasons_count: completed ? 5 : null,
             episodes_count: completed ? 62 : null,
           },
         },
         first_publish_year: candidate.first_publish_year,
         sources,
-        resolution: { target: null, new_references: [reference] },
+        resolution: { target: null, candidates: [], new_references: [reference] },
       };
     }
-    const sources = [source(candidate.reference, ['title', 'author'])];
+    const sources = [source(candidate.reference, ['title', 'author', 'release_date'])];
     if (edition_id) {
       if (edition_id !== candidate.suggested_edition?.external_id)
         throw { code: 'external_invalid_edition' };
@@ -444,13 +471,14 @@ export function initializeFixture({
       preview_token: 'simulated-open-library-token',
       offered: {
         title: candidate.title,
-        release_date: null,
+        original_title: null,
+        release_date: { precision: 'year', year: candidate.first_publish_year },
         end_date: null,
         release_state: null,
         genres: [],
         details: {
           media_type,
-          author: candidate.authors[0],
+          authors: candidate.authors,
           edition: edition_id ? candidate.suggested_edition.title : null,
           page_count: edition_id ? 352 : null,
         },
@@ -458,6 +486,7 @@ export function initializeFixture({
       first_publish_year: candidate.first_publish_year,
       sources,
       resolution: {
+        candidates: [],
         target:
           candidate.title === dune.input.title
             ? {
@@ -555,6 +584,41 @@ export function initializeFixture({
             total: matches.length,
           });
         }
+        case 'validate_catalog_draft': {
+          const { input, progress } = args.request;
+          if (
+            !progress &&
+            input.release_state === 'UPCOMING' &&
+            input.release_date?.year === 2000
+          ) {
+            return [{ code: 'upcoming_start_past', field: 'release_date' }];
+          }
+          return [];
+        }
+        case 'review_identity':
+          return {
+            token: 'fixture-review',
+            candidates: [
+              {
+                id: dune.id,
+                title: dune.input.title,
+                original_title: dune.input.original_title,
+                release_date: dune.input.release_date,
+                details: dune.input.details,
+                shared_cover: null,
+                in_my_library: membership.has(dune.id),
+              },
+            ],
+            removed_fields: [],
+          };
+        case 'confirm_identity': {
+          const { action, decision, token } = args.request;
+          if (token !== 'fixture-review' || decision.kind !== 'reuse' || decision.id !== dune.id) {
+            throw new Error('Unexpected identity confirmation');
+          }
+          if (action.kind === 'create_library') addMembership(dune.id);
+          return structuredClone(withLibrary(dune));
+        }
         case 'get_media': {
           const work = works.find(({ id }) => id === args.request.id);
           if (!work) throw { code: 'missing_media' };
@@ -609,19 +673,19 @@ export function initializeFixture({
             args.request.destination.kind === 'library' && membership.has(work.id);
           if (args.request.destination.kind === 'library' && !alreadyPresent)
             addMembership(work.id);
-          const value = (data, field) => data[field] ?? data.details[field];
+          const value = (data, field) =>
+            data[field] ?? data.details[contributorAttribution[field] ?? field];
           sourceRecords.set(
             work.id,
             current.sources.map((item) => ({
               ...item,
               attributions: target
                 ? []
-                : item.attributions.map((attribution) => ({
-                    ...attribution,
-                    modified:
-                      JSON.stringify(value(current.offered, attribution.field)) !==
-                      JSON.stringify(value(work.input, attribution.field)),
-                  })),
+                : item.attributions.filter(
+                    ({ field }) =>
+                      JSON.stringify(value(current.offered, field)) ===
+                      JSON.stringify(value(work.input, field)),
+                  ),
             })),
           );
           return structuredClone({
@@ -684,6 +748,8 @@ export function initializeFixture({
         case 'create_and_add_to_library':
         case 'create_media': {
           if (command === 'create_and_add_to_library') checkProfile(args.request.expected);
+          if (discovery && args.request.input.title === dune.input.title)
+            throw { code: 'review_required' };
           if (args.request.cover) globalThis.fixtureCoverWrites.push(args.request.cover);
           const work = {
             id: '00000000-0000-4000-8000-000000000999',

@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkDashboardDatabase, checkDashboardWebview } from './dashboard.mjs';
 import { checkCoverDatabase, checkCoverWebview } from './covers.mjs';
+import { checkL75Database, checkL75Webview } from './l75.mjs';
 
 const [phase, port, suite, validationPath, processId, coverDatabasePath] = process.argv.slice(2);
 const coverSuite = suite === 'covers' || suite === 'covers-ipc';
@@ -58,27 +59,25 @@ async function checkWebview() {
       resolve(message);
     }
   });
-  async function evaluate(callback, args) {
+  async function command(method, params = {}) {
     const id = ++nextId;
     const response = await new Promise((resolve) => {
       pending.set(id, resolve);
-      socket.send(
-        JSON.stringify({
-          id,
-          method: 'Runtime.evaluate',
-          params: {
-            expression: `(${callback.toString()})(${JSON.stringify(args)})`,
-            awaitPromise: true,
-            returnByValue: true,
-            userGesture: true,
-          },
-        }),
-      );
+      socket.send(JSON.stringify({ id, method, params }));
     });
     assert.ok(!response.error, JSON.stringify(response.error));
-    const { exceptionDetails, result } = response.result;
-    assert.ok(!exceptionDetails, result.description ?? JSON.stringify(exceptionDetails));
-    return result.value;
+    return response.result;
+  }
+  async function evaluate(callback, args) {
+    const result = await command('Runtime.evaluate', {
+      expression: `(${callback.toString()})(${JSON.stringify(args)})`,
+      awaitPromise: true,
+      returnByValue: true,
+      userGesture: true,
+    });
+    const { exceptionDetails, result: remoteResult } = result;
+    assert.ok(!exceptionDetails, remoteResult.description ?? JSON.stringify(exceptionDetails));
+    return remoteResult.value;
   }
   async function waitFor(callback, args, description) {
     const end = Date.now() + 10000;
@@ -86,7 +85,23 @@ async function checkWebview() {
       if (await evaluate(callback, args)) return;
       await delay(100);
     }
-    throw new Error(description);
+    const diagnostics = await evaluate(() => ({
+      href: location.href,
+      title: document.title,
+      readyState: document.readyState,
+      tauriInternals: typeof window.__TAURI_INTERNALS__,
+      invoke: typeof window.__TAURI_INTERNALS__?.invoke,
+    }));
+    throw new Error(
+      `${description}; target ${target.url}; WebView state: ${JSON.stringify(diagnostics)}`,
+    );
+  }
+  if (
+    suite === 'l75' &&
+    !(await evaluate(() => typeof window.__TAURI_INTERNALS__?.invoke === 'function', null))
+  ) {
+    // The native IPC suite can attach before the initial document is ready.
+    await command('Page.navigate', { url: 'http://tauri.localhost/' });
   }
   await waitFor(
     () => typeof window.__TAURI_INTERNALS__?.invoke === 'function',
@@ -97,6 +112,14 @@ async function checkWebview() {
   if (suite === 'dashboard') {
     try {
       await checkDashboardWebview({ evaluate, waitFor, phase });
+    } finally {
+      socket.close();
+    }
+    return;
+  }
+  if (suite === 'l75') {
+    try {
+      await checkL75Webview({ evaluate, waitFor, phase });
     } finally {
       socket.close();
     }
@@ -562,6 +585,7 @@ async function checkWebview() {
 try {
   if (phase === 'database') {
     if (suite === 'dashboard') checkDashboardDatabase(validationPath);
+    else if (suite === 'l75') checkL75Database(validationPath);
     else if (coverSuite) checkCoverDatabase(validationPath);
     else checkDatabase(validationPath);
   } else {

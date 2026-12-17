@@ -8,7 +8,7 @@ fn search_mapping_accepts_documented_keys_and_ignores_unusable_data() {
     let response = json!({"docs": [
         {"key": "/works/OL23W", "title": "  A & B  ", "author_name": ["One", " Two "], "first_publish_year": 1977,
          "editions": {"docs": [{"key": "/books/OL55M", "title": "Second", "language": ["fre"]}] }},
-        {"key": "OL24W", "title": "Another", "author_name": [false], "first_publish_year": 99999},
+        {"key": "OL24W", "title": "Another", "author_name": ["One", false, "Two"], "first_publish_year": 99999},
         {"key": "https://example.org/works/OL26W", "title": "Invalid key"},
         {"key": "OL25W", "title": "\u{0000}"}
     ]});
@@ -82,7 +82,7 @@ fn edition_import_uses_only_valid_edition_facts() {
     assert_eq!(
         verified.offered.details,
         ExternalOfferedDetails::Book {
-            author: Some("A. Writer".into()),
+            authors: vec!["A. Writer".into()],
             edition: Some("Edition".into()),
             page_count: Some(240),
         }

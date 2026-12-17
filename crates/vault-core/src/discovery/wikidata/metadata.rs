@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::catalog::{AdaptedFrom, Demographic, is_date};
+use crate::catalog::{ComicsFormat, Demographic, MangaFormat, PartialDate, SourceMaterial};
 
 use super::classification::{Kind, MANGA_CLASSES};
 use super::{EntityMap, entity_id, item_id};
@@ -134,7 +134,7 @@ fn comics_writer(entity: &Value, kind: Kind) -> &'static str {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct CalendarDate {
     pub(super) year: u16,
-    date: Option<String>,
+    date: PartialDate,
 }
 
 fn calendar_date(value: &Value) -> Option<CalendarDate> {
@@ -172,13 +172,15 @@ fn calendar_date(value: &Value) -> Option<CalendarDate> {
     {
         return None;
     }
-    let date = if precision >= 11 {
-        let date = format!("{year:04}-{month_day}");
-        is_date(&date).then_some(Some(date))?
-    } else {
-        None
+    let canonical = match precision {
+        9 => format!("{year:04}"),
+        10 => format!("{year:04}-{month}"),
+        _ => format!("{year:04}-{month_day}"),
     };
-    Some(CalendarDate { year, date })
+    Some(CalendarDate {
+        year,
+        date: PartialDate::from_iso(&canonical)?,
+    })
 }
 
 pub(super) fn release(entity: &Value, kind: Kind) -> Option<CalendarDate> {
@@ -292,45 +294,59 @@ fn explicit_studios(entity: &Value) -> Vec<&Value> {
     })
 }
 
-fn studio<'a>(entity: &Value, related: &'a EntityMap) -> Option<&'a str> {
-    let explicit = explicit_studios(entity);
-    if !explicit.is_empty() {
-        return label(related.get(unique(explicit, entity_id)?)?);
+fn ordered_names(
+    values: Vec<&Value>,
+    related: &EntityMap,
+    retain: impl Fn(&Value) -> bool,
+) -> Option<Vec<String>> {
+    if values.len() > 100 {
+        return None;
     }
-    let ids = unqualified(entity, "P272")
-        .into_iter()
-        .map(entity_id)
-        .collect::<Option<BTreeSet<_>>>()?;
-    let related = ids
-        .into_iter()
-        .map(|id| related.get(id))
-        .collect::<Option<Vec<_>>>()?;
-    let mut studios = related
-        .into_iter()
-        .filter(|company| item_ids(unqualified(company, "P31")).contains(STUDIO));
-    let studio = label(studios.next()?)?;
-    studios.next().is_none().then_some(studio)
+    let mut keys = BTreeSet::new();
+    let mut names = Vec::new();
+    for value in values {
+        let entity = related.get(entity_id(value)?)?;
+        if retain(entity) {
+            let name = label(entity)?;
+            if keys.insert(crate::catalog::identity::contributor_key(name)) {
+                names.push(name.to_owned());
+            }
+        }
+    }
+    Some(names)
 }
 
-fn adaptation(entity: &Value, related: &EntityMap) -> Option<AdaptedFrom> {
+fn studios(entity: &Value, related: &EntityMap) -> Vec<String> {
+    let explicit = explicit_studios(entity);
+    if explicit.is_empty() {
+        ordered_names(unqualified(entity, "P272"), related, |company| {
+            item_ids(unqualified(company, "P31")).contains(STUDIO)
+        })
+    } else {
+        ordered_names(explicit, related, |_| true)
+    }
+    .unwrap_or_default()
+}
+
+fn adaptation(entity: &Value, related: &EntityMap) -> Option<SourceMaterial> {
     unique(unqualified(entity, "P144"), |value| {
         let source = related.get(entity_id(value)?)?;
         let mut categories = Vec::new();
         for id in item_ids(unqualified(source, "P31")) {
             let category = match id {
-                id if MANGA_CLASSES.contains(&id) => AdaptedFrom::Manga,
-                "Q747381" | "Q104213567" => AdaptedFrom::LightNovel,
-                "Q689445" => AdaptedFrom::VisualNovel,
-                "Q7889" => AdaptedFrom::VideoGame,
-                "Q7978994" => AdaptedFrom::Webtoon,
+                id if MANGA_CLASSES.contains(&id) => SourceMaterial::Manga,
+                "Q747381" | "Q104213567" => SourceMaterial::LightNovel,
+                "Q689445" => SourceMaterial::VisualNovel,
+                "Q7889" => SourceMaterial::VideoGame,
+                "Q7978994" => SourceMaterial::Webtoon,
                 _ => continue,
             };
             if !categories.contains(&category) {
                 categories.push(category);
             }
         }
-        if categories.contains(&AdaptedFrom::VisualNovel) {
-            categories.retain(|category| *category != AdaptedFrom::VideoGame);
+        if categories.contains(&SourceMaterial::VisualNovel) {
+            categories.retain(|category| *category != SourceMaterial::VideoGame);
         }
         let [category] = categories.as_slice() else {
             return None;
@@ -367,10 +383,11 @@ pub(super) fn related(entity: &Value, kind: Kind) -> (Vec<String>, Vec<String>) 
     }
     let labels = labels
         .iter()
-        .filter_map(|property| unique_id(entity, property))
+        .flat_map(|property| item_ids(unqualified(entity, property)))
         .filter(|id| !rich_ids.contains(id))
         .collect::<BTreeSet<_>>()
         .into_iter()
+        .take(RELATED_LIMIT)
         .map(str::to_owned)
         .collect();
     let claims = rich_ids
@@ -393,9 +410,12 @@ pub(super) fn offered(
             .and_then(label)
             .map(str::to_owned)
     };
+    let names = |property| {
+        ordered_names(unqualified(entity, property), related, |_| true).unwrap_or_default()
+    };
     let details = match kind {
         Kind::Film => ExternalOfferedDetails::Film {
-            director: named("P57"),
+            directors: names("P57"),
             duration: unique(unqualified(entity, "P2047"), duration),
             saga: unique_id(entity, "P179")
                 .and_then(|id| related.get(id))
@@ -404,19 +424,24 @@ pub(super) fn offered(
                 .map(str::to_owned),
         },
         Kind::Anime => ExternalOfferedDetails::Anime {
-            studio: studio(entity, related).map(str::to_owned),
+            studios: studios(entity, related),
             episodes_count: unique(unqualified(entity, "P1113"), |value| {
                 (value["unit"] == "1")
                     .then(|| quantity(value, 1, 1))
                     .flatten()
             }),
-            adapted_from: adaptation(entity, related),
+            source_material: adaptation(entity, related),
         },
         Kind::Manga | Kind::OneShotManga => ExternalOfferedDetails::Manga {
-            mangaka: named("P50"),
-            illustrator: named("P110"),
-            chapters_count: part_count(entity, CHAPTER),
-            volume_count: part_count(entity, VOLUME),
+            format: (kind == Kind::OneShotManga).then_some(MangaFormat::OneShot),
+            authors: names("P50"),
+            illustrators: names("P110"),
+            chapters_count: (kind == Kind::Manga)
+                .then(|| part_count(entity, CHAPTER))
+                .flatten(),
+            volume_count: (kind == Kind::Manga)
+                .then(|| part_count(entity, VOLUME))
+                .flatten(),
             demographic: unique_id(entity, "P2360").and_then(|id| {
                 Some(match id {
                     "Q231302" => Demographic::Shonen,
@@ -428,23 +453,42 @@ pub(super) fn offered(
             }),
         },
         Kind::Comics | Kind::OriginalComic => ExternalOfferedDetails::Comics {
-            scenarist: named(comics_writer(entity, kind)),
-            volume_count: part_count(entity, VOLUME),
-            illustrator: named("P110"),
-            colorist: named("P6338"),
+            format: Some(if kind == Kind::OriginalComic {
+                ComicsFormat::StandaloneAlbum
+            } else {
+                ComicsFormat::Series
+            }),
+            writers: names(comics_writer(entity, kind)),
+            volume_count: (kind == Kind::Comics)
+                .then(|| part_count(entity, VOLUME))
+                .flatten(),
+            illustrators: names("P110"),
+            colorists: names("P6338"),
             publisher: named("P123"),
         },
     };
-    let release_date = release(entity, kind).and_then(|date| date.date);
-    let end_date = if kind == Kind::Film {
+    let release_date = release(entity, kind).map(|date| date.date);
+    let end_date = if matches!(kind, Kind::Film | Kind::OneShotManga | Kind::OriginalComic) {
         None
     } else {
         unique(unqualified(entity, "P582"), calendar_date)
-            .and_then(|date| date.date)
-            .filter(|end| release_date.as_ref().is_some_and(|start| start <= end))
+            .map(|date| date.date)
+            .filter(|end| {
+                release_date.is_none_or(|start| {
+                    start
+                        .bounds()
+                        .zip(end.bounds())
+                        .is_some_and(|(start, end)| start.0 <= end.1)
+                })
+            })
     };
     ExternalOfferedFields {
         title: title.to_owned(),
+        original_title: unique(unqualified(entity, "P1476"), |value| {
+            text(&value["text"], 255)
+        })
+        .filter(|original| *original != title)
+        .map(str::to_owned),
         release_date,
         end_date,
         release_state: None,

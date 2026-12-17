@@ -2,11 +2,14 @@ use rusqlite::{Connection, OptionalExtension, Transaction};
 use uuid::Uuid;
 
 use super::{
-    CatalogError, Columns, CoverChange, CoverScope, LibraryAddOutcome, MediaInput, MediaType,
-    PreparedCover, attach_work, change_cover, ensure_media, exact_identity, media_id, read_code,
-    read_media, save_work, title_key,
+    CatalogError, CoverChange, CoverScope, LibraryAddOutcome, MediaInput, MediaType, PreparedCover,
+    attach_work, change_cover, ensure_media, media_id, read_code, read_media,
+    save_catalog_in_transaction,
 };
-use crate::catalog::titles::normalize_title;
+use crate::catalog::{
+    PartialDate,
+    identity::{self, IdentityDecision},
+};
 use crate::discovery::{
     ExternalAttribution, ExternalConfirmation, ExternalConfirmationResult, ExternalError,
     ExternalFieldCode, ExternalGranularity, ExternalLocalTarget, ExternalNamespace,
@@ -24,10 +27,13 @@ pub(crate) fn preview(
         connection,
         profile,
         &verified,
-        &normalize_title(&verified.offered.title),
-        verified.offered.release_date.as_deref(),
+        &verified.offered.title,
+        verified.offered.original_title.as_deref(),
+        verified.offered.release_date.as_ref(),
     )?;
-    verified.resolve(resolution)
+    let mut preview = verified.resolve(resolution)?;
+    bind_revision(&mut preview, None)?;
+    Ok(preview)
 }
 
 pub(crate) fn confirm(
@@ -38,44 +44,72 @@ pub(crate) fn confirm(
     cover: Option<(CoverScope, PreparedCover)>,
 ) -> Result<ExternalConfirmationResult, ExternalError> {
     verified.validate_rights()?;
-    let input = request.input;
-    let normalized_title = title_key(&input)?;
-    let details = Columns::from_details(&input.details)?;
+    let mut input = request.input;
+    crate::catalog::validation::normalize_input(&mut input)?;
     let expected = request
         .expected_media_id
         .as_deref()
         .map(media_id)
         .transpose()?;
-    let (existing, resolution) = resolve(
+    let (linked, resolution) = resolve(
         connection,
         profile,
         &verified,
-        &normalized_title,
-        input.release_date.as_deref(),
+        &input.title,
+        input.original_title.as_deref(),
+        input.release_date.as_ref(),
     )?;
     let mut preview = verified.resolve(resolution)?;
     preview.preview_token = request.preview_token;
+    let needs_choice = linked.is_none() && !preview.resolution.candidates.is_empty();
+    bind_revision(&mut preview, needs_choice.then_some(&input))?;
 
-    let renewed = if request.revision != preview.revision {
+    let reason = if request.revision.split_once('.').map(|parts| parts.0)
+        != preview.revision.split_once('.').map(|parts| parts.0)
+    {
         Some(ExternalReconfirmationReason::ProviderChanged)
-    } else if existing != expected {
+    } else if request.revision != preview.revision
+        || linked != expected
+        || (needs_choice && request.decision.is_none())
+    {
         Some(ExternalReconfirmationReason::LocalResolutionChanged)
     } else {
         None
     };
-    if let Some(reason) = renewed {
+    if let Some(reason) = reason {
         return Ok(ExternalConfirmationResult::Reconfirm {
             preview: Box::new(preview),
             reason,
         });
     }
+    let existing = match (linked, request.decision) {
+        (Some(id), None) => Some(id),
+        (Some(id), Some(IdentityDecision::Reuse { id: selected }))
+            if media_id(&selected)? == id =>
+        {
+            Some(id)
+        }
+        (Some(_), Some(_)) => return Err(ExternalError::ReferenceConflict),
+        (None, Some(IdentityDecision::Reuse { id })) => {
+            if !preview
+                .resolution
+                .candidates
+                .iter()
+                .any(|candidate| candidate.id == id)
+            {
+                return Err(ExternalError::InvalidInput("decision"));
+            }
+            Some(media_id(&id)?)
+        }
+        (None, _) => None,
+    };
 
     let (id, outcome) = if let Some(id) = existing {
         (id, LibraryAddOutcome::Reused)
     } else {
-        let id = Uuid::new_v4();
-        save_work(connection, id, &input, &normalized_title, &details, false)?;
-        (id, LibraryAddOutcome::Created)
+        let saved =
+            save_catalog_in_transaction(connection, None, input.clone(), CoverChange::Keep)?;
+        (media_id(&saved.id)?, LibraryAddOutcome::Created)
     };
     save_sources(connection, id, &preview, &input, existing.is_none())?;
 
@@ -106,40 +140,58 @@ pub(crate) fn confirm(
     })
 }
 
+fn bind_revision(
+    preview: &mut ExternalPreview,
+    draft: Option<&MediaInput>,
+) -> Result<(), ExternalError> {
+    use std::fmt::Write as _;
+    let digest = identity::fingerprint(&(&preview.revision, &preview.resolution, draft))?;
+    preview.revision.push('.');
+    for byte in digest {
+        write!(preview.revision, "{byte:02x}")
+            .map_err(|_| ExternalError::InvalidInput("revision"))?;
+    }
+    Ok(())
+}
+
 fn resolve(
     connection: &Connection,
     profile: Option<Uuid>,
     verified: &VerifiedPreview,
-    normalized_title: &str,
-    release_date: Option<&str>,
+    title: &str,
+    original_title: Option<&str>,
+    release_date: Option<&PartialDate>,
 ) -> Result<(Option<Uuid>, ExternalResolution), ExternalError> {
-    let canonical = reference_owner(connection, &verified.reference, verified.media_type)?;
-    let exact = exact_identity(
-        connection,
-        verified.media_type,
-        normalized_title,
-        release_date,
-    )?;
-    if matches!((canonical, exact), (Some(canonical), Some(exact)) if canonical != exact) {
-        return Err(ExternalError::ReferenceConflict);
-    }
-    let existing = canonical.or(exact);
+    let mut existing = None;
     let mut new_references = Vec::new();
-    if canonical.is_none() {
-        new_references.push(verified.reference.clone());
-    }
-    for source in &verified.sources {
-        if source.reference.namespace.granularity() == ExternalGranularity::Edition {
-            let edition = reference_owner(connection, &source.reference, verified.media_type)?;
-            match edition {
-                Some(edition) if Some(edition) != existing => {
-                    return Err(ExternalError::ReferenceConflict);
-                }
-                Some(_) => (),
-                None => new_references.push(source.reference.clone()),
+    for reference in std::iter::once(&verified.reference).chain(
+        verified
+            .sources
+            .iter()
+            .map(|source| &source.reference)
+            .filter(|reference| reference.namespace.granularity() == ExternalGranularity::Edition),
+    ) {
+        match reference_owner(connection, reference, verified.media_type)? {
+            Some(owner) if existing.is_some_and(|existing| existing != owner) => {
+                return Err(ExternalError::ReferenceConflict);
             }
+            Some(owner) => existing = Some(owner),
+            None => new_references.push(reference.clone()),
         }
     }
+    let candidates = if existing.is_none() {
+        identity::candidates(
+            connection,
+            verified.media_type,
+            title,
+            original_title,
+            release_date,
+            None,
+            profile,
+        )?
+    } else {
+        Vec::new()
+    };
 
     let target = existing
         .map(|id| -> Result<_, CatalogError> {
@@ -164,6 +216,7 @@ fn resolve(
         existing,
         ExternalResolution {
             target,
+            candidates,
             new_references,
         },
     ))
