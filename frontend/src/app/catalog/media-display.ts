@@ -1,6 +1,12 @@
 import type { I18n } from '../i18n/i18n';
 import { catalogEn } from '../i18n/catalog-messages';
-import type { MediaDetails, MediaType, ReleaseState } from '../native/generated/contracts';
+import type {
+  ComicsFormat,
+  MangaFormat,
+  MediaDetails,
+  MediaType,
+  ReleaseState,
+} from '../native/generated/contracts';
 
 export const MAX_TITLE_CHARACTERS = 255;
 
@@ -11,9 +17,15 @@ export function mediaLabel(value: string, i18n: I18n): string {
   return Object.hasOwn(catalogEn, key) ? i18n.t(key) : value;
 }
 
-export function publicationLabel(i18n: I18n, state: ReleaseState, type?: MediaType | null): string {
+export function publicationLabel(
+  i18n: I18n,
+  state: ReleaseState,
+  type?: MediaType | null,
+  format?: ComicsFormat | MangaFormat | null,
+): string {
   if (state === 'COMPLETE') {
-    if (type === 'BOOK') return i18n.t('media.published');
+    if (type === 'BOOK' || format === 'ONE_SHOT' || format === 'STANDALONE_ALBUM')
+      return i18n.t('media.published');
     if (type === 'FILM') return i18n.t('media.released');
     if (type === 'SERIES') return i18n.t('media.seriesEnded');
     if (type === 'ANIME') return i18n.t('media.ended');

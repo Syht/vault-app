@@ -43,6 +43,8 @@ export class LibraryTracking {
   readonly format = input<MangaFormat | ComicsFormat | null>(null);
   readonly seasonsCount = input<number | null>(null);
   readonly unavailable = input(false);
+  readonly checkWarnings = input<(progress: TrackingProgress) => Promise<string[]>>();
+  protected readonly warnedUnits = signal<string[]>([]);
   readonly save = input.required<(entryId: string, change: TrackingChange) => Promise<boolean>>();
   private readonly lifetime = inject(DestroyRef);
   protected readonly statuses = consumptionStatuses;
@@ -100,6 +102,24 @@ export class LibraryTracking {
         this.draftEntryId = entry.entry_id;
         this.syncDraft(entry.progress);
       }
+    });
+    effect((onCleanup) => {
+      const check = this.checkWarnings();
+      const progress = this.readProgress();
+      this.warnedUnits.set([]);
+      if (!check || !progress) return;
+      let current = true;
+      const timer = setTimeout(() => {
+        void check(progress)
+          .then((fields) => {
+            if (current) this.warnedUnits.set(fields);
+          })
+          .catch(() => undefined);
+      }, 500);
+      onCleanup(() => {
+        current = false;
+        clearTimeout(timer);
+      });
     });
   }
 

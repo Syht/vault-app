@@ -86,7 +86,7 @@ export type CreateMediaRequest = { input: MediaInput, cover?: CoverReplacement, 
 
 export type UpdateMediaRequest = { id: string, input: MediaInput, cover?: CoverEdit, };
 
-export type LibraryQuery = { title: string | null, media_type: MediaType | null, status: ConsumptionStatus | null, page: number, size: number, };
+export type LibraryQuery = { genre: string | null, title: string | null, media_type: MediaType | null, status: ConsumptionStatus | null, page: number, size: number, };
 
 export type ListLibraryRequest = { query: LibraryQuery, expected: ProfileContext, };
 

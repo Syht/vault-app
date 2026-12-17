@@ -49,3 +49,14 @@ Use the same isolated build procedure with a fresh suffix and `-Suite dashboard`
 the real WebView2 IPC command, zero-filled summaries, the stable first three
 works, valid and invalid adaptive limits, exact progress, profile isolation, stale generations, dashboard startup
 after restarting, and SQLite v7 integrity.
+
+## L7.5 Windows native regression
+
+Use the isolated build procedure with a fresh suffix and `-Suite l75`. This
+scenario uses real Windows WebView2 IPC and SQLite schema v8. It verifies
+manual identity review and explicit reuse, catalog and personal-library Genre
+filters, per-profile chapter progress, the review shown when a format makes
+progress dormant, restored progress after switching back to Series, Dashboard
+summaries, and restart persistence. The runner must use a fresh isolated data
+path. It does not exercise external providers or native cover selection; those
+remain covered by the dedicated provider and cover suites.

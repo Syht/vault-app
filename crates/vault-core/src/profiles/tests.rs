@@ -156,6 +156,7 @@ fn work(title: &str, media_type: &str) -> MediaInput {
 
 fn library_query() -> LibraryQuery {
     LibraryQuery {
+        genre: None,
         title: None,
         media_type: None,
         status: None,
@@ -477,6 +478,7 @@ fn queued_updates_keep_distinct_fields_and_status_filtered_pages_project_related
         catalog_job(&profiles, |reply| {
             Job::ListLibrary(
                 LibraryQuery {
+                    genre: None,
                     title: Some("%_".into()),
                     media_type: Some(MediaType::Manga),
                     status: Some(ConsumptionStatus::InProgress),
@@ -506,6 +508,20 @@ fn queued_updates_keep_distinct_fields_and_status_filtered_pages_project_related
     assert_eq!(tracking.rating_half_points, Some(19));
     assert_eq!(page(1, 1).items, library.items[1..]);
     assert!(page(2, 1).items.is_empty());
+    let filtered = catalog_job(&profiles, |reply| {
+        Job::ListLibrary(
+            LibraryQuery {
+                genre: Some("ACTION".into()),
+                size: 1,
+                ..library_query()
+            },
+            context.clone(),
+            reply,
+        )
+    })
+    .unwrap();
+    assert_eq!(filtered.total, 1);
+    assert_eq!(filtered.items[0].id, second.id);
     profiles.shutdown().unwrap();
 }
 
@@ -592,6 +608,7 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
     let mut ids = Vec::new();
     for page in [0, 1, 2] {
         let query = LibraryQuery {
+            genre: None,
             title: Some("%_".into()),
             media_type: Some(MediaType::Film),
             status: None,

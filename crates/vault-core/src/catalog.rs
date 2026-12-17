@@ -269,6 +269,7 @@ pub struct DashboardMediaTypeCount {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryQuery {
+    pub genre: Option<String>,
     pub title: Option<String>,
     pub media_type: Option<MediaType>,
     pub status: Option<ConsumptionStatus>,
@@ -283,7 +284,7 @@ impl From<LibraryQuery> for CatalogQuery {
             media_type: query.media_type,
             release_state: None,
             missing_release_state: false,
-            genre: None,
+            genre: query.genre,
             page: query.page,
             size: query.size,
         }

@@ -25,6 +25,15 @@ import {
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
 import type {
   CatalogPage,
+  EpisodeDuration,
+  FieldWarning,
+  TrackingProgress,
+  WarningCode,
+  IdentityAction,
+  IdentityCandidate,
+  IdentityDecision,
+  IdentityReview,
+  ConfirmIdentityCover,
   CoverScope,
   LibraryCreationCover,
   LibraryAddResult,
@@ -202,6 +211,9 @@ export class Catalog implements OnInit, OnDestroy {
           if (this.view === 'new') {
             this.sequence++;
             this.loading.set(false);
+            this.identityReview.set(null);
+            this.confirmedRemoval.set(null);
+            this.identityDraft = null;
             if (this.externalReview()) {
               this.confirmationSuspended.set(true);
               this.previewUnavailable.set(false);
@@ -376,6 +388,9 @@ export class Catalog implements OnInit, OnDestroy {
       endDate: this.endDate,
       releaseState: this.releaseState,
       type: this.type,
+      format: this.publicationFormat,
+      episodeMode: this.episodeMode,
+      episodeMinutes: this.episodeMinutes,
       genres: [...this.selectedGenres].sort(),
       values: fields[this.type].map(({ key }) => this.values[key] ?? ''),
       badNumericInputs: [...this.badNumericInputs].sort(),
@@ -385,8 +400,12 @@ export class Catalog implements OnInit, OnDestroy {
   protected label(value: string): string {
     return mediaLabel(value, this.i18n);
   }
-  protected stateLabel(value: ReleaseState, type?: MediaType | null): string {
-    return publicationLabel(this.i18n, value, type);
+  protected stateLabel(
+    value: ReleaseState,
+    type?: MediaType | null,
+    format?: MangaFormat | ComicsFormat | null,
+  ): string {
+    return publicationLabel(this.i18n, value, type, format);
   }
   protected stateField(type?: MediaType | null): string {
     return publicationField(this.i18n, type);
@@ -435,23 +454,29 @@ export class Catalog implements OnInit, OnDestroy {
     return states.filter((state) => state !== 'ONGOING' && state !== 'HIATUS');
   }
   protected get showEndDate(): boolean {
+    const serialized =
+      this.type === 'SERIES' || this.type === 'ANIME' || this.publicationFormat === 'SERIES';
     return (
-      this.endDate !== '' ||
-      this.type === 'SERIES' ||
-      this.type === 'ANIME' ||
-      this.publicationFormat === 'SERIES'
+      serialized &&
+      (this.releaseState === null ||
+        this.releaseState === 'COMPLETE' ||
+        this.releaseState === 'CANCELED')
     );
   }
-  protected get publicationFormat(): MangaFormat | ComicsFormat | null {
-    if (
-      this.storedDetails &&
-      'format' in this.storedDetails &&
-      this.storedDetails.media_type === this.type
-    ) {
-      return this.storedDetails.format;
-    }
-    return this.type === 'MANGA' ? 'SERIES' : null;
+  protected publicationFormat: MangaFormat | ComicsFormat | null = null;
+  protected episodeMode: EpisodeDuration['kind'] | '' = '';
+  protected episodeMinutes = '';
+  protected get publicationFormats(): (MangaFormat | ComicsFormat)[] {
+    if (this.type === 'MANGA') return ['SERIES', 'ONE_SHOT'];
+    if (this.type === 'COMICS') return ['STANDALONE_ALBUM', 'SERIES'];
+    return [];
   }
+  protected formatLabel(format: MangaFormat | ComicsFormat): string {
+    return format === 'SERIES'
+      ? this.i18n.t('catalog.serialPublicationFormat')
+      : this.label(format);
+  }
+
   protected get formatBlocked(): boolean {
     return (
       !this.externalReview()?.preview.resolution.target &&
@@ -497,7 +522,7 @@ export class Catalog implements OnInit, OnDestroy {
       MANGA: 'authors',
       COMICS: 'writers',
     };
-    return fields[details.media_type].flatMap((field) => {
+    const result = fields[details.media_type].flatMap((field) => {
       if (field.key === primaryFields[details.media_type]) return [];
       const value = values[field.key];
       if (value === null || value === undefined || value === '') return [];
@@ -514,6 +539,23 @@ export class Catalog implements OnInit, OnDestroy {
               : text;
       return [{ label, value: formatted }];
     });
+    if ('format' in details) {
+      result.unshift({
+        label: this.i18n.t('catalog.format'),
+        value: this.formatLabel(details.format),
+      });
+    }
+    if ('episode_duration' in details && details.episode_duration) {
+      const duration = details.episode_duration;
+      result.push({
+        label: this.i18n.t('catalog.episodeDuration'),
+        value:
+          duration.kind === 'variable'
+            ? this.i18n.t('catalog.variableDuration')
+            : this.i18n.t('catalog.minuteCount', { count: duration.minutes }),
+      });
+    }
+    return result;
   }
   protected searchTitle(value: string): void {
     this.searchText.set(value);
@@ -618,7 +660,7 @@ export class Catalog implements OnInit, OnDestroy {
         : (states.find((s) => s === p.get('release_state')) ?? null),
       missing_release_state:
         !this.library && p.get('missing_release_state') === 'true' && !p.get('release_state'),
-      genre: this.library ? null : p.get('genre'),
+      genre: p.get('genre'),
       page: Math.min(adjustedPage, Math.floor(2147483647 / size)),
       size,
     };
@@ -677,11 +719,14 @@ export class Catalog implements OnInit, OnDestroy {
         this.results.set(null);
         this.readQuery();
         const { status, ...query } = this.query;
-        const { title, media_type, page, size } = query;
+        const { title, media_type, genre, page, size } = query;
         const expected = this.native.activeContext();
         const result = this.library
           ? expected &&
-            (await this.client.listLibrary({ title, media_type, page, size, status }, expected))
+            (await this.client.listLibrary(
+              { title, media_type, genre, page, size, status },
+              expected,
+            ))
           : await this.client.list(query);
         if (!result) return;
         if (current()) {
@@ -728,6 +773,9 @@ export class Catalog implements OnInit, OnDestroy {
     this.endDate = '';
     this.releaseState = null;
     this.type = 'BOOK';
+    this.publicationFormat = null;
+    this.episodeMode = '';
+    this.episodeMinutes = '';
     this.selectedGenres = [];
     this.values = {};
     this.badNumericInputs.clear();
@@ -749,6 +797,10 @@ export class Catalog implements OnInit, OnDestroy {
   }
   private loadDetailFields(details: NonNullable<Catalog['storedDetails']>): void {
     this.storedDetails = details;
+    this.publicationFormat = 'format' in details ? details.format : null;
+    const duration = 'episode_duration' in details ? details.episode_duration : null;
+    this.episodeMode = duration?.kind ?? '';
+    this.episodeMinutes = duration?.kind === 'minutes' ? String(duration.minutes) : '';
     const values = details as unknown as Record<string, string | string[] | number | null>;
     this.values = Object.fromEntries(
       fields[this.type].map(({ key }) => {
@@ -760,6 +812,9 @@ export class Catalog implements OnInit, OnDestroy {
   protected setType(v: string): void {
     if (this.view === 'new' && types.includes(v as MediaType)) {
       this.type = v as MediaType;
+      this.publicationFormat = this.type === 'MANGA' ? 'SERIES' : null;
+      this.episodeMode = '';
+      this.episodeMinutes = '';
       this.storedDetails = null;
       this.values = {};
       this.badNumericInputs.clear();
@@ -772,6 +827,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.clearReview();
     this.title = draft.title;
     this.type = draft.type;
+    this.publicationFormat = this.type === 'MANGA' ? 'SERIES' : null;
     this.draftBaseline = this.draftSnapshot(false);
     this.errorMessage.set(null);
     this.newForm.set(true);
@@ -858,6 +914,10 @@ export class Catalog implements OnInit, OnDestroy {
       );
     } catch (error: unknown) {
       if (!current()) return;
+      if (ipcErrorCode(error) === 'invalid_field') {
+        this.fail(error);
+        return;
+      }
       const message = () =>
         discoveryError(this.i18n, error, providerLabels[review.preview.reference.provider]);
       if (message()) this.errorMessage.set(message);
@@ -977,6 +1037,14 @@ export class Catalog implements OnInit, OnDestroy {
   }
 
   private clearReview(): void {
+    this.warningRequest++;
+    this.warningKey = '';
+    this.draftWarnings.set([]);
+    this.invalidMetadata.set(null);
+    this.identityReview.set(null);
+    this.confirmedRemoval.set(null);
+    this.identityDraft = null;
+    this.externalDeciding.set(false);
     this.externalReview.set(null);
     this.confirmationSuspended.set(false);
     this.previewUnavailable.set(false);
@@ -989,6 +1057,7 @@ export class Catalog implements OnInit, OnDestroy {
   protected setValue(key: string, event: Event): void {
     const control = event.target as HTMLInputElement | HTMLSelectElement;
     this.values[key] = control.value;
+    this.clearMetadataError(key);
     if (control.validity.badInput) this.badNumericInputs.add(key);
     else this.badNumericInputs.delete(key);
     if (this.numericErrors()[key]) {
@@ -1008,7 +1077,7 @@ export class Catalog implements OnInit, OnDestroy {
   }
   private validateNumericFields(): boolean {
     const errors: Record<string, Field> = {};
-    for (const field of fields[this.type]) {
+    for (const field of this.formFields) {
       if (field.kind !== 'integer') continue;
       const value = this.values[field.key]?.trim() ?? '';
       const min = this.numericMinimum(field);
@@ -1043,10 +1112,12 @@ export class Catalog implements OnInit, OnDestroy {
       if (Array.isArray(original) && raw === original.join('\n')) return original;
       return raw.trim() ? raw.split(/\r?\n/) : [];
     };
-    const episodeDuration =
-      this.storedDetails && 'episode_duration' in this.storedDetails
-        ? this.storedDetails.episode_duration
-        : null;
+    const episodeDuration: EpisodeDuration | null =
+      this.episodeMode === 'minutes'
+        ? { kind: 'minutes', minutes: Number(this.episodeMinutes) }
+        : this.episodeMode === 'variable'
+          ? { kind: 'variable' }
+          : null;
     const format = this.publicationFormat;
     switch (this.type) {
       case 'BOOK':
@@ -1088,8 +1159,8 @@ export class Catalog implements OnInit, OnDestroy {
           format,
           authors: contributors('authors'),
           illustrators: contributors('illustrators'),
-          chapters_count: number('chapters_count'),
-          volume_count: number('volume_count'),
+          chapters_count: format === 'SERIES' ? number('chapters_count') : null,
+          volume_count: format === 'SERIES' ? number('volume_count') : null,
           demographic: text('demographic') as Demographic | null,
         };
       case 'COMICS':
@@ -1098,7 +1169,7 @@ export class Catalog implements OnInit, OnDestroy {
           media_type: 'COMICS',
           format,
           writers: contributors('writers'),
-          volume_count: number('volume_count'),
+          volume_count: format === 'SERIES' ? number('volume_count') : null,
           illustrators: contributors('illustrators'),
           colorists: contributors('colorists'),
           publisher: text('publisher'),
@@ -1106,26 +1177,185 @@ export class Catalog implements OnInit, OnDestroy {
         };
     }
   }
+  protected readonly invalidMetadata = signal<string | null>(null);
+
+  protected clearMetadataError(field: string): void {
+    if (this.invalidMetadata() === field) this.invalidMetadata.set(null);
+  }
+
+  private readonly draftWarnings = signal<FieldWarning[]>([]);
+  private warningRequest = 0;
+  private warningKey = '';
+
+  protected warningsFor(field: string): FieldWarning[] {
+    return this.draftWarnings().filter((warning) => warning.field === field);
+  }
+
+  protected warningLabel(code: WarningCode): string {
+    return this.i18n.t(`catalog.warning.${code}`);
+  }
+
+  private localDate(): PartialDate {
+    const now = new Date();
+    return {
+      precision: 'day',
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
+      day: now.getDate(),
+    };
+  }
+
+  protected readonly checkTrackingWarnings = async (
+    progress: TrackingProgress,
+  ): Promise<string[]> => {
+    const input = this.media()?.input;
+    if (!input) return [];
+    const warnings = await this.client.validateDraft({
+      input,
+      local_date: this.localDate(),
+      progress,
+    });
+    return warnings
+      .filter(({ code }) => code === 'progress_above_published')
+      .map(({ field }) => field);
+  };
+
+  protected async validateWarnings(): Promise<void> {
+    if (!this.newForm() && this.view !== 'edit') return;
+    if (this.externalReview()?.preview.resolution.target) return;
+    const details = this.details();
+    const releaseDate = parsePartialDate(this.releaseDate);
+    const endDate = this.showEndDate ? parsePartialDate(this.endDate) : null;
+    const state =
+      this.releaseState && this.allowedStates.includes(this.releaseState)
+        ? this.releaseState
+        : null;
+    const date = this.localDate();
+    // Only the inputs involved in advisory rules can invalidate this result.
+    const counts = this.formFields
+      .filter(({ key }) => key.endsWith('_count'))
+      .map(({ key }) => this.values[key] ?? '');
+    const key = JSON.stringify([
+      this.type,
+      this.publicationFormat,
+      state,
+      this.releaseDate,
+      this.showEndDate && this.endDate,
+      counts,
+      date,
+    ]);
+    if (key === this.warningKey) return;
+    this.warningKey = key;
+    this.draftWarnings.set([]);
+    const revision = ++this.warningRequest;
+    if (!details || !state || (!releaseDate && !endDate && !counts.some(Boolean))) return;
+    const input: MediaInput = {
+      title: '_',
+      original_title: null,
+      description: null,
+      release_date: releaseDate,
+      end_date: endDate,
+      release_state: state,
+      genres: [],
+      details,
+    };
+    try {
+      const warnings = await this.client.validateDraft({ input, local_date: date, progress: null });
+      if (revision === this.warningRequest) this.draftWarnings.set(warnings);
+    } catch {
+      if (revision === this.warningRequest) this.warningKey = '';
+    }
+  }
+
+  protected readonly identityReview = signal<IdentityReview | null>(null);
+  protected readonly confirmedRemoval = signal<string | null>(null);
+  private identityDraft: string | null = null;
+  protected readonly externalDeciding = signal(false);
+  protected readonly decisionPanel = viewChild<ElementRef<HTMLElement>>('decisionPanel');
+
+  protected openExternalDecision(): void {
+    this.externalDeciding.set(true);
+    this.focusDecision();
+  }
+
+  protected get candidates(): IdentityCandidate[] {
+    const resolution = this.externalReview()?.preview.resolution;
+    return resolution && !resolution.target
+      ? resolution.candidates
+      : (this.identityReview()?.candidates ?? []);
+  }
+
+  protected get removedFields(): string[] {
+    const removed = new Set(this.identityReview()?.removed_fields ?? []);
+    if (!this.showEndDate && this.endDate.trim()) removed.add('end_date');
+    if (this.releaseState && !this.allowedStates.includes(this.releaseState))
+      removed.add('release_state');
+    const visible = new Set(this.formFields.map(({ key }) => key));
+    for (const { key } of fields[this.type]) {
+      if (!visible.has(key) && this.values[key]?.trim()) removed.add(key);
+    }
+    return [...removed].filter((key) => key !== 'progress_dormant');
+  }
+
+  protected removedFieldLabel(key: string): string {
+    if (key === 'end_date') return this.i18n.t('catalog.endDate');
+    if (key === 'release_state') return this.stateField(this.type);
+    const field = fields[this.type].find((item) => item.key === key);
+    return field ? this.i18n.t(field.label) : key;
+  }
+
+  protected returnToDraft(): void {
+    this.identityReview.set(null);
+    this.confirmedRemoval.set(null);
+    this.identityDraft = null;
+    this.externalDeciding.set(false);
+    this.focusForm();
+  }
+
+  private focusDecision(): void {
+    afterNextRender(() => this.decisionPanel()?.nativeElement.focus(), { injector: this.injector });
+  }
+
   protected readonly coverEditor = viewChild(CoverEditor);
   protected readonly coverIgnored = signal(false);
 
-  protected async save(): Promise<void> {
+  protected async save(decision?: IdentityDecision): Promise<void> {
     if (this.coverEditor()?.busy()) return;
     if (this.loading() || this.discardDecision || (this.view !== 'new' && this.view !== 'edit'))
       return;
     if (this.view === 'new' && !this.newForm()) return;
     const review = this.externalReview();
     const target = review?.preview.resolution.target;
-    if (!target && !this.validateNumericFields()) return;
-    const details = target?.details ?? this.details();
+    const selected =
+      decision?.kind === 'reuse' ? this.candidates.find(({ id }) => id === decision.id) : undefined;
+    if (decision?.kind === 'reuse' && !selected) return;
+    if (!target && !selected && !this.validateNumericFields()) return;
+    if (
+      !selected &&
+      !target &&
+      this.episodeMode === 'minutes' &&
+      (!/^\d+$/.test(this.episodeMinutes) ||
+        Number(this.episodeMinutes) < 1 ||
+        Number(this.episodeMinutes) > 2147483647)
+    ) {
+      this.errorMessage.set(() => this.i18n.t('catalog.episodeMinutesError'));
+      return;
+    }
+    const draftDetails = this.details();
+    const reuseDetails = review && selected && !draftDetails ? selected.details : null;
+    const details = target?.details ?? draftDetails ?? reuseDetails;
     if (!details) {
       this.errorMessage.set(() => this.i18n.t('catalog.formatSelectionUnavailable'));
       return;
     }
     const releaseDate = parsePartialDate(this.releaseDate);
-    const endDate = target ? null : parsePartialDate(this.endDate);
-    if ((this.releaseDate && !releaseDate) || (!target && this.endDate && !endDate)) {
-      this.errorMessage.set(() => this.i18n.t('catalog.datePrecisionError'));
+    const endDate =
+      target || reuseDetails || !this.showEndDate ? null : parsePartialDate(this.endDate);
+    if (
+      (this.releaseDate && !releaseDate) ||
+      (!target && !reuseDetails && this.showEndDate && this.endDate && !endDate)
+    ) {
+      this.invalidMetadata.set(this.releaseDate && !releaseDate ? 'release_date' : 'end_date');
       return;
     }
     const editing = this.view === 'edit';
@@ -1134,17 +1364,25 @@ export class Catalog implements OnInit, OnDestroy {
     const operation = this.sequence;
     const context = this.currentContextKey();
     this.savingDraft = true;
+    const input: MediaInput = {
+      title: this.title,
+      original_title: this.originalTitle || null,
+      description: target ? null : this.description || null,
+      release_date: releaseDate,
+      end_date: endDate,
+      release_state:
+        !reuseDetails && this.releaseState && this.allowedStates.includes(this.releaseState)
+          ? this.releaseState
+          : null,
+      genres: target ? [] : this.selectedGenres,
+      details,
+    };
+    const action: IdentityAction =
+      editing && id
+        ? { kind: 'edit', id }
+        : { kind: this.library ? 'create_library' : 'create_catalog' };
+    const expectedContext = this.native.activeContext();
     try {
-      const input: MediaInput = {
-        title: this.title,
-        original_title: this.originalTitle || null,
-        description: target ? null : this.description || null,
-        release_date: releaseDate,
-        end_date: endDate,
-        release_state: this.releaseState,
-        genres: target ? [] : this.selectedGenres,
-        details,
-      };
       if (!input.title.trim()) {
         this.errorMessage.set(() => this.i18n.t('catalog.enterATitle'));
         const matchingDetails = this.matchingDetails()?.nativeElement;
@@ -1154,12 +1392,68 @@ export class Catalog implements OnInit, OnDestroy {
         }
         return;
       }
+      const removalKey = this.draftSnapshot();
+      if (
+        this.removedFields.length &&
+        decision?.kind !== 'reuse' &&
+        this.confirmedRemoval() !== removalKey
+      ) {
+        this.confirmedRemoval.set(removalKey);
+        this.focusDecision();
+        return;
+      }
       if (review) {
-        await this.saveExternal(review, input);
+        await this.saveExternal(review, input, decision);
         return;
       }
       this.loading.set(true);
       this.errorMessage.set(null);
+      const previous = this.identityReview();
+      if (previous || (editing && decision)) {
+        const request = { action, input, expected: expectedContext };
+        const snapshot = this.draftSnapshot();
+        if (!previous || !decision || this.identityDraft !== snapshot) {
+          const fresh = await this.client.reviewIdentity(request);
+          if (operation !== this.sequence || context !== this.currentContextKey()) return;
+          this.identityReview.set(fresh);
+          this.identityDraft = snapshot;
+          if (!decision || previous || fresh.candidates.length || fresh.removed_fields.length) {
+            this.focusDecision();
+            return;
+          }
+        }
+        const token = this.identityReview()?.token;
+        if (!token || !decision) return;
+        const libraryCover = this.coverEditor()?.libraryCover();
+        const catalogCover = this.coverEditor()?.change();
+        const cover: ConfirmIdentityCover | undefined =
+          decision.kind === 'reuse'
+            ? undefined
+            : action.kind === 'create_library'
+              ? libraryCover && { kind: 'library', cover: libraryCover }
+              : catalogCover && { kind: 'catalog', cover: catalogCover };
+        const result = await this.client.confirmIdentity({
+          ...request,
+          token,
+          decision,
+          ...(cover ? { cover } : {}),
+        });
+        if (operation !== this.sequence || context !== this.currentContextKey()) return;
+        this.markDraftSaved();
+        await this.router.navigate([this.listPath, result.id], {
+          queryParamsHandling: 'preserve',
+          info:
+            action.kind === 'edit'
+              ? undefined
+              : action.kind === 'create_library'
+                ? 'library:' +
+                  (selected ? (selected.in_my_library ? 'already_present' : 'reused') : 'created')
+                : selected
+                  ? 'catalog:reused'
+                  : 'created',
+        });
+        return;
+      }
       if (this.library && !editing) {
         const expected = this.native.activeContext();
         if (!expected || context !== this.contextKey) return;
@@ -1190,7 +1484,26 @@ export class Catalog implements OnInit, OnDestroy {
         });
       }
     } catch (e: unknown) {
-      if (operation === this.sequence) this.fail(e);
+      if (operation !== this.sequence || context !== this.currentContextKey()) return;
+      const code = ipcErrorCode(e);
+      if (code === 'review_required' || code === 'review_expired') {
+        try {
+          const fresh = await this.client.reviewIdentity({
+            action,
+            input,
+            expected: expectedContext,
+          });
+          if (operation !== this.sequence || context !== this.currentContextKey()) return;
+          this.identityReview.set(fresh);
+          this.identityDraft = this.draftSnapshot();
+          this.confirmedRemoval.set(this.identityDraft);
+          this.focusDecision();
+        } catch (error) {
+          if (operation === this.sequence && context === this.currentContextKey()) this.fail(error);
+        }
+      } else {
+        this.fail(e);
+      }
     } finally {
       this.savingDraft = false;
       if (operation === this.sequence) this.loading.set(false);
@@ -1202,20 +1515,23 @@ export class Catalog implements OnInit, OnDestroy {
     this.savingDraft = false;
   }
 
-  protected get externalIdentityBlocked(): boolean {
-    const resolution = this.externalReview()?.preview.resolution;
-    return !!resolution && !resolution.target && resolution.candidates.length > 0;
-  }
-
-  private async saveExternal(review: ExternalReview, input: MediaInput): Promise<void> {
-    if (this.confirmationSuspended() || this.externalIdentityBlocked) return;
+  private async saveExternal(
+    review: ExternalReview,
+    input: MediaInput,
+    decision?: IdentityDecision,
+  ): Promise<void> {
+    if (this.confirmationSuspended()) return;
     const operation = this.sequence;
     const context = this.currentContextKey();
     if (context !== this.contextKey) return;
     const current = () => operation === this.sequence && context === this.currentContextKey();
     const stagedCover = this.stagedReviewCover(review);
     const cover =
-      stagedCover && this.canApplyReviewCover(review, stagedCover.scope) ? stagedCover : undefined;
+      decision?.kind !== 'reuse' &&
+      stagedCover &&
+      this.canApplyReviewCover(review, stagedCover.scope)
+        ? stagedCover
+        : undefined;
     this.loading.set(true);
     this.errorMessage.set(null);
     try {
@@ -1228,11 +1544,15 @@ export class Catalog implements OnInit, OnDestroy {
         expected_media_id: review.preview.resolution.target?.id ?? null,
         destination: review.destination,
         input,
+        ...(decision ? { decision } : {}),
         ...(cover ? { cover } : {}),
       });
       if (!current()) return;
       if (result.kind === 'reconfirm') {
         this.externalReview.set({ ...review, preview: result.preview });
+        this.externalDeciding.set(
+          result.preview.resolution.candidates.length > 0 && !result.preview.resolution.target,
+        );
         this.renewalInput.set([review.preview, result.preview, result.reason, this.library]);
         afterNextRender(() => this.reviewNotice()?.nativeElement.focus(), {
           injector: this.injector,
@@ -1458,6 +1778,21 @@ export class Catalog implements OnInit, OnDestroy {
       );
       if (field) {
         this.numericErrors.set({ [field.key]: field });
+        return;
+      }
+      if (
+        typeof error.field === 'string' &&
+        (this.formFields.some(({ key }) => key === error.field) ||
+          [
+            'title',
+            'original_title',
+            'release_date',
+            'end_date',
+            'release_state',
+            'description',
+          ].includes(error.field))
+      ) {
+        this.invalidMetadata.set(error.field);
         return;
       }
     }

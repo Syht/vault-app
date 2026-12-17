@@ -555,3 +555,18 @@
   color: var(--muted);
   font-size: 0.83rem;
 }
+
+.identity-review {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.identity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.field-warning {
+  font-weight: 600;
+}

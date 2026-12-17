@@ -28,6 +28,37 @@ export async function captureDiscovery(browser, base, output) {
           console.log(path);
         };
 
+        await page.goto(base + 'catalog/new');
+        await page.getByRole('searchbox', { name: 'Title' }).fill('Dune');
+        await page.getByRole('button', { name: 'Create manually' }).click();
+        await page.getByLabel('Publication status').selectOption('UPCOMING');
+        const date = page.getByLabel('Publication date', { exact: true });
+        await date.fill('2000');
+        await date.blur();
+        await page.getByText('The planned start is already past.').waitFor();
+        await page.getByRole('button', { name: 'Create', exact: true }).click();
+        const comparison = page.getByRole('region', { name: 'Matching titles' });
+        await comparison.getByText('Dune', { exact: true }).waitFor();
+        await capture('manual-identity', true);
+        await comparison.getByRole('button', { name: 'Use existing title' }).click();
+        await page.getByRole('heading', { name: 'Dune', exact: true }).waitFor();
+
+        await page.goto(base + 'catalog/00000000-0000-4000-8000-000000000105/edit');
+        await page.getByLabel('Publication format').selectOption('ONE_SHOT');
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        const removal = page.getByRole('region', { name: 'Confirm changes' });
+        await removal.getByText('Chapters', { exact: true }).waitFor();
+        await removal.getByText('Volumes', { exact: true }).waitFor();
+        await capture('format-change', true);
+
+        await page.goto(base + 'library');
+        if (mode === 'mobile') await page.getByRole('button', { name: /^Filters/ }).click();
+        const genre = page.getByLabel('Genre filter');
+        await genre.selectOption('ACTION');
+        await page.waitForURL(/genre=ACTION/);
+        assert.equal(await genre.inputValue(), 'ACTION');
+        await capture('library-genre');
+
         await page.goto(base + 'dashboard');
         await page.getByRole('link', { name: 'Add a title' }).click();
         await page.getByRole('heading', { name: 'Add a title' }).waitFor();
@@ -172,14 +203,16 @@ export async function captureDiscovery(browser, base, output) {
             { Film: 'Release status', Anime: 'Airing status' }[type] ?? 'Publication status';
           assert.equal(await page.getByLabel(statusLabel).inputValue(), '');
           if (type === 'Manga') {
-            await page
-              .getByText('This title requires a publication format.', { exact: false })
-              .waitFor();
+            const format = page.getByLabel('Publication format');
+            assert.equal(await format.inputValue(), '');
             assert.equal(
               await page.getByRole('button', { name: 'Create', exact: true }).isEnabled(),
               false,
             );
+            await format.selectOption('SERIES');
             await capture('wikidata-manga-review', true);
+            await page.getByRole('button', { name: 'Create', exact: true }).click();
+            await page.getByRole('region', { name: 'Sources' }).waitFor();
             continue;
           }
           assert.equal(await page.locator(`#field-${field}`).inputValue(), value);

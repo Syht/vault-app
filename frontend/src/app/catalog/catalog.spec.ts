@@ -1280,34 +1280,58 @@ describe('catalog', () => {
     new_references: [reference],
   };
 
-  it('blocks external catalog creation when the initial preview needs an identity decision', async () => {
+  it('obtains a bound external review before explicitly reusing an existing title', async () => {
     native.previewExternal.mockResolvedValue({
       ...externalPreview,
       resolution: candidateResolution,
     });
+    native.confirmExternal
+      .mockResolvedValueOnce({
+        kind: 'reconfirm',
+        reason: 'local_resolution_changed',
+        preview: { ...externalPreview, revision: 'bound', resolution: candidateResolution },
+      })
+      .mockResolvedValueOnce({ kind: 'saved', ...addedWork });
     const { fixture, root } = await openExternalReview('catalog/new');
-    expect(button(root, 'Create').disabled).toBe(true);
-    expect(root.textContent).toContain('Saving requires a review');
-    root.querySelector('form')!.dispatchEvent(new Event('submit'));
+    button(root, 'Create').click();
     await fixture.whenStable();
-    expect(native.confirmExternal).not.toHaveBeenCalled();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Matching titles');
+    expect(native.confirmExternal.mock.calls[0][0]).not.toHaveProperty('decision');
+    button(root, 'Use existing title').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        revision: 'bound',
+        decision: { kind: 'reuse', id: localTarget.id },
+      }),
+    );
+    expect(native.confirmExternal.mock.calls[1][0]).not.toHaveProperty('cover');
   });
 
-  it('blocks external library creation when a candidate appears during confirmation', async () => {
-    native.confirmExternal.mockResolvedValueOnce({
-      kind: 'reconfirm',
-      reason: 'local_resolution_changed',
-      preview: { ...externalPreview, revision: 'renewed', resolution: candidateResolution },
-    });
+  it('keeps the edited draft and requires a distinct creation decision for a renewed preview', async () => {
+    native.confirmExternal
+      .mockResolvedValueOnce({
+        kind: 'reconfirm',
+        reason: 'local_resolution_changed',
+        preview: { ...externalPreview, revision: 'renewed', resolution: candidateResolution },
+      })
+      .mockResolvedValueOnce({ kind: 'saved', ...addedWork, outcome: 'created' });
     const { fixture, root } = await openExternalReview();
     button(root, 'Create').click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(root.textContent).toContain('Saving requires a review');
-    expect(
-      root.querySelector<HTMLButtonElement>('.catalog-form button[type="submit"]')?.disabled,
-    ).toBe(true);
+    expect(root.textContent).toContain('Matching titles');
+    expect(root.querySelector('.catalog-form button[type="submit"]')).toBeNull();
     expect(native.confirmExternal).toHaveBeenCalledTimes(1);
+    button(root, 'Create a distinct title').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        revision: 'renewed',
+        decision: { kind: 'save_distinct' },
+      }),
+    );
   });
 
   it('previews a suggested edition and keeps edits across renewed catalog confirmation', async () => {

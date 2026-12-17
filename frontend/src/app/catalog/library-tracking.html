@@ -63,6 +63,11 @@
                   +
                 </button>
               </div>
+              @if (warnedUnits().includes(unit)) {
+                <p class="field-warning" role="status">
+                  {{ i18n.t('catalog.warning.progress_above_published') }}
+                </p>
+              }
             }
           </div>
           @if (invalidField()) {

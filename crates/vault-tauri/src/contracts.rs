@@ -344,6 +344,7 @@ pub struct UpdateMediaRequest {
 #[derive(Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryQuery {
+    pub genre: Option<String>,
     pub title: Option<String>,
     pub media_type: Option<MediaType>,
     pub status: Option<ConsumptionStatus>,

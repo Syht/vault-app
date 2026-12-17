@@ -28,6 +28,33 @@ L7.5 must exercise the complete native flows on v8 before the shared integration
 
 The L7.4 follow-up passed 113 core tests and 21 Tauri tests on Windows, with the same subprocess fixture ignored as a standalone test. The regression coverage checks confirmed catalog creation and editing with shared covers, rollback and retry after a failed personal cover write, refusal to apply a submitted cover on reuse, and the typed cover request. The Wikidata regression checks year precision, absent inferred status and exclusion of season-scoped episode counts. Contract drift, Clippy, Rust formatting and the simulated discovery suite passed. Independent review approved the follow-up.
 
+## L7.4 and L7.5 owner acceptance
+
+Start from an empty, isolated installation on Windows and Android. Use two profiles for the tracking and confirmation checks. Exercise the following journeys in both interface languages.
+
+- Create a title with a partial date, ordered contributors and a cover. Create another with the same title, compare the candidates, return to editing, then choose reuse or distinct creation. Check that reuse preserves the existing covers and tracking. Repeat an identity-changing edit and verify that an unrelated edit does not require the same review.
+- Create a serialized manga or comics title with published counts and track it in both profiles. Change to an autonomous format, inspect the populated fields listed for removal and confirm. Check the library and Dashboard in both profiles, then restore Series and verify that the prior progress reappears. Check that ratings, statuses and personal covers survive.
+- Check typical episode duration in minutes, variable and unknown, including restoring hidden minutes in the draft. Check a date or published-count warning and progress above a comparable total. Save the valid values and verify that the warnings do not prevent persistence.
+- Combine Genre, type, title and personal status in the library. Verify the total and clear filters on both desktop and mobile. Check the layout in light and dark themes and use Android system Back during a modified draft and during a review.
+- Preview a title with each existing provider. For a Wikidata title without an established format, select the required format before creation. Disconnect after a verified preview, confirm while offline, then reopen the item and inspect Sources. Also exercise a profile change during a library preview and a reviewed write with a staged cover.
+
+The packaged Windows v8 suite is documented with the [native validation harness](../frontend/native-validation/README.md). The discovery, tracking and Dashboard browser captures exercise simulated IPC. See the [capture guide](../frontend/screenshots/README.md).
+
+### L7.5 candidate checks
+
+The candidate based on `661f717` with the L7.5 changes passed the locked Windows workspace suites (113 core and 21 Tauri tests), contract drift, Clippy, Rust formatting, 146 Angular tests, ESLint and Prettier. One subprocess fixture is ignored as a standalone test and exercised by its parent. The frontend build completed at 564.28 kB against the existing 500 kB warning threshold.
+
+The standalone Windows executable was tested from disposable copies. The native L7.5 suite exercised WebView2 IPC for identity review and reuse, catalog and library Genre filters, two-profile dormancy and progress restoration, the Dashboard and persistence after restart. Read-only SQLite v8 integrity and foreign-key checks passed. A fresh copy opened the first-profile screen without forced navigation. The owner artifact starts with separate, empty storage and keeps it next to the executable.
+
+The signed ARM64 debug APK installed and started on the Android 17 emulator with Chromium WebView 145. The native L7.5 scenario passed for identity review, Genre filtering, progress across profiles, Dashboard and restart. A read-only copy of its SQLite database passed v8, integrity and foreign-key checks. Using the three existing providers, the Android app obtained verified previews and confirmed them with airplane mode enabled. Sources were available after each write. Physical device interaction and the native cover picker remain owner acceptance checks.
+
+| Owner artifact | SHA-256 |
+| --- | --- |
+| `Vault-L7.5-Windows.exe` | `90DB133E6CF0E969B9302C7F58DFE89D782948839F3B95D9462383DA59D8C89F` |
+| `Vault-L7.5-Android-arm64.apk` | `F975A865D9908DD218177300D8490A52B6EF66249DED3600629AA5E907BECA7C` |
+
+Both artifacts embed `main-UAYJNTG7.js`. The Android acceptance application ID is `com.syht.vault.acceptance.l75`. Captures in `.agent/screenshots/discovery/`, `.agent/screenshots/tracking/`, `.agent/screenshots/dashboard/` and `.agent/screenshots/l723/` use simulated IPC.
+
 ## Accepted coverage
 
 | Coverage | Evidence |

@@ -15,8 +15,29 @@ export const catalogEn = {
   'catalog.literarySeries': 'Literary series',
   'catalog.format': 'Publication format',
   'catalog.oneContributorPerLine': 'One contributor per line',
-  'catalog.formatSelectionUnavailable':
-    'This title requires a publication format. Format selection is unavailable in this version.',
+  'catalog.episodeDuration': 'Typical episode duration',
+  'catalog.minutesUnit': 'Minutes',
+  'catalog.variableDuration': 'Variable',
+  'catalog.episodeMinutesError':
+    'Enter a whole episode duration between 1 and 2,147,483,647 minutes.',
+  'catalog.progressRestored': 'Returning to Series restores saved progress in each profile.',
+  'catalog.progressDormant':
+    'Saved progress in each profile is hidden until this title returns to Series.',
+  'catalog.identityCandidates': 'Matching titles',
+  'catalog.reviewChanges': 'Confirm changes',
+  'catalog.removedMetadata': 'These populated fields will be cleared when you save.',
+  'catalog.useExistingTitle': 'Use existing title',
+  'catalog.createDistinctTitle': 'Create a distinct title',
+  'catalog.warning.upcoming_start_past': 'The planned start is already past.',
+  'catalog.warning.active_start_future': 'The start date is in the future.',
+  'catalog.warning.completed_end_future': 'The end date is in the future.',
+  'catalog.warning.upcoming_published_units': 'Units are already marked as published.',
+  'catalog.warning.completed_zero_units': 'No published units are recorded.',
+  'catalog.warning.progress_above_published': 'Progress exceeds the known published total.',
+  'catalog.formatSelectionUnavailable': 'Choose a publication format.',
+  'catalog.endDateFieldError': 'Enter a valid end date on or after the start date.',
+  'catalog.contributorsFieldError':
+    'Enter up to 100 names of at most 255 characters each. Use one name per line and remove blank or duplicate names.',
   'catalog.datePrecisionError': 'Enter a date as YYYY, YYYY-MM or YYYY-MM-DD.',
   'catalog.datePrecisionPlaceholder': 'YYYY, YYYY-MM or YYYY-MM-DD',
   'catalog.decisionUnavailable':
@@ -280,8 +301,31 @@ export const catalogFr = {
   'catalog.literarySeries': 'Cycle littéraire',
   'catalog.format': 'Format de publication',
   'catalog.oneContributorPerLine': 'Une personne ou organisation par ligne',
-  'catalog.formatSelectionUnavailable':
-    'Cette œuvre requiert un format de publication. La sélection du format est indisponible dans cette version.',
+  'catalog.episodeDuration': 'Durée habituelle des épisodes',
+  'catalog.minutesUnit': 'Minutes',
+  'catalog.variableDuration': 'Variable',
+  'catalog.episodeMinutesError':
+    'Saisissez une durée entière comprise entre 1 et 2 147 483 647 minutes.',
+  'catalog.progressRestored':
+    'Le retour au format Série rétablit la progression enregistrée dans chaque profil.',
+  'catalog.progressDormant':
+    'La progression enregistrée dans chaque profil sera masquée jusqu’au retour au format Série.',
+  'catalog.identityCandidates': 'Œuvres correspondantes',
+  'catalog.reviewChanges': 'Confirmer les modifications',
+  'catalog.removedMetadata': 'Ces champs renseignés seront vidés lors de l’enregistrement.',
+  'catalog.useExistingTitle': 'Utiliser une œuvre existante',
+  'catalog.createDistinctTitle': 'Créer une œuvre distincte',
+  'catalog.warning.upcoming_start_past': 'La date de début prévue est déjà passée.',
+  'catalog.warning.active_start_future': 'La date de début est dans le futur.',
+  'catalog.warning.completed_end_future': 'La date de fin est dans le futur.',
+  'catalog.warning.upcoming_published_units': 'Des éléments sont déjà indiqués comme publiés.',
+  'catalog.warning.completed_zero_units': 'Aucun élément publié n’est renseigné.',
+  'catalog.warning.progress_above_published': 'La progression dépasse le total publié connu.',
+  'catalog.formatSelectionUnavailable': 'Choisissez un format de publication.',
+  'catalog.endDateFieldError':
+    'Saisissez une date de fin valide, égale ou postérieure à la date de début.',
+  'catalog.contributorsFieldError':
+    'Saisissez au plus 100 noms de 255 caractères chacun. Utilisez un nom par ligne et retirez les lignes vides ou en double.',
   'catalog.datePrecisionError': 'Saisissez une date au format AAAA, AAAA-MM ou AAAA-MM-JJ.',
   'catalog.datePrecisionPlaceholder': 'AAAA, AAAA-MM ou AAAA-MM-JJ',
   'catalog.decisionUnavailable':

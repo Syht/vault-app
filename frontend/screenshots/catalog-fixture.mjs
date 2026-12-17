@@ -584,6 +584,41 @@ export function initializeFixture({
             total: matches.length,
           });
         }
+        case 'validate_catalog_draft': {
+          const { input, progress } = args.request;
+          if (
+            !progress &&
+            input.release_state === 'UPCOMING' &&
+            input.release_date?.year === 2000
+          ) {
+            return [{ code: 'upcoming_start_past', field: 'release_date' }];
+          }
+          return [];
+        }
+        case 'review_identity':
+          return {
+            token: 'fixture-review',
+            candidates: [
+              {
+                id: dune.id,
+                title: dune.input.title,
+                original_title: dune.input.original_title,
+                release_date: dune.input.release_date,
+                details: dune.input.details,
+                shared_cover: null,
+                in_my_library: membership.has(dune.id),
+              },
+            ],
+            removed_fields: [],
+          };
+        case 'confirm_identity': {
+          const { action, decision, token } = args.request;
+          if (token !== 'fixture-review' || decision.kind !== 'reuse' || decision.id !== dune.id) {
+            throw new Error('Unexpected identity confirmation');
+          }
+          if (action.kind === 'create_library') addMembership(dune.id);
+          return structuredClone(withLibrary(dune));
+        }
         case 'get_media': {
           const work = works.find(({ id }) => id === args.request.id);
           if (!work) throw { code: 'missing_media' };
@@ -713,6 +748,8 @@ export function initializeFixture({
         case 'create_and_add_to_library':
         case 'create_media': {
           if (command === 'create_and_add_to_library') checkProfile(args.request.expected);
+          if (discovery && args.request.input.title === dune.input.title)
+            throw { code: 'review_required' };
           if (args.request.cover) globalThis.fixtureCoverWrites.push(args.request.cover);
           const work = {
             id: '00000000-0000-4000-8000-000000000999',

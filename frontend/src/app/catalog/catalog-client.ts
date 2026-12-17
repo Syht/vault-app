@@ -2,6 +2,11 @@ import { Injectable } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CatalogPage,
+  ConfirmIdentityRequest,
+  IdentityReview,
+  ReviewIdentityRequest,
+  FieldWarning,
+  ValidateCatalogDraftRequest,
   CatalogQuery,
   CoverEdit,
   CoverReplacement,
@@ -15,6 +20,15 @@ import type {
 } from '../native/generated/contracts';
 @Injectable({ providedIn: 'root' })
 export class CatalogClient {
+  reviewIdentity(request: ReviewIdentityRequest): Promise<IdentityReview> {
+    return invoke('review_identity', { request });
+  }
+  confirmIdentity(request: ConfirmIdentityRequest): Promise<Media> {
+    return invoke('confirm_identity', { request });
+  }
+  validateDraft(request: ValidateCatalogDraftRequest): Promise<FieldWarning[]> {
+    return invoke('validate_catalog_draft', { request });
+  }
   list(query: CatalogQuery): Promise<CatalogPage> {
     return invoke('list_catalog', { request: { query } });
   }

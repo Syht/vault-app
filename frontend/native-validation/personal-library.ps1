@@ -9,7 +9,7 @@ param(
     [Parameter(Mandatory)]
     [string] $Identifier,
 
-    [ValidateSet('library', 'covers', 'covers-ipc', 'dashboard')]
+    [ValidateSet('library', 'covers', 'covers-ipc', 'dashboard', 'l75')]
     [string] $Suite = 'library'
 )
 
