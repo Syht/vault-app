@@ -21,7 +21,6 @@
     </div>
     <section
       class="catalog-filters"
-      [class.library-filters]="library"
       [attr.aria-label]="
         library ? i18n.t('catalog.libraryFilters') : i18n.t('catalog.catalogFilters')
       "
@@ -310,9 +309,21 @@
       }
     }
   } @else if (view === 'detail') {
-    <a [routerLink]="listPath" queryParamsHandling="preserve" class="back-link"
-      >← {{ library ? i18n.t('catalog.backToMyLibrary') : i18n.t('catalog.backToCatalog') }}</a
-    >
+    <nav class="detail-navigation">
+      <a [routerLink]="listPath" queryParamsHandling="preserve" class="back-link">
+        ← {{ library ? i18n.t('catalog.backToMyLibrary') : i18n.t('catalog.backToCatalog') }}
+      </a>
+      @if (media()) {
+        <a
+          class="primary catalog-button"
+          [routerLink]="[listPath, 'new']"
+          queryParamsHandling="preserve"
+        >
+          <span aria-hidden="true" class="plus">+</span>
+          {{ i18n.t('catalog.addAWork') }}
+        </a>
+      }
+    </nav>
     @if (media(); as item) {
       @let info = item.input;
       @let details = detailFields(info.details);
@@ -340,12 +351,6 @@
           <div class="detail-identity">
             <p class="card-context">
               {{ label(info.details.media_type) }}
-              @if (info.original_title && info.original_title !== info.title) {
-                <div>
-                  <dt>{{ i18n.t('catalog.originalTitle') }}</dt>
-                  <dd>{{ info.original_title }}</dd>
-                </div>
-              }
               @if (info.release_date; as date) {
                 · {{ date.year }}
               }
@@ -397,16 +402,6 @@
             <p class="description">{{ info.description }}</p>
           </section>
         }
-        @if (info.genres.length) {
-          <section class="detail-section">
-            <h2>{{ i18n.t('catalog.genres') }}</h2>
-            <ul class="genre-tags">
-              @for (genre of info.genres; track genre) {
-                <li>{{ label(genre) }}</li>
-              }
-            </ul>
-          </section>
-        }
         @if (
           (info.original_title && info.original_title !== info.title) ||
           info.release_date ||
@@ -447,91 +442,96 @@
             </dl>
           </section>
         }
-        @if (sources().length || sourcesError()) {
-          <section class="detail-section" aria-labelledby="work-sources-heading">
-            <h2 id="work-sources-heading">{{ i18n.t('catalog.sources') }}</h2>
-            @if (sourcesError()) {
-              <p role="alert">{{ i18n.t('catalog.couldNotLoadTheSavedSourcesForThisWork') }}</p>
-            } @else {
-              <app-work-sources [sources]="sources()" />
-            }
+        @if (info.genres.length) {
+          <section class="detail-section">
+            <h2>{{ i18n.t('catalog.genres') }}</h2>
+            <ul class="genre-tags">
+              @for (genre of info.genres; track genre) {
+                <li>{{ label(genre) }}</li>
+              }
+            </ul>
           </section>
         }
-        <section class="detail-section" aria-labelledby="personal-library-heading">
-          <h2 id="personal-library-heading">{{ i18n.t('catalog.personalLibrary') }}</h2>
+        @if (sources().length || sourcesError()) {
+          <section class="detail-section" [attr.aria-label]="i18n.t('catalog.sources')">
+            <details class="sources-disclosure">
+              <summary>{{ i18n.t('catalog.sources') }}</summary>
+              @if (sourcesError()) {
+                <p role="alert">{{ i18n.t('catalog.couldNotLoadTheSavedSourcesForThisWork') }}</p>
+              } @else {
+                <app-work-sources [sources]="sources()" />
+              }
+            </details>
+          </section>
+        }
+        <section class="detail-section work-management" aria-labelledby="work-management-heading">
+          <h2 id="work-management-heading">{{ i18n.t('catalog.manageWork') }}</h2>
+          <div class="work-actions">
+            <div class="work-action-group">
+              <h3>{{ i18n.t('catalog.personalLibrary') }}</h3>
+              @if (item.in_my_library) {
+                <button
+                  type="button"
+                  class="danger"
+                  [disabled]="loading()"
+                  (click)="removeEntry.showModal()"
+                >
+                  {{ i18n.t('catalog.removeFromMyLibrary') }}
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="loading()"
+                  (click)="changeMembership()"
+                >
+                  {{ i18n.t('catalog.addAction') }}
+                </button>
+              }
+            </div>
+            <div class="work-action-group">
+              <h3>{{ i18n.t('catalog.sharedCatalog') }}</h3>
+              <a
+                class="secondary"
+                [routerLink]="[listPath, item.id, 'edit']"
+                queryParamsHandling="preserve"
+              >
+                {{ i18n.t('catalog.editWork') }}
+              </a>
+              <button
+                type="button"
+                class="danger"
+                [disabled]="loading()"
+                [attr.aria-disabled]="item.referenced_by_library ? true : null"
+                [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
+                (click)="requestDelete(confirm, deleteRestriction)"
+              >
+                {{ i18n.t('catalog.deleteAction') }}
+              </button>
+              <p
+                #deleteRestriction
+                tabindex="-1"
+                id="delete-restriction"
+                [hidden]="!item.referenced_by_library"
+              >
+                {{ i18n.t('catalog.thisWorkCannotBeDeletedWhileReferencedByALibrary') }}
+              </p>
+            </div>
+          </div>
           @if (coverIgnored()) {
             <p role="status">
               {{ i18n.t('catalog.theSelectedCoverWasNotAppliedToTheExistingWorkOrLibraryEntry') }}
             </p>
           }
-          @if (item.in_my_library) {
-            <button
-              type="button"
-              class="danger"
-              [disabled]="loading()"
-              (click)="removeEntry.showModal()"
-            >
-              {{ i18n.t('catalog.removeFromMyLibrary') }}
-            </button>
-          } @else {
-            <button
-              type="button"
-              class="primary"
-              [disabled]="loading()"
-              (click)="changeMembership()"
-            >
-              {{ i18n.t('catalog.addAction') }}
-            </button>
-          }
-          @if (feedback()) {
+          @if (feedback(); as message) {
             <p role="status" class="catalog-success">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" />
                 <path d="m8 12 3 3 5-6" />
               </svg>
-              @if (feedback(); as message) {
-                {{ i18n.t(message) }}
-              }
+              {{ i18n.t(message) }}
             </p>
           }
-        </section>
-        <section class="detail-section" aria-labelledby="shared-catalog-heading">
-          <h2 id="shared-catalog-heading">{{ i18n.t('catalog.sharedCatalog') }}</h2>
-          <p
-            #deleteRestriction
-            tabindex="-1"
-            id="delete-restriction"
-            [hidden]="!item.referenced_by_library"
-          >
-            {{ i18n.t('catalog.thisWorkCannotBeDeletedWhileReferencedByALibrary') }}
-          </p>
-          <div class="dialog-actions work-actions">
-            @if (created) {
-              <a
-                class="secondary"
-                [routerLink]="library ? '/library/new' : '/catalog/new'"
-                queryParamsHandling="preserve"
-                ><span aria-hidden="true" class="plus">+</span>
-                {{ library ? i18n.t('catalog.addAWork') : i18n.t('catalog.newWork') }}</a
-              >
-            }
-            <button
-              type="button"
-              class="danger"
-              [disabled]="loading()"
-              [attr.aria-disabled]="item.referenced_by_library ? true : null"
-              [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
-              (click)="requestDelete(confirm, deleteRestriction)"
-            >
-              {{ i18n.t('catalog.deleteAction') }}
-            </button>
-            <a
-              class="primary"
-              [routerLink]="[listPath, item.id, 'edit']"
-              queryParamsHandling="preserve"
-              >{{ i18n.t('catalog.editWork') }}</a
-            >
-          </div>
         </section>
       </article>
       <dialog #removeEntry class="dialog" aria-labelledby="remove-entry-title">
@@ -974,7 +974,7 @@
               }
             </section>
           }
-          @if (!target && !formatBlocked) {
+          @if (!target) {
             <section class="form-section" aria-labelledby="specific-heading">
               <h2 id="specific-heading">
                 {{ i18n.t('catalog.mediaDetails', { name: label(type) }) }}
@@ -1029,87 +1029,89 @@
                   }
                 }
                 @for (f of formFields; track f.key) {
-                  <label [attr.for]="'field-' + f.key"
-                    >{{ i18n.t(f.label) }}
-                    @if (f.kind === 'enum') {
-                      <select
-                        [id]="'field-' + f.key"
-                        [attr.aria-invalid]="invalidMetadata() === f.key ? true : null"
+                  @if (f.kind === 'contributors') {
+                    <div>
+                      <label [for]="'field-' + f.key">{{ i18n.t(f.label) }}</label>
+                      <app-contributor-input
+                        [inputId]="'field-' + f.key"
+                        [invalid]="invalidMetadata() === f.key"
                         [value]="values[f.key] ?? ''"
+                        [draft]="pendingContributors[f.key] ?? ''"
                         [disabled]="loading()"
-                        (change)="setValue(f.key, $event)"
-                      >
-                        <option value="" [selected]="!values[f.key]">
-                          {{ i18n.t('catalog.notSpecified') }}
-                        </option>
-                        @for (option of f.options; track option) {
-                          <option [value]="option" [selected]="values[f.key] === option">
-                            {{ fieldOption(option) }}
-                          </option>
-                        }
-                      </select>
-                    } @else if (f.kind === 'contributors') {
-                      <textarea
-                        [id]="'field-' + f.key"
-                        [attr.aria-invalid]="invalidMetadata() === f.key ? true : null"
-                        [value]="values[f.key] ?? ''"
-                        [disabled]="loading()"
-                        [placeholder]="i18n.t('catalog.oneContributorPerLine')"
-                        (input)="setValue(f.key, $event)"
-                        (blur)="validateWarnings()"
-                      ></textarea>
-                    } @else {
-                      <input
-                        [id]="'field-' + f.key"
-                        [type]="f.kind === 'integer' ? 'number' : 'text'"
-                        [attr.inputmode]="f.kind === 'integer' ? 'numeric' : null"
-                        [attr.min]="f.kind === 'integer' ? numericMinimum(f) : null"
-                        [attr.max]="f.kind === 'integer' ? 2147483647 : null"
-                        [attr.step]="f.kind === 'integer' ? 1 : null"
-                        [attr.aria-invalid]="
-                          numericErrors()[f.key] || invalidMetadata() === f.key ? true : null
-                        "
-                        [attr.aria-describedby]="
-                          numericErrors()[f.key] ? 'numeric-error-' + f.key : null
-                        "
-                        [value]="values[f.key] ?? ''"
-                        [disabled]="loading()"
-                        (input)="setValue(f.key, $event)"
-                        (blur)="validateWarnings()"
+                        [addLabel]="i18n.t('catalog.addContributor')"
+                        [removeLabel]="i18n.t('catalog.removeContributor')"
+                        (draftChange)="pendingContributors[f.key] = $event"
+                        (valueChange)="setContributors(f.key, $event)"
                       />
-                      @if (numericErrors()[f.key]; as message) {
-                        <span class="numeric-error" [id]="'numeric-error-' + f.key" role="alert">{{
-                          numericMessage(message)
+                      @if (invalidMetadata() === f.key) {
+                        <p role="alert" class="numeric-error" [id]="'field-' + f.key + '-error'">
+                          {{ i18n.t('catalog.contributorsFieldError') }}
+                        </p>
+                      }
+                    </div>
+                  } @else {
+                    <label [attr.for]="'field-' + f.key"
+                      >{{ i18n.t(f.label) }}
+                      @if (f.kind === 'enum') {
+                        <select
+                          [id]="'field-' + f.key"
+                          [attr.aria-invalid]="invalidMetadata() === f.key ? true : null"
+                          [value]="values[f.key] ?? ''"
+                          [disabled]="loading()"
+                          (change)="setValue(f.key, $event)"
+                        >
+                          <option value="" [selected]="!values[f.key]">
+                            {{ i18n.t('catalog.notSpecified') }}
+                          </option>
+                          @for (option of f.options; track option) {
+                            <option [value]="option" [selected]="values[f.key] === option">
+                              {{ fieldOption(option) }}
+                            </option>
+                          }
+                        </select>
+                      } @else {
+                        <input
+                          [id]="'field-' + f.key"
+                          [type]="f.kind === 'integer' ? 'number' : 'text'"
+                          [attr.inputmode]="f.kind === 'integer' ? 'numeric' : null"
+                          [attr.min]="f.kind === 'integer' ? numericMinimum(f) : null"
+                          [attr.max]="f.kind === 'integer' ? 2147483647 : null"
+                          [attr.step]="f.kind === 'integer' ? 1 : null"
+                          [attr.aria-invalid]="
+                            numericErrors()[f.key] || invalidMetadata() === f.key ? true : null
+                          "
+                          [attr.aria-describedby]="
+                            numericErrors()[f.key] ? 'numeric-error-' + f.key : null
+                          "
+                          [value]="values[f.key] ?? ''"
+                          [disabled]="loading()"
+                          (input)="setValue(f.key, $event)"
+                          (blur)="validateWarnings()"
+                        />
+                        @if (numericErrors()[f.key]; as message) {
+                          <span
+                            class="numeric-error"
+                            [id]="'numeric-error-' + f.key"
+                            role="alert"
+                            >{{ numericMessage(message) }}</span
+                          >
+                        }
+                      }
+                      @if (invalidMetadata() === f.key) {
+                        <span role="alert" class="numeric-error">{{
+                          i18n.t('catalog.checkTheWorkInformationAndTryAgain')
                         }}</span>
                       }
-                    }
-                    @if (invalidMetadata() === f.key) {
-                      <span role="alert" class="numeric-error">{{
-                        i18n.t(
-                          f.kind === 'contributors'
-                            ? 'catalog.contributorsFieldError'
-                            : 'catalog.checkTheWorkInformationAndTryAgain'
-                        )
-                      }}</span>
-                    }
-                    @for (warning of warningsFor(f.key); track warning.code) {
-                      <span role="status" class="field-warning">{{
-                        warningLabel(warning.code)
-                      }}</span>
-                    }
-                  </label>
+                      @for (warning of warningsFor(f.key); track warning.code) {
+                        <span role="status" class="field-warning">{{
+                          warningLabel(warning.code)
+                        }}</span>
+                      }
+                    </label>
+                  }
                 }
               </div>
             </section>
-          }
-          @if (review) {
-            <details class="form-section form-disclosure">
-              <summary>{{ i18n.t('catalog.sourceValues', { provider: provider }) }}</summary>
-              <app-work-sources
-                [sources]="review.preview.sources"
-                [offered]="review.preview.offered"
-              />
-            </details>
           }
           @if (!target) {
             <section class="form-section" aria-labelledby="genre-heading">
@@ -1167,6 +1169,15 @@
                 </details>
               </div>
             </section>
+          }
+          @if (review) {
+            <details class="form-section sources-disclosure">
+              <summary>{{ i18n.t('catalog.sourceValues', { provider: provider }) }}</summary>
+              <app-work-sources
+                [sources]="review.preview.sources"
+                [offered]="review.preview.offered"
+              />
+            </details>
           }
           @if (
             (externalDeciding() || identityReview() || confirmedRemoval()) &&

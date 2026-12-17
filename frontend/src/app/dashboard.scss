@@ -48,7 +48,8 @@ ul {
 }
 .heading a:not(.primary):hover,
 .count[href]:hover {
-  text-decoration: underline;
+  background: var(--hover-surface);
+  border-radius: var(--radius);
 }
 .work {
   height: 100%;

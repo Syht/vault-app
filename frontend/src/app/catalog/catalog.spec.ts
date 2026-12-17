@@ -68,6 +68,8 @@ describe('catalog', () => {
     list: vi.fn(),
     get: vi.fn(),
     create: vi.fn(),
+    reviewIdentity: vi.fn(),
+    confirmIdentity: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
     add: vi.fn(),
@@ -854,6 +856,42 @@ describe('catalog', () => {
     return { ...discovery, result };
   }
 
+  it('adds contributors with Enter and the add button and saves the remaining chips in order', async () => {
+    client.create.mockResolvedValue(work);
+    const { fixture, root, query } = await showDiscovery('catalog/new');
+    enter(query, 'Book');
+    openManual(root);
+    fixture.detectChanges();
+    const editor = root.querySelector('app-contributor-input')!;
+    const author = root.querySelector<HTMLInputElement>('#field-authors')!;
+    enter(author, 'First Author');
+    fixture.detectChanges();
+    const enterKey = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    author.dispatchEvent(enterKey);
+    expect(enterKey.defaultPrevented).toBe(true);
+    fixture.detectChanges();
+    enter(author, 'Second Author');
+    fixture.detectChanges();
+    button(editor as HTMLElement, 'Add').click();
+    fixture.detectChanges();
+    enter(author, 'Third Author');
+    fixture.detectChanges();
+    author.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    fixture.detectChanges();
+    editor.querySelector<HTMLButtonElement>('[aria-label="Remove Second Author"]')!.click();
+    fixture.detectChanges();
+    expect(
+      [...editor.querySelectorAll('.chip button')].map((chip) => chip.getAttribute('aria-label')),
+    ).toEqual(['Remove First Author', 'Remove Third Author']);
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    expect(client.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: expect.objectContaining({ authors: ['First Author', 'Third Author'] }),
+      }),
+    );
+  });
+
   it('only asks to discard actual manual changes and keeps the draft when the dialog is canceled', async () => {
     const { fixture, root, query } = await showDiscovery('catalog/new');
     enter(query, 'Book');
@@ -861,7 +899,7 @@ describe('catalog', () => {
     fixture.detectChanges();
     const title = root.querySelector<HTMLInputElement>('.catalog-form input[required]')!;
     const genre = root.querySelector<HTMLInputElement>('.genre-option input')!;
-    const author = root.querySelector<HTMLTextAreaElement>('#field-authors')!;
+    const author = root.querySelector<HTMLInputElement>('#field-authors')!;
     expect(title.value).toBe('Book');
     expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
 
@@ -1279,6 +1317,37 @@ describe('catalog', () => {
     candidates: [{ ...localTarget, original_title: null }],
     new_references: [reference],
   };
+
+  it('requires local identity confirmation after continuing manually from an external preview', async () => {
+    native.previewExternal.mockResolvedValue({
+      ...externalPreview,
+      resolution: candidateResolution,
+    });
+    client.create.mockRejectedValueOnce({ code: 'review_required' });
+    client.reviewIdentity.mockResolvedValue({
+      token: 'manual-review',
+      candidates: candidateResolution.candidates,
+      removed_fields: [],
+    });
+    client.confirmIdentity.mockResolvedValue(work);
+    const { fixture, root } = await openExternalReview('catalog/new');
+    button(root, 'Continue manually').click();
+    fixture.detectChanges();
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(client.reviewIdentity).toHaveBeenCalledOnce();
+    expect(client.confirmIdentity).not.toHaveBeenCalled();
+    button(root, 'Use existing title').click();
+    await fixture.whenStable();
+    expect(client.confirmIdentity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: 'manual-review',
+        decision: { kind: 'reuse', id: localTarget.id },
+      }),
+    );
+    expect(native.confirmExternal).not.toHaveBeenCalled();
+  });
 
   it('obtains a bound external review before explicitly reusing an existing title', async () => {
     native.previewExternal.mockResolvedValue({

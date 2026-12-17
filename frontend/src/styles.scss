@@ -10,6 +10,7 @@
   --muted: #bebbd0;
   --accent: #ad9ffc;
   --rating-gold: #f0bf64;
+  --warning-text: #f0bf64;
   --border: #343648;
   --active-surface: #26243d;
   --hover-surface: #222438;
@@ -28,6 +29,7 @@
   --muted: #55536b;
   --accent: #5542bf;
   --rating-gold: #785200;
+  --warning-text: #785200;
   --border: #d6d2e8;
   --active-surface: #e4dffb;
   --hover-surface: #eeebfc;
@@ -106,7 +108,7 @@ button:disabled {
   cursor: default;
   opacity: 0.55;
 }
-:where(button, input):focus-visible {
+:where(a, button, input):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
@@ -124,6 +126,7 @@ button:disabled {
   border-radius: var(--radius);
   font-size: 0.93rem;
   font-weight: 650;
+  text-decoration: none;
 }
 .destructive {
   color: #fff;
@@ -132,14 +135,13 @@ button:disabled {
   color: var(--primary-text);
   background: var(--primary);
 }
-.primary:where(:hover, :active):enabled {
+.primary:where(:hover, :active):not(:disabled, [aria-disabled='true']) {
   background: var(--primary-hover);
 }
 .secondary {
   color: var(--accent);
 }
-.secondary:where(:hover, :active):enabled,
-.danger:where(:hover, :active):enabled {
+:is(.secondary, .danger):where(:hover, :active):not(:disabled, [aria-disabled='true']) {
   background: var(--hover-surface);
 }
 .danger,
@@ -206,10 +208,11 @@ button:disabled {
 }
 .page {
   max-width: 46rem;
-  margin: auto;
+  margin-inline: 0;
   padding: clamp(1.5rem, 5vw, 3rem) 1.5rem 3rem;
 }
 .welcome-page {
+  margin-inline: auto;
   max-width: 30rem;
 }
 .welcome {
@@ -551,4 +554,14 @@ button:disabled {
 }
 [data-status='DROPPED'] {
   --status-tone: var(--status-dropped);
+}
+
+.field-warning {
+  display: block;
+  margin-block-start: 0.3rem;
+  padding-inline-start: 0.45rem;
+  border-inline-start: 2px solid currentColor;
+  color: var(--warning-text);
+  font-size: 0.84rem;
+  font-weight: 450;
 }

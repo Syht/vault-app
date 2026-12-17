@@ -59,6 +59,7 @@ import type {
 import { NativeClient } from '../native/native-client';
 import { PendingIndicator } from '../pending-indicator';
 import { CoverEditor } from './cover-editor';
+import { ContributorInput } from './contributor-input';
 import { MediaPortrait } from './media-portrait';
 import { CatalogClient } from './catalog-client';
 import { LibraryTracking } from './library-tracking';
@@ -173,6 +174,7 @@ const fields: Record<MediaType, Field[]> = {
     LibraryTracking,
     RatingSummary,
     CoverEditor,
+    ContributorInput,
     WorkDiscovery,
     WorkSources,
   ],
@@ -239,7 +241,6 @@ export class Catalog implements OnInit, OnDestroy {
   private readonly matchingTitle = viewChild<ElementRef<HTMLInputElement>>('matchingTitle');
   private observer?: ResizeObserver;
   private resizeTimer?: ReturnType<typeof setTimeout>;
-  protected created = false;
   protected readonly mobileDevice = /Android/i.test(navigator.userAgent);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -393,6 +394,9 @@ export class Catalog implements OnInit, OnDestroy {
       episodeMinutes: this.episodeMinutes,
       genres: [...this.selectedGenres].sort(),
       values: fields[this.type].map(({ key }) => this.values[key] ?? ''),
+      pendingContributors: Object.values(this.pendingContributors)
+        .map((value) => value.trim())
+        .filter(Boolean),
       badNumericInputs: [...this.badNumericInputs].sort(),
       cover: this.library && this.view === 'new' ? cover?.libraryCover() : cover?.change(),
     });
@@ -692,12 +696,6 @@ export class Catalog implements OnInit, OnDestroy {
             ? 'detail'
             : 'list';
     this.errorMessage.set(null);
-    this.created =
-      this.view === 'detail' &&
-      (info === 'created' ||
-        info === 'library:created' ||
-        info === 'library:reused' ||
-        info === 'library:already_present');
     this.media.set(null);
     this.draftBaseline = null;
     this.sources.set([]);
@@ -778,6 +776,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.episodeMinutes = '';
     this.selectedGenres = [];
     this.values = {};
+    this.pendingContributors = {};
     this.badNumericInputs.clear();
     this.numericErrors.set({});
   }
@@ -797,6 +796,7 @@ export class Catalog implements OnInit, OnDestroy {
   }
   private loadDetailFields(details: NonNullable<Catalog['storedDetails']>): void {
     this.storedDetails = details;
+    this.pendingContributors = {};
     this.publicationFormat = 'format' in details ? details.format : null;
     const duration = 'episode_duration' in details ? details.episode_duration : null;
     this.episodeMode = duration?.kind ?? '';
@@ -817,6 +817,7 @@ export class Catalog implements OnInit, OnDestroy {
       this.episodeMinutes = '';
       this.storedDetails = null;
       this.values = {};
+      this.pendingContributors = {};
       this.badNumericInputs.clear();
       this.numericErrors.set({});
     }
@@ -1068,6 +1069,13 @@ export class Catalog implements OnInit, OnDestroy {
       });
     }
   }
+  protected pendingContributors: Record<string, string> = {};
+
+  protected setContributors(key: string, value: string): void {
+    this.values[key] = value;
+    this.clearMetadataError(key);
+    this.validateWarnings();
+  }
 
   protected numericMessage(field: Field): string {
     return this.i18n.t('catalog.integerError', {
@@ -1108,9 +1116,15 @@ export class Catalog implements OnInit, OnDestroy {
     };
     const contributors = (key: string): string[] => {
       const raw = this.values[key] ?? '';
+      const pending = this.pendingContributors[key]?.trim();
       const original = (this.storedDetails as unknown as Record<string, unknown> | null)?.[key];
-      if (Array.isArray(original) && raw === original.join('\n')) return original;
-      return raw.trim() ? raw.split(/\r?\n/) : [];
+      const names =
+        Array.isArray(original) && raw === original.join('\n')
+          ? original
+          : raw.trim()
+            ? raw.split(/\r?\n/)
+            : [];
+      return pending ? [...names, pending] : names;
     };
     const episodeDuration: EpisodeDuration | null =
       this.episodeMode === 'minutes'

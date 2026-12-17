@@ -105,6 +105,7 @@ architecture proposal or intermediate human approval.
 - Use reactive forms where appropriate.
 - Add tests for relevant behavior.
 - For significant interface changes, capture representative screenshots of the implemented UI in both themes and relevant screen sizes. Prefer the versioned Playwright capture tooling when direct native validation is unnecessary or unavailable. Keep captures in the ignored `.agent/screenshots/` directory and report their paths. Explicitly identify simulated IPC; browser simulations do not validate native runtime or SQLite.
+- Prefer labeled comparison boards with four desktop captures or four to six mobile captures. Keep individual captures for long forms and details that need a larger view. Prepare sets for ChatGPT sharing within its 20-file limit per upload.
 
 ## 8. Project commands
 

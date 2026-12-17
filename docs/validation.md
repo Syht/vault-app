@@ -55,6 +55,21 @@ The signed ARM64 debug APK installed and started on the Android 17 emulator with
 
 Both artifacts embed `main-UAYJNTG7.js`. The Android acceptance application ID is `com.syht.vault.acceptance.l75`. Captures in `.agent/screenshots/discovery/`, `.agent/screenshots/tracking/`, `.agent/screenshots/dashboard/` and `.agent/screenshots/l723/` use simulated IPC.
 
+### Owner result and complementary acceptance
+
+The owner reported 12 of 12 passed checks for the common candidate on Windows and physical Android. The approved refinements are recorded in the [functional specification](lot7-functional-specification.md#l75-owner-acceptance-follow-up). Earlier results remain the baseline for the native model, transactions and provider behavior. The complementary review focuses on layout, controls, contributor order, tab and Enter behavior, metadata visibility in an unknown-format import, and the transition from a verified preview to local identity review.
+
+The complementary candidate passed 148 Angular tests, ESLint, Prettier and the production build. The startup and ergonomic smoke tests on packaged Windows WebView2 and the Android 17 emulator verified the manual Manga default, contributor addition by Enter and button, persisted order, and detail navigation and management controls. The browser suites covered filters, provider previews and Sources, contributor controls and a non-blocking field warning with simulated IPC. Independent review covered the final application changes. The bundle reached 568.71 kB against the existing 500 kB warning threshold.
+
+The updated artifacts embed `main-CXZ3P7CE.js`. Windows uses the initially empty `vault-l75-review-data` directory next to the executable. The ARM64 APK is signed and uses `com.syht.vault.acceptance.l75review`. Both variants keep the previously accepted candidate's data separate.
+
+| Updated owner artifact | SHA-256 |
+| --- | --- |
+| `Vault-L7.5-Windows.exe` | `3963CD174F80FD67D27BCDAB5047EEBBF60799FF0AA8CE834ECC1D2E6672C524` |
+| `Vault-L7.5-Android-arm64.apk` | `F849E2D0477A1EB248C263D1E9990DA225EE45A76115974A7458525B26539A91` |
+
+The four labeled boards in `.agent/screenshots/l75-ergonomics/` cover light and dark themes with four desktop or six mobile views per board. Individual full-page detail and Manga form captures are available in the same directory. The [L7.4 issue record](https://github.com/Syht/vault-app/issues/34#issuecomment-7823978562) and the [L7.5 issue record](https://github.com/Syht/vault-app/issues/59#issuecomment-7823978434) record the owner result and approved follow-up.
+
 ## Accepted coverage
 
 | Coverage | Evidence |

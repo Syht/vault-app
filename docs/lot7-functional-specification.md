@@ -153,6 +153,17 @@ L7.1 starts with a separate historical diagnostic, using only already completed 
 
 L7.10 qualifies the integrated application without a public beta. Validate native Windows and Android workflows, both languages, offline operation, integration boundaries, portability and representative appearance. Exercise Linux-specific compatibility risks locally, keep Linux CI coverage, and complete full native Linux qualification with manual acceptance before the first production release. Preserve preproduction schema version and fingerprint checks. Incompatible development databases may be consciously recreated. Consolidation of SQLite schema version 1 belongs to future preproduction release preparation, with immutable ordered migrations only after the first production delivery.
 
+## L7.5 owner acceptance follow-up
+
+The owner passed 12 of 12 checks for the common L7.4 and L7.5 candidate on Windows and physical Android and approved these interface refinements before integration.
+
+- Share the catalog and personal library filter layout, including the search field and Clear filters. Use consistent left alignment and margins, with appropriate maximum widths for forms and details.
+- Place Add a title at the top of detail views, aligned to the right on desktop and able to wrap on mobile. Group the library and shared catalog actions under Manage title. Keep removal and deletion distinct, with their existing confirmations and reference protection.
+- Show Sources in a collapsed disclosure after metadata and genres and before work management. Apply the same placement and default state to all media and external previews. Preserve source, attribution and license access.
+- Style internal links and buttons consistently, with discreet hover feedback and visible keyboard focus. Present non-blocking warnings in a secondary, sufficiently contrasting style.
+- Use one shared contributor input with an Add button, Enter support and individually removable chips. Preserve contributor order. Manual manga creation defaults to Series. Unknown provider format requires an explicit choice while common fields remain visible.
+- Keep the validated blocking date rule. Continue manually leaves the verified provider path and still uses the normal local identity review. Removal of Continue manually and the destination panel stays in L7.6.
+
 ## Implementation gaps and decisions
 
 L7.5 adds a Genre filter to the personal library. Reuse the catalog filter behavior and allow it to combine with existing library filters on desktop and mobile.

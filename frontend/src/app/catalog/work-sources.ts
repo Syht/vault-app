@@ -145,14 +145,15 @@ const WIKIDATA_LICENSE = 'CC0-1.0';
       display: inline-flex;
       align-items: center;
       gap: 0.25rem;
-      min-height: 2rem;
-      padding-inline: 0.15rem;
+      min-height: 2.75rem;
+      padding-inline: 0.55rem;
+      border-radius: var(--radius);
       color: var(--accent);
       font-size: 0.85rem;
       cursor: pointer;
     }
     .source-action:hover {
-      text-decoration: underline;
+      background: var(--hover-surface);
     }
     .source-action svg {
       width: 0.8rem;

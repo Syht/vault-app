@@ -14,7 +14,8 @@ export const catalogEn = {
   'catalog.creator': 'Creator',
   'catalog.literarySeries': 'Literary series',
   'catalog.format': 'Publication format',
-  'catalog.oneContributorPerLine': 'One contributor per line',
+  'catalog.addContributor': 'Add',
+  'catalog.removeContributor': 'Remove',
   'catalog.episodeDuration': 'Typical episode duration',
   'catalog.minutesUnit': 'Minutes',
   'catalog.variableDuration': 'Variable',
@@ -37,7 +38,7 @@ export const catalogEn = {
   'catalog.formatSelectionUnavailable': 'Choose a publication format.',
   'catalog.endDateFieldError': 'Enter a valid end date on or after the start date.',
   'catalog.contributorsFieldError':
-    'Enter up to 100 names of at most 255 characters each. Use one name per line and remove blank or duplicate names.',
+    'Enter up to 100 names of at most 255 characters each. Remove blank or duplicate names.',
   'catalog.datePrecisionError': 'Enter a date as YYYY, YYYY-MM or YYYY-MM-DD.',
   'catalog.datePrecisionPlaceholder': 'YYYY, YYYY-MM or YYYY-MM-DD',
   'catalog.decisionUnavailable':
@@ -116,6 +117,7 @@ export const catalogEn = {
   'catalog.createAction': 'Create',
   'catalog.saveAction': 'Save',
   'catalog.deleteAction': 'Delete',
+  'catalog.manageWork': 'Manage title',
   'catalog.addAWork': 'Add a title',
   'catalog.newWork': 'Create a title',
   'catalog.libraryFilters': 'Library filters',
@@ -300,7 +302,8 @@ export const catalogFr = {
   'catalog.creator': 'Création',
   'catalog.literarySeries': 'Cycle littéraire',
   'catalog.format': 'Format de publication',
-  'catalog.oneContributorPerLine': 'Une personne ou organisation par ligne',
+  'catalog.addContributor': 'Ajouter',
+  'catalog.removeContributor': 'Retirer',
   'catalog.episodeDuration': 'Durée habituelle des épisodes',
   'catalog.minutesUnit': 'Minutes',
   'catalog.variableDuration': 'Variable',
@@ -325,7 +328,7 @@ export const catalogFr = {
   'catalog.endDateFieldError':
     'Saisissez une date de fin valide, égale ou postérieure à la date de début.',
   'catalog.contributorsFieldError':
-    'Saisissez au plus 100 noms de 255 caractères chacun. Utilisez un nom par ligne et retirez les lignes vides ou en double.',
+    'Saisissez au plus 100 noms de 255 caractères chacun. Retirez les noms vides ou en double.',
   'catalog.datePrecisionError': 'Saisissez une date au format AAAA, AAAA-MM ou AAAA-MM-JJ.',
   'catalog.datePrecisionPlaceholder': 'AAAA, AAAA-MM ou AAAA-MM-JJ',
   'catalog.decisionUnavailable':
@@ -404,6 +407,7 @@ export const catalogFr = {
   'catalog.createAction': 'Créer',
   'catalog.saveAction': 'Enregistrer',
   'catalog.deleteAction': 'Supprimer',
+  'catalog.manageWork': 'Gestion de l’œuvre',
   'catalog.addAWork': 'Ajouter une œuvre',
   'catalog.newWork': 'Créer une œuvre',
   'catalog.libraryFilters': 'Filtres de bibliothèque',

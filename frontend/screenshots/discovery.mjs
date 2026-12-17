@@ -137,6 +137,7 @@ export async function captureDiscovery(browser, base, output) {
         await page.getByRole('button', { name: 'Create', exact: true }).click();
         await page.getByRole('heading', { name: 'Breaking Bad' }).waitFor();
         const sources = page.getByRole('region', { name: 'Sources' });
+        await sources.locator('summary').click();
         await sources.getByText(/Metadata provided by TVmaze/).waitFor();
         assert.equal(await sources.getByText('Edited in Vault').count(), 0);
         await sources.getByRole('button', { name: 'View source' }).click();
@@ -215,7 +216,15 @@ export async function captureDiscovery(browser, base, output) {
             await page.getByRole('region', { name: 'Sources' }).waitFor();
             continue;
           }
-          assert.equal(await page.locator(`#field-${field}`).inputValue(), value);
+          if (field === 'directors' || field === 'writers') {
+            await page
+              .locator('app-contributor-input')
+              .filter({ has: page.locator(`#field-${field}`) })
+              .getByRole('button', { name: `Remove ${value}` })
+              .waitFor();
+          } else {
+            assert.equal(await page.locator(`#field-${field}`).inputValue(), value);
+          }
           if (type === 'Anime') {
             assert.equal(await page.getByLabel('Episodes', { exact: true }).inputValue(), '');
           }
@@ -227,10 +236,14 @@ export async function captureDiscovery(browser, base, output) {
           }
           await capture(`wikidata-${type.toLowerCase()}-review`, true);
           if (type === 'Film') {
-            await page.getByLabel('Director', { exact: true }).fill('Park Chan-Wook');
+            await page.getByRole('button', { name: 'Remove Park Chan-wook' }).click();
+            const director = page.getByLabel('Director', { exact: true });
+            await director.fill('Park Chan-Wook');
+            await director.press('Enter');
           }
           await page.getByRole('button', { name: 'Create', exact: true }).click();
           const wikidataSources = page.getByRole('region', { name: 'Sources' });
+          await wikidataSources.locator('summary').click();
           await wikidataSources.getByText(/Metadata provided by Wikidata · CC0 1.0/).waitFor();
           if (type === 'Film') {
             assert.equal(await wikidataSources.getByText('Edited in Vault').count(), 0);
