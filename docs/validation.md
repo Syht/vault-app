@@ -2,6 +2,10 @@
 
 This document describes the delivered Lot 6 baseline. See the [Lot 7 specification](lot7-functional-specification.md) for planned behavior and the [roadmap](roadmap.md) for delivery.
 
+## Local platform strategy from L7.3 onward
+
+Use Windows for routine development, test execution, static analysis and builds. Run local Linux or WSL checks for a compatibility risk specific to Linux or to investigate an observed Linux issue. Use the existing Windows and Linux GitHub Actions coverage. Validate Android when the changed functionality calls for it. Complete full qualification on native Linux, including manual acceptance, before Vault's first production release. Historical evidence retains its original platform scope.
+
 ## Technical checks and evidence
 
 Run the [development checks](development-environment.md#checks) for the candidate. Keep ordinary CI deterministic with controlled provider responses and real disposable SQLite files. Check schema/fingerprint, integrity, foreign keys, persistence and rejection without modifying incompatible files. Exercise IPC serialization and runtime permissions separately from contract generation. Run relevant native packaged scenarios when platform configuration or capabilities are involved.
@@ -98,12 +102,41 @@ The locked Cargo and npm audit scans reported no known vulnerabilities. RustSec 
 
 Run the Angular tests, lint and production build. With local Playwright Chromium installed, run `npm run screenshots -- internationalization` from the frontend directory. The scenarios use simulated IPC and cover the first launch, settings, keyboard language selection, locale persistence, draft and scroll retention, catalog filters and layout, pending discovery, and the Android-style history sequence.
 
-Windows acceptance uses separate first-launch and populated scenarios with separate application and WebView2 data. The populated scenario uses a disposable SQLite fixture with all six media types. Android acceptance uses a separately identified ARM64 debug application. The owner passed 10 of 10 manual checks on Windows and Android, including the Android system Back behavior. Linux validation for this checkpoint is automated.
+L7.2.2 Windows acceptance used separate first-launch and populated scenarios with separate application and WebView2 data. The populated scenario used a disposable SQLite fixture with all six media types. Android acceptance used a separately identified ARM64 debug application. The owner passed 10 of 10 manual checks on Windows and Android, including the Android system Back behavior. Linux validation for this checkpoint is automated.
 
 ## L7.2.3 localization finalization
 
-The owner passed 6 of 6 targeted manual checks for L7.2.3. The 10 of 10 L7.2.2 checks remain valid, for a cumulative 16 of 16. L7.2 is functionally accepted and awaits integration. The owner reported a startup error with the prefilled Windows executable. That artifact variant is retired. Future owner acceptance artifacts follow the [repository guidelines](../AGENTS.md#owner-manual-acceptance-artifacts).
+The owner passed 6 of 6 targeted manual checks for L7.2.3. The 10 of 10 L7.2.2 checks remain valid, for a cumulative 16 of 16. L7.2 was integrated in [PR #68](https://github.com/Syht/vault-app/pull/68). The owner reported a startup error with the historical prefilled Windows executable. The default Windows owner acceptance artifact is one standalone executable with initially empty, isolated storage that persists across launches. Prefilled data or additional owner acceptance variants require an explicit request. Automated validation can use disposable fixtures. See the [repository guidelines](../AGENTS.md#owner-manual-acceptance-artifacts).
 
-Run the Angular tests, lint and production build on Windows and Ubuntu/WSL. Use the internationalization screenshot suite with simulated IPC to validate the mobile Settings entry, profile layout, language switching, draft retention and Android-style history. Capture the settings control and profile row on desktop and mobile in both themes, plus representative French creation and import forms.
+The L7.2.3 validation plan included Angular tests, lint and the production build on Windows and Ubuntu/WSL. The internationalization screenshot suite covered the mobile Settings entry, profile layout, language switching, draft retention and Android-style history with simulated IPC. It captured the settings control and profile row on desktop and mobile in both themes, plus representative French creation and import forms.
 
-Keep the L7.2.2 manual results for the previously accepted workflows. Use isolated Windows first-launch and populated candidates and a signed ARM64 Android candidate for the final changes. Verify that all three package the same frontend build. Linux coverage is automated for this delivery.
+The L7.2.2 manual results remain evidence for the previously accepted workflows. The L7.2.3 acceptance plan used isolated Windows first-launch and populated candidates and a signed ARM64 Android candidate from the same frontend build. Linux coverage for L7.2 was automated.
+
+## L7.3 appearance and unsaved title changes
+
+Run the Angular tests, lint, formatting check and production build locally on Windows. With local Playwright Chromium installed, run `npm run screenshots -- appearance` and `npm run screenshots -- internationalization` from the frontend directory. The appearance suite checks selected text and control contrast across all twenty palette and luminosity combinations and produces a comparison board and representative layouts. The internationalization suite also exercises preserving drafts across Settings, refusing and accepting discard, and the compact Settings history across resizing and Android-style Back. Both browser suites use simulated IPC.
+
+On the owner acceptance builds, use initially empty, isolated storage. Verify that an explicit mode and palette survive an offline restart and that System follows host appearance. Change mode and palette during creation, then return to the same draft. Check that the quick toggle retains the palette, and that appearance reset preserves language and grid/list. Check the drawer and sidebar at the intended widths and with long forms. Exercise manual and provider creation and editing an existing title. Test navigation, Profile, Cancel and physical Android Back with an untouched draft, a changed draft, restored values and a successfully saved form. Check the confirmation in English and French and verify that declining leaves the draft and its provider context available. Approve the palette colors and sidebar dimensions before integration.
+
+The L7.3 candidate passed 147 Angular tests on Windows, lint, formatting and the production build. The initial bundle was 537.54 kB against the 500 kB warning threshold. The appearance, internationalization and provider discovery browser suites passed with simulated IPC. The independent review approved the candidate after corrections for a cover being prepared and Settings history across Android rotation.
+
+The owner artifacts both embed `main-EBQAOLFU.js` and `styles-6Z5SUDVS.css`. The standalone Windows x64 executable passed two native WebView2 launches, persisted an explicit theme in the isolated test WebView and left the acceptance database empty with successful SQLite integrity and foreign-key checks. The ARM64 debug APK passed signature verification, installation and a cold launch on a physical Android 17 device, with an empty profile list in System and Indigo.
+
+Before the local platform strategy changed, Ubuntu WSL passed the 147 Angular tests, lint and the build for the same frontend. A native WSLg/X11 run confirmed appearance changes and reset, draft continuation and discard, and persistence across restart. The harness ended at an assertion expecting a detail screen after Cancel returned to the catalog as designed. Its read-only SQLite checks were not reached. These results remain evidence for the checks actually completed.
+
+### L7.3 owner acceptance and final visual refinement
+
+The owner passed 16 of 16 controls on Windows and physical Android, including all twenty palette and brightness combinations, preference persistence and draft protection. The owner confirmed that opening Settings with the gear keeps the draft intact and needs no discard confirmation.
+
+The complementary review checklist covers the circular swatches and two-line profile name in the sidebar. Verify the selected palette name and marker, keyboard navigation, swatch names on desktop hover and through assistive technology, and the 44 × 44 px minimum target. On desktop check a row of ten when width permits. On mobile check two rows of five at 320 px in both modes. Verify that long sidebar names use at most two lines and that the full profile name is available in profile management and the link's accessible name. The 16 earlier checks remain accepted for behavior outside this refinement.
+
+The final visual candidate passed 13 targeted Angular tests on Windows, lint, formatting and the production build. Playwright with simulated IPC checked all twenty palette and brightness combinations, six layouts including both modes at 320 px, and the long profile name. The independent review approved the refinement. The Windows executable passed two native launches with an empty profile list. The executable and the signed ARM64 APK embed the same frontend. The Android device was unavailable during the automated follow-up. The owner subsequently confirmed the updated APK starts on physical Android.
+
+The complementary owner review passed 4 of 4 checks:
+
+- Windows palette selector.
+- Windows long sidebar profile name.
+- Updated APK startup and palette selector on physical Android.
+- Long sidebar profile name on physical Android.
+
+The owner approved the final visuals and reported no anomalies. Cumulative owner acceptance is 20 of 20 checks. L7.3 is functionally accepted. Integration into `main` is pending an authorized pull request and successful CI on the integration candidate.

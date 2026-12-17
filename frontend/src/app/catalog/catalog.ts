@@ -224,6 +224,7 @@ export class Catalog implements OnInit, OnDestroy {
   private readonly injector = inject(Injector);
   private readonly discovery = viewChild(WorkDiscovery);
   private readonly formHeading = viewChild<ElementRef<HTMLElement>>('formHeading');
+  private readonly discardDialog = viewChild<ElementRef<HTMLDialogElement>>('discardDialog');
   private readonly reviewNotice = viewChild<ElementRef<HTMLElement>>('reviewNotice');
   private readonly matchingDetails = viewChild<ElementRef<HTMLDetailsElement>>('matchingDetails');
   private readonly matchingTitle = viewChild<ElementRef<HTMLInputElement>>('matchingTitle');
@@ -296,8 +297,11 @@ export class Catalog implements OnInit, OnDestroy {
   protected values: Record<string, string> = {};
   protected readonly numericErrors = signal<Record<string, Field>>({});
   private readonly badNumericInputs = new Set<string>();
+  private draftBaseline: string | null = null;
+  private formRouteKey: string | null = null;
+  private savingDraft = false;
+  private discardDecision?: { result: Promise<boolean>; resolve: (discard: boolean) => void };
   private sequence = 0;
-  private discoveryNavigation = 0;
   private titleTimer?: ReturnType<typeof setTimeout>;
   private readonly subscriptions = new Subscription();
   ngOnInit(): void {
@@ -314,16 +318,23 @@ export class Catalog implements OnInit, OnDestroy {
     this.subscriptions.add(
       this.router.events.subscribe((event) => {
         if (event instanceof NavigationStart) {
-          this.discoveryNavigation++;
           clearTimeout(this.resizeTimer);
           if (event.navigationTrigger !== 'imperative') this.cancelTitleSearch();
         }
       }),
     );
     this.subscriptions.add(
-      combineLatest([this.route.url, this.route.queryParamMap]).subscribe(
-        () => void this.loadRoute(),
-      ),
+      combineLatest([this.route.url, this.route.queryParamMap]).subscribe(() => {
+        const { routeConfig, paramMap } = this.route.snapshot;
+        const path = routeConfig?.path;
+        const formKey =
+          path?.endsWith('/new') || path?.endsWith('/edit')
+            ? `${path}:${paramMap.get('id')}`
+            : null;
+        if (formKey && formKey === this.formRouteKey) return;
+        this.formRouteKey = formKey;
+        void this.loadRoute();
+      }),
     );
   }
   ngOnDestroy(): void {
@@ -334,6 +345,44 @@ export class Catalog implements OnInit, OnDestroy {
     clearTimeout(this.resizeTimer);
     this.cancelTitleSearch();
     this.subscriptions.unsubscribe();
+    this.resolveDiscard(false);
+  }
+
+  canLeaveDraft(): boolean | Promise<boolean> {
+    if (this.savingDraft || this.coverEditor()?.busy()) return false;
+    if (this.draftBaseline === null || this.draftBaseline === this.draftSnapshot()) return true;
+    if (this.discardDecision) return this.discardDecision.result;
+    const dialog = this.discardDialog()?.nativeElement;
+    if (!dialog) return false;
+    let resolve!: (discard: boolean) => void;
+    const result = new Promise<boolean>((complete) => (resolve = complete));
+    this.discardDecision = { result, resolve };
+    dialog.showModal();
+    return result;
+  }
+
+  protected resolveDiscard(discard: boolean): void {
+    const decision = this.discardDecision;
+    if (!decision) return;
+    this.discardDecision = undefined;
+    this.discardDialog()?.nativeElement.close();
+    decision.resolve(discard);
+  }
+
+  private draftSnapshot(includeCover = true): string {
+    const cover = includeCover ? this.coverEditor() : undefined;
+    return JSON.stringify({
+      title: this.title,
+      description: this.description,
+      releaseDate: this.releaseDate,
+      endDate: this.endDate,
+      releaseState: this.releaseState,
+      type: this.type,
+      genres: [...this.selectedGenres].sort(),
+      values: fields[this.type].map(({ key }) => this.values[key] ?? ''),
+      badNumericInputs: [...this.badNumericInputs].sort(),
+      cover: this.library && this.view === 'new' ? cover?.libraryCover() : cover?.change(),
+    });
   }
   protected label(value: string): string {
     return mediaLabel(value, this.i18n);
@@ -556,6 +605,7 @@ export class Catalog implements OnInit, OnDestroy {
         info === 'library:reused' ||
         info === 'library:already_present');
     this.media.set(null);
+    this.draftBaseline = null;
     this.sources.set([]);
     this.sourcesError.set(false);
     this.genreSearch = '';
@@ -598,6 +648,7 @@ export class Catalog implements OnInit, OnDestroy {
           this.media.set(result);
           if (this.view === 'edit') {
             this.fromMedia(result);
+            this.draftBaseline = this.draftSnapshot(false);
           } else {
             void this.native.listExternalSources(result.id).then(
               (sources) => {
@@ -659,6 +710,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.clearReview();
     this.title = draft.title;
     this.type = draft.type;
+    this.draftBaseline = this.draftSnapshot(false);
     this.errorMessage.set(null);
     this.newForm.set(true);
     this.focusForm();
@@ -680,13 +732,16 @@ export class Catalog implements OnInit, OnDestroy {
       fields[this.type].map(({ key }) => [key, String(values[key as ExternalFieldCode] ?? '')]),
     );
     this.externalReview.set(review);
+    this.draftBaseline = this.draftSnapshot(false);
     this.errorMessage.set(null);
     this.newForm.set(true);
     this.focusForm();
   }
 
-  protected backToDiscovery(): void {
+  protected async backToDiscovery(): Promise<void> {
+    if (!(await this.canLeaveDraft())) return;
     this.clearReview();
+    this.draftBaseline = null;
     this.errorMessage.set(null);
     this.newForm.set(false);
     this.discovery()?.focusTitle();
@@ -702,12 +757,10 @@ export class Catalog implements OnInit, OnDestroy {
     const review = this.externalReview();
     if (!review || !this.previewUnavailable() || this.loading()) return;
     const operation = this.sequence;
-    const navigation = this.discoveryNavigation;
     const context = this.currentContextKey();
     if (context !== this.contextKey) return;
     const current = () =>
       operation === this.sequence &&
-      navigation === this.discoveryNavigation &&
       context === this.currentContextKey() &&
       this.externalReview() === review;
     this.loading.set(true);
@@ -991,7 +1044,8 @@ export class Catalog implements OnInit, OnDestroy {
 
   protected async save(): Promise<void> {
     if (this.coverEditor()?.busy()) return;
-    if (this.loading() || (this.view !== 'new' && this.view !== 'edit')) return;
+    if (this.loading() || this.discardDecision || (this.view !== 'new' && this.view !== 'edit'))
+      return;
     if (this.view === 'new' && !this.newForm()) return;
     const review = this.externalReview();
     const reusing = !!review?.preview.resolution.target;
@@ -1006,6 +1060,7 @@ export class Catalog implements OnInit, OnDestroy {
     if (editing && (!id || id !== this.route.snapshot.paramMap.get('id'))) return;
     const operation = this.sequence;
     const context = this.currentContextKey();
+    this.savingDraft = true;
     try {
       const input: MediaInput = {
         title: this.title,
@@ -1040,6 +1095,7 @@ export class Catalog implements OnInit, OnDestroy {
           ? this.client.createAndAdd(input, expected, cover)
           : this.client.createAndAdd(input, expected));
         if (operation === this.sequence && context === this.currentContextKey()) {
+          this.markDraftSaved();
           await this.router.navigate(['/library', result.media.id], {
             info: `library:${result.outcome}${cover && !result.cover_applied ? ':cover-ignored' : ''}`,
             queryParamsHandling: 'preserve',
@@ -1053,28 +1109,32 @@ export class Catalog implements OnInit, OnDestroy {
         : await (cover?.kind === 'replace'
             ? this.client.create(input, cover)
             : this.client.create(input));
-      if (operation === this.sequence)
+      if (operation === this.sequence) {
+        this.markDraftSaved();
         await this.router.navigate([this.listPath, result.id], {
           queryParamsHandling: 'preserve',
           info: editing ? undefined : 'created',
         });
+      }
     } catch (e: unknown) {
       if (operation === this.sequence) this.fail(e);
     } finally {
+      this.savingDraft = false;
       if (operation === this.sequence) this.loading.set(false);
     }
+  }
+
+  private markDraftSaved(): void {
+    this.draftBaseline = this.draftSnapshot();
+    this.savingDraft = false;
   }
 
   private async saveExternal(review: ExternalReview, input: MediaInput): Promise<void> {
     if (this.confirmationSuspended()) return;
     const operation = this.sequence;
-    const navigation = this.discoveryNavigation;
     const context = this.currentContextKey();
     if (context !== this.contextKey) return;
-    const current = () =>
-      operation === this.sequence &&
-      navigation === this.discoveryNavigation &&
-      context === this.currentContextKey();
+    const current = () => operation === this.sequence && context === this.currentContextKey();
     const stagedCover = this.stagedReviewCover(review);
     const cover =
       stagedCover && this.canApplyReviewCover(review, stagedCover.scope) ? stagedCover : undefined;
@@ -1108,6 +1168,7 @@ export class Catalog implements OnInit, OnDestroy {
           : result.outcome === 'created'
             ? 'created'
             : `catalog:reused${ignored}`;
+      this.markDraftSaved();
       await this.router.navigate([this.listPath, result.media.id], {
         info,
         queryParamsHandling: 'preserve',

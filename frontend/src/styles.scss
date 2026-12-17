@@ -1,3 +1,5 @@
+@use 'appearance-palettes';
+
 @mixin dark-theme {
   color-scheme: dark;
   --background: #131521;
@@ -32,6 +34,12 @@
   --danger-text: #b5204b;
   --primary: #6251d9;
   --primary-hover: #5342bd;
+  --primary-text: #fff;
+  --status-neutral: #818598;
+  --status-progress: #8174df;
+  --status-finished: #62af92;
+  --status-paused: #c4a164;
+  --status-dropped: #c77988;
   --danger: #be2955;
   --danger-hover: #a71d46;
   --veil: #27224429;
@@ -47,6 +55,9 @@
 :root[data-theme='dark'] {
   @include dark-theme;
 }
+
+@include appearance-palettes.styles;
+
 * {
   box-sizing: border-box;
 }
@@ -114,11 +125,11 @@ button:disabled {
   font-size: 0.93rem;
   font-weight: 650;
 }
-.primary,
 .destructive {
   color: #fff;
 }
 .primary {
+  color: var(--primary-text);
   background: var(--primary);
 }
 .primary:where(:hover, :active):enabled {
@@ -359,7 +370,7 @@ button:disabled {
   padding: 0.2rem 0.42rem;
   background: var(--primary);
   border-radius: 0.35rem;
-  color: #fff;
+  color: var(--primary-text);
   font-size: 0.72rem;
   font-weight: 650;
 }
@@ -533,11 +544,11 @@ button:disabled {
 }
 
 [data-status='FINISHED'] {
-  --status-tone: #62af92;
+  --status-tone: var(--status-finished);
 }
 [data-status='IN_PROGRESS'] {
-  --status-tone: var(--accent);
+  --status-tone: var(--status-progress);
 }
 [data-status='DROPPED'] {
-  --status-tone: #c77988;
+  --status-tone: var(--status-dropped);
 }

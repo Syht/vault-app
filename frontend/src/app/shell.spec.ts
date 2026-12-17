@@ -49,9 +49,8 @@ describe('application navigation', () => {
     await fixture.whenStable();
     expect(document.activeElement).toBe(view.querySelector('.sidebar nav a'));
     expect(view.querySelector('.mobile-header')?.hasAttribute('inert')).toBe(true);
-    const close = view.querySelector<HTMLButtonElement>('.sidebar-heading .menu-close')!;
-    expect(close.getAttribute('aria-label')).toBe('Close menu');
-    close.click();
+    expect(view.querySelector('.sidebar-heading .menu-close')).toBeNull();
+    view.querySelector<HTMLButtonElement>('.menu-backdrop')!.click();
     fixture.detectChanges();
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(view.querySelector('.mobile-header')?.hasAttribute('inert')).toBe(false);
@@ -73,6 +72,7 @@ describe('application navigation', () => {
     const originalTheme = root.getAttribute('data-theme');
     const originalChoice = localStorage.getItem('vault.theme');
     root.dataset['theme'] = 'light';
+    localStorage.setItem('vault.theme', 'light');
     try {
       const activeProfile = signal({ id: 'a', name: 'Alice', created_at: '' });
       TestBed.configureTestingModule({
@@ -236,6 +236,13 @@ describe('application navigation', () => {
       expect(draft.value).toBe('Unsaved text');
       expect(router.url).toBe('/draft');
 
+      settings.querySelector<HTMLButtonElement>('[data-category="appearance"]')!.click();
+      await fixture.whenStable();
+      expect(settings.querySelector('h2')?.textContent?.trim()).toBe('Apparence');
+      expect(settings.querySelector('.appearance-preview figcaption')?.textContent?.trim()).toBe(
+        'Aperçu',
+      );
+
       const mobileTrigger = view.querySelector<HTMLButtonElement>('.mobile-header .menu-toggle')!;
       if (resizeToMobile) {
         viewport.matches = true;
@@ -249,6 +256,79 @@ describe('application navigation', () => {
       expect(document.activeElement).toBe(resizeToMobile ? mobileTrigger : trigger);
     },
   );
+
+  it('updates and resets appearance controls independently from language and the draft', async () => {
+    const root = document.documentElement;
+    const originalTheme = root.getAttribute('data-theme');
+    const originalPalette = root.getAttribute('data-palette');
+    const originalChoice = localStorage.getItem('vault.theme');
+    const originalPaletteChoice = localStorage.getItem('vault.palette');
+    try {
+      localStorage.setItem('vault.theme', 'light');
+      localStorage.setItem('vault.palette', 'indigo');
+      vi.stubGlobal('matchMedia', (media: string) => ({
+        matches: media === '(prefers-color-scheme: dark)',
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }));
+      const native = {
+        activeProfile: signal({ id: 'a', name: 'Alice', created_at: '' }),
+        profilePending: signal(false),
+      };
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([{ path: 'draft', component: DraftPage }]),
+          { provide: NativeClient, useValue: native },
+        ],
+      });
+      const fixture = TestBed.createComponent(Shell);
+      fixture.detectChanges();
+      await TestBed.inject(Router).navigateByUrl('/draft');
+      await fixture.whenStable();
+      const view = fixture.nativeElement as HTMLElement;
+      const draft = view.querySelector<HTMLInputElement>('#draft')!;
+      draft.value = 'Unsaved text';
+
+      view.querySelector<HTMLButtonElement>('.desktop-settings-trigger')!.click();
+      await fixture.whenStable();
+      const category = view.querySelector<HTMLButtonElement>('[data-category="appearance"]')!;
+      category.click();
+      await fixture.whenStable();
+      expect(category.getAttribute('aria-current')).toBe('true');
+      const mode = (value: string) =>
+        view.querySelector<HTMLInputElement>(`[name="appearance-mode"][value="${value}"]`)!;
+      const palette = (value: string) =>
+        view.querySelector<HTMLInputElement>(`[name="appearance-palette"][value="${value}"]`)!;
+      expect(mode('light').checked).toBe(true);
+      expect(palette('indigo').checked).toBe(true);
+      expect(view.querySelectorAll('[name="appearance-palette"]')).toHaveLength(10);
+
+      palette('forest').click();
+      mode('dark').click();
+      await fixture.whenStable();
+      expect(mode('dark').checked).toBe(true);
+      expect(palette('forest').checked).toBe(true);
+      expect(root.dataset['theme']).toBe('dark');
+      expect(root.dataset['palette']).toBe('forest');
+
+      view.querySelector<HTMLButtonElement>('.appearance-reset')!.click();
+      await fixture.whenStable();
+      expect(mode('system').checked).toBe(true);
+      expect(palette('indigo').checked).toBe(true);
+      expect(localStorage.getItem('vault.language')).toBe('en');
+      expect(view.querySelector('#draft')).toBe(draft);
+      expect(draft.value).toBe('Unsaved text');
+    } finally {
+      if (originalTheme === null) root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', originalTheme);
+      if (originalPalette === null) root.removeAttribute('data-palette');
+      else root.setAttribute('data-palette', originalPalette);
+      if (originalChoice === null) localStorage.removeItem('vault.theme');
+      else localStorage.setItem('vault.theme', originalChoice);
+      if (originalPaletteChoice === null) localStorage.removeItem('vault.palette');
+      else localStorage.setItem('vault.palette', originalPaletteChoice);
+    }
+  });
 
   it('unwinds Android settings history without navigating away from the draft', async () => {
     vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Android');
@@ -273,14 +353,15 @@ describe('application navigation', () => {
     fixture.detectChanges();
     view.querySelector<HTMLButtonElement>('.desktop-settings-trigger')!.click();
     fixture.detectChanges();
-    view.querySelector<HTMLButtonElement>('.settings-category')!.click();
-    fixture.detectChanges();
-    expect(view.querySelector('.settings-general')).not.toBeNull();
+    view.querySelector<HTMLButtonElement>('[data-category="appearance"]')!.click();
+    await fixture.whenStable();
+    expect(view.querySelector('app-appearance-settings')).not.toBeNull();
+    expect(document.activeElement).toBe(view.querySelector('.settings-content h2'));
     expect(push.mock.calls.map(([state]) => state.vaultSettingsDepth)).toEqual([1, 2]);
     window.dispatchEvent(new PopStateEvent('popstate', { state: { vaultSettingsDepth: 1 } }));
-    fixture.detectChanges();
-    expect(view.querySelector('.settings-category')).not.toBeNull();
-    expect(view.querySelector('.settings-general')).toBeNull();
+    await fixture.whenStable();
+    expect(view.querySelector('app-appearance-settings')).toBeNull();
+    expect(document.activeElement).toBe(view.querySelector('[data-category="appearance"]'));
     window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
     await fixture.whenStable();
     expect(view.querySelector('.settings-workspace')).toBeNull();

@@ -29,8 +29,8 @@ export async function captureDiscovery(browser, base, output) {
         };
 
         await page.goto(base + 'dashboard');
-        await page.getByRole('link', { name: 'Add a work' }).click();
-        await page.getByRole('heading', { name: 'Add a work' }).waitFor();
+        await page.getByRole('link', { name: 'Add a title' }).click();
+        await page.getByRole('heading', { name: 'Add a title' }).waitFor();
         await page.getByRole('button', { name: 'Create manually' }).waitFor();
         if (mode === 'mobile') {
           const columns = await page
@@ -55,14 +55,14 @@ export async function captureDiscovery(browser, base, output) {
         await page.getByLabel('Open Library edition ID (optional)').waitFor();
         await page.locator('.edition-panel select').selectOption('OL27071040M');
         await capture('edition', true);
-        await page.getByRole('button', { name: 'Preview work' }).click();
-        await page.getByRole('heading', { name: 'Review Open Library work' }).waitFor();
+        await page.getByRole('button', { name: 'Preview title' }).click();
+        await page.getByRole('heading', { name: 'Review Open Library title' }).waitFor();
         await page.getByLabel('Publication status').selectOption('COMPLETE');
         await capture('review', true);
         await page.locator('summary').filter({ hasText: 'Open Library source values' }).click();
         await capture('original-values', true);
 
-        await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+        await page.getByRole('button', { name: 'Create', exact: true }).click();
         await page.getByRole('heading', { name: 'Dune Messiah' }).waitFor();
         await page.getByRole('region', { name: 'Sources' }).waitFor();
         await capture('sources', true);
@@ -71,8 +71,8 @@ export async function captureDiscovery(browser, base, output) {
         await page.getByRole('searchbox', { name: 'Title' }).fill('Dune');
         await page.getByRole('button', { name: 'Search online' }).click();
         await external.getByRole('button', { name: /Dune Frank Herbert/ }).click();
-        await page.getByRole('button', { name: 'Preview work' }).click();
-        await page.getByRole('heading', { name: 'Reuse catalog work' }).waitFor();
+        await page.getByRole('button', { name: 'Preview title' }).click();
+        await page.getByRole('heading', { name: 'Use existing title' }).waitFor();
         await page.locator('.import-target img').waitFor();
         await page
           .locator('.import-target')
@@ -82,28 +82,28 @@ export async function captureDiscovery(browser, base, output) {
         await capture('reuse', true);
 
         await page.goto(base + 'library/new');
-        await page.locator('.type-picker label').filter({ hasText: 'Series' }).click();
+        await page.locator('.type-picker label').filter({ hasText: 'TV series' }).click();
         await page.getByRole('searchbox', { name: 'Title' }).fill('Breaking Bad');
         await page.getByRole('button', { name: 'Search online' }).click();
         const tvmaze = page.getByRole('region', { name: 'TVmaze results' });
         const breakingBad = tvmaze.getByRole('button', { name: /Breaking Bad.*2008 · AMC/ });
         await breakingBad.waitFor();
-        await local.getByText('No matching works in the local catalog.').waitFor();
+        await local.getByText('No results found in the local catalog.').waitFor();
         await capture('tvmaze-results');
 
         await breakingBad.click();
-        await page.getByRole('heading', { name: 'Review TVmaze series' }).waitFor();
+        await page.getByRole('heading', { name: 'Review TVmaze title' }).waitFor();
         assert.equal(await page.locator('.edition-panel').count(), 0);
         assert.equal(await page.getByLabel('Episodes', { exact: true }).inputValue(), '62');
         assert.equal(
-          await page.getByLabel('Release date', { exact: true }).inputValue(),
+          await page.getByLabel('First aired', { exact: true }).inputValue(),
           '2008-01-20',
         );
         await page.locator('summary').filter({ hasText: 'TVmaze source values' }).click();
         await capture('tvmaze-review', true);
 
         await page.getByLabel('Network', { exact: true }).fill('AMC Networks');
-        await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+        await page.getByRole('button', { name: 'Create', exact: true }).click();
         await page.getByRole('heading', { name: 'Breaking Bad' }).waitFor();
         const sources = page.getByRole('region', { name: 'Sources' });
         await sources.getByText('Edited in Vault').waitFor();
@@ -118,11 +118,11 @@ export async function captureDiscovery(browser, base, output) {
         await capture('tvmaze-sources', true);
 
         await page.goto(base + 'catalog/new');
-        await page.locator('.type-picker label').filter({ hasText: 'Series' }).click();
+        await page.locator('.type-picker label').filter({ hasText: 'TV series' }).click();
         await page.getByRole('searchbox', { name: 'Title' }).fill('The Simpsons');
         await page.getByRole('button', { name: 'Search online' }).click();
         await tvmaze.getByRole('button', { name: /The Simpsons/ }).click();
-        await page.getByRole('heading', { name: 'Review TVmaze series' }).waitFor();
+        await page.getByRole('heading', { name: 'Review TVmaze title' }).waitFor();
         assert.equal(await page.getByLabel('Episodes', { exact: true }).inputValue(), '');
         await page
           .getByText('Aired season and episode counts are unavailable for this preview.')
@@ -147,7 +147,7 @@ export async function captureDiscovery(browser, base, output) {
             await wikidata
               .getByText('Some results could not be retrieved.', { exact: false })
               .waitFor();
-            await local.getByText('No matching works in the local catalog.').waitFor();
+            await local.getByText('No results found in the local catalog.').waitFor();
             await capture('wikidata-partial-results');
             await page.evaluate(() => (globalThis.fixtureHoldOnlineSearch = true));
             await page.getByRole('button', { name: 'Search online' }).click();
@@ -162,15 +162,17 @@ export async function captureDiscovery(browser, base, output) {
             await capture('wikidata-cooldown-retained', true);
           }
           await matches.first().click();
-          await page.getByRole('heading', { name: 'Review Wikidata work' }).waitFor();
+          await page.getByRole('heading', { name: 'Review Wikidata title' }).waitFor();
           assert.equal(await page.locator('.edition-panel').count(), 0);
           assert.equal(await page.locator(`#field-${field}`).inputValue(), value);
-          await page.getByLabel('Publication status').selectOption('COMPLETE');
+          const statusLabel =
+            { Film: 'Release status', Anime: 'Airing status' }[type] ?? 'Publication status';
+          await page.getByLabel(statusLabel).selectOption('COMPLETE');
           await capture(`wikidata-${type.toLowerCase()}-review`, true);
           if (type === 'Film') {
             await page.getByLabel('Director', { exact: true }).fill('Park Chan-Wook');
           }
-          await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+          await page.getByRole('button', { name: 'Create', exact: true }).click();
           const wikidataSources = page.getByRole('region', { name: 'Sources' });
           await wikidataSources.getByText(/Metadata provided by Wikidata · CC0 1.0/).waitFor();
           if (type === 'Film') {

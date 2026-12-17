@@ -1,0 +1,63 @@
+@use 'sass:color';
+
+$palettes: (
+  'ocean': #348bc0,
+  'forest': #40866a,
+  'amber': #c88d36,
+  'graphite': #868c99,
+  'lagoon': #23989a,
+  'terracotta': #bf6d4e,
+  'garnet': #ad5067,
+  'dusty-rose': #c47da3,
+  'plum': #9568b5,
+);
+
+@mixin light($swatch) {
+  --accent: #{color.change($swatch, $lightness: 25%, $space: hsl)};
+  --primary: #{color.change($swatch, $lightness: 30%, $space: hsl)};
+  --primary-hover: #{color.change($swatch, $lightness: 24%, $space: hsl)};
+  --background: color-mix(in srgb, #f8f8fb 95%, #{$swatch});
+  --header: color-mix(in srgb, #f8f8fb 90%, #{$swatch});
+  --surface: color-mix(in srgb, white 96%, #{$swatch});
+  --raised: color-mix(in srgb, white 98%, #{$swatch});
+  --border: color-mix(in srgb, #dedee7 85%, #{$swatch});
+  --active-surface: color-mix(in srgb, #f8f8fb 81%, #{$swatch});
+  --hover-surface: color-mix(in srgb, #f8f8fb 90%, #{$swatch});
+}
+
+@mixin dark($swatch) {
+  --accent: #{color.change($swatch, $lightness: 76%, $space: hsl)};
+  --background: color-mix(in srgb, #161720 97%, #{$swatch});
+  --header: color-mix(in srgb, #191a25 94%, #{$swatch});
+  --surface: color-mix(in srgb, #181924 96%, #{$swatch});
+  --raised: color-mix(in srgb, #242633 94%, #{$swatch});
+  --border: color-mix(in srgb, #343643 90%, #{$swatch});
+  --active-surface: color-mix(in srgb, #242534 82%, #{$swatch});
+  --hover-surface: color-mix(in srgb, #242534 91%, #{$swatch});
+}
+
+@mixin styles {
+  [data-palette-preview='indigo'] {
+    --palette-swatch: #8174df;
+  }
+
+  @each $name, $swatch in $palettes {
+    [data-palette-preview='#{$name}'] {
+      --palette-swatch: #{$swatch};
+    }
+
+    :root[data-palette='#{$name}'] {
+      @include light($swatch);
+
+      &[data-theme='dark'] {
+        @include dark($swatch);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        &:not([data-theme]) {
+          @include dark($swatch);
+        }
+      }
+    }
+  }
+}

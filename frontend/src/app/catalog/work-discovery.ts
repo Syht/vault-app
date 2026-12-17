@@ -45,6 +45,7 @@ type Feedback = (i18n: I18n) => string;
 export class WorkDiscovery implements OnDestroy {
   readonly library = input.required<boolean>();
   readonly types = input.required<readonly MediaType[]>();
+  readonly formOpen = input(false);
   readonly manual = output<{ title: string; type: MediaType }>();
   readonly review = output<ExternalReview>();
   private readonly native = inject(NativeClient);
@@ -133,7 +134,7 @@ export class WorkDiscovery implements OnDestroy {
       this.resetRequests();
     });
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
-      if (event instanceof NavigationStart) this.resetRequests();
+      if (event instanceof NavigationStart && !this.formOpen()) this.resetRequests();
     });
   }
 

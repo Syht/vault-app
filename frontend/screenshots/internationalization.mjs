@@ -108,7 +108,10 @@ export async function captureInternationalization(browser, base, output) {
         await page.setViewportSize({ width: 640, height: 300 });
         await profile.scrollIntoViewIfNeeded();
         const bounds = await profile.boundingBox();
-        assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 301);
+        assert.ok(
+          bounds && bounds.y >= 0 && bounds.y + bounds.height <= 301,
+          `Profile row outside the short mobile viewport: ${JSON.stringify(bounds)}`,
+        );
         await page.setViewportSize({ width, height: 844 });
       }
       await settings.press('Enter');
@@ -117,14 +120,14 @@ export async function captureInternationalization(browser, base, output) {
       assert.equal(await settings.getAttribute('aria-pressed'), 'true');
       assert.equal(await profileList.isVisible(), false);
       if (mobile) {
-        await workspace.locator('.settings-category').click();
+        await workspace.locator('.settings-category[data-category="general"]').click();
       }
       const selector = workspace.locator('app-language-selector');
       await selector.waitFor();
       await chooseLanguage(page, selector, other);
       if (mobile) {
         await workspace.locator('.settings-back').click();
-        await workspace.locator('.settings-category').waitFor();
+        await workspace.locator('.settings-category[data-category="general"]').waitFor();
       }
       if (mobile) await workspace.locator('.settings-back').click();
       else await settings.click();
@@ -170,6 +173,18 @@ export async function captureInternationalization(browser, base, output) {
       path: join(output, 'creation-fr-light-1280.png'),
       fullPage: true,
     });
+    await draftPage.locator('#vault-navigation .profile-link').click();
+    const discard = draftPage.getByRole('dialog', { name: 'Abandonner les modifications ?' });
+    const continueEditing = discard.getByRole('button', { name: 'Continuer l’édition' });
+    await continueEditing.waitFor();
+    assert.ok(await continueEditing.evaluate((element) => element === document.activeElement));
+    await draftPage.screenshot({ path: join(output, 'discard-draft-fr-light-1280.png') });
+    await draftPage.keyboard.press('Escape');
+    await discard.waitFor({ state: 'hidden' });
+    assert.equal(await draft.inputValue(), 'Unsaved title');
+    await draftPage.getByRole('link', { name: 'Annuler', exact: true }).click();
+    await discard.getByRole('button', { name: 'Abandonner', exact: true }).click();
+    await draftPage.waitForURL(/\/catalog(?:\?|$)/);
   } finally {
     await draftPage.close();
   }
@@ -217,7 +232,7 @@ export async function captureInternationalization(browser, base, output) {
     await discoveryPage.locator('.edition-panel').waitFor();
     await discoveryPage.getByRole('button', { name: 'Prévisualiser l’œuvre', exact: true }).click();
     await discoveryPage.locator('.catalog-form').waitFor();
-    await discoveryPage.getByRole('button', { name: 'Confirmer', exact: true }).waitFor();
+    await discoveryPage.getByRole('button', { name: 'Créer', exact: true }).waitFor();
     await discoveryPage.getByText(/Valeurs sources.*Open Library/i).waitFor();
     await discoveryPage.screenshot({
       path: join(output, 'preview-fr-light-1280.png'),
@@ -230,6 +245,7 @@ export async function captureInternationalization(browser, base, output) {
   const androidPage = await browser.newPage({
     viewport: { width: 390, height: 900 },
     locale: 'en',
+    colorScheme: 'dark',
     userAgent: 'Mozilla/5.0 (Android 14) Chrome/130 Mobile Safari/537.36',
   });
   try {
@@ -240,15 +256,34 @@ export async function captureInternationalization(browser, base, output) {
     await androidPage.locator('.menu-toggle').click();
     await gear.click();
     await androidPage.waitForURL(/title=Dune/);
-    await androidPage.locator('.settings-category').click();
+    await androidPage.setViewportSize({ width: 900, height: 600 });
+    await androidPage.locator('.settings-general').waitFor();
+    await androidPage.setViewportSize({ width: 390, height: 900 });
+    await androidPage.locator('.settings-general').waitFor({ state: 'hidden' });
+    await androidPage.locator('.settings-category[data-category="general"]').click();
     await androidPage.locator('.settings-general').waitFor();
     await androidPage.evaluate(() => history.back());
-    await androidPage.locator('.settings-category').waitFor();
+    await androidPage.locator('.settings-category[data-category="general"]').waitFor();
     await androidPage.evaluate(() => history.back());
     await androidPage.locator('.settings-workspace').waitFor({ state: 'hidden' });
     await androidPage.waitForFunction(
       () => document.querySelector('input[type=search]')?.value === 'Dune',
     );
+    await androidPage.locator('.catalog-button').click();
+    await androidPage.getByRole('button', { name: 'Create manually' }).click();
+    const title = androidPage.locator('.catalog-form input[required]');
+    await title.fill('Android draft');
+    await androidPage.evaluate(() => history.back());
+    const discard = androidPage.getByRole('dialog', { name: 'Discard changes?' });
+    await discard.getByText('Unsaved changes will be lost.').waitFor();
+    await androidPage.screenshot({ path: join(output, 'discard-draft-en-dark-390.png') });
+    await discard.getByRole('button', { name: 'Continue editing' }).click();
+    await androidPage.waitForURL(/\/catalog\/new\?title=Dune/);
+    assert.equal(await title.inputValue(), 'Android draft');
+    await androidPage.evaluate(() => history.back());
+    await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+    await androidPage.locator('.catalog-button').waitFor();
+    assert.equal(await androidPage.getByRole('searchbox').inputValue(), 'Dune');
     await androidPage.locator('.menu-toggle').click();
     await gear.click();
     await androidPage.setViewportSize({ width: 1280, height: 900 });
