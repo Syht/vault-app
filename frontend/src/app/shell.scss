@@ -223,6 +223,10 @@
   font-size: 0.7rem;
 }
 .profile-copy strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--text);
   overflow-wrap: anywhere;
 }

@@ -133,6 +133,8 @@ Provide populated sections only. General holds language, Appearance holds mode, 
 
 Approved palettes, English / French, are Indigo / Indigo (default), Ocean / Océan, Forest / Forêt, Amber / Ambre, Graphite / Graphite, Lagoon / Lagon, Terracotta / Terracotta, Garnet / Grenat, Dusty rose / Rose poudré and Plum / Prune. All twenty light/dark combinations need visual review on representative desktop and mobile screens in both languages. Exact colors and interaction states require visual approval. Keep component layout and interactions, preserve semantic colors and do not rely on color alone. No custom color picker.
 
+Display the palette choices as circular swatches with 44 × 44 px minimum targets, a selection ring and a checkmark. Put the active palette name beside the group heading and expose the individual names on desktop hover and to assistive technology. Fit ten across on desktop when space permits and keep two rows of five on mobile down to 320 px. Limit the sidebar profile name to two visible lines with ellipsis while retaining the complete name in profile management and the accessible link label.
+
 Keep the visual identity and structure. Harmonize spacing, alignment, dimensions, interactions, warnings, errors, confirmations, loading and empty states. Group form fields and detail metadata without imposing a wizard. Enable save once required fields and applicable validation pass. Use consistent multi-entry controls. Keep grid and list with identifying information, verify readability, contrast, keyboard flow and touch targets, and adapt layouts without dropping Android features. Review visually throughout delivery.
 
 ## Backup, restore and portability

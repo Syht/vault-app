@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { initializeFixture } from './catalog-fixture.mjs';
+import { initializeFixture as initializeProfiles } from './profiles-fixture.mjs';
 
 const palettes = [
   'indigo',
@@ -68,7 +69,9 @@ export async function captureAppearance(browser, base, output) {
     await openAppearance(desktop, base, false);
     for (const palette of palettes) {
       await option(desktop, 'palette', palette).click();
-      const name = (await option(desktop, 'palette', palette).innerText()).trim();
+      const name = await option(desktop, 'palette', palette).getAttribute('title');
+      assert.ok(name);
+      await desktop.locator('.active-palette').getByText(name, { exact: true }).waitFor();
       for (const mode of ['light', 'dark']) {
         await option(desktop, 'mode', mode).click();
         await desktop.locator(`html[data-palette="${palette}"][data-theme="${mode}"]`).waitFor();
@@ -121,6 +124,7 @@ export async function captureAppearance(browser, base, output) {
     [1440, 'dark', 'fr', 'lagoon'],
     [390, 'light', 'fr', 'amber'],
     [390, 'dark', 'en', 'plum'],
+    [320, 'light', 'fr', 'amber'],
     [320, 'dark', 'fr', 'dusty-rose'],
   ]) {
     const page = await browser.newPage({
@@ -132,7 +136,30 @@ export async function captureAppearance(browser, base, output) {
       await page.addInitScript((value) => localStorage.setItem('vault.language', value), language);
       await openAppearance(page, base, width < 720);
       await option(page, 'mode', mode).click();
-      await option(page, 'palette', palette).click();
+      const swatches = page.locator('.palette-option');
+      const positions = await swatches.evaluateAll((elements) =>
+        elements.map((element) => {
+          const { top, width, height } = element.getBoundingClientRect();
+          return { top, width, height };
+        }),
+      );
+      assert.ok(positions.every((target) => target.width >= 44 && target.height >= 44));
+      assert.equal(new Set(positions.map((target) => target.top)).size, width < 720 ? 2 : 1);
+      assert.equal(
+        positions.filter((target) => target.top === positions[0].top).length,
+        width < 720 ? 5 : 10,
+      );
+      await page.getByRole('radio', { name: /Indigo/ }).focus();
+      await page.keyboard.press('ArrowRight');
+      await page.locator('html[data-palette="ocean"]').waitFor();
+      const previewBefore = await page.locator('.appearance-preview').boundingBox();
+      const choice = option(page, 'palette', palette);
+      const name = await choice.getAttribute('title');
+      assert.ok(name);
+      await choice.click();
+      await page.locator('.active-palette').getByText(name, { exact: true }).waitFor();
+      assert.equal(await page.getByRole('radio', { name, exact: true }).isChecked(), true);
+      assert.deepEqual(await page.locator('.appearance-preview').boundingBox(), previewBefore);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({
         path: join(output, `appearance-${language}-${mode}-${width}.png`),
@@ -142,5 +169,32 @@ export async function captureAppearance(browser, base, output) {
       await page.close();
     }
   }
-  console.log('Verified twenty appearance combinations and captured five representative layouts.');
+  const name = 'Camille Morgan de la Fontaine de Saint-Exupéry avec un nom de profil très long';
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 844 },
+    reducedMotion: 'reduce',
+  });
+  try {
+    await page.addInitScript(initializeProfiles, { activeName: name });
+    await page.addInitScript(() => {
+      localStorage.setItem('vault.language', 'fr');
+      localStorage.setItem('vault.theme', 'dark');
+    });
+    await page.goto(base + 'profiles');
+    await page.locator('.profile-list').getByText(name, { exact: true }).waitFor();
+    await page.locator('.menu-toggle').click();
+    const profile = page.locator('.sidebar .profile-link');
+    assert.ok((await profile.getAttribute('aria-label')).includes(name));
+    const dimensions = await profile.locator('strong').evaluate((element) => ({
+      height: element.clientHeight,
+      fullHeight: element.scrollHeight,
+      lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
+    }));
+    assert.ok(dimensions.height <= 2 * dimensions.lineHeight + 1);
+    assert.ok(dimensions.fullHeight > dimensions.height);
+    await page.screenshot({ path: join(output, 'long-profile-fr-dark-320.png') });
+  } finally {
+    await page.close();
+  }
+  console.log('Verified twenty appearance combinations, six layouts and the long profile name.');
 }
