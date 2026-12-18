@@ -374,11 +374,20 @@ pub(super) fn consume(lease: &Option<CoverLease<'_>>) {
 }
 
 #[tauri::command]
+pub(super) fn cancel_external_thumbnails(
+    generation: u64,
+    discovery: tauri::State<'_, vault_core::discovery::Discovery>,
+) {
+    discovery.cancel_external_thumbnails(generation);
+}
+
+#[tauri::command]
 pub(super) async fn read_external_thumbnail(
     app: tauri::AppHandle,
     discovery: tauri::State<'_, vault_core::discovery::Discovery>,
     preferences: tauri::State<'_, super::discovery_preferences::PreferenceStore>,
     request: Option<serde_json::Value>,
+    generation: Option<u64>,
 ) -> Result<Option<crate::contracts::ExternalThumbnail>, IpcError> {
     let request: crate::contracts::ExternalThumbnailRequest =
         parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
@@ -401,6 +410,7 @@ pub(super) async fn read_external_thumbnail(
             super::convert(request.media_type)?,
             &super::convert(request.reference)?,
             credential.as_deref(),
+            generation.unwrap_or_default(),
         )
         .await
         .map_err(|_| IpcError::CoverReadFailed)?;

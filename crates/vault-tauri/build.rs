@@ -38,6 +38,7 @@ fn main() {
         "prepare_cover",
         "prepare_external_cover",
         "read_external_thumbnail",
+        "cancel_external_thumbnails",
         "read_prepared_cover",
         "discard_prepared_cover",
         "read_cover",

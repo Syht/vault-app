@@ -100,7 +100,13 @@ describe('catalog', () => {
     listExternalSources: vi.fn(),
     openExternalLink: vi.fn(),
   };
-  const cover = { prepare: vi.fn(), preview: vi.fn(), discard: vi.fn() };
+  const cover = {
+    prepare: vi.fn(),
+    preview: vi.fn(),
+    discard: vi.fn(),
+    cancelThumbnails: vi.fn(),
+    cachedThumbnail: vi.fn(),
+  };
   const reference = { provider: 'open_library', namespace: 'work', external_id: 'OL1W' } as const;
   const candidate: ExternalSearchCandidate = {
     reference,

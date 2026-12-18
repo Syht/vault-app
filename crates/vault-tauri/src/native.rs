@@ -881,6 +881,7 @@ pub fn run() {
             covers::prepare_cover,
             covers::prepare_external_cover,
             covers::read_external_thumbnail,
+            covers::cancel_external_thumbnails,
             covers::read_prepared_cover,
             covers::discard_prepared_cover,
             covers::read_cover,

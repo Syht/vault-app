@@ -197,6 +197,10 @@ export async function captureDiscovery(browser, base, output) {
             await matches.first().scrollIntoViewIfNeeded();
             await matches.first().getByText('Illustrative cover · CC0-1.0').waitFor();
             await matches.first().locator('img[src^="blob:"]').waitFor();
+            await matches.last().scrollIntoViewIfNeeded();
+            await page.waitForFunction(
+              () => typeof globalThis.fixtureFinishThumbnail === 'function',
+            );
             await capture('wikidata-partial-results');
             await page.evaluate(() => (globalThis.fixtureHoldOnlineSearch = true));
             await page.getByRole('button', { name: 'Search online' }).click();
@@ -212,6 +216,11 @@ export async function captureDiscovery(browser, base, output) {
           }
           await matches.first().click();
           await page.getByRole('heading', { name: 'Review Wikidata title' }).waitFor();
+          if (type === 'Film') {
+            await page.locator('app-cover-editor img[src^="blob:"]').waitFor();
+            assert.equal(await page.evaluate(() => globalThis.fixtureThumbnailReads), 1);
+            await page.evaluate(() => globalThis.fixtureFinishThumbnail());
+          }
           assert.equal(await page.locator('.edition-panel').count(), 0);
           const statusLabel =
             { Film: 'Release status', Anime: 'Airing status' }[type] ?? 'Publication status';
@@ -280,7 +289,15 @@ export async function captureDiscovery(browser, base, output) {
         await configured.getByRole('button', { name: 'Edit', exact: true }).click();
         await configured.getByLabel('API credential for MyAnimeList').waitFor();
         await configured.getByRole('button', { name: 'Cancel', exact: true }).click();
-        await configured.getByLabel('API credential for MyAnimeList').waitFor({ state: 'detached' });
+        await configured
+          .getByLabel('API credential for MyAnimeList')
+          .waitFor({ state: 'detached' });
+        await configured.getByRole('button', { name: 'Test connection' }).click();
+        await configured.getByText('Connection succeeded.').waitFor();
+        await page.getByRole('heading', { name: 'API credentials' }).evaluate((heading) =>
+          heading.scrollIntoView({ block: 'start' }),
+        );
+        await capture('provider-credentials');
         await page.goto(base + 'dashboard');
         if (mode === 'mobile') await page.locator('.menu-toggle').click();
         await page.locator('#vault-navigation .settings-trigger').click();

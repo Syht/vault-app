@@ -12,6 +12,7 @@ export const coverEn = {
   'cover.personalHint': 'Only visible to the active profile.',
   'cover.sharedHint': 'Available to every profile.',
   'cover.undo': 'Undo cover change',
+  'cover.previewNotSelected': 'Displayed as a preview. Use the cover to include it when saving.',
   'cover.providerSuggestion': 'Find a provider cover',
   'cover.providerUnavailable': 'No eligible cover is available.',
   'cover.busy': 'Preparing or saving cover…',
@@ -32,6 +33,8 @@ export const coverFr = {
   'cover.personalHint': 'Visible uniquement par le profil actif.',
   'cover.sharedHint': 'Disponible pour tous les profils.',
   'cover.undo': 'Annuler la modification de la couverture',
+  'cover.previewNotSelected':
+    'Image affichée en aperçu. Utilisez la couverture pour la conserver lors de l’enregistrement.',
   'cover.providerSuggestion': 'Chercher une couverture chez le fournisseur',
   'cover.providerUnavailable': 'Aucune couverture admissible disponible.',
   'cover.busy': 'Préparation ou enregistrement de la couverture…',

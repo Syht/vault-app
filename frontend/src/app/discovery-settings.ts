@@ -70,7 +70,7 @@ import { NativeClient } from './native/native-client';
     }
     <h3>{{ i18n.t('settings.providerCredentials') }}</h3>
     @for (account of credentialProviders; track account.id) {
-      <fieldset [disabled]="credentialBusy() !== null">
+      <fieldset class="credential-card" [disabled]="credentialBusy() !== null">
         <legend>{{ account.label }}</legend>
         @let state = credentials()[account.id];
         <p role="status">
@@ -81,31 +81,48 @@ import { NativeClient } from './native/native-client';
           } @else if (state === 'error') {
             {{ i18n.t('settings.providerCredentialError') }}
           }
-          @if (state === 'tested') {
-            {{ i18n.t('settings.providerConnectionPassed') }}
+          @if (connectionTest()?.provider === account.id) {
+            @switch (connectionTest()?.status) {
+              @case ('pending') {
+                <span role="status">◌ {{ i18n.t('settings.testingConnection') }}</span>
+              }
+              @case ('success') {
+                <span class="connection-success" role="status"
+                  ><span aria-hidden="true">✓</span>
+                  {{ i18n.t('settings.providerConnectionPassed') }}</span
+                >
+              }
+              @case ('failure') {
+                <span class="connection-failure" role="status"
+                  >⊗ {{ i18n.t('settings.providerCredentialError') }}</span
+                >
+              }
+            }
           }
         </p>
         @if (credentialFailure() === account.id) {
           <p role="alert">{{ i18n.t('settings.providerCredentialError') }}</p>
         }
         @if (state === 'missing' || editing() === account.id) {
-          <input
-            #secret
-            type="password"
-            maxlength="1024"
-            autocomplete="off"
-            spellcheck="false"
-            [attr.aria-label]="i18n.t('settings.providerCredential', { provider: account.label })"
-          />
-          <div class="credential-actions">
-            <button type="button" class="primary" (click)="saveCredential(account.id, secret)">
-              {{ i18n.t('settings.saveProviderCredential') }}
-            </button>
-            @if (state !== 'missing') {
-              <button type="button" class="secondary" (click)="editing.set(null)">
-                {{ i18n.t('catalog.cancel') }}
+          <div class="credential-entry">
+            <input
+              #secret
+              type="password"
+              maxlength="1024"
+              autocomplete="off"
+              spellcheck="false"
+              [attr.aria-label]="i18n.t('settings.providerCredential', { provider: account.label })"
+            />
+            <div class="credential-actions">
+              <button type="button" class="primary" (click)="saveCredential(account.id, secret)">
+                {{ i18n.t('settings.saveProviderCredential') }}
               </button>
-            }
+              @if (state !== 'missing') {
+                <button type="button" class="secondary" (click)="editing.set(null)">
+                  {{ i18n.t('catalog.cancel') }}
+                </button>
+              }
+            </div>
           </div>
         } @else if (state === 'saved' || state === 'tested' || state === 'error') {
           <div class="credential-actions">
@@ -170,6 +187,39 @@ import { NativeClient } from './native/native-client';
       grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
       gap: 0.75rem;
     }
+    .credential-card {
+      padding: 0.5rem 0.65rem;
+      gap: 0.35rem;
+    }
+    .credential-card p {
+      margin: 0;
+    }
+    .credential-entry {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .credential-entry input {
+      flex: 1 1 12rem;
+    }
+    .connection-success {
+      color: #22834f;
+    }
+    :host-context([data-theme='dark']) .connection-success {
+      color: #64d898;
+    }
+    .connection-success > span {
+      display: inline-grid;
+      place-items: center;
+      width: 1.15em;
+      height: 1.15em;
+      border: 1px solid;
+      border-radius: 50%;
+    }
+    .connection-failure {
+      color: var(--danger, #bd3434);
+    }
     .credential-actions {
       display: flex;
       flex-wrap: wrap;
@@ -196,6 +246,10 @@ export class DiscoverySettings {
     Partial<Record<CredentialProvider, 'saved' | 'missing' | 'error' | 'tested'>>
   >({});
   protected readonly editing = signal<CredentialProvider | null>(null);
+  protected readonly connectionTest = signal<{
+    provider: CredentialProvider;
+    status: 'pending' | 'success' | 'failure';
+  } | null>(null);
   protected readonly credentialFailure = signal<CredentialProvider | null>(null);
   private readonly native = inject(NativeClient);
 
@@ -288,12 +342,18 @@ export class DiscoverySettings {
     );
   }
 
-  protected testCredential(provider: CredentialProvider): void {
-    void this.changeCredential(
-      provider,
-      () => this.native.testProviderCredential(provider),
-      'tested',
-    );
+  protected async testCredential(provider: CredentialProvider): Promise<void> {
+    if (this.credentialBusy()) return;
+    this.credentialBusy.set(provider);
+    this.connectionTest.set({ provider, status: 'pending' });
+    try {
+      await this.native.testProviderCredential(provider);
+      this.connectionTest.set({ provider, status: 'success' });
+    } catch {
+      this.connectionTest.set({ provider, status: 'failure' });
+    } finally {
+      this.credentialBusy.set(null);
+    }
   }
 
   protected removeCredential(provider: CredentialProvider): void {
@@ -319,6 +379,7 @@ export class DiscoverySettings {
     if (this.credentialBusy()) return;
     this.credentialBusy.set(provider);
     this.credentialFailure.set(null);
+    if (this.connectionTest()?.provider === provider) this.connectionTest.set(null);
     try {
       await operation();
       this.setCredentialState(provider, state);

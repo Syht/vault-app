@@ -83,13 +83,13 @@ Every saved work must remain usable offline and fully restorable from a personal
 
 | Provider | Durable import | Images |
 | --- | --- | --- |
-| Open Library | Book work and verified edition facts. Positively classified comics can supply publishing facts with a distinct work identity. | Manual cover selection. |
-| TVmaze | Series facts, with TVmaze and CC BY-SA 4.0 attribution and edited-field flags. | Manual cover selection. |
+| Open Library | Book work and verified edition facts. Positively classified comics can supply publishing facts with a distinct work identity. | Cover supplied through the provider API where available, with attribution. |
+| TVmaze | Series facts, with TVmaze and CC BY-SA 4.0 attribution and edited-field flags. | Cover supplied through the provider API where available, with attribution. |
 | Wikidata | Structured fields under CC0, with item identity and retrieval date. | For Film, Vault checks the poster statement and the individual Wikimedia Commons file. It accepts a uniquely identified poster with verified CC0, CC BY 4.0 or CC BY-SA 4.0 terms and required credit. |
 | BnF | Book and positively classified Comics records with the ARK, BnF credit, retrieval date and Open Licence 2.0. | No Gallica images are imported in this increment. |
-| MyAnimeList | Factual Anime and Manga fields. The provider API client ID is required. Editorial text, ratings, images and planned counts are excluded. | Manual cover selection. |
-| MangaUpdates | Factual Manga fields and canonical reference under the provider attribution policy. | Manual cover selection. |
-| Metron | Factual Comics series fields with Metron, record URL, retrieval date, CC BY-SA 4.0 and edit indicators. Use a revocable API token from the Metron account page. | Publisher cover images are excluded from Metron's CC BY-SA metadata licence. |
+| MyAnimeList | Factual Anime and Manga fields. The provider API client ID is required. Editorial text, ratings and planned counts are excluded. | Matching Anime or Manga image through the provider CDN, when available. |
+| MangaUpdates | Factual Manga fields and canonical reference under the provider attribution policy. | Original and thumbnail from the provider CDN. |
+| Metron | Factual Comics series fields with Metron, record URL, retrieval date, CC BY-SA 4.0 and edit indicators. Use a revocable API token from the Metron account page. | No cover retrieval in the Comics series integration. Publisher cover images are excluded from Metron's CC BY-SA metadata licence. |
 | TMDB | With a locally configured API read token, search and import selected factual Film and TV series metadata, with the original TMDB reference and field provenance. On new installations TMDB is first for Film, with TVmaze first for TV series. Saved preferences are preserved. | Sized posters from the TMDB image CDN, with credit. |
 
 #### TMDB retention evidence
@@ -104,7 +104,7 @@ Preferences are versioned installation data, independent of SQLite and profiles.
 
 Pagination queries fixed provider endpoints for BnF, MyAnimeList, MangaUpdates, Metron, Open Library and TMDB. TVmaze and Wikidata use their bounded lookup flow. The UI can filter loaded candidates by supplied publication year. The metadata language controls supported labels or upstream search preference for Wikidata, MyAnimeList, Open Library and TMDB. When supported, search results mark a fallback title.
 
-Visible results load supported cover thumbnails progressively. Requests are queued, and rows removed before loading are skipped. A thumbnail is transient. Selecting a provider cover prepares a separate image for the verified import. Disabled suggestions, missing images and failed loads keep the media-type placeholder. Vault fetches the image over HTTPS from a fixed provider image host and normalizes it for local storage. API credentials are used for provider metadata calls only.
+Visible results load supported cover thumbnails progressively. Requests are queued, and rows removed before loading are skipped. A thumbnail is transient until chosen. Selection cancels outstanding thumbnail requests without waiting for them. The preview can display an already loaded image immediately, and preparation reuses the bounded in-memory native cache for the same provider reference and type. For a selected edition, preparation verifies and uses the exact edition separately. Disabled suggestions, missing images and failed loads keep the media-type placeholder. Vault fetches the image over HTTPS from a fixed provider image host and normalizes it for local storage. API credentials are used for provider metadata calls only.
 
 ### Cover follow-up from owner acceptance
 

@@ -255,7 +255,7 @@
                   <app-media-portrait
                     #portrait
                     [type]="type()"
-                    [externalReference]="result.reference"
+                    [externalReference]="formOpen() || selected() ? null : result.reference"
                   />
                   <span class="result-copy">
                     <strong>{{ result.title }}</strong>

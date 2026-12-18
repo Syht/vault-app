@@ -18,6 +18,8 @@ pub(super) struct ProviderCovers {
     transport: Transport,
     budget: ProviderBudget,
     thumbnails: tokio::sync::Semaphore,
+    cancellation: tokio::sync::watch::Sender<u64>,
+    recent: std::sync::Mutex<std::collections::VecDeque<CachedThumbnail>>,
 }
 
 impl Default for ProviderCovers {
@@ -26,40 +28,108 @@ impl Default for ProviderCovers {
             transport: Transport::default(),
             budget: ProviderBudget::new(Duration::from_millis(250)),
             thumbnails: tokio::sync::Semaphore::new(2),
+            cancellation: tokio::sync::watch::channel(0).0,
+            recent: Default::default(),
         }
     }
 }
 
+struct CachedThumbnail {
+    media_type: MediaType,
+    reference: ExternalReference,
+    poster: Poster,
+    image: PreparedCover,
+    fetched_at: Instant,
+}
+
 impl Discovery {
+    pub fn cancel_external_thumbnails(&self, generation: u64) {
+        self.provider_covers
+            .cancellation
+            .send_if_modified(|current| {
+                if generation <= *current {
+                    return false;
+                }
+                *current = generation;
+                true
+            });
+    }
+
+    pub fn cached_external_thumbnail(
+        &self,
+        media_type: MediaType,
+        reference: &ExternalReference,
+    ) -> Option<ExternalThumbnail> {
+        let covers = self.provider_covers.recent.lock().ok()?;
+        covers
+            .iter()
+            .rev()
+            .find(|entry| {
+                entry.media_type == media_type
+                    && &entry.reference == reference
+                    && entry.fetched_at.elapsed() < Duration::from_secs(300)
+            })
+            .map(|entry| thumbnail_response(&entry.poster, &entry.image))
+    }
+
     /// Fetch an attributed thumbnail without preparing a cover for persistence.
     pub async fn external_thumbnail(
         &self,
         media_type: MediaType,
         reference: &ExternalReference,
         credential: Option<&str>,
+        generation: u64,
     ) -> Result<Option<ExternalThumbnail>, ExternalError> {
+        self.cancel_external_thumbnails(generation);
+        let mut cancellation = self.provider_covers.cancellation.subscribe();
+        if *cancellation.borrow_and_update() != generation {
+            return Ok(None);
+        }
         if reference.public_url().is_none() {
             return Ok(None);
         }
         let Ok(_permit) = self.provider_covers.thumbnails.try_acquire() else {
             return Ok(None);
         };
-        let Some(poster) = self
-            .cover_candidate(media_type, reference, None, credential, true)
-            .await?
-        else {
-            return Ok(None);
-        };
-        let image = self.provider_covers.image(&poster).await?;
-        if image.bytes().len() > 128 * 1024 {
-            return Ok(None);
+        if let Some(image) = self.cached_external_thumbnail(media_type, reference) {
+            return Ok(Some(image));
         }
-        Ok(Some(ExternalThumbnail {
-            jpeg: image.bytes().to_vec(),
-            source_url: poster.source.into(),
-            credit: poster.credit,
-            rights_policy: poster.policy,
-        }))
+        use std::{future::Future, task::Poll};
+        let mut cancelled = std::pin::pin!(cancellation.changed());
+        let mut fetch = std::pin::pin!(async {
+            let Some(poster) = self
+                .cover_candidate(media_type, reference, None, credential, true)
+                .await?
+            else {
+                return Ok(None);
+            };
+            let image = self.provider_covers.image(&poster).await?;
+            if image.bytes().len() > 128 * 1024 {
+                return Ok(None);
+            }
+            let response = thumbnail_response(&poster, &image);
+            if let Ok(mut covers) = self.provider_covers.recent.lock() {
+                if covers.len() == 24 {
+                    covers.pop_front();
+                }
+                covers.push_back(CachedThumbnail {
+                    media_type,
+                    reference: reference.clone(),
+                    poster,
+                    image,
+                    fetched_at: Instant::now(),
+                });
+            }
+            Ok(Some(response))
+        });
+        std::future::poll_fn(|cx| {
+            if cancelled.as_mut().poll(cx).is_ready() {
+                Poll::Ready(Ok(None))
+            } else {
+                fetch.as_mut().poll(cx)
+            }
+        })
+        .await
     }
 
     /// Prepare a verified shared cover outside the catalog transaction.
@@ -74,19 +144,39 @@ impl Discovery {
         if context.as_ref() != lease.context() {
             return Err(ProfileError::StaleContext.into());
         }
-        let Some(poster) = self
-            .cover_candidate(
-                preview.media_type,
-                &preview.reference,
-                binding.edition_id.as_deref(),
-                credential,
-                false,
-            )
-            .await?
-        else {
-            return Ok(None);
+        let cached = if binding.edition_id.is_none() {
+            self.provider_covers.recent.lock().ok().and_then(|covers| {
+                covers
+                    .iter()
+                    .rev()
+                    .find(|entry| {
+                        entry.media_type == preview.media_type
+                            && entry.reference == preview.reference
+                            && entry.fetched_at.elapsed() < Duration::from_secs(300)
+                    })
+                    .map(|entry| (entry.poster.clone(), entry.image.clone()))
+            })
+        } else {
+            None
         };
-        let image = self.provider_covers.image(&poster).await?;
+        let (poster, image) = if let Some(cached) = cached {
+            cached
+        } else {
+            let Some(poster) = self
+                .cover_candidate(
+                    preview.media_type,
+                    &preview.reference,
+                    binding.edition_id.as_deref(),
+                    credential,
+                    false,
+                )
+                .await?
+            else {
+                return Ok(None);
+            };
+            let image = self.provider_covers.image(&poster).await?;
+            (poster, image)
+        };
         if profiles.get().await?.active != context {
             return Err(ProfileError::StaleContext.into());
         }
@@ -265,6 +355,15 @@ pub struct ExternalThumbnail {
     pub rights_policy: &'static str,
 }
 
+fn thumbnail_response(poster: &Poster, image: &PreparedCover) -> ExternalThumbnail {
+    ExternalThumbnail {
+        jpeg: image.bytes().to_vec(),
+        source_url: poster.source.as_str().into(),
+        credit: poster.credit.clone(),
+        rights_policy: poster.policy,
+    }
+}
+
 impl ProviderCovers {
     async fn image(&self, poster: &Poster) -> Result<PreparedCover, ExternalError> {
         let response = self
@@ -354,6 +453,7 @@ impl ProviderCovers {
     }
 }
 
+#[derive(Clone)]
 struct Poster {
     image: Url,
     source: Url,

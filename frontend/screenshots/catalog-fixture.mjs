@@ -530,7 +530,14 @@ export function initializeFixture({
           };
         case 'read_prepared_cover':
           return Uint8Array.from(covers[0].bytes).buffer;
+        case 'cancel_external_thumbnails':
+          return null;
         case 'read_external_thumbnail':
+          if (args.request.reference.external_id === 'Q475693') {
+            globalThis.fixtureThumbnailReads = (globalThis.fixtureThumbnailReads ?? 0) + 1;
+          } else if (args.request.media_type === 'FILM') {
+            await new Promise((resolve) => (globalThis.fixtureFinishThumbnail = resolve));
+          }
           return args.request.reference.external_id === 'Q475693'
             ? {
                 jpeg: covers[0].bytes,
@@ -558,6 +565,8 @@ export function initializeFixture({
           };
         case 'provider_credential_configured':
           return args.request.provider === 'my_anime_list';
+        case 'test_provider_credential':
+          return null;
         case 'list_provider_capabilities':
           return ['BOOK', 'SERIES', 'FILM', 'ANIME', 'MANGA', 'COMICS'].map((media_type) => {
             const provider =

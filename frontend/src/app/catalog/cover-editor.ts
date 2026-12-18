@@ -99,7 +99,7 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
             [type]="type()"
             [mediaId]="media()?.id ?? null"
             [shared]="original()"
-            [preview]="visibleSelection()?.url ?? null"
+            [preview]="visibleSelection()?.url ?? (removed() ? null : cachedPreview())"
             [eager]="true"
           />
           <span>{{ chooseLabel() }}</span>
@@ -143,6 +143,9 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
           >
             {{ i18n.t('cover.providerSuggestion') }}
           </button>
+          @if (cachedPreview() && !visibleSelection() && !removed()) {
+            <p>{{ i18n.t('cover.previewNotSelected') }}</p>
+          }
           @if (providerCoverUnavailable()) {
             <p role="status">{{ i18n.t('cover.providerUnavailable') }}</p>
           }
@@ -343,6 +346,7 @@ export class CoverEditor {
   readonly externalCover = input<RebindExternalPreviewRequest | null>(null);
   readonly retainSharedSelection = input(false);
   protected readonly providerCoverUnavailable = signal(false);
+  protected readonly cachedPreview = signal<string | null>(null);
   readonly updated = output<Media>();
   private readonly client = inject(CoverClient);
   private readonly catalog = inject(CatalogClient);
@@ -395,6 +399,16 @@ export class CoverEditor {
   private sequence = 0;
 
   constructor() {
+    effect((cleanup) => {
+      const request = this.externalCover();
+      const image =
+        request && !request.edition_id ? this.client.cachedThumbnail(request) : undefined;
+      const url = image
+        ? URL.createObjectURL(new Blob([Uint8Array.from(image.jpeg)], { type: 'image/jpeg' }))
+        : null;
+      this.cachedPreview.set(url);
+      if (url) cleanup(() => URL.revokeObjectURL(url));
+    });
     this.lifetime.onDestroy(() => {
       this.sequence++;
       this.releaseSelection();

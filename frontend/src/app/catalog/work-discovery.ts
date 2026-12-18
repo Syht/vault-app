@@ -31,6 +31,7 @@ import type {
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
+import { CoverClient } from './cover-client';
 import { coverCredit, providerLabels } from './external-display';
 import { discoveryFeedback } from './external-feedback';
 import { MAX_TITLE_CHARACTERS, mediaLabel, primaryMetadata } from './media-display';
@@ -53,6 +54,7 @@ export class WorkDiscovery implements OnDestroy {
   readonly manual = output<{ title: string; type: MediaType }>();
   readonly review = output<ExternalReview>();
   private readonly native = inject(NativeClient);
+  private readonly covers = inject(CoverClient);
   private readonly catalog = inject(CatalogClient);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
@@ -209,6 +211,7 @@ export class WorkDiscovery implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.covers.cancelThumbnails();
     this.searchRequest++;
     this.previewRequest++;
     this.addRequest++;
@@ -267,6 +270,7 @@ export class WorkDiscovery implements OnDestroy {
   }
 
   protected async search(page?: number): Promise<void> {
+    if (page === undefined) this.covers.cancelThumbnails();
     const query = this.title().trim();
     const media_type = this.type();
     const provider = this.providerId();
@@ -324,6 +328,7 @@ export class WorkDiscovery implements OnDestroy {
   }
 
   protected select(candidate: ExternalSearchCandidate): void {
+    this.covers.cancelThumbnails();
     if (!this.supportsEditions() && this.selected() === candidate) {
       void this.preview();
       return;
@@ -441,6 +446,7 @@ export class WorkDiscovery implements OnDestroy {
   }
 
   private clearExternal(): void {
+    this.covers.cancelThumbnails();
     this.searchRequest++;
     this.external.set(null);
     this.searchFeedback.set(null);

@@ -24,17 +24,56 @@ export class CoverClient {
   private running = 0;
   private readonly waiting: (() => void)[] = [];
   private thumbnails = Promise.resolve();
+  private thumbnailGeneration = Date.now() * 1024;
+  private readonly recentThumbnails = new Map<
+    string,
+    { image: ExternalThumbnail; expires: number }
+  >();
+
+  private thumbnailKey({ media_type, reference }: ExternalThumbnailRequest): string {
+    return JSON.stringify([
+      media_type,
+      reference.provider,
+      reference.namespace,
+      reference.external_id,
+    ]);
+  }
+
+  cachedThumbnail(request: ExternalThumbnailRequest): ExternalThumbnail | undefined {
+    const entry = this.recentThumbnails.get(this.thumbnailKey(request));
+    return entry && entry.expires > Date.now() ? entry.image : undefined;
+  }
+
+  cancelThumbnails(): void {
+    this.thumbnailGeneration++;
+    void invoke('cancel_external_thumbnails', { generation: this.thumbnailGeneration }).catch(
+      () => undefined,
+    );
+  }
 
   externalThumbnail(
     request: ExternalThumbnailRequest,
     isCurrent: () => boolean,
   ): Promise<ExternalThumbnail | null> {
+    const generation = this.thumbnailGeneration;
+    const current = () => generation === this.thumbnailGeneration && isCurrent();
     const result = this.thumbnails
       .then(() =>
-        isCurrent()
-          ? invoke<ExternalThumbnail | null>('read_external_thumbnail', { request })
+        current()
+          ? (this.cachedThumbnail(request) ??
+            invoke<ExternalThumbnail | null>('read_external_thumbnail', { request, generation }))
           : null,
       )
+      .then((image) => {
+        if (!image || !current()) return null;
+        const key = this.thumbnailKey(request);
+        if (!this.recentThumbnails.has(key) && this.recentThumbnails.size >= 24) {
+          const oldest = this.recentThumbnails.keys().next().value;
+          if (oldest !== undefined) this.recentThumbnails.delete(oldest);
+        }
+        this.recentThumbnails.set(key, { image, expires: Date.now() + 300_000 });
+        return image;
+      })
       .catch(() => null);
     this.thumbnails = result.then(() => undefined);
     return result;
