@@ -22,6 +22,16 @@ The production configuration uses platform-local application data. Windows uses 
 
 SQLite uses parameterized SQL, strict tables, explicit foreign keys and checked columns. Rust generates UUID v4 identifiers, stored as 16-byte BLOBs and represented as canonical strings in IPC. Dates are validated calendar dates and timestamps are UTC.
 
+### L7.7 approved portability design
+
+Local manual, daily and safety backups use the same unencrypted versioned `.vault` format as portable exports. The logical payload preserves all functional data, including stored covers and provider provenance. Installation preferences and credentials remain in place. The SQLite worker captures a consistent snapshot. Restore validates in private staging, checks the destination again under a mutation gate, publishes and verifies a safety backup, then replaces functional rows in a single SQLite transaction. The gate extends through commit and context invalidation. An empty destination has neither profiles nor shared catalog works. The current schema requires every other user-owned row to reference at least one of these roots.
+
+The v1 envelope starts with the eight bytes `56 41 55 4c 54 0d 0a 1a`, followed by big-endian unsigned 32-bit values for version, JSON byte length and JPEG block count. The UTF-8 JSON payload precedes the JPEG blocks, each prefixed by its own big-endian unsigned 32-bit byte length. The final 32 bytes hold SHA-256 of every preceding byte. The reader rejects trailing bytes. Initial limits are 32 MiB of JSON, 100,000 blocks, 500 KiB per block and 4 GiB of aggregate JPEG bytes. The byte reader stages one JPEG block at a time. These limits are implementation bounds pending representative Android qualification.
+
+Daily backups run while Vault is in use, at most once successfully per local calendar day when portable data changed. Daily retention applies exclusively to daily files. The last verified safety backup survives daily pruning independently of manual backups.
+
+The installation backup inventory is initialized after locking the local data directory and before opening SQLite. If the active database is unreadable, the startup error surface allows inspection and export of verified local backups, including private Android backups, and explicit recovery from a selected backup. Recovery validates and populates a fresh database beside the damaged database, closes and verifies it, then durably publishes the selection of the new active database. Until publication succeeds the old selection remains active. Vault preserves the damaged database and its associated journal files in place. An invalid selection record or a missing selected database must fail closed instead of silently creating an empty database. Recovery preserves installation settings, credentials and the backup inventory.
+
 | Data | Rule |
 | --- | --- |
 | Profiles | Active profile is persisted. An operation captures the active profile and context generation and validates both atomically before a private mutation. An A → B → A switch still invalidates the first context. Discard stale UI responses. Local profiles are organizational contexts. |
