@@ -10,7 +10,7 @@ export type ProfileState = { profiles: Array<Profile>, active: ProfileContext | 
 
 export type PortableConfirmation = "empty_installation" | "matching_profiles" | "overlapping_profiles" | "disjoint_profiles" | "recovery";
 
-export type PortablePreview = { token: string, exported_at: string, profiles: Array<string>, works: number, library_entries: number, covers: number, confirmation: PortableConfirmation, };
+export type PortablePreview = { token: string, source_name: string | null, exported_at: string, profiles: Array<string>, works: number, library_entries: number, covers: number, confirmation: PortableConfirmation, };
 
 export type LocalBackupKind = "manual" | "daily" | "safety";
 

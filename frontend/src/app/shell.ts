@@ -28,7 +28,7 @@ import { AppearanceSettings } from './appearance-settings';
 import { DiscoverySettings } from './discovery-settings';
 import { PortableImport } from './portable-import';
 
-const settingsCategories = ['general', 'appearance', 'discovery', 'portability', 'about'] as const;
+const settingsCategories = ['general', 'discovery', 'portability', 'about'] as const;
 type SettingsCategory = (typeof settingsCategories)[number];
 
 @Component({

@@ -1,0 +1,267 @@
+@if (mode() === 'settings') {
+  <section class="backup-section">
+    <h3>{{ i18n.t('portability.automatic') }}</h3>
+    @if (dailyFailure()) {
+      <p class="notice" role="status">{{ i18n.t('portability.dailyFailed') }}</p>
+    }
+    @if (preferences(); as current) {
+      <label class="preference">
+        {{ i18n.t('portability.dailyEnabled') }}
+        <input
+          #daily
+          type="checkbox"
+          [checked]="current.enabled"
+          [disabled]="busy()"
+          (change)="savePreferences({ enabled: daily.checked, retention: current.retention })"
+        />
+      </label>
+      <label class="preference">
+        {{ i18n.t('portability.retention') }}
+        <select
+          #retention
+          [disabled]="busy()"
+          (change)="savePreferences({ enabled: current.enabled, retention: +retention.value })"
+        >
+          @for (limit of limits; track limit) {
+            <option [value]="limit" [selected]="limit === current.retention">{{ limit }}</option>
+          }
+        </select>
+      </label>
+    }
+    @if (latestDaily(); as backup) {
+      <small>{{ i18n.t('portability.lastDaily', { date: localDate(backup.modified_ms) }) }}</small>
+    }
+  </section>
+}
+@if (mode() !== 'welcome') {
+  <section class="backup-section">
+    <div class="section-heading">
+      <div>
+        <h3>{{ i18n.t('portability.local') }}</h3>
+        @if (backups().length) {
+          <small>{{
+            i18n.t('portability.total', { count: backups().length, size: size(totalBytes()) })
+          }}</small>
+        }
+      </div>
+      @if (mode() === 'settings') {
+        <button type="button" class="primary" [disabled]="busy()" (click)="createBackup()">
+          {{ i18n.t('portability.create') }}
+        </button>
+      }
+    </div>
+    @if (backups().length) {
+      <ul class="backup-list">
+        @for (backup of backups(); track backup.id) {
+          <li [class.selected]="preview() && selectedBackup()?.id === backup.id">
+            <svg
+              class="backup-kind"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              aria-hidden="true"
+            >
+              @switch (backup.kind) {
+                @case ('manual') {
+                  <path
+                    d="M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zm0 0c0 4 16 4 16 0M4 12c0 4 16 4 16 0"
+                  />
+                }
+                @case ('safety') {
+                  <path d="m12 2 8 4v6c0 5-5 8-8 10-3-2-8-5-8-10V6zm-4 10 3 3 5-6" />
+                }
+                @case ('daily') {
+                  <path d="M4 6h16v15H4zM8 3v6m8-6v6M4 11h16" />
+                }
+              }
+            </svg>
+            <div class="backup-details">
+              <strong>{{ kindTitle(backup.kind) }}</strong>
+              <small>{{ localDate(backup.modified_ms) }} · {{ size(backup.bytes) }}</small>
+            </div>
+            <div class="backup-actions">
+              <button
+                type="button"
+                class="icon-button"
+                [attr.aria-label]="i18n.t('portability.inspect')"
+                [attr.title]="i18n.t('portability.inspect')"
+                [attr.aria-pressed]="!!preview() && selectedBackup()?.id === backup.id"
+                [disabled]="busy() || recovered()"
+                (click)="inspect(backup)"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                  <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="icon-button"
+                [attr.aria-label]="i18n.t('portability.exportBackup')"
+                [attr.title]="i18n.t('portability.exportBackup')"
+                [disabled]="busy()"
+                (click)="exportFile(backup)"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                  <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+                </svg>
+              </button>
+              @if (mode() === 'settings') {
+                <button
+                  type="button"
+                  class="icon-button delete-action"
+                  [attr.aria-label]="i18n.t('portability.remove')"
+                  [attr.title]="i18n.t('portability.remove')"
+                  [disabled]="busy()"
+                  (click)="pendingDeletion.set(backup)"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7" />
+                  </svg>
+                </button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    } @else if (!busy()) {
+      <p class="backup-empty">{{ i18n.t('portability.noBackups') }}</p>
+    }
+    @if (pendingDeletion(); as backup) {
+      <div class="notice">
+        <p>
+          {{
+            i18n.t(
+              backup.kind === 'safety'
+                ? 'portability.removeSafetyQuestion'
+                : 'portability.removeQuestion'
+            )
+          }}
+        </p>
+        <div class="dialog-actions">
+          <button
+            type="button"
+            class="secondary"
+            [disabled]="busy()"
+            (click)="pendingDeletion.set(null)"
+          >
+            {{ i18n.t('profile.cancel') }}
+          </button>
+          <button type="button" class="destructive" [disabled]="busy()" (click)="remove(backup)">
+            {{ i18n.t('portability.remove') }}
+          </button>
+        </div>
+      </div>
+    }
+    @if (selectedBackup()) {
+      <ng-container *ngTemplateOutlet="restorePreview" />
+    }
+  </section>
+  <section class="backup-section">
+    <h3>{{ i18n.t('portability.transfer') }}</h3>
+    @if (mode() === 'settings') {
+      <small>{{ i18n.t('portability.transferHelp') }}</small>
+    }
+    <div class="transfer-actions">
+      @if (mode() === 'settings') {
+        <button type="button" class="secondary" [disabled]="busy()" (click)="exportFile()">
+          {{ i18n.t('portability.export') }}
+        </button>
+      }
+      <button type="button" class="secondary" [disabled]="busy() || recovered()" (click)="select()">
+        {{ i18n.t('portability.import') }}
+      </button>
+    </div>
+    <small>{{ i18n.t('portability.exportHelp') }}</small>
+  </section>
+}
+@if (error(); as message) {
+  <p class="notice" role="alert">{{ i18n.t(message) }}</p>
+}
+@if (recovered()) {
+  <p class="notice" role="status">{{ i18n.t('portability.recovered') }}</p>
+}
+@if (exported()) {
+  <p role="status">{{ i18n.t('portability.exported') }}</p>
+}
+@if (!selectedBackup()) {
+  <ng-container *ngTemplateOutlet="restorePreview" />
+}
+<ng-template #restorePreview>
+  @if (preview(); as data) {
+    <section class="preview" [attr.aria-busy]="busy()">
+      <h3 #previewHeading tabindex="-1">
+        {{
+          i18n.t(
+            selectedBackup() || mode() === 'recovery'
+              ? 'portability.restore'
+              : 'portability.previewImport'
+          )
+        }}
+      </h3>
+      @if (selectedBackup(); as backup) {
+        <p class="source">
+          <strong>{{ kindTitle(backup.kind) }}</strong> · {{ localDate(backup.modified_ms) }} ·
+          {{ size(backup.bytes) }}
+        </p>
+      } @else {
+        <p class="source">
+          <strong>{{ data.source_name || i18n.t('portability.externalSource') }}</strong>
+        </p>
+      }
+      <small>{{ i18n.t('portability.date', { date: localDate(data.exported_at) }) }}</small>
+      <dl class="preview-counts">
+        <div>
+          <dt>{{ i18n.t('portability.works') }}</dt>
+          <dd>{{ data.works.toLocaleString(i18n.language()) }}</dd>
+        </div>
+        <div>
+          <dt>{{ i18n.t('portability.entries') }}</dt>
+          <dd>{{ data.library_entries.toLocaleString(i18n.language()) }}</dd>
+        </div>
+        <div>
+          <dt>{{ i18n.t('portability.covers') }}</dt>
+          <dd>{{ data.covers.toLocaleString(i18n.language()) }}</dd>
+        </div>
+      </dl>
+      @if (data.profiles.length) {
+        <ul class="preview-profiles">
+          @for (name of data.profiles; track $index) {
+            <li>{{ name }}</li>
+          }
+        </ul>
+      }
+      <p class="notice">{{ confirmationMessage(data.confirmation) }}</p>
+      @if (typed()) {
+        <label class="confirmation">
+          {{ i18n.t('portability.typeConfirmation') }}
+          <input
+            #phrase
+            [value]="typedValue()"
+            [disabled]="busy()"
+            (input)="typedValue.set(phrase.value)"
+          />
+        </label>
+      }
+      <div class="dialog-actions">
+        <button type="button" class="secondary" [disabled]="busy()" (click)="resetPreview()">
+          {{ i18n.t('profile.cancel') }}
+        </button>
+        <button
+          type="button"
+          class="primary"
+          [disabled]="busy() || (typed() && typedValue() !== 'VAULT')"
+          (click)="apply(data)"
+        >
+          {{
+            i18n.t(
+              selectedBackup() || mode() === 'recovery'
+                ? 'portability.restore'
+                : 'portability.confirmImport'
+            )
+          }}
+        </button>
+      </div>
+    </section>
+  }
+</ng-template>

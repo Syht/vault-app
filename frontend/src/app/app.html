@@ -3,6 +3,20 @@
     <div class="header-inner">
       <div class="brand"><img src="vault-logo.svg" alt="" /> <span>Vault</span></div>
       <div class="header-preferences">
+        @if (state()?.profiles?.length === 0) {
+          <button
+            type="button"
+            class="icon-button"
+            [attr.aria-label]="i18n.t('portability.import')"
+            [attr.title]="i18n.t('portability.import')"
+            [disabled]="loading() || importBlocking()"
+            (click)="portableImport()?.select()"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <path d="M8 3h7l5 5v13H8v-4m0-7V3m7 0v5h5M2 14h12m-4-4 4 4-4 4" />
+            </svg>
+          </button>
+        }
         <app-language-selector />
         <button
           type="button"
@@ -55,7 +69,7 @@
         <ng-container
           *ngTemplateOutlet="profileForm; context: { $implicit: i18n.t('profile.createMine') }"
         />
-        <app-portable-import />
+        <app-portable-import (blockingChange)="importBlocking.set($event)" />
       </section>
     } @else {
       <section aria-labelledby="profiles-title">
@@ -160,7 +174,7 @@
         (input)="name = nameInput.value"
         autocomplete="off"
         [placeholder]="i18n.t('profile.name')"
-        [disabled]="loading()"
+        [disabled]="loading() || importBlocking()"
       />
     </label>
     <div class="dialog-actions">
@@ -169,7 +183,9 @@
           {{ i18n.t('profile.cancel') }}
         </button>
       }
-      <button class="primary" type="submit" [disabled]="loading()">{{ label }}</button>
+      <button class="primary" type="submit" [disabled]="loading() || importBlocking()">
+        {{ label }}
+      </button>
     </div>
   </form>
 </ng-template>

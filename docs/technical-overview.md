@@ -36,6 +36,8 @@ The installation backup inventory is initialized after locking the local data di
 
 The first-launch profile screen offers portable import before profile creation. The startup recovery screen also accepts an external `.vault` file. Local and external selections use the same archive preparation and validation. Recovery from an unreadable database requires explicit confirmation before switching the installation to the new database.
 
+The import preview identifies the selected backup by type, date and size or uses the external document's display name. Android reads that name through the system document provider and falls back to a generic label when the provider supplies none. The webview receives the display name only.
+
 | Data | Rule |
 | --- | --- |
 | Profiles | Active profile is persisted. An operation captures the active profile and context generation and validates both atomically before a private mutation. An A → B → A switch still invalidates the first context. Discard stale UI responses. Local profiles are organizational contexts. |

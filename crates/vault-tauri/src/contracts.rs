@@ -611,6 +611,7 @@ pub enum PortableConfirmation {
 #[derive(Serialize, TS)]
 pub struct PortablePreview {
     pub token: String,
+    pub source_name: Option<String>,
     pub exported_at: String,
     pub profiles: Vec<String>,
     pub works: u32,

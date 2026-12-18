@@ -324,12 +324,13 @@ struct AndroidCoverReader(tauri::plugin::PluginHandle<tauri::Wry>);
 pub(super) fn stage_vault_document(
     app: &tauri::AppHandle,
     selection: FilePath,
-) -> Result<std::path::PathBuf, IpcError> {
+) -> Result<(std::path::PathBuf, Option<String>), IpcError> {
     use tauri::Manager;
 
     #[derive(serde::Deserialize)]
     struct StagedDocument {
         path: std::path::PathBuf,
+        name: Option<String>,
     }
 
     let FilePath::Url(uri) = selection else {
@@ -349,7 +350,7 @@ pub(super) fn stage_vault_document(
             }),
         )
         .map_err(|_| IpcError::Unavailable)?;
-    Ok(staged.path)
+    Ok((staged.path, staged.name))
 }
 
 #[cfg(target_os = "android")]

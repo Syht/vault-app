@@ -236,9 +236,14 @@ describe('application navigation', () => {
       expect(draft.value).toBe('Unsaved text');
       expect(router.url).toBe('/draft');
 
-      settings.querySelector<HTMLButtonElement>('[data-category="appearance"]')!.click();
+      settings.querySelector<HTMLButtonElement>('[data-category="general"]')!.click();
       await fixture.whenStable();
-      expect(settings.querySelector('h2')?.textContent?.trim()).toBe('Apparence');
+      expect(settings.querySelector('h2')?.textContent?.trim()).toBe('Général');
+      expect(
+        [...settings.querySelectorAll('.general-section > h3')].map((heading) =>
+          heading.textContent?.trim(),
+        ),
+      ).toEqual(['Langue de l’interface', 'Apparence']);
       expect(settings.querySelector('.appearance-preview figcaption')?.textContent?.trim()).toBe(
         'Aperçu',
       );
@@ -291,7 +296,7 @@ describe('application navigation', () => {
 
       view.querySelector<HTMLButtonElement>('.desktop-settings-trigger')!.click();
       await fixture.whenStable();
-      const category = view.querySelector<HTMLButtonElement>('[data-category="appearance"]')!;
+      const category = view.querySelector<HTMLButtonElement>('[data-category="general"]')!;
       category.click();
       await fixture.whenStable();
       expect(category.getAttribute('aria-current')).toBe('true');
@@ -353,7 +358,7 @@ describe('application navigation', () => {
     fixture.detectChanges();
     view.querySelector<HTMLButtonElement>('.desktop-settings-trigger')!.click();
     fixture.detectChanges();
-    view.querySelector<HTMLButtonElement>('[data-category="appearance"]')!.click();
+    view.querySelector<HTMLButtonElement>('[data-category="general"]')!.click();
     await fixture.whenStable();
     expect(view.querySelector('app-appearance-settings')).not.toBeNull();
     expect(document.activeElement).toBe(view.querySelector('.settings-content h2'));
@@ -361,7 +366,7 @@ describe('application navigation', () => {
     window.dispatchEvent(new PopStateEvent('popstate', { state: { vaultSettingsDepth: 1 } }));
     await fixture.whenStable();
     expect(view.querySelector('app-appearance-settings')).toBeNull();
-    expect(document.activeElement).toBe(view.querySelector('[data-category="appearance"]'));
+    expect(document.activeElement).toBe(view.querySelector('[data-category="general"]'));
     window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
     await fixture.whenStable();
     expect(view.querySelector('.settings-workspace')).toBeNull();

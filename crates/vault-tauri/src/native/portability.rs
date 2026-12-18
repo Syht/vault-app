@@ -175,12 +175,15 @@ fn read_archive(
     _app: &tauri::AppHandle,
     selection: FilePath,
     backups: &BackupDirectory,
-) -> Result<PreparedArchive, IpcError> {
+) -> Result<(PreparedArchive, Option<String>), IpcError> {
     let path = selection
         .into_path()
         .map_err(|_| IpcError::InvalidRequest)?;
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned());
     let file = File::open(path).map_err(|_| IpcError::Unavailable)?;
-    Ok(PreparedArchive::prepare(file, backups.path())?)
+    Ok((PreparedArchive::prepare(file, backups.path())?, name))
 }
 
 #[cfg(target_os = "android")]
@@ -188,13 +191,13 @@ fn read_archive(
     app: &tauri::AppHandle,
     selection: FilePath,
     backups: &BackupDirectory,
-) -> Result<PreparedArchive, IpcError> {
-    let path = super::covers::stage_vault_document(app, selection)?;
+) -> Result<(PreparedArchive, Option<String>), IpcError> {
+    let (path, name) = super::covers::stage_vault_document(app, selection)?;
     let result = File::open(&path)
         .map_err(|_| IpcError::Unavailable)
         .and_then(|file| PreparedArchive::prepare(file, backups.path()).map_err(Into::into));
     let _ = std::fs::remove_file(path);
-    result
+    result.map(|archive| (archive, name))
 }
 
 #[tauri::command]
@@ -208,18 +211,20 @@ pub(super) async fn prepare_portable_import(
     };
     let backups = state.backups()?;
     let app = window.app_handle().clone();
-    let archive = Arc::new(
+    let (archive, source_name) =
         tauri::async_runtime::spawn_blocking(move || read_archive(&app, selection, &backups))
             .await
-            .map_err(|_| IpcError::Internal)??,
-    );
-    Ok(Some(remember_preview(&window, &state, archive).await?))
+            .map_err(|_| IpcError::Internal)??;
+    Ok(Some(
+        remember_preview(&window, &state, Arc::new(archive), source_name).await?,
+    ))
 }
 
 async fn remember_preview(
     window: &WebviewWindow,
     state: &PortabilityState,
     archive: Arc<PreparedArchive>,
+    source_name: Option<String>,
 ) -> Result<PortablePreview, IpcError> {
     let preview = if let Some(profiles) = window.try_state::<Arc<Profiles>>() {
         Some(profiles.preview_restore(Arc::clone(&archive)).await?)
@@ -232,6 +237,7 @@ async fn remember_preview(
     let dataset = archive.dataset();
     let response = PortablePreview {
         token: token.to_string(),
+        source_name,
         exported_at: dataset.exported_at().into(),
         profiles: dataset.profile_names().map(str::to_owned).collect(),
         works: dataset
@@ -360,7 +366,7 @@ pub(super) async fn prepare_local_restore(
     })
     .await
     .map_err(|_| IpcError::Internal)??;
-    remember_preview(&window, &state, Arc::new(archive)).await
+    remember_preview(&window, &state, Arc::new(archive), None).await
 }
 
 #[tauri::command]

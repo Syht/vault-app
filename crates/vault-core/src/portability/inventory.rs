@@ -205,3 +205,46 @@ fn parse_file_name(name: &str) -> Option<(BackupKind, Uuid, Option<DailyStamp>)>
 fn is_uuid(value: &str) -> bool {
     Uuid::parse_str(value).is_ok_and(|id| id.to_string() == value && id.get_version_num() == 4)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs::FileTimes,
+        time::{Duration, UNIX_EPOCH},
+    };
+
+    #[test]
+    fn lists_all_backup_types_in_reverse_modification_order() {
+        let directory = BackupDirectory::open(
+            std::env::temp_dir().join(format!("vault-order-{}", Uuid::new_v4())),
+        )
+        .unwrap();
+        let expected = [BackupKind::Safety, BackupKind::Daily, BackupKind::Manual];
+        for (index, kind) in expected.iter().enumerate().rev() {
+            let file = File::create(directory.path().join(format!(
+                "{}-{}.vault",
+                kind.prefix(),
+                Uuid::new_v4()
+            )))
+            .unwrap();
+            file.set_times(
+                FileTimes::new().set_modified(
+                    UNIX_EPOCH + Duration::from_secs(1_800_000_000 - index as u64 * 60),
+                ),
+            )
+            .unwrap();
+        }
+        let actual: Vec<_> = directory
+            .list()
+            .unwrap()
+            .into_iter()
+            .map(|file| file.kind)
+            .collect();
+        for file in directory.list().unwrap() {
+            directory.delete(file.kind, file.id).unwrap();
+        }
+        fs::remove_dir(directory.path()).unwrap();
+        assert_eq!(actual, expected);
+    }
+}

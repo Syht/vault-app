@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -66,7 +67,14 @@ class CoverContentPlugin(private val activity: Activity) : Plugin(activity) {
             }
           }
         }
-        invoke.resolve(JSObject().apply { put("path", target.absolutePath) })
+        val name = runCatching {
+          activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }.getOrNull()
+        invoke.resolve(JSObject().apply {
+          put("path", target.absolutePath)
+          put("name", name)
+        })
       } catch (_: Exception) {
         file?.delete()
         invoke.reject("Could not read the selected Vault document.")

@@ -7,13 +7,26 @@ import { ThemePreference } from './theme-preference';
   selector: 'app-root',
   imports: [PortableImport],
   template: `
-    <main class="page">
+    <main class="page recovery-page">
       <section aria-labelledby="recovery-title">
         <h1 id="recovery-title">{{ i18n.t('portability.recoveryTitle') }}</h1>
         <p>{{ i18n.t('portability.recoveryHelp') }}</p>
         <app-portable-import mode="recovery" />
       </section>
     </main>
+  `,
+  styles: `
+    .recovery-page {
+      max-width: 46rem;
+      margin-inline: auto;
+      padding-block: 1.5rem;
+    }
+    h1 {
+      margin-block: 0 0.4rem;
+    }
+    p {
+      margin-block: 0 1.4rem;
+    }
   `,
 })
 export class Recovery {

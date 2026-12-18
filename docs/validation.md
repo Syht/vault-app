@@ -254,3 +254,13 @@ The final signed ARM64 APK also restored a private manual backup on the Android 
 Ubuntu WSL ran the targeted portability core suite. The browser suite captured the first-launch import, settings and recovery at desktop and mobile widths in both themes with simulated IPC. Browser captures do not establish native storage or picker behavior. The independent review found no concrete defects in the diff against `2c6717a` and requested native qualification before acceptance.
 
 The integrated Windows worktree passed 137 core and 23 Tauri tests, with two Tauri tests ignored, and 154 Angular tests. Strict Clippy, Rust formatting, IPC contract drift, ESLint, Prettier and the packaged Windows build passed. The Angular build retains its initial-bundle budget warning. The isolated Windows EXE and Android v2-signed ARM64 APK are in `.agent/artifacts/l77/`. GitHub Actions and owner acceptance remain pending.
+
+The ergonomics follow-up combines language and appearance under General. The portability capture suite covers the welcome action, import preview, recovery, General and backup settings at desktop and mobile widths in French and English and both themes. Its simulated IPC checks welcome confirmation blocking, backup action labels and the distinct inputs to current-data export and saved-backup export. The native inventory regression checks newest-first ordering across backup kinds.
+
+The standalone lock-owner subprocess fixture is ignored because its parent test starts and exercises it. The standalone credentials smoke test is ignored by default because it needs the OS credentials backend and writes a disposable entry there.
+
+On the refreshed Windows candidate, native backup creation, daily change detection, typed restore, safety publication and recovery reopening passed. The final frontend passed 154 tests, ESLint and Prettier. The targeted Rust portability suite passed 11 tests, and workspace Clippy passed with warnings denied.
+
+The refreshed Windows EXE and Android v2-signed ARM64 APK embed `main-5TJ6YLKS.js` and are available in `.agent/artifacts/l77-final/`. On the final Android APK, the offline recovery preview reported the selected external document's display name, the original damaged SQLite file kept its hash and the recovered installation reopened on the emulator. Physical Android acceptance and external desktop picker qualification remain outstanding.
+
+The final Android native export check created a saved backup, added a profile, then exported the saved copy and the current data through the system picker in airplane mode. The saved export excluded the new profile and the current export included it.
