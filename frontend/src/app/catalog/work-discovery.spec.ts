@@ -55,6 +55,10 @@ describe('discovery language changes', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const view = fixture.nativeElement as HTMLElement;
+    expect(view.querySelector('#discovery-provider')?.textContent).toContain('Open Library');
+    expect(view.querySelector('button[type=submit]')?.getAttribute('aria-describedby')).toBe(
+      'discovery-provider',
+    );
     const query = view.querySelector<HTMLInputElement>('#discovery-title')!;
     query.value = 'Le titre choisi';
     query.dispatchEvent(new Event('input'));
@@ -67,6 +71,9 @@ describe('discovery language changes', () => {
     i18n.setLanguage('fr');
     fixture.detectChanges();
     expect(view.textContent).toContain('Recherche dans Open Library…');
+    expect(view.querySelector('#external-results-heading')?.textContent).toContain(
+      'Résultats — Open Library',
+    );
     expect(query.value).toBe('Le titre choisi');
     expect(native.searchExternal).toHaveBeenCalledExactlyOnceWith({
       provider: 'open_library',

@@ -76,7 +76,9 @@
           <button
             class="primary"
             type="submit"
-            aria-describedby="discovery-provider"
+            [attr.aria-describedby]="
+              availableProviders().length === 1 ? 'discovery-provider' : null
+            "
             [disabled]="!title().trim() || titleTooLong() || searching()"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -85,9 +87,11 @@
             </svg>
             {{ i18n.t('discovery.searchOnline') }}
           </button>
-          <span class="muted" id="discovery-provider">
-            {{ i18n.t('discovery.via', { provider: name }) }}
-          </span>
+          @if (availableProviders().length === 1) {
+            <span class="muted" id="discovery-provider">
+              {{ i18n.t('discovery.via', { provider: name }) }}
+            </span>
+          }
         </div>
       }
       <button class="secondary manual" type="button" (click)="createManually()">

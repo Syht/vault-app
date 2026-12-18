@@ -1070,6 +1070,9 @@ describe('catalog', () => {
     expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
     const result = root.querySelector('.external-list button');
     expect(result).not.toBeNull();
+    const personal = root.querySelector<HTMLInputElement>('input[name="cover-scope"]')!;
+    personal.click();
+    fixture.detectChanges();
     button(root, 'Choose cover').click();
     fixture.detectChanges();
     button(root, 'Choose a file').click();

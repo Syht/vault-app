@@ -173,7 +173,7 @@ try {
               throw new Error(`Quick add for ${title} must update the result without navigating`);
             const announcement = page
               .getByRole('status')
-              .filter({ hasText: 'Existing work added' });
+              .filter({ hasText: 'Existing title added' });
             await announcement.waitFor({ state: 'attached' });
             if (
               (await announcement.evaluate((element) => element.offsetHeight)) > 1 ||
@@ -205,22 +205,25 @@ try {
           await page.goto(base + 'library?empty=1');
           await page.getByText('Your library is empty.', { exact: false }).waitFor();
           await capture('library-empty');
-          await page.getByRole('link', { name: 'Add your first work' }).click();
-          await page.waitForURL(base + 'library/new');
+          await page.getByRole('link', { name: 'Add your first title' }).click();
+          await page.waitForURL((url) => url.pathname === '/library/new');
           await page.goto(base + 'library');
           await page.locator('.catalog-card').first().waitFor();
           await capture('library-grid');
           await useList();
           await capture('library-list');
-          await page.getByRole('link', { name: 'Add a work' }).click();
-          await page.waitForURL(base + 'library/new');
+          await page.getByRole('link', { name: 'Add a title' }).click();
+          await page.waitForURL((url) => url.pathname === '/library/new');
           await page.goto(base + 'library/new');
           await page.getByRole('button', { name: 'Create manually' }).click();
           await page.getByRole('heading', { name: 'Create and add a title' }).waitFor();
           await capture('library-create');
-          await page.locator('.catalog-form').getByLabel('Title').fill('New library book');
+          await page
+            .locator('.catalog-form')
+            .getByRole('textbox', { name: 'Title', exact: true })
+            .fill('New library book');
           await page.getByRole('button', { name: 'Create', exact: true }).click();
-          await page.getByText('Work created and added to your library.').waitFor();
+          await page.getByText('Title created and added to your library.').waitFor();
           await page.getByRole('link', { name: /Back to my library/ }).click();
           await page.getByRole('link').filter({ hasText: 'New library book' }).waitFor();
           await switchSection('Catalog');
@@ -228,12 +231,15 @@ try {
 
           await page.goto(base + 'catalog/new');
           await page.getByRole('button', { name: 'Create manually' }).click();
-          await page.getByRole('heading', { name: 'New work' }).waitFor();
+          await page.getByRole('heading', { name: 'Create a title' }).waitFor();
           await capture('catalog-create');
-          await page.locator('.catalog-form').getByLabel('Title').fill('New catalog book');
-          await page.getByRole('button', { name: 'Save work' }).click();
+          await page
+            .locator('.catalog-form')
+            .getByRole('textbox', { name: 'Title', exact: true })
+            .fill('New catalog book');
+          await page.getByRole('button', { name: 'Create', exact: true }).click();
           await page.getByRole('heading', { name: 'New catalog book' }).waitFor();
-          await page.getByRole('button', { name: 'Add', exact: true }).waitFor();
+          await page.getByRole('button', { name: 'Add to library', exact: true }).waitFor();
 
           await page.goto(base + 'catalog');
           await listResults.locator('.catalog-card').first().waitFor();
@@ -270,19 +276,22 @@ try {
           await listResults.locator('.catalog-card').first().waitFor();
           await page.getByRole('link').filter({ hasText: 'City of Lanterns' }).waitFor();
           await page.getByRole('link').filter({ hasText: 'Archive of Tides' }).click();
-          await page.getByRole('button', { name: 'Remove from my library' }).waitFor();
+          await page.getByRole('button', { name: 'Remove from library' }).waitFor();
           await capture('library-detail');
-          await page.getByRole('link', { name: 'Edit work' }).click();
-          await page.getByRole('heading', { name: 'Edit work' }).waitFor();
+          await page.getByRole('link', { name: 'Edit details' }).click();
+          await page.getByRole('heading', { name: 'Edit details' }).waitFor();
           await page.getByRole('link', { name: 'Cancel' }).click();
           await page.getByRole('link', { name: /Back to my library/ }).waitFor();
-          await page.getByRole('link', { name: 'Edit work' }).click();
-          await page.getByRole('button', { name: 'Save work' }).click();
+          await page.getByRole('link', { name: 'Edit details' }).click();
+          await page.getByRole('button', { name: 'Save', exact: true }).click();
           await page.getByRole('link', { name: /Back to my library/ }).waitFor();
-          await page.getByRole('button', { name: 'Remove from my library' }).click();
+          await page.getByRole('button', { name: 'Remove from library' }).click();
           await capture('library-removal');
-          await page.getByRole('button', { name: 'Remove work', exact: true }).click();
-          await page.getByText('Work removed from your library.').waitFor();
+          await page
+            .locator('dialog[open]')
+            .getByRole('button', { name: 'Remove from library', exact: true })
+            .click();
+          await page.getByText('Title removed from your library.').waitFor();
           const blockedDelete = page.locator(
             'button[aria-disabled="true"][aria-describedby="delete-restriction"]:enabled',
           );
@@ -329,31 +338,39 @@ try {
       );
       if (!bordersValid) throw new Error('List rows must have complete borders and rounded links');
       await page.screenshot({ path: join(output, 'creation-list-wide.png') });
-      await page.locator('.catalog-card').first().click();
-      await page.locator('.catalog-detail').waitFor();
-      if (await page.getByRole('link', { name: 'New work' }).count())
-        throw new Error('Action shown during normal detail');
-      await page.getByRole('link', { name: 'Edit work' }).click();
-      await page.getByRole('button', { name: 'Save work' }).click();
-      await page.locator('.catalog-detail').waitFor();
-      if (await page.getByRole('link', { name: 'New work' }).count())
-        throw new Error('Action shown after edit');
+      await page.goto(base + 'catalog?genre=SCI-FI');
+      const origin = page.locator('.catalog-card').first();
+      await origin.waitFor();
+      const id = await origin.getAttribute('data-work-id');
+      await origin.press('Enter');
+      await page.locator('.catalog-detail h1:focus').waitFor();
+      const shortcuts = page.locator('.detail-shortcuts');
+      const create = shortcuts.getByRole('link', { name: 'Create a title' });
+      await create.waitFor();
+      const edit = page.getByRole('link', { name: 'Edit details' });
+      if ((await edit.count()) !== 1) throw new Error('Expected exactly one detail edit action');
       await page.getByRole('link', { name: /Back to catalog/ }).click();
-      await page.getByRole('link', { name: /New work/ }).click();
-      await page.getByLabel('Title').fill('Test creation');
+      await page.waitForURL(base + 'catalog?genre=SCI-FI');
+      await page.locator(`[data-work-id="${id}"]:focus`).waitFor();
+      await origin.press('Enter');
+      await edit.click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await create.waitFor();
+      await create.click();
+      await page.getByRole('searchbox', { name: 'Title' }).fill('Test creation');
       await page.getByRole('button', { name: 'Create manually' }).click();
-      await page.getByRole('button', { name: 'Save work' }).click();
+      await page.getByRole('button', { name: 'Create', exact: true }).click();
       await page.locator('.catalog-detail').waitFor();
-      await page.getByRole('link', { name: 'New work' }).waitFor({ timeout: 5000 });
+      await page.getByRole('link', { name: 'Create a title' }).waitFor({ timeout: 5000 });
       await page.screenshot({ path: join(output, 'creation-success-detail.png') });
-      await page.getByRole('link', { name: 'New work' }).click();
-      await page.getByRole('heading', { name: 'New work' }).waitFor();
-      if ((await page.getByLabel('Title').inputValue()) !== '')
+      await page.getByRole('link', { name: 'Create a title' }).click();
+      await page.getByRole('heading', { name: 'Create a title' }).waitFor();
+      if ((await page.getByRole('searchbox', { name: 'Title' }).inputValue()) !== '')
         throw new Error('Form is not blank');
       await page.goBack();
       await page.locator('.catalog-detail').waitFor();
-      if (await page.getByRole('link', { name: 'New work' }).count())
-        throw new Error('Action persisted in history');
+      await create.waitFor();
+      await edit.waitFor();
     } finally {
       await page.close();
     }
@@ -402,24 +419,25 @@ try {
               content: rect('.catalog-page'),
               form: rect('.catalog-form'),
               detail: rect('.catalog-detail'),
+              detailStart:
+                rect('.catalog-page').left +
+                Number.parseFloat(
+                  getComputedStyle(document.querySelector('.catalog-page')).paddingLeft,
+                ),
             };
           });
           if (layout.scroll > layout.viewport + 1)
             throw new Error(`Overflow at ${width}: ${JSON.stringify(layout)}`);
-          if (width > 720 && Math.abs(layout.sidebar.width - 220) > 1)
+          if (width > 720 && Math.abs(layout.sidebar.width - 260) > 1)
             throw new Error(`Sidebar at ${width}: ${JSON.stringify(layout)}`);
           if (width >= 1280 && Math.abs(layout.content.width - (width - layout.sidebar.width)) > 2)
             throw new Error(
               `Catalog does not fill main area at ${width}: ${JSON.stringify(layout)}`,
             );
-          if (
-            width >= 1280 &&
-            layout.form &&
-            Math.abs(
-              layout.form.left + layout.form.right - (layout.content.left + layout.content.right),
-            ) > 2
-          )
-            throw new Error(`Form is not centered at ${width}: ${JSON.stringify(layout)}`);
+          if (width >= 1280 && layout.form && Math.abs(layout.form.left - layout.detailStart) > 2)
+            throw new Error(
+              `Form is not aligned with the main content at ${width}: ${JSON.stringify(layout)}`,
+            );
           if (layout.detail && layout.detail.width > 1058)
             throw new Error(`Detail exceeds maximum width at ${width}: ${JSON.stringify(layout)}`);
           for (const name of ['content', 'form', 'detail']) {
@@ -433,10 +451,11 @@ try {
           await page.screenshot({ path: join(output, 'responsive-catalog-1920-light.png') });
         await page.getByLabel('List view').click();
         await check();
-        await page.locator('.catalog-card[href$="102"]').click();
+        await page.goto(base + 'catalog?media_type=FILM');
+        await page.locator('.catalog-card[data-work-id$="102"]').click();
         await page.locator('.catalog-detail').waitFor();
         await check();
-        await page.locator('.catalog-detail .dialog-actions a').click();
+        await page.locator('.detail-shortcuts a[aria-label="Edit details"]').click();
         await page.locator('#field-directors').waitFor();
         await check();
         if (width === 1920)
@@ -540,11 +559,12 @@ try {
               await page.getByLabel('List view').click();
               await page.locator('.catalog-results:not(.grid)').waitFor();
               await shot('list');
-              await page.locator('.catalog-card[href$="102"]').click();
+              await page.goto(base + 'catalog?media_type=FILM');
+              await page.locator('.catalog-card[data-work-id$="102"]').click();
               await page.locator('.catalog-detail').waitFor();
               await assertDisplay('.detail-hero', 'grid');
               await shot('detail', true);
-              await page.locator('.catalog-detail .dialog-actions a').click();
+              await page.locator('.detail-shortcuts a[aria-label="Edit details"]').click();
               await page.locator('#field-directors').waitFor();
               await assertDisplay('.catalog-form form', 'grid');
               await shot('form', true);

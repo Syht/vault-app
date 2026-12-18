@@ -46,6 +46,7 @@ describe('personal cover editor', () => {
   const cover = {
     acquire: vi.fn(),
     prepare: vi.fn(),
+    prepareExternal: vi.fn(),
     preview: vi.fn(),
     discard: vi.fn(),
   };
@@ -120,6 +121,54 @@ describe('personal cover editor', () => {
   afterEach(() => {
     if (savedLanguage === null) localStorage.removeItem('vault.language');
     else localStorage.setItem('vault.language', savedLanguage);
+  });
+
+  it('defaults to shared and restores an explicit personal choice after replacing a provider image', async () => {
+    fixture.componentRef.setInput('target', { kind: 'create_library' });
+    fixture.componentRef.setInput('media', null);
+    await settle();
+    const root = fixture.nativeElement as HTMLElement;
+    const [personal, shared] = root.querySelectorAll<HTMLInputElement>('input[type=radio]');
+    expect(shared.checked).toBe(true);
+    expect(personal.checked).toBe(false);
+    personal.click();
+    await settle();
+
+    const reference = { provider: 'open_library', namespace: 'work', external_id: 'OL1W' };
+    cover.prepareExternal.mockResolvedValue({
+      ...prepared,
+      provenance: {
+        reference,
+        credit: 'Open Library',
+        rights_policy: 'LicenseRef-Open-Library',
+      },
+    });
+    cover.preview.mockResolvedValue('blob:preview');
+    fixture.componentRef.setInput('externalCover', {
+      reference,
+      media_type: 'BOOK',
+      edition_id: null,
+      revision: '1',
+      preview_token: 'provider-preview',
+      destination: { kind: 'library', expected: active },
+    });
+    await settle();
+    expect(shared.checked).toBe(true);
+    expect(personal.disabled).toBe(true);
+    expect(fixture.componentInstance.libraryCover()?.scope).toBe('shared');
+    expect(root.querySelector('figure figcaption')?.textContent?.trim()).toBe('Open Library');
+
+    cover.prepare.mockResolvedValue({ ...prepared, token: 'manual-cover' });
+    button('Change cover').click();
+    fixture.detectChanges();
+    button('Choose a file').click();
+    await settle();
+    expect(personal.checked).toBe(true);
+    expect(personal.disabled).toBe(false);
+    expect(fixture.componentInstance.libraryCover()).toEqual({
+      token: 'manual-cover',
+      scope: 'personal',
+    });
   });
 
   it('closes the form cover options with Escape and returns focus to the trigger', async () => {

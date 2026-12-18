@@ -167,6 +167,8 @@ export const catalogEn = {
     'The selected cover was not applied to the existing title or library entry.',
   'catalog.removeFromMyLibrary': 'Remove from library',
   'catalog.sharedCatalog': 'Shared catalog',
+  'catalog.inALibrary': 'In a library',
+  'catalog.deleteFromCatalog': 'Delete from catalog',
   'catalog.thisWorkCannotBeDeletedWhileReferencedByALibrary':
     'This title cannot be deleted while it is in a library.',
   'catalog.editWork': 'Edit details',
@@ -456,6 +458,8 @@ export const catalogFr = {
     'La couverture sélectionnée n’a pas été appliquée à l’œuvre ou à l’entrée existante.',
   'catalog.removeFromMyLibrary': 'Retirer de la bibliothèque',
   'catalog.sharedCatalog': 'Catalogue partagé',
+  'catalog.inALibrary': 'Dans une bibliothèque',
+  'catalog.deleteFromCatalog': 'Supprimer du catalogue',
   'catalog.thisWorkCannotBeDeletedWhileReferencedByALibrary':
     'Cette œuvre ne peut pas être supprimée tant qu’elle figure dans une bibliothèque.',
   'catalog.editWork': 'Modifier la fiche',

@@ -233,9 +233,11 @@ export class Catalog implements OnInit, OnDestroy {
     });
   }
   private readonly client = inject(CatalogClient);
-  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector = inject(Injector);
   private readonly discovery = viewChild(WorkDiscovery);
+  private readonly detailHeading = viewChild<ElementRef<HTMLElement>>('detailHeading');
+  private readonly listHeading = viewChild<ElementRef<HTMLElement>>('listHeading');
   private readonly formHeading = viewChild<ElementRef<HTMLElement>>('formHeading');
   private readonly discardDialog = viewChild<ElementRef<HTMLDialogElement>>('discardDialog');
   private readonly reviewNotice = viewChild<ElementRef<HTMLElement>>('reviewNotice');
@@ -739,6 +741,23 @@ export class Catalog implements OnInit, OnDestroy {
           } else {
             this.results.set(result);
             this.scheduleResize();
+            if (
+              showFeedback &&
+              typeof navigationInfo === 'string' &&
+              navigationInfo.startsWith('detail:return:')
+            ) {
+              const id = navigationInfo.slice('detail:return:'.length);
+              afterNextRender(
+                () => {
+                  if (!current()) return;
+                  const origin = this.host.nativeElement.querySelector<HTMLElement>(
+                    `[data-work-id="${CSS.escape(id)}"]`,
+                  );
+                  (origin ?? this.listHeading()?.nativeElement)?.focus();
+                },
+                { injector: this.injector },
+              );
+            }
           }
         }
       } else {
@@ -749,6 +768,17 @@ export class Catalog implements OnInit, OnDestroy {
             this.fromMedia(result);
             this.draftBaseline = this.draftSnapshot(false);
           } else {
+            if (showFeedback) {
+              afterNextRender(
+                () => {
+                  const document = this.host.nativeElement.ownerDocument;
+                  if (current() && document.activeElement === document.body) {
+                    this.detailHeading()?.nativeElement.focus({ preventScroll: true });
+                  }
+                },
+                { injector: this.injector },
+              );
+            }
             void this.native.listExternalSources(result.id).then(
               (sources) => {
                 if (current()) this.sources.set(sources);

@@ -9,7 +9,9 @@
       }
     </p>
     <div class="catalog-heading">
-      <h1>{{ library ? i18n.t('catalog.myLibrary') : i18n.t('catalog.catalog') }}</h1>
+      <h1 #listHeading tabindex="-1">
+        {{ library ? i18n.t('catalog.myLibrary') : i18n.t('catalog.catalog') }}
+      </h1>
       <a
         class="primary catalog-button"
         [routerLink]="library ? '/library/new' : '/catalog/new'"
@@ -194,6 +196,7 @@
               [routerLink]="[listPath, item.id]"
               queryParamsHandling="preserve"
               class="catalog-card"
+              [attr.data-work-id]="item.id"
             >
               <app-media-portrait
                 [type]="item.input.details.media_type"
@@ -310,18 +313,53 @@
     }
   } @else if (view === 'detail') {
     <nav class="detail-navigation">
-      <a [routerLink]="listPath" queryParamsHandling="preserve" class="back-link">
+      <a
+        [routerLink]="listPath"
+        queryParamsHandling="preserve"
+        [info]="media() ? 'detail:return:' + media()!.id : undefined"
+        class="back-link"
+      >
         ← {{ library ? i18n.t('catalog.backToMyLibrary') : i18n.t('catalog.backToCatalog') }}
       </a>
-      @if (media()) {
-        <a
-          class="primary catalog-button"
-          [routerLink]="[listPath, 'new']"
-          queryParamsHandling="preserve"
-        >
-          <span aria-hidden="true" class="plus">+</span>
-          {{ i18n.t('catalog.addAWork') }}
-        </a>
+      @if (media(); as item) {
+        @let editLabel = i18n.t('catalog.editWork');
+        @let addLabel = i18n.t(library ? 'catalog.addAWork' : 'catalog.newWork');
+        <div class="detail-shortcuts">
+          <a
+            class="secondary"
+            [routerLink]="[listPath, item.id, 'edit']"
+            queryParamsHandling="preserve"
+            [attr.aria-label]="editLabel"
+            [attr.title]="editLabel + ' · ' + i18n.t('catalog.sharedCatalog')"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            >
+              <path d="m15 6 3 3m-12 9 1-4L16 5a2.1 2.1 0 0 1 3 3l-9 9-4 1Z" />
+            </svg>
+          </a>
+          <a
+            class="primary"
+            [routerLink]="[listPath, 'new']"
+            queryParamsHandling="preserve"
+            [attr.aria-label]="addLabel"
+            [attr.title]="addLabel"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </a>
+        </div>
       }
     </nav>
     @if (media(); as item) {
@@ -355,7 +393,7 @@
                 · {{ date.year }}
               }
             </p>
-            <h1>{{ info.title }}</h1>
+            <h1 #detailHeading tabindex="-1">{{ info.title }}</h1>
             @if (info.release_state; as state) {
               <p>
                 <span class="status-pill" [attr.data-status]="state">{{
@@ -476,52 +514,62 @@
             <div class="work-action-group">
               <h3>{{ i18n.t('catalog.personalLibrary') }}</h3>
               @if (item.in_my_library) {
+                @let removeLabel = i18n.t('catalog.removeFromMyLibrary');
                 <button
                   type="button"
-                  class="danger"
+                  class="icon-button danger"
+                  [attr.aria-label]="removeLabel"
+                  [attr.title]="removeLabel"
                   [disabled]="loading()"
                   (click)="removeEntry.showModal()"
                 >
-                  {{ i18n.t('catalog.removeFromMyLibrary') }}
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path d="M7 12h10" />
+                  </svg>
                 </button>
               } @else {
+                @let addLabel = i18n.t('catalog.addToMyLibrary');
                 <button
                   type="button"
-                  class="secondary"
+                  class="icon-button primary"
+                  [attr.aria-label]="addLabel"
+                  [attr.title]="addLabel"
                   [disabled]="loading()"
                   (click)="changeMembership()"
                 >
-                  {{ i18n.t('catalog.addAction') }}
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
                 </button>
               }
             </div>
             <div class="work-action-group">
-              <h3>{{ i18n.t('catalog.sharedCatalog') }}</h3>
-              <a
-                class="secondary"
-                [routerLink]="[listPath, item.id, 'edit']"
-                queryParamsHandling="preserve"
-              >
-                {{ i18n.t('catalog.editWork') }}
-              </a>
+              <div>
+                <h3>{{ i18n.t('catalog.sharedCatalog') }}</h3>
+                <p
+                  #deleteRestriction
+                  tabindex="-1"
+                  id="delete-restriction"
+                  [hidden]="!item.referenced_by_library"
+                >
+                  {{ i18n.t('catalog.inALibrary') }}
+                </p>
+              </div>
+              @let deleteLabel = i18n.t('catalog.deleteFromCatalog');
               <button
                 type="button"
-                class="danger"
+                class="icon-button danger"
+                [attr.aria-label]="deleteLabel"
+                [attr.title]="deleteLabel"
                 [disabled]="loading()"
                 [attr.aria-disabled]="item.referenced_by_library ? true : null"
                 [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
                 (click)="requestDelete(confirm, deleteRestriction)"
               >
-                {{ i18n.t('catalog.deleteAction') }}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                  <path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7" />
+                </svg>
               </button>
-              <p
-                #deleteRestriction
-                tabindex="-1"
-                id="delete-restriction"
-                [hidden]="!item.referenced_by_library"
-              >
-                {{ i18n.t('catalog.thisWorkCannotBeDeletedWhileReferencedByALibrary') }}
-              </p>
             </div>
           </div>
           @if (coverIgnored()) {
@@ -764,30 +812,15 @@
               }}
             </h2>
             <div class="general-cover-layout" [class.compact-cover-layout]="target">
-              <app-cover-editor
-                [target]="
-                  view === 'edit'
-                    ? { kind: 'edit_catalog', media_id: media()!.id }
-                    : previewLibrary
-                      ? { kind: 'create_library' }
-                      : { kind: 'create_catalog' }
-                "
-                [type]="type"
-                [media]="media()"
-                [personalOnly]="!!target"
-                [externalCover]="providerCoverRequest(review)"
-                [retainSharedSelection]="!!review"
-                [disabled]="loading() || confirmationSuspended() || (!!target && !personalCover)"
-              />
               @if (!target) {
-                <div class="catalog-form-grid">
+                <div class="catalog-form-grid essential-fields">
                   @if (view === 'edit' || review) {
-                    <div class="readonly-field" [attr.data-media-type]="type">
+                    <div class="readonly-field media-type" [attr.data-media-type]="type">
                       <span>{{ i18n.t('catalog.type') }}</span>
                       <p>{{ label(type) }}</p>
                     </div>
                   } @else {
-                    <label
+                    <label class="media-type"
                       >{{ i18n.t('catalog.type') }} <span aria-hidden="true">*</span>
                       <select
                         required
@@ -801,34 +834,7 @@
                       </select>
                     </label>
                   }
-                  <label
-                    >{{ stateField(type) }}
-                    <select
-                      [value]="releaseState ?? ''"
-                      [attr.aria-invalid]="invalidMetadata() === 'release_state' ? true : null"
-                      [disabled]="loading()"
-                      (change)="
-                        releaseState = $any($event.target).value || null;
-                        validateWarnings();
-                        clearMetadataError('release_state')
-                      "
-                    >
-                      <option value="" [selected]="!releaseState">
-                        {{ i18n.t('catalog.notSpecified') }}
-                      </option>
-                      @for (s of allowedStates; track s) {
-                        <option [value]="s" [selected]="releaseState === s">
-                          {{ stateLabel(s, type, publicationFormat) }}
-                        </option>
-                      }
-                    </select>
-                    @if (invalidMetadata() === 'release_state') {
-                      <span role="alert" class="numeric-error">{{
-                        i18n.t('catalog.checkTheWorkInformationAndTryAgain')
-                      }}</span>
-                    }
-                  </label>
-                  <label class="wide-field"
+                  <label class="primary-title"
                     >{{ i18n.t('catalog.title') }} <span aria-hidden="true">*</span>
                     <input
                       required
@@ -844,7 +850,7 @@
                       }}</span>
                     }
                   </label>
-                  <label class="wide-field"
+                  <label class="original-title"
                     >{{ i18n.t('catalog.originalTitle') }}
                     <input
                       [value]="originalTitle"
@@ -861,6 +867,92 @@
                       }}</span>
                     }
                   </label>
+                  @if (publicationFormats.length) {
+                    <div class="publication-format">
+                      <label>
+                        {{ i18n.t('catalog.format') }} <span aria-hidden="true">*</span>
+                        <select
+                          required
+                          [disabled]="loading()"
+                          [value]="publicationFormat ?? ''"
+                          (change)="publicationFormat = $any($event.target).value || null"
+                        >
+                          <option value="" [selected]="!publicationFormat">
+                            {{ i18n.t('catalog.notSpecified') }}
+                          </option>
+                          @for (format of publicationFormats; track format) {
+                            <option [value]="format" [selected]="publicationFormat === format">
+                              {{ formatLabel(format) }}
+                            </option>
+                          }
+                        </select>
+                      </label>
+                      @let saved = media()?.input?.details;
+                      @if (
+                        view === 'edit' &&
+                        saved &&
+                        'format' in saved &&
+                        publicationFormat &&
+                        saved.format !== publicationFormat
+                      ) {
+                        <p>
+                          {{
+                            i18n.t(
+                              publicationFormat === 'SERIES'
+                                ? 'catalog.progressRestored'
+                                : 'catalog.progressDormant'
+                            )
+                          }}
+                        </p>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+              <app-cover-editor
+                [target]="
+                  view === 'edit'
+                    ? { kind: 'edit_catalog', media_id: media()!.id }
+                    : previewLibrary
+                      ? { kind: 'create_library' }
+                      : { kind: 'create_catalog' }
+                "
+                [type]="type"
+                [media]="media()"
+                [personalOnly]="!!target"
+                [externalCover]="providerCoverRequest(review)"
+                [retainSharedSelection]="!!review"
+                [disabled]="loading() || confirmationSuspended() || (!!target && !personalCover)"
+              />
+              @if (!target) {
+                <label class="publication-state"
+                  >{{ stateField(type) }}
+                  <select
+                    [value]="releaseState ?? ''"
+                    [attr.aria-invalid]="invalidMetadata() === 'release_state' ? true : null"
+                    [disabled]="loading()"
+                    (change)="
+                      releaseState = $any($event.target).value || null;
+                      validateWarnings();
+                      clearMetadataError('release_state')
+                    "
+                  >
+                    <option value="" [selected]="!releaseState">
+                      {{ i18n.t('catalog.notSpecified') }}
+                    </option>
+                    @for (s of allowedStates; track s) {
+                      <option [value]="s" [selected]="releaseState === s">
+                        {{ stateLabel(s, type, publicationFormat) }}
+                      </option>
+                    }
+                  </select>
+                  @if (invalidMetadata() === 'release_state') {
+                    <span role="alert" class="numeric-error">{{
+                      i18n.t('catalog.checkTheWorkInformationAndTryAgain')
+                    }}</span>
+                  }
+                </label>
+                <div class="catalog-form-grid general-fields">
                   <label
                     >{{ dateLabel(type) }}
                     <input
@@ -933,46 +1025,6 @@
               }
             </div>
           </section>
-          @if (!target && publicationFormats.length) {
-            <section class="form-section">
-              <label>
-                {{ i18n.t('catalog.format') }} <span aria-hidden="true">*</span>
-                <select
-                  required
-                  [disabled]="loading()"
-                  [value]="publicationFormat ?? ''"
-                  (change)="publicationFormat = $any($event.target).value || null"
-                >
-                  <option value="" [selected]="!publicationFormat">
-                    {{ i18n.t('catalog.notSpecified') }}
-                  </option>
-                  @for (format of publicationFormats; track format) {
-                    <option [value]="format" [selected]="publicationFormat === format">
-                      {{ formatLabel(format) }}
-                    </option>
-                  }
-                </select>
-              </label>
-              @let saved = media()?.input?.details;
-              @if (
-                view === 'edit' &&
-                saved &&
-                'format' in saved &&
-                publicationFormat &&
-                saved.format !== publicationFormat
-              ) {
-                <p>
-                  {{
-                    i18n.t(
-                      publicationFormat === 'SERIES'
-                        ? 'catalog.progressRestored'
-                        : 'catalog.progressDormant'
-                    )
-                  }}
-                </p>
-              }
-            </section>
-          }
           @if (!target) {
             <section class="form-section" aria-labelledby="specific-heading">
               <h2 id="specific-heading">

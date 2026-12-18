@@ -510,6 +510,8 @@ export function initializeFixture({
   globalThis.__TAURI_INTERNALS__ = {
     async invoke(command, args) {
       switch (command) {
+        case 'check_daily_backup':
+          return null;
         case 'get_app_version':
           return { version: '0.1.0' };
         case 'read_cover': {

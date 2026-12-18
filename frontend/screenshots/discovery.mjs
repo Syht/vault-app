@@ -82,6 +82,7 @@ export async function captureDiscovery(browser, base, output) {
         await external.getByText('Filter results').click();
         await external.getByLabel('Publication year').waitFor();
         await page.getByLabel('External providers', { exact: true }).waitFor();
+        assert.equal(await page.locator('#discovery-provider').count(), 0);
         await capture('results');
 
         await external.getByRole('button', { name: /Dune Messiah/ }).click();
