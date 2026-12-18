@@ -43,6 +43,7 @@ struct CachedCover {
 pub(super) struct CoverState {
     cache: Mutex<CoverCache>,
     selecting: AtomicBool,
+    preparing_external: AtomicBool,
     reading: AtomicUsize,
 }
 
@@ -70,6 +71,14 @@ impl CoverCache {
 }
 
 struct Selection<'a>(&'a AtomicBool);
+
+impl<'a> Selection<'a> {
+    fn start(flag: &'a AtomicBool) -> Result<Self, IpcError> {
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
+            .map(|_| Self(flag))
+            .map_err(|_| IpcError::Busy)
+    }
+}
 
 impl Drop for Selection<'_> {
     fn drop(&mut self) {
@@ -122,10 +131,7 @@ impl CoverState {
     }
 
     fn start_selection(&self) -> Result<Selection<'_>, IpcError> {
-        self.selecting
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
-            .map(|_| Selection(&self.selecting))
-            .map_err(|_| IpcError::Busy)
+        Selection::start(&self.selecting)
     }
 
     fn start_read(&self) -> Result<CoverRead<'_>, IpcError> {
@@ -454,7 +460,7 @@ pub(super) async fn prepare_external_cover(
         preview_token: request.preview_token,
         destination: request.destination.into(),
     };
-    let _selection = state.start_selection()?;
+    let _selection = Selection::start(&state.preparing_external)?;
     let result = discovery
         .prepare_external_cover(&profiles, &binding, credential.as_deref())
         .await;
@@ -714,9 +720,15 @@ mod tests {
     fn native_image_work_is_bounded() {
         let state = CoverState::default();
         let selection = state.start_selection().ok().unwrap();
+        let external = Selection::start(&state.preparing_external).ok().unwrap();
+        assert!(matches!(
+            Selection::start(&state.preparing_external),
+            Err(IpcError::Busy)
+        ));
         assert!(matches!(state.start_selection(), Err(IpcError::Busy)));
         drop(selection);
         assert!(state.start_selection().is_ok());
+        drop(external);
         let mut reads: Vec<_> = (0..MAX_COVER_READS)
             .map(|_| state.start_read().ok().unwrap())
             .collect();

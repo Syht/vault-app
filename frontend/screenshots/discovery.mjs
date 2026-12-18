@@ -220,6 +220,13 @@ export async function captureDiscovery(browser, base, output) {
             await page.locator('app-cover-editor img[src^="blob:"]').waitFor();
             assert.equal(await page.evaluate(() => globalThis.fixtureThumbnailReads), 1);
             await page.evaluate(() => globalThis.fixtureFinishThumbnail());
+            const editor = page.locator('app-cover-editor');
+            await editor.getByText('Illustrative cover · CC0-1.0').waitFor();
+            const coverMenu = editor.getByRole('button', { name: 'Change cover' });
+            await coverMenu.click();
+            await editor.getByRole('button', { name: 'Choose a file' }).waitFor();
+            await capture('provider-cover-menu');
+            await coverMenu.press('Escape');
           }
           assert.equal(await page.locator('.edition-panel').count(), 0);
           const statusLabel =
@@ -258,6 +265,11 @@ export async function captureDiscovery(browser, base, output) {
           }
           await capture(`wikidata-${type.toLowerCase()}-review`, true);
           if (type === 'Film') {
+            const provenance = page.locator('.form-section.sources-disclosure');
+            await provenance.locator('summary').click();
+            await provenance
+              .getByText('https://commons.wikimedia.org/wiki/File:Fixture.jpg')
+              .waitFor();
             await page.getByRole('button', { name: 'Remove Park Chan-wook' }).click();
             const director = page.getByLabel('Director', { exact: true });
             await director.fill('Park Chan-Wook');
@@ -268,6 +280,10 @@ export async function captureDiscovery(browser, base, output) {
           await wikidataSources.locator('summary').click();
           await wikidataSources.getByText(/Metadata provided by Wikidata · CC0 1.0/).waitFor();
           if (type === 'Film') {
+            assert.deepEqual(await page.evaluate(() => globalThis.fixtureConfirmedCover), {
+              token: 'provider-cover-fixture',
+              scope: 'shared',
+            });
             assert.equal(await wikidataSources.getByText('Edited in Vault').count(), 0);
             await wikidataSources.getByRole('button', { name: 'View license' }).click();
             await page.waitForFunction(() => globalThis.fixtureExternalLinks.length === 1);
@@ -292,11 +308,36 @@ export async function captureDiscovery(browser, base, output) {
         await configured
           .getByLabel('API credential for MyAnimeList')
           .waitFor({ state: 'detached' });
+        const tmdb = page.getByRole('group', { name: 'TMDB', exact: true });
+        await tmdb.getByRole('button', { name: 'Test connection' }).click();
+        await tmdb.getByText('Connection succeeded.').waitFor();
         await configured.getByRole('button', { name: 'Test connection' }).click();
-        await configured.getByText('Connection succeeded.').waitFor();
-        await page.getByRole('heading', { name: 'API credentials' }).evaluate((heading) =>
-          heading.scrollIntoView({ block: 'start' }),
+        await configured
+          .getByText('Connection failed. Check the credential and network.')
+          .waitFor();
+        await configured.getByText('Configured', { exact: true }).waitFor();
+        await tmdb.getByText('Connection succeeded.').waitFor();
+        const remove = tmdb.getByRole('button', { name: 'Remove credential' });
+        assert.equal(await remove.getAttribute('title'), 'Remove credential');
+        assert.equal((await remove.textContent()).trim(), '');
+        const test = tmdb.getByRole('button', { name: 'Test connection' });
+        assert.equal(
+          await test.evaluate((button) => getComputedStyle(button).borderTopWidth),
+          '1px',
         );
+        const testBox = await test.boundingBox();
+        const statusBox = await tmdb.locator('.connection-slot').boundingBox();
+        assert.ok(statusBox.x >= testBox.x + testBox.width);
+        const metron = page.getByRole('group', { name: 'Metron', exact: true });
+        const inputBox = await metron.getByLabel('API credential for Metron').boundingBox();
+        const saveBox = await metron
+          .getByRole('button', { name: 'Save', exact: true })
+          .boundingBox();
+        assert.ok(saveBox.x >= inputBox.x + inputBox.width);
+        assert.ok(Math.abs(saveBox.y - inputBox.y) < 2);
+        await page
+          .getByRole('heading', { name: 'API credentials' })
+          .evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
         await capture('provider-credentials');
         await page.goto(base + 'dashboard');
         if (mode === 'mobile') await page.locator('.menu-toggle').click();

@@ -530,6 +530,20 @@ export function initializeFixture({
           };
         case 'read_prepared_cover':
           return Uint8Array.from(covers[0].bytes).buffer;
+        case 'prepare_external_cover':
+          return args.request.reference.external_id === 'Q475693'
+            ? {
+                token: 'provider-cover-fixture',
+                width: covers[0].ref.width,
+                height: covers[0].ref.height,
+                provenance: {
+                  reference: args.request.reference,
+                  source_url: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg',
+                  credit: 'Illustrative cover',
+                  rights_policy: 'CC0-1.0',
+                },
+              }
+            : null;
         case 'cancel_external_thumbnails':
           return null;
         case 'read_external_thumbnail':
@@ -564,8 +578,9 @@ export function initializeFixture({
             ),
           };
         case 'provider_credential_configured':
-          return args.request.provider === 'my_anime_list';
+          return ['tmdb', 'my_anime_list'].includes(args.request.provider);
         case 'test_provider_credential':
+          if (args.request.provider === 'my_anime_list') throw { code: 'external_network' };
           return null;
         case 'list_provider_capabilities':
           return ['BOOK', 'SERIES', 'FILM', 'ANIME', 'MANGA', 'COMICS'].map((media_type) => {
@@ -709,6 +724,7 @@ export function initializeFixture({
           return;
         case 'confirm_external': {
           if (!discovery) throw new Error('Discovery fixture is disabled');
+          globalThis.fixtureConfirmedCover = args.request.cover;
           const current = preview(args.request);
           const target = current.resolution.target;
           if ((target?.id ?? null) !== args.request.expected_media_id) {
@@ -745,7 +761,7 @@ export function initializeFixture({
             kind: 'saved',
             media: withLibrary(work),
             outcome: alreadyPresent ? 'already_present' : target ? 'reused' : 'created',
-            cover_applied: false,
+            cover_applied: Boolean(args.request.cover),
           });
         }
         case 'add_to_library': {

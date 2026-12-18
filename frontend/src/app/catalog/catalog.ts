@@ -382,7 +382,8 @@ export class Catalog implements OnInit, OnDestroy {
   }
 
   private draftSnapshot(includeCover = true): string {
-    const cover = includeCover ? this.coverEditor() : undefined;
+    const editor = this.coverEditor();
+    const cover = includeCover && !editor?.hasAutomaticSelection() ? editor : undefined;
     return JSON.stringify({
       title: this.title,
       originalTitle: this.originalTitle,

@@ -102,6 +102,7 @@ describe('catalog', () => {
   };
   const cover = {
     prepare: vi.fn(),
+    prepareExternal: vi.fn(),
     preview: vi.fn(),
     discard: vi.fn(),
     cancelThumbnails: vi.fn(),
@@ -232,6 +233,7 @@ describe('catalog', () => {
     client.list.mockResolvedValue({ items: [], total: 0 });
     native.searchExternal.mockResolvedValue({ candidates: [candidate], partial: false });
     native.previewExternal.mockResolvedValue(externalPreview);
+    cover.prepareExternal.mockResolvedValue(null);
     native.listExternalSources.mockResolvedValue([]);
     activeContext.set(null);
     route.snapshot.routeConfig.path = 'catalog';
@@ -986,6 +988,77 @@ describe('catalog', () => {
     expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
   });
 
+  it('saves the verified provider cover without opening the cover menu', async () => {
+    cover.prepareExternal.mockResolvedValue({ token: 'provider-cover', width: 200, height: 300 });
+    cover.preview.mockResolvedValue('blob:provider-cover');
+    native.confirmExternal.mockResolvedValue({ kind: 'saved', ...addedWork, cover_applied: true });
+    const { fixture, root } = await openExternalReview();
+    expect(cover.prepareExternal).toHaveBeenCalledOnce();
+    expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
+    expect(root.querySelector('app-cover-editor img')?.getAttribute('src')).toBe(
+      'blob:provider-cover',
+    );
+    enter(root.querySelector<HTMLSelectElement>('.catalog-form select')!, 'COMPLETE');
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cover: { token: 'provider-cover', scope: 'shared' },
+      }),
+    );
+  });
+
+  it('can save once while the optional cover is still downloading', async () => {
+    let finishCover!: (result: null) => void;
+    cover.prepareExternal.mockReturnValue(new Promise((resolve) => (finishCover = resolve)));
+    native.confirmExternal.mockResolvedValue({ kind: 'saved', ...addedWork });
+    const { fixture, root } = await openExternalReview();
+    expect(cover.prepareExternal).toHaveBeenCalledOnce();
+    enter(root.querySelector<HTMLSelectElement>('.catalog-form select')!, 'COMPLETE');
+    button(root, 'Create').click();
+    button(root, 'Create').click();
+    expect(native.confirmExternal).toHaveBeenCalledOnce();
+    expect(native.confirmExternal.mock.calls[0][0]).not.toHaveProperty('cover');
+    finishCover(null);
+    await fixture.whenStable();
+  });
+
+  it('does not save a prepared provider cover after explicitly removing it', async () => {
+    cover.prepareExternal.mockResolvedValue({ token: 'provider-cover', width: 200, height: 300 });
+    cover.preview.mockResolvedValue('blob:provider-cover');
+    native.confirmExternal.mockResolvedValue({ kind: 'saved', ...addedWork });
+    const { fixture, root } = await openExternalReview();
+    button(root, 'Change cover').click();
+    fixture.detectChanges();
+    button(root, 'Remove cover').click();
+    fixture.detectChanges();
+    expect(cover.discard).toHaveBeenCalledWith('provider-cover');
+    enter(root.querySelector<HTMLSelectElement>('.catalog-form select')!, 'COMPLETE');
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    expect(native.confirmExternal).toHaveBeenCalledOnce();
+    expect(native.confirmExternal.mock.calls[0][0]).not.toHaveProperty('cover');
+  });
+
+  it('lets a local file replace an automatic cover request that is still in flight', async () => {
+    let finishCover!: (result: { token: string; width: number; height: number }) => void;
+    cover.prepareExternal.mockReturnValue(new Promise((resolve) => (finishCover = resolve)));
+    cover.prepare.mockResolvedValue({ token: 'local-cover', width: 200, height: 300 });
+    cover.preview.mockResolvedValue('blob:local-cover');
+    const { fixture, root } = await openExternalReview();
+    button(root, 'Choose cover').click();
+    fixture.detectChanges();
+    button(root, 'Choose a file').click();
+    expect(cover.prepare).toHaveBeenCalledOnce();
+    finishCover({ token: 'late-provider-cover', width: 200, height: 300 });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(cover.discard).toHaveBeenCalledWith('late-provider-cover');
+    expect(root.querySelector('app-cover-editor img')?.getAttribute('src')).toBe(
+      'blob:local-cover',
+    );
+  });
+
   it('keeps the provider review, discovery results and staged cover when navigation is declined', async () => {
     const events = new Subject<NavigationStart>();
     vi.spyOn(TestBed.inject(Router), 'events', 'get').mockReturnValue(events);
@@ -998,6 +1071,8 @@ describe('catalog', () => {
     const result = root.querySelector('.external-list button');
     expect(result).not.toBeNull();
     button(root, 'Choose cover').click();
+    fixture.detectChanges();
+    button(root, 'Choose a file').click();
     expect(fixture.componentInstance.canLeaveDraft()).toBe(false);
     expect(root.querySelector('dialog[open]')).toBeNull();
     finishPreview('blob:staged-cover');
@@ -1532,6 +1607,8 @@ describe('catalog', () => {
     expect(matching.querySelector<HTMLInputElement>('input[required]')?.value).toBe('Book');
     enter(matching.querySelector<HTMLInputElement>('input[maxlength="10"]')!, '2000-01-01');
     button(root, 'Choose cover').click();
+    fixture.detectChanges();
+    button(root, 'Choose a file').click();
     await fixture.whenStable();
     fixture.detectChanges();
     button(root, 'Confirm').click();
@@ -1611,6 +1688,8 @@ describe('catalog', () => {
     enter(form.querySelector<HTMLSelectElement>('select')!, 'COMPLETE');
     [...form.querySelectorAll<HTMLInputElement>('[name="cover-scope"]')][1].click();
     button(root, 'Choose cover').click();
+    fixture.detectChanges();
+    button(root, 'Choose a file').click();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -1669,6 +1748,8 @@ describe('catalog', () => {
     enter(form.querySelector<HTMLSelectElement>('select')!, 'COMPLETE');
     [...form.querySelectorAll<HTMLInputElement>('[name="cover-scope"]')][1].click();
     button(root, 'Choose cover').click();
+    fixture.detectChanges();
+    button(root, 'Choose a file').click();
     await fixture.whenStable();
     fixture.detectChanges();
     button(root, 'Create').click();

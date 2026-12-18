@@ -56,6 +56,8 @@ The discovery captures exercise both an eligible poster thumbnail with visible c
 
 ### L7.6 complementary acceptance
 
+The owner accepted the final thumbnail cancellation and image reuse behavior. The remaining layout follow-up checks compact provider credential rows and the cover action menu in both themes and on desktop and mobile. Verify that an automatically prepared cover is included when saving the form, that a pending optional cover does not delay saving or opening the file chooser, and that an explicit removal leaves the work without that cover.
+
 The owner passed 7 of 7 checks on Windows and physical Android, including MyAnimeList Anime covers. The final targeted follow-up addresses credential layout and connection status, About alignment, selection during thumbnail loading, and reuse of the downloaded image in the preview and cover preparation.
 
 The simulated IPC scenario holds a thumbnail response until after a different result is selected. It checks that the preview opens while the request is pending and displays the selected work's already downloaded image. The credential scenario verifies that a configured credential can show a successful connection test independently of its configuration status.

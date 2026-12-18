@@ -452,13 +452,7 @@
             </ul>
           </section>
         }
-        @if (item.shared_cover?.provenance; as origin) {
-          <p class="detail-section">
-            {{ coverCredit(origin.credit, origin.rights_policy) }}
-            <span class="source-url">{{ origin.source_url }}</span>
-          </p>
-        }
-        @if (sources().length || sourcesError()) {
+        @if (sources().length || sourcesError() || item.shared_cover?.provenance) {
           <section class="detail-section" [attr.aria-label]="i18n.t('catalog.sources')">
             <details class="sources-disclosure">
               <summary>{{ i18n.t('catalog.sources') }}</summary>
@@ -466,6 +460,12 @@
                 <p role="alert">{{ i18n.t('catalog.couldNotLoadTheSavedSourcesForThisWork') }}</p>
               } @else {
                 <app-work-sources [sources]="sources()" />
+              }
+              @if (item.shared_cover?.provenance; as origin) {
+                <p>
+                  {{ coverCredit(origin.credit, origin.rights_policy) }}
+                  <span class="source-url">{{ origin.source_url }}</span>
+                </p>
               }
             </details>
           </section>
@@ -1176,6 +1176,12 @@
                 [sources]="review.preview.sources"
                 [offered]="review.preview.offered"
               />
+              @if (coverEditor()?.provenance(); as origin) {
+                <p>
+                  {{ coverCredit(origin.credit, origin.rights_policy) }}
+                  <span class="source-url">{{ origin.source_url }}</span>
+                </p>
+              }
             </details>
           }
           @if (
