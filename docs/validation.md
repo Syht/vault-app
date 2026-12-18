@@ -284,3 +284,13 @@ The v2-signed ARM64 acceptance APK passed first-launch external import in airpla
 The additional Windows test uncovered a resize transition that could replace normal bounds with maximized bounds. The corrected Windows binary passed maximize, close, reopen and unmaximize with the original bounds, and started and closed successfully with an invalid preference and with a directory blocking preference replacement. The independent follow-up review approved the correction. The Windows-only change leaves the Linux and Android runtime evidence applicable.
 
 Qualification totals are 138 core, 26 Tauri and 154 Angular tests passed. The Tauri count was confirmed on the corrected sources. The two ignored Tauri cases are the lock-owner child fixture exercised by its parent and the opt-in OS credential store smoke test. The tests cover storage lock exclusion and worker shutdown with accepted writes. Workspace Clippy and the generated IPC contract check passed.
+
+### L7.8 owner acceptance
+
+The owner accepted the candidate recorded in `0247333` after passing all nine manual checks, with no anomalies or usability feedback.
+
+- Windows single instance (2/2): second launch, and restoration and foreground activation.
+- Windows geometry and lifecycle (4/4): remembered window geometry, remembered maximization, recovery after disconnecting the second display, and complete process exit.
+- Physical Android (3/3): offline import, return to the foreground, and data persistence.
+
+Full qualification on a native Linux desktop remains a follow-up before the first public distribution. It includes restoring and activating a minimized window and verifying its position after restart. The WSLg evidence above remains limited to that environment. This follow-up does not block L7.8 integration.
