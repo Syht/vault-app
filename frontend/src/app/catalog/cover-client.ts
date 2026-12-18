@@ -4,8 +4,11 @@ import type {
   CoverRef,
   CoverScope,
   CoverTarget,
+  ExternalThumbnail,
+  ExternalThumbnailRequest,
   PreparedCover,
   ProfileContext,
+  RebindExternalPreviewRequest,
 } from '../native/generated/contracts';
 
 type ImageEntry = {
@@ -20,9 +23,29 @@ export class CoverClient {
   private readonly images = new Map<string, ImageEntry>();
   private running = 0;
   private readonly waiting: (() => void)[] = [];
+  private thumbnails = Promise.resolve();
+
+  externalThumbnail(
+    request: ExternalThumbnailRequest,
+    isCurrent: () => boolean,
+  ): Promise<ExternalThumbnail | null> {
+    const result = this.thumbnails
+      .then(() =>
+        isCurrent()
+          ? invoke<ExternalThumbnail | null>('read_external_thumbnail', { request })
+          : null,
+      )
+      .catch(() => null);
+    this.thumbnails = result.then(() => undefined);
+    return result;
+  }
 
   prepare(target: CoverTarget, expected: ProfileContext | null): Promise<PreparedCover | null> {
     return invoke('prepare_cover', { request: { target, expected } });
+  }
+
+  prepareExternal(request: RebindExternalPreviewRequest): Promise<PreparedCover | null> {
+    return invoke('prepare_external_cover', { request });
   }
 
   async preview(token: string): Promise<string> {

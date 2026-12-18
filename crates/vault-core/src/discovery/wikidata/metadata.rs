@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::catalog::{ComicsFormat, Demographic, MangaFormat, PartialDate, SourceMaterial};
 
 use super::classification::{Kind, MANGA_CLASSES};
-use super::{EntityMap, entity_id, item_id};
+use super::{EntityMap, MetadataLanguage, entity_id, item_id};
 use crate::discovery::{ExternalOfferedDetails, ExternalOfferedFields, text};
 
 const STUDIO: &str = "Q1107679";
@@ -13,18 +13,22 @@ const CHAPTER: &str = "Q1980247";
 const VOLUME: &str = "Q1238720";
 const RELATED_LIMIT: usize = 16;
 
-pub(super) fn title(entity: &Value) -> Option<&str> {
-    text(&entity["labels"]["fr"]["value"], 255)
+pub(super) fn title(entity: &Value, language: MetadataLanguage) -> Option<&str> {
+    preferred_title(entity, language)
         .or_else(|| {
             unique(unqualified(entity, "P1476"), |value| {
                 text(&value["text"], 255)
             })
         })
-        .or_else(|| label(entity))
+        .or_else(|| label(entity, language))
 }
 
-pub(super) fn label(entity: &Value) -> Option<&str> {
-    ["fr", "en", "ja", "mul"]
+pub(super) fn preferred_title(entity: &Value, language: MetadataLanguage) -> Option<&str> {
+    text(&entity["labels"][language.code()]["value"], 255)
+}
+
+pub(super) fn label(entity: &Value, language: MetadataLanguage) -> Option<&str> {
+    [language.code(), language.fallback().code(), "ja", "mul"]
         .into_iter()
         .find_map(|language| text(&entity["labels"][language]["value"], 255))
 }
@@ -297,6 +301,7 @@ fn explicit_studios(entity: &Value) -> Vec<&Value> {
 fn ordered_names(
     values: Vec<&Value>,
     related: &EntityMap,
+    language: MetadataLanguage,
     retain: impl Fn(&Value) -> bool,
 ) -> Option<Vec<String>> {
     if values.len() > 100 {
@@ -307,7 +312,7 @@ fn ordered_names(
     for value in values {
         let entity = related.get(entity_id(value)?)?;
         if retain(entity) {
-            let name = label(entity)?;
+            let name = label(entity, language)?;
             if keys.insert(crate::catalog::identity::contributor_key(name)) {
                 names.push(name.to_owned());
             }
@@ -316,14 +321,14 @@ fn ordered_names(
     Some(names)
 }
 
-fn studios(entity: &Value, related: &EntityMap) -> Vec<String> {
+fn studios(entity: &Value, related: &EntityMap, language: MetadataLanguage) -> Vec<String> {
     let explicit = explicit_studios(entity);
     if explicit.is_empty() {
-        ordered_names(unqualified(entity, "P272"), related, |company| {
+        ordered_names(unqualified(entity, "P272"), related, language, |company| {
             item_ids(unqualified(company, "P31")).contains(STUDIO)
         })
     } else {
-        ordered_names(explicit, related, |_| true)
+        ordered_names(explicit, related, language, |_| true)
     }
     .unwrap_or_default()
 }
@@ -403,15 +408,17 @@ pub(super) fn offered(
     kind: Kind,
     title: &str,
     related: &EntityMap,
+    language: MetadataLanguage,
 ) -> ExternalOfferedFields {
     let named = |property| {
         unique_id(entity, property)
             .and_then(|id| related.get(id))
-            .and_then(label)
+            .and_then(|entity| label(entity, language))
             .map(str::to_owned)
     };
     let names = |property| {
-        ordered_names(unqualified(entity, property), related, |_| true).unwrap_or_default()
+        ordered_names(unqualified(entity, property), related, language, |_| true)
+            .unwrap_or_default()
     };
     let details = match kind {
         Kind::Film => ExternalOfferedDetails::Film {
@@ -420,11 +427,11 @@ pub(super) fn offered(
             saga: unique_id(entity, "P179")
                 .and_then(|id| related.get(id))
                 .filter(|series| item_ids(unqualified(series, "P31")).contains("Q24856"))
-                .and_then(label)
+                .and_then(|entity| label(entity, language))
                 .map(str::to_owned),
         },
         Kind::Anime => ExternalOfferedDetails::Anime {
-            studios: studios(entity, related),
+            studios: studios(entity, related, language),
             episodes_count: unique(unqualified(entity, "P1113"), |value| {
                 (value["unit"] == "1")
                     .then(|| quantity(value, 1, 1))

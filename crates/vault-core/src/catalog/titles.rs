@@ -4,7 +4,7 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 mod unicode_age;
 use unicode_age::is_after_unicode_15;
 
-pub(super) fn normalize_title(value: &str) -> String {
+pub(crate) fn normalize_title(value: &str) -> String {
     let mut collapsed = String::new();
     let mut space = false;
     for character in title_identity_nfc(value).chars() {

@@ -12,9 +12,11 @@ export const coverEn = {
   'cover.personalHint': 'Only visible to the active profile.',
   'cover.sharedHint': 'Available to every profile.',
   'cover.undo': 'Undo cover change',
+  'cover.providerSuggestion': 'Find a provider cover',
+  'cover.providerUnavailable': 'No eligible cover is available.',
   'cover.busy': 'Preparing or saving cover…',
-  'cover.error.size': 'Choose a JPEG or PNG of at most 10 MiB and 20 million pixels.',
-  'cover.error.format': 'This file could not be prepared as a JPEG or PNG cover.',
+  'cover.error.size': 'Choose a JPEG, PNG or WebP of at most 10 MiB and 20 million pixels.',
+  'cover.error.format': 'This file could not be prepared as a JPEG, PNG or WebP cover.',
   'cover.error.change': 'Could not change the cover. The saved cover was preserved.',
 } as const;
 
@@ -30,10 +32,12 @@ export const coverFr = {
   'cover.personalHint': 'Visible uniquement par le profil actif.',
   'cover.sharedHint': 'Disponible pour tous les profils.',
   'cover.undo': 'Annuler la modification de la couverture',
+  'cover.providerSuggestion': 'Chercher une couverture chez le fournisseur',
+  'cover.providerUnavailable': 'Aucune couverture admissible disponible.',
   'cover.busy': 'Préparation ou enregistrement de la couverture…',
   'cover.error.size':
-    'Choisissez un fichier JPEG ou PNG de 10 Mio et 20 millions de pixels au maximum.',
-  'cover.error.format': 'Impossible de préparer ce fichier comme couverture JPEG ou PNG.',
+    'Choisissez un fichier JPEG, PNG ou WebP de 10 Mio et 20 millions de pixels au maximum.',
+  'cover.error.format': 'Impossible de préparer ce fichier comme couverture JPEG, PNG ou WebP.',
   'cover.error.change':
     'Impossible de modifier la couverture. La couverture enregistrée a été conservée.',
 } as const satisfies TranslationOf<typeof coverEn>;

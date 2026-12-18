@@ -12,14 +12,15 @@ use super::search_cache::SearchCache;
 use super::{
     ExternalAttribution, ExternalEditionHint, ExternalError, ExternalFieldCode, ExternalNamespace,
     ExternalOfferedDetails, ExternalOfferedFields, ExternalProvider, ExternalReference,
-    ExternalSearchCandidate, ExternalSource, ProviderResponse, Transport, VerifiedPreview, busy,
-    constrained_text, network_failure, text,
+    ExternalSearchCandidate, ExternalSource, MetadataLanguage, ProviderResponse, Transport,
+    VerifiedPreview, busy, constrained_text, network_failure, text,
 };
 
 const BASE_URL: &str = "https://openlibrary.org";
 const POLICY: &str = "LicenseRef-OpenLibrary-Factual-Metadata";
 const CREDIT: &str = "Open Library";
 const WORK_FIELDS: &str = "key,title,author_name,first_publish_year";
+const COMICS_WORK_FIELDS: &str = "key,title,author_name,first_publish_year,subject";
 const SEARCH_LIMIT: usize = 12;
 
 pub(super) struct OpenLibrary {
@@ -57,28 +58,53 @@ impl OpenLibrary {
 
     pub(super) async fn search(
         &self,
+        media_type: MediaType,
         query: &str,
-    ) -> Result<Vec<ExternalSearchCandidate>, ExternalError> {
+        page: u16,
+        language: MetadataLanguage,
+    ) -> Result<(Vec<ExternalSearchCandidate>, bool), ExternalError> {
         let query = constrained_text(query, 255).ok_or(ExternalError::InvalidInput("query"))?;
+        let cache_key = format!("{}:{page}:{query}", language.code());
         let started = Instant::now();
         let client = self
             .client
             .as_ref()
             .ok_or(ExternalError::ProviderUnconfigured)?;
-        if let Some(candidates) = self.cache.get(MediaType::Book, query, started) {
-            return Ok(candidates);
+        if let Some(result) = self.cache.get(media_type, &cache_key, started) {
+            return Ok(result);
         }
         let _operation = self.operation.try_lock().map_err(|_| busy(started))?;
-        if let Some(candidates) = self.cache.get(MediaType::Book, query, Instant::now()) {
-            return Ok(candidates);
+        if let Some(result) = self.cache.get(media_type, &cache_key, Instant::now()) {
+            return Ok(result);
         }
 
+        let comics_fields;
+        let (lookup, fields) = if media_type == MediaType::Comics {
+            let quoted = query.replace('\\', "\\\\").replace('"', "\\\"");
+            comics_fields = format!("{OPEN_LIBRARY_SEARCH_FIELDS},subject");
+            (
+                (
+                    "q",
+                    format!(
+                        r#"title:"{quoted}" AND (subject:"comics" OR subject:"graphic novels" OR subject:"bandes dessinées")"#
+                    ),
+                ),
+                comics_fields.as_str(),
+            )
+        } else {
+            (("title", query.to_owned()), OPEN_LIBRARY_SEARCH_FIELDS)
+        };
         let response = self
-            .get_search(
+            .get(
                 client,
-                ("title", query),
-                SEARCH_LIMIT,
-                OPEN_LIBRARY_SEARCH_FIELDS,
+                OPEN_LIBRARY_SEARCH_URL,
+                &[
+                    (lookup.0, &lookup.1),
+                    ("fields", fields),
+                    ("lang", language.code()),
+                    ("limit", &SEARCH_LIMIT.to_string()),
+                    ("page", &page.to_string()),
+                ],
                 started,
                 false,
             )
@@ -86,7 +112,11 @@ impl OpenLibrary {
         let documents =
             documents(&response.data, SEARCH_LIMIT).ok_or_else(|| response.invalid())?;
         let mut candidates = Vec::new();
-        for candidate in documents.iter().filter_map(search_candidate) {
+        for candidate in documents
+            .iter()
+            .filter(|document| media_type != MediaType::Comics || is_comics(document))
+            .filter_map(search_candidate)
+        {
             if !candidates
                 .iter()
                 .any(|existing: &ExternalSearchCandidate| existing.reference == candidate.reference)
@@ -94,16 +124,22 @@ impl OpenLibrary {
                 candidates.push(candidate);
             }
         }
-        if !documents.is_empty() && candidates.is_empty() {
+        if media_type != MediaType::Comics && !documents.is_empty() && candidates.is_empty() {
             return Err(response.invalid());
         }
+        let more = response.data["numFound"]
+            .as_u64()
+            .or_else(|| response.data["num_found"].as_u64())
+            .is_some_and(|total| total > u64::from(page) * SEARCH_LIMIT as u64);
+        let result = (candidates, more);
         self.cache
-            .insert(MediaType::Book, query, candidates.clone(), Instant::now());
-        Ok(candidates)
+            .insert(media_type, &cache_key, result.clone(), Instant::now());
+        Ok(result)
     }
 
     pub(super) async fn preview(
         &self,
+        media_type: MediaType,
         reference: &ExternalReference,
         edition_id: Option<&str>,
     ) -> Result<VerifiedPreview, ExternalError> {
@@ -120,42 +156,63 @@ impl OpenLibrary {
             .ok_or(ExternalError::ProviderUnconfigured)?;
         let _operation = self.operation.try_lock().map_err(|_| busy(started))?;
         let query = format!("key:\"/works/{work_id}\"");
+        let fields = if media_type == MediaType::Comics {
+            COMICS_WORK_FIELDS
+        } else {
+            WORK_FIELDS
+        };
         let response = self
-            .get_search(client, ("q", &query), 1, WORK_FIELDS, started, true)
+            .get(
+                client,
+                OPEN_LIBRARY_SEARCH_URL,
+                &[("q", &query), ("fields", fields), ("limit", "1")],
+                started,
+                true,
+            )
             .await?;
         let documents = documents(&response.data, 1).ok_or_else(|| response.invalid())?;
         let work = documents.first().ok_or(ExternalError::NotFound)?;
-        let mut verified = work_preview(work, work_id).ok_or_else(|| response.invalid())?;
+        let mut verified = if media_type == MediaType::Comics {
+            if !is_comics(work) || work["key"].as_str().and_then(self::work_id) != Some(work_id) {
+                return Err(ExternalError::UnsupportedType);
+            }
+            let year = year(work);
+            VerifiedPreview::single_source(
+                media_type,
+                reference,
+                ExternalOfferedFields {
+                    title: text(&work["title"], 255)
+                        .ok_or_else(|| response.invalid())?
+                        .to_owned(),
+                    original_title: None,
+                    release_date: year
+                        .and_then(|year| PartialDate::from_iso(&format!("{year:04}"))),
+                    end_date: None,
+                    release_state: None,
+                    genres: Vec::new(),
+                    details: ExternalOfferedDetails::Comics {
+                        format: None,
+                        writers: Vec::new(),
+                        volume_count: None,
+                        illustrators: Vec::new(),
+                        colorists: Vec::new(),
+                        publisher: None,
+                    },
+                },
+                year,
+                POLICY,
+                CREDIT,
+            )
+            .ok_or_else(|| response.invalid())?
+        } else {
+            work_preview(work, work_id).ok_or_else(|| response.invalid())?
+        };
         if let Some(edition_id) = edition_id {
             let url = format!("{}/books/{edition_id}.json", BASE_URL);
             let response = self.get(client, &url, &[], started, true).await?;
             add_edition(&mut verified, response, edition_id)?;
         }
         Ok(verified)
-    }
-
-    async fn get_search(
-        &self,
-        client: &ClientIdentity,
-        query: (&str, &str),
-        limit: usize,
-        fields: &str,
-        started: Instant,
-        lookup: bool,
-    ) -> Result<ProviderResponse, ExternalError> {
-        self.get(
-            client,
-            OPEN_LIBRARY_SEARCH_URL,
-            &[
-                query,
-                ("fields", fields),
-                ("lang", "fr"),
-                ("limit", &limit.to_string()),
-            ],
-            started,
-            lookup,
-        )
-        .await
     }
 
     async fn get(
@@ -183,8 +240,33 @@ fn documents(value: &Value, limit: usize) -> Option<&[Value]> {
         .map(Vec::as_slice)
 }
 
+fn is_comics(document: &Value) -> bool {
+    let mut supported = false;
+    for subject in document["subject"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        let subject = subject.to_lowercase();
+        if matches!(subject.as_str(), "manga" | "manhwa" | "manhua") {
+            return false;
+        }
+        supported |= matches!(
+            subject.as_str(),
+            "comics"
+                | "comic books"
+                | "comic books, strips, etc."
+                | "graphic novels"
+                | "bandes dessinées"
+        );
+    }
+    supported
+}
+
 fn search_candidate(document: &Value) -> Option<ExternalSearchCandidate> {
     Some(ExternalSearchCandidate {
+        title_language_fallback: None,
         reference: reference(work_id(document["key"].as_str()?)?, ExternalNamespace::Work),
         title: text(&document["title"], 255)?.to_owned(),
         authors: authors(document),
@@ -255,6 +337,13 @@ fn add_edition(
         return Err(ExternalError::InvalidEdition);
     }
     preview.edition_id = Some(expected.to_owned());
+    if preview.media_type == MediaType::Comics {
+        let reference = reference(expected, ExternalNamespace::Edition);
+        preview
+            .sources
+            .push(source(reference, []).ok_or_else(|| response.invalid())?);
+        return Ok(());
+    }
     let ExternalOfferedDetails::Book {
         edition: offered_edition,
         page_count,
@@ -314,7 +403,7 @@ pub(super) fn public_url(reference: &ExternalReference) -> Option<String> {
     let (path, id) = match reference.namespace {
         ExternalNamespace::Work => ("works", work_id(&reference.external_id)),
         ExternalNamespace::Edition => ("books", edition_id(&reference.external_id)),
-        ExternalNamespace::Show | ExternalNamespace::Item => return None,
+        _ => return None,
     };
     let id = id.filter(|id| *id == reference.external_id)?;
     Some(format!("{BASE_URL}/{path}/{id}"))

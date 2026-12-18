@@ -22,6 +22,21 @@ describe('discovery language changes', () => {
     let reject!: (error: unknown) => void;
     const request = new Promise<ExternalSearchResult>((_resolve, fail) => (reject = fail));
     const native = {
+      discoveryPreferencesRevision: signal(0),
+      listProviderCapabilities: () =>
+        Promise.resolve([
+          {
+            media_type: 'BOOK',
+            default_provider: 'open_library',
+            available_providers: ['open_library'],
+          },
+          { media_type: 'SERIES', default_provider: 'tvmaze', available_providers: ['tvmaze'] },
+          ...['FILM', 'ANIME', 'MANGA', 'COMICS'].map((media_type) => ({
+            media_type,
+            default_provider: 'wikidata',
+            available_providers: ['wikidata'],
+          })),
+        ]),
       activeContext: signal(null),
       searchExternal: vi.fn().mockReturnValue(request),
     };
@@ -36,6 +51,8 @@ describe('discovery language changes', () => {
     const fixture = TestBed.createComponent(WorkDiscovery);
     fixture.componentRef.setInput('library', false);
     fixture.componentRef.setInput('types', ['BOOK']);
+    fixture.detectChanges();
+    await fixture.whenStable();
     fixture.detectChanges();
     const view = fixture.nativeElement as HTMLElement;
     const query = view.querySelector<HTMLInputElement>('#discovery-title')!;
@@ -52,6 +69,8 @@ describe('discovery language changes', () => {
     expect(view.textContent).toContain('Recherche dans Open Library…');
     expect(query.value).toBe('Le titre choisi');
     expect(native.searchExternal).toHaveBeenCalledExactlyOnceWith({
+      provider: 'open_library',
+      interface_language: 'en',
       media_type: 'BOOK',
       query: 'Le titre choisi',
     });
@@ -76,6 +95,21 @@ describe('discovery language changes', () => {
       suggested_edition: null,
     };
     const native = {
+      discoveryPreferencesRevision: signal(0),
+      listProviderCapabilities: () =>
+        Promise.resolve([
+          {
+            media_type: 'BOOK',
+            default_provider: 'open_library',
+            available_providers: ['open_library'],
+          },
+          { media_type: 'SERIES', default_provider: 'tvmaze', available_providers: ['tvmaze'] },
+          ...['FILM', 'ANIME', 'MANGA', 'COMICS'].map((media_type) => ({
+            media_type,
+            default_provider: 'wikidata',
+            available_providers: ['wikidata'],
+          })),
+        ]),
       activeContext: signal(null),
       searchExternal: vi.fn().mockResolvedValue({ candidates: [candidate], partial: false }),
     };
@@ -92,6 +126,8 @@ describe('discovery language changes', () => {
     const fixture = TestBed.createComponent(WorkDiscovery);
     fixture.componentRef.setInput('library', false);
     fixture.componentRef.setInput('types', ['BOOK']);
+    fixture.detectChanges();
+    await fixture.whenStable();
     fixture.detectChanges();
     const view = fixture.nativeElement as HTMLElement;
     const query = view.querySelector<HTMLInputElement>('#discovery-title')!;
@@ -118,5 +154,66 @@ describe('discovery language changes', () => {
     expect(edition.value).toBe('OL10M');
     expect(view.querySelector('.external-list button')?.textContent).toContain('Ada et Lou');
     expect(native.searchExternal).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards the continuation when the preferred provider changes', async () => {
+    const revision = signal(0);
+    const native = {
+      discoveryPreferencesRevision: revision,
+      listProviderCapabilities: () =>
+        Promise.resolve([
+          {
+            media_type: 'BOOK',
+            default_provider: revision() === 0 ? 'open_library' : 'bnf',
+            available_providers: ['open_library', 'bnf'],
+          },
+        ]),
+      activeContext: signal(null),
+      searchExternal: vi.fn().mockResolvedValue({
+        candidates: [],
+        next_page: 2,
+        partial: false,
+      }),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: NativeClient, useValue: native },
+        {
+          provide: CatalogClient,
+          useValue: { list: () => Promise.resolve({ items: [], total: 0 }) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(WorkDiscovery);
+    fixture.componentRef.setInput('library', false);
+    fixture.componentRef.setInput('types', ['BOOK']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const view = fixture.nativeElement as HTMLElement;
+    const query = view.querySelector<HTMLInputElement>('#discovery-title')!;
+    query.value = 'Dune';
+    query.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    view.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(view.textContent).toContain('Load more results');
+
+    revision.set(1);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(view.textContent).not.toContain('Load more results');
+    expect(query.value).toBe('Dune');
+
+    view.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await fixture.whenStable();
+    expect(native.searchExternal).toHaveBeenLastCalledWith({
+      interface_language: 'en',
+      media_type: 'BOOK',
+      provider: 'bnf',
+      query: 'Dune',
+    });
   });
 });

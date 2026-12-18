@@ -204,10 +204,22 @@ pub struct Tracking {
     pub rating_half_points: Option<u8>,
 }
 #[derive(Serialize, Deserialize, TS)]
+pub struct CoverProvenance {
+    pub reference: ExternalReference,
+    pub source_url: String,
+    pub credit: String,
+    pub rights_policy: String,
+    pub verified_at: String,
+}
+
+#[derive(Serialize, Deserialize, TS)]
 pub struct CoverRef {
     pub revision: String,
     pub width: u32,
     pub height: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub provenance: Option<CoverProvenance>,
 }
 #[derive(Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -234,6 +246,22 @@ pub struct PreparedCover {
     pub token: String,
     pub width: u32,
     pub height: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub provenance: Option<CoverProvenance>,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalThumbnailRequest {
+    pub media_type: MediaType,
+    pub reference: ExternalReference,
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct ExternalThumbnail {
+    pub jpeg: Vec<u8>,
+    pub source_url: String,
+    pub credit: String,
+    pub rights_policy: String,
 }
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
@@ -595,11 +623,14 @@ pub fn typescript_contract() -> String {
         ConsumptionStatus::decl(&c),
         TrackingProgress::decl(&c),
         Tracking::decl(&c),
+        CoverProvenance::decl(&c),
         CoverRef::decl(&c),
         CoverScope::decl(&c),
         CoverTarget::decl(&c),
         PrepareCoverRequest::decl(&c),
         PreparedCover::decl(&c),
+        ExternalThumbnailRequest::decl(&c),
+        ExternalThumbnail::decl(&c),
         PreparedCoverRequest::decl(&c),
         ReadCoverRequest::decl(&c),
         CoverReplacement::decl(&c),

@@ -45,6 +45,7 @@ const MEDIA_FIELDS: &str = "m.*,
     mine.id AS entry_id, mine.status, mine.rating_half_points,
     mine.volume, mine.chapter, mine.season, mine.episode,
     shared.revision AS shared_revision, shared.width AS shared_width, shared.height AS shared_height,
+    shared.provenance AS shared_provenance,
     personal.revision AS personal_revision, personal.width AS personal_width, personal.height AS personal_height";
 
 pub(crate) fn list(
@@ -433,6 +434,19 @@ fn change_cover(
             )?;
         }
         CoverChange::Replace(cover) => {
+            if let Some(origin) = cover.provenance() {
+                let bound = scope == CoverScope::Shared
+                    && connection.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM external_reference
+                         WHERE media_id = ?1 AND provider = ?2 AND namespace = ?3 AND external_id = ?4)",
+                        rusqlite::params![owner.as_bytes().as_slice(), origin.reference.provider.code(),
+                            origin.reference.namespace.code(), origin.reference.external_id],
+                        |row| row.get::<_, bool>(0),
+                    )?;
+                if !bound {
+                    return Err(CatalogError::InvalidField("cover_provenance"));
+                }
+            }
             let revision = Uuid::new_v4();
             connection.execute(
                 &format!(
@@ -449,6 +463,17 @@ fn change_cover(
                     cover.bytes(),
                 ),
             )?;
+            if scope == CoverScope::Shared {
+                let provenance = cover
+                    .provenance()
+                    .map(serde_json::to_string)
+                    .transpose()
+                    .map_err(|_| ProfileError::Internal)?;
+                connection.execute(
+                    "UPDATE media_cover SET provenance = ?2 WHERE media_id = ?1",
+                    (owner.as_bytes().as_slice(), provenance),
+                )?;
+            }
         }
     };
     Ok(())
@@ -679,12 +704,19 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<(Uuid, Media)> {
             referenced_by_library: false,
             average_rating_hundredths: None,
             my_tracking,
-            shared_cover: read_cover_ref(row, "shared_revision", "shared_width", "shared_height")?,
+            shared_cover: read_cover_ref(
+                row,
+                "shared_revision",
+                "shared_width",
+                "shared_height",
+                Some("shared_provenance"),
+            )?,
             personal_cover: read_cover_ref(
                 row,
                 "personal_revision",
                 "personal_width",
                 "personal_height",
+                None,
             )?,
             input: MediaInput {
                 title: row.get("title")?,
@@ -762,6 +794,7 @@ fn read_cover_ref(
     revision: &str,
     width: &str,
     height: &str,
+    provenance: Option<&str>,
 ) -> rusqlite::Result<Option<CoverRef>> {
     row.get::<_, Option<[u8; 16]>>(revision)?
         .map(|revision| {
@@ -769,6 +802,15 @@ fn read_cover_ref(
                 revision: Uuid::from_bytes(revision).to_string(),
                 width: row.get(width)?,
                 height: row.get(height)?,
+                provenance: match provenance {
+                    Some(column) => row
+                        .get::<_, Option<String>>(column)?
+                        .map(|value| {
+                            serde_json::from_str(&value).map_err(|_| rusqlite::Error::InvalidQuery)
+                        })
+                        .transpose()?,
+                    None => None,
+                },
             })
         })
         .transpose()

@@ -91,17 +91,20 @@ impl Store {
     pub(super) fn with_external_destination<T>(
         &mut self,
         destination: &ExternalDestination,
-        cover_context: Option<Option<&ProfileContext>>,
+        expected_context: Option<Option<&ProfileContext>>,
         behavior: TransactionBehavior,
         run: impl FnOnce(&Transaction<'_>, Option<Uuid>) -> Result<T, ExternalError>,
     ) -> Result<T, ExternalError> {
         match destination {
             ExternalDestination::Catalog => {
-                self.with_profile_context(cover_context, behavior, |transaction, _| {
+                self.with_profile_context(expected_context, behavior, |transaction, _| {
                     run(transaction, None)
                 })
             }
             ExternalDestination::Library(expected) => {
+                if expected_context.is_some_and(|context| context != Some(expected)) {
+                    return Err(ProfileError::StaleContext.into());
+                }
                 self.with_profile_context(Some(Some(expected)), behavior, |transaction, profile| {
                     run(
                         transaction,

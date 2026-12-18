@@ -51,11 +51,11 @@ impl Tvmaze {
     ) -> Result<Vec<ExternalSearchCandidate>, ExternalError> {
         let query = constrained_text(query, 255).ok_or(ExternalError::InvalidInput("query"))?;
         let started = Instant::now();
-        if let Some(candidates) = self.cache.get(MediaType::Series, query, started) {
+        if let Some((candidates, _)) = self.cache.get(MediaType::Series, query, started) {
             return Ok(candidates);
         }
         let _operation = self.operation.try_lock().map_err(|_| busy(started))?;
-        if let Some(candidates) = self.cache.get(MediaType::Series, query, Instant::now()) {
+        if let Some((candidates, _)) = self.cache.get(MediaType::Series, query, Instant::now()) {
             return Ok(candidates);
         }
         let response = self
@@ -70,8 +70,12 @@ impl Tvmaze {
             .await
             .map_err(|failure| network_failure(failure, started, false))?;
         let candidates = search_candidates(ProviderResponse::decode(response, started)?)?;
-        self.cache
-            .insert(MediaType::Series, query, candidates.clone(), Instant::now());
+        self.cache.insert(
+            MediaType::Series,
+            query,
+            (candidates.clone(), false),
+            Instant::now(),
+        );
         Ok(candidates)
     }
 
@@ -167,6 +171,7 @@ fn search_candidates(
             let title = text(&show["name"], 255)?;
             valid = true;
             (!is_anime(show) && seen.insert(id)).then(|| ExternalSearchCandidate {
+                title_language_fallback: None,
                 reference: reference(id),
                 title: title.to_owned(),
                 authors: Vec::new(),

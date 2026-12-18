@@ -10,6 +10,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NavigationStart, Router, RouterLink } from '@angular/router';
@@ -20,14 +21,17 @@ import type {
   CatalogPage,
   ExternalDestination,
   ExternalPreview,
+  ExternalProvider,
   ExternalSearchCandidate,
   ExternalSearchResult,
   Media,
   MediaType,
+  MetadataLanguage,
+  ProviderCapabilities,
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
-import { discoveryProvider, providerLabels } from './external-display';
+import { coverCredit, providerLabels } from './external-display';
 import { discoveryFeedback } from './external-feedback';
 import { MAX_TITLE_CHARACTERS, mediaLabel, primaryMetadata } from './media-display';
 import { MediaPortrait } from './media-portrait';
@@ -76,13 +80,44 @@ export class WorkDiscovery implements OnDestroy {
     () => [...this.title().trim()].length > MAX_TITLE_CHARACTERS,
   );
   protected readonly type = signal<MediaType>('BOOK');
+  private readonly providerCapabilities = signal<ProviderCapabilities[]>([]);
+  private readonly mediaCapabilities = computed(() =>
+    this.providerCapabilities().find(({ media_type }) => media_type === this.type()),
+  );
+  protected readonly availableProviders = computed(
+    () => this.mediaCapabilities()?.available_providers ?? [],
+  );
+  protected readonly providerLabels = providerLabels;
+  protected readonly coverCredit = coverCredit;
+  private readonly temporaryProvider = signal<ExternalProvider | null>(null);
+  protected readonly providerId = computed(() => {
+    const chosen = this.temporaryProvider() ?? this.mediaCapabilities()?.default_provider;
+    return chosen && this.availableProviders().includes(chosen) ? chosen : null;
+  });
   protected readonly provider = computed(() => {
-    const provider = discoveryProvider(this.type());
-    return providerLabels[provider];
+    const provider = this.providerId();
+    return provider ? providerLabels[provider] : '';
   });
   protected readonly primaryMetadata = primaryMetadata;
   protected readonly mediaLabel = mediaLabel;
   protected readonly external = signal<ExternalSearchResult | null>(null);
+  protected readonly publicationYear = signal('');
+  protected readonly publicationYears = computed(() => {
+    const years = this.external()?.candidates.flatMap(({ first_publish_year }) =>
+      first_publish_year === null ? [] : [first_publish_year],
+    );
+    return [...new Set(years)].sort((left, right) => right - left);
+  });
+  protected readonly filteredCandidates = computed(() => {
+    const candidates = this.external()?.candidates ?? [];
+    const year = this.publicationYear();
+    return year
+      ? candidates.filter(({ first_publish_year }) => String(first_publish_year) === year)
+      : candidates;
+  });
+  protected readonly supportsEditions = computed(
+    () => this.type() === 'BOOK' && this.providerId() === 'open_library',
+  );
   protected readonly searching = computed(() => this.searchesInFlight().has(this.searchKey()));
   private readonly searchFeedback = signal<Feedback | null>(null);
   protected readonly externalError = computed(() => this.searchFeedback()?.(this.i18n) ?? '');
@@ -96,14 +131,41 @@ export class WorkDiscovery implements OnDestroy {
   private readonly addFeedback = signal<Feedback | null>(null);
   protected readonly addError = computed(() => this.addFeedback()?.(this.i18n) ?? '');
   private searchRequest = 0;
+  private searchLanguage: MetadataLanguage | undefined;
+  private returnToResults: { id: string; top: number } | null = null;
   private readonly searchesInFlight = signal(new Set<string>());
   private readonly searchKey = computed(() =>
-    JSON.stringify([this.type(), this.title().trim(), this.context(), this.library()]),
+    JSON.stringify([
+      this.type(),
+      this.title().trim(),
+      this.context(),
+      this.library(),
+      this.providerId(),
+      this.native.discoveryPreferencesRevision(),
+    ]),
   );
   private previewRequest = 0;
   private addRequest = 0;
 
   constructor() {
+    effect((cleanup) => {
+      this.native.discoveryPreferencesRevision();
+      untracked(() => {
+        this.clearExternal();
+        this.temporaryProvider.set(null);
+        this.providerCapabilities.set([]);
+      });
+      let active = true;
+      void this.native.listProviderCapabilities().then(
+        (entries) => {
+          if (active) this.providerCapabilities.set(entries);
+        },
+        () => undefined,
+      );
+      cleanup(() => {
+        active = false;
+      });
+    });
     effect((cleanup) => {
       const request = this.localRequest();
       if (!request) return;
@@ -153,7 +215,20 @@ export class WorkDiscovery implements OnDestroy {
   }
 
   focusTitle(): void {
-    afterNextRender(() => this.queryInput()?.nativeElement.focus(), { injector: this.injector });
+    afterNextRender(
+      () => {
+        const previous = this.returnToResults;
+        this.returnToResults = null;
+        const candidate = previous && document.getElementById(previous.id);
+        if (candidate) {
+          candidate.focus({ preventScroll: true });
+          window.scrollTo({ top: previous.top, behavior: 'instant' });
+        } else {
+          this.queryInput()?.nativeElement.focus();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   protected changeTitle(title: string): void {
@@ -168,8 +243,17 @@ export class WorkDiscovery implements OnDestroy {
   protected changeType(type: MediaType): void {
     if (type === this.type()) return;
     this.type.set(type);
+    this.publicationYear.set('');
+    this.temporaryProvider.set(null);
     this.clearExternal();
     this.addFeedback.set(null);
+  }
+
+  protected changeProvider(value: string): void {
+    const provider = this.availableProviders().find((candidate) => candidate === value);
+    if (!provider || provider === this.providerId()) return;
+    this.temporaryProvider.set(provider);
+    this.clearExternal();
   }
 
   protected createManually(): void {
@@ -177,22 +261,46 @@ export class WorkDiscovery implements OnDestroy {
     this.manual.emit({ title: this.title(), type: this.type() });
   }
 
-  protected async search(): Promise<void> {
+  protected changePublicationYear(value: string): void {
+    this.publicationYear.set(value);
+    this.clearPreview();
+  }
+
+  protected async search(page?: number): Promise<void> {
     const query = this.title().trim();
     const media_type = this.type();
-    const provider = this.provider();
+    const provider = this.providerId();
     if (!query || this.titleTooLong() || !provider || this.searching()) return;
-    const context = this.context();
-    const library = this.library();
+    const label = providerLabels[provider];
     const key = this.searchKey();
     this.searchesInFlight.update((keys) => new Set(keys).add(key));
     const request = ++this.searchRequest;
-    const current = () =>
-      request === this.searchRequest && context === this.context() && library === this.library();
+    const current = () => request === this.searchRequest && key === this.searchKey();
     this.searchFeedback.set(null);
     try {
-      const results = await this.native.searchExternal({ media_type, query });
+      const interface_language =
+        (page === undefined ? undefined : this.searchLanguage) ?? this.i18n.language();
+      const results = await this.native.searchExternal({
+        media_type,
+        query,
+        interface_language,
+        provider,
+        ...(page !== undefined ? { page } : {}),
+      });
       if (current()) {
+        this.searchLanguage = interface_language;
+        const existing = page === undefined ? null : this.external();
+        if (existing) {
+          const ids = new Set(existing.candidates.map(({ reference }) => reference.external_id));
+          this.external.set({
+            ...results,
+            candidates: [
+              ...existing.candidates,
+              ...results.candidates.filter(({ reference }) => !ids.has(reference.external_id)),
+            ],
+          });
+          return;
+        }
         const selected = this.selected();
         if (selected) {
           const replacement = results.candidates.find(
@@ -206,8 +314,8 @@ export class WorkDiscovery implements OnDestroy {
     } catch (error: unknown) {
       if (current()) {
         this.searchFeedback.set(
-          discoveryFeedback(error, provider) ??
-            ((i18n) => i18n.t('discovery.error.search', { provider })),
+          discoveryFeedback(error, label) ??
+            ((i18n) => i18n.t('discovery.error.search', { provider: label })),
         );
       }
     } finally {
@@ -216,7 +324,7 @@ export class WorkDiscovery implements OnDestroy {
   }
 
   protected select(candidate: ExternalSearchCandidate): void {
-    if (this.type() !== 'BOOK' && this.selected() === candidate) {
+    if (!this.supportsEditions() && this.selected() === candidate) {
       void this.preview();
       return;
     }
@@ -226,7 +334,7 @@ export class WorkDiscovery implements OnDestroy {
     }
     this.clearPreview();
     this.selected.set(candidate);
-    if (this.type() !== 'BOOK') {
+    if (!this.supportsEditions()) {
       void this.preview();
       return;
     }
@@ -264,8 +372,9 @@ export class WorkDiscovery implements OnDestroy {
     if (!candidate || !provider || this.previewing()) return;
     const expected = this.native.activeContext();
     if (this.library() && !expected) return;
-    const destination: ExternalDestination =
-      this.library() && expected ? { kind: 'library', expected } : { kind: 'catalog' };
+    const destination: ExternalDestination = expected
+      ? { kind: 'library', expected }
+      : { kind: 'catalog' };
     const request = ++this.previewRequest;
     const context = this.context();
     const current = () => request === this.previewRequest && context === this.context();
@@ -274,11 +383,18 @@ export class WorkDiscovery implements OnDestroy {
     try {
       const result = await this.native.previewExternal({
         media_type,
+        interface_language: this.i18n.language(),
         reference: candidate.reference,
-        edition_id: media_type === 'BOOK' ? this.editionId().trim() || null : null,
+        edition_id: this.supportsEditions() ? this.editionId().trim() || null : null,
         destination,
       });
-      if (current()) this.review.emit({ preview: result, destination });
+      if (current()) {
+        this.returnToResults = {
+          id: `external-${candidate.reference.external_id}`,
+          top: window.scrollY,
+        };
+        this.review.emit({ preview: result, destination });
+      }
     } catch (error: unknown) {
       if (current()) {
         this.previewFeedback.set(
@@ -295,14 +411,9 @@ export class WorkDiscovery implements OnDestroy {
     const published = candidate.first_publish_year;
     const year = published === null ? null : formatCalendarDate(String(published), language);
     const credits = new Intl.ListFormat(language).format(candidate.authors);
-    const metadata = {
-      open_library: [credits, year],
-      tvmaze: [year],
-      wikidata: [year, credits],
-    };
-    return metadata[candidate.reference.provider]
-      .filter((value) => value !== null && value !== '')
-      .join(' · ');
+    const metadata =
+      candidate.reference.provider === 'open_library' ? [credits, year] : [year, credits];
+    return metadata.filter((value) => value !== null && value !== '').join(' · ');
   }
 
   protected async add(item: Media): Promise<void> {

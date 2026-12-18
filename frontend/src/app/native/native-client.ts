@@ -2,6 +2,8 @@ import { Injectable, computed, signal } from '@angular/core';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type {
   ConfirmExternalRequest,
+  CredentialProvider,
+  DiscoveryPreferences,
   ExternalConfirmationResult,
   ExternalPreview,
   ExternalSearchResult,
@@ -9,6 +11,8 @@ import type {
   MediaIdRequest,
   OpenExternalLinkRequest,
   PreviewExternalRequest,
+  ProviderCapabilities,
+  RebindExternalPreviewRequest,
   ProfileContext,
   ProfileState,
   SearchExternalRequest,
@@ -17,6 +21,7 @@ import type {
 type ExternalCommands = {
   search_external: { request: SearchExternalRequest; response: ExternalSearchResult };
   preview_external: { request: PreviewExternalRequest; response: ExternalPreview };
+  rebind_external_preview: { request: RebindExternalPreviewRequest; response: ExternalPreview };
   confirm_external: { request: ConfirmExternalRequest; response: ExternalConfirmationResult };
   list_external_sources: { request: MediaIdRequest; response: ExternalSource[] };
   open_external_link: { request: OpenExternalLinkRequest; response: void };
@@ -34,6 +39,8 @@ export class NativeClient {
   private readonly profileState = signal<ProfileState | null>(null);
   private profileRequest = 0;
   private readonly pendingProfiles = signal(0);
+  private readonly discoveryRevision = signal(0);
+  readonly discoveryPreferencesRevision = this.discoveryRevision.asReadonly();
   readonly profilePending = computed(() => this.pendingProfiles() > 0);
   readonly activeContext = computed(() => this.profileState()?.active ?? null);
   readonly activeProfile = computed(() => {
@@ -55,6 +62,48 @@ export class NativeClient {
 
   get available(): boolean {
     return isTauri();
+  }
+
+  providerCredentialConfigured(provider: CredentialProvider): Promise<boolean> {
+    return invoke('provider_credential_configured', { request: { provider } });
+  }
+
+  saveProviderCredential(provider: CredentialProvider, secret: string): Promise<void> {
+    return invoke('save_provider_credential', { request: { provider, secret } });
+  }
+
+  removeProviderCredential(provider: CredentialProvider): Promise<void> {
+    return invoke('remove_provider_credential', { request: { provider } });
+  }
+
+  testProviderCredential(provider: CredentialProvider): Promise<void> {
+    return invoke('test_provider_credential', { request: { provider } });
+  }
+
+  getDiscoveryPreferences(): Promise<DiscoveryPreferences> {
+    return invoke('get_discovery_preferences');
+  }
+
+  async saveDiscoveryPreferences(preferences: DiscoveryPreferences): Promise<DiscoveryPreferences> {
+    const saved = await invoke<DiscoveryPreferences>('save_discovery_preferences', {
+      request: { preferences },
+    });
+    this.discoveryRevision.update((value) => value + 1);
+    return saved;
+  }
+
+  async resetDiscoveryPreferences(): Promise<DiscoveryPreferences> {
+    const saved = await invoke<DiscoveryPreferences>('reset_discovery_preferences');
+    this.discoveryRevision.update((value) => value + 1);
+    return saved;
+  }
+
+  listProviderCapabilities(): Promise<ProviderCapabilities[]> {
+    return invoke('list_provider_capabilities');
+  }
+
+  rebindExternalPreview(request: RebindExternalPreviewRequest): Promise<ExternalPreview> {
+    return invokeExternal('rebind_external_preview', request);
   }
 
   searchExternal(request: SearchExternalRequest): Promise<ExternalSearchResult> {

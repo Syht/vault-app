@@ -14,15 +14,18 @@ import { ipcErrorCode } from '../i18n/ipc-error';
 import type { MessageKey } from '../i18n/messages';
 import type {
   CoverEdit,
+  CoverProvenance,
   CoverScope,
   CoverTarget,
   LibraryCreationCover,
   Media,
   MediaType,
+  RebindExternalPreviewRequest,
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
 import { CoverClient } from './cover-client';
+import { coverCredit } from './external-display';
 import { MediaPortrait } from './media-portrait';
 
 type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
@@ -102,7 +105,7 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
           <span>{{ chooseLabel() }}</span>
         </button>
       }
-      @if (target().kind === 'create_library' && !personalOnly()) {
+      @if (target().kind === 'create_library' && !personalOnly() && !providerCover()) {
         <fieldset [disabled]="disabled() || busy()">
           <legend>{{ i18n.t('cover.scope') }}</legend>
           <div class="segments">
@@ -111,7 +114,7 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
                 type="radio"
                 name="cover-scope"
                 [checked]="scope() === 'personal'"
-                (change)="libraryScope.set('personal')"
+                (change)="changeScope('personal')"
               />
               <span>{{ i18n.t('cover.personal') }}</span></label
             >
@@ -120,7 +123,7 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
                 type="radio"
                 name="cover-scope"
                 [checked]="scope() === 'shared'"
-                (change)="libraryScope.set('shared')"
+                (change)="changeScope('shared')"
               />
               <span>{{ i18n.t('cover.shared') }}</span></label
             >
@@ -131,6 +134,26 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
         </fieldset>
       }
       <div class="options">
+        @if (externalCover(); as request) {
+          <button
+            type="button"
+            class="secondary"
+            [disabled]="disabled() || busy()"
+            (click)="selectExternalCover(request)"
+          >
+            {{ i18n.t('cover.providerSuggestion') }}
+          </button>
+          @if (providerCoverUnavailable()) {
+            <p role="status">{{ i18n.t('cover.providerUnavailable') }}</p>
+          }
+        }
+        @if (visibleSelection()?.provenance; as origin) {
+          <p class="cover-credit">
+            {{ coverCredit(origin.credit, origin.rights_policy) }}
+            <span>{{ origin.source_url }}</span>
+          </p>
+        }
+
         @if (visibleSelection() || removed()) {
           <button
             type="button"
@@ -163,6 +186,14 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
     </div>
   `,
   styles: `
+    .cover-credit {
+      max-inline-size: 15rem;
+      font-size: 0.8rem;
+      overflow-wrap: anywhere;
+    }
+    .cover-credit span {
+      display: block;
+    }
     :host {
       display: block;
       min-width: 0;
@@ -303,20 +334,29 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
   `,
 })
 export class CoverEditor {
+  protected readonly coverCredit = coverCredit;
   readonly target = input.required<CoverTarget>();
   readonly type = input.required<MediaType>();
   readonly media = input<Media | null>(null);
   readonly disabled = input(false);
   readonly personalOnly = input(false);
+  readonly externalCover = input<RebindExternalPreviewRequest | null>(null);
+  readonly retainSharedSelection = input(false);
+  protected readonly providerCoverUnavailable = signal(false);
   readonly updated = output<Media>();
   private readonly client = inject(CoverClient);
   private readonly catalog = inject(CatalogClient);
   private readonly native = inject(NativeClient);
   private readonly lifetime = inject(DestroyRef);
   protected readonly i18n = inject(I18n);
-  protected readonly selected = signal<{ token: string; url: string } | null>(null);
+  protected readonly selected = signal<{
+    token: string;
+    url: string;
+    provenance?: CoverProvenance;
+  } | null>(null);
   protected readonly expanded = signal(false);
   protected readonly removed = signal(false);
+  protected readonly providerCover = signal(false);
   readonly busy = signal(false);
   protected readonly error = signal<CoverErrorKey | null>(null);
   protected readonly libraryScope = signal<CoverScope>('personal');
@@ -359,17 +399,43 @@ export class CoverEditor {
       this.sequence++;
       this.releaseSelection();
     });
-    let key = '';
+    let previous: { key: string; profile: string; creation: boolean } | undefined;
     effect(() => {
-      const current = this.contextKey();
-      if (key && key !== current) {
-        untracked(() => this.reset());
-        this.libraryScope.set('personal');
-        this.expanded.set(false);
-      }
-      key = current;
+      const current = {
+        key: this.contextKey(),
+        profile: JSON.stringify(this.native.activeContext()),
+        creation:
+          this.target().kind === 'create_catalog' || this.target().kind === 'create_library',
+      };
+      const previewToken = this.externalCover()?.preview_token;
+      const keepShared = this.retainSharedSelection();
+      untracked(() => {
+        if (this.providerPreviewToken && this.providerPreviewToken !== previewToken) {
+          this.reset();
+        } else if (previous && previous.key !== current.key) {
+          const canKeep =
+            keepShared &&
+            previous.profile === current.profile &&
+            previous.creation &&
+            current.creation &&
+            !!this.selected() &&
+            !this.busy() &&
+            this.selectedScope === 'shared';
+          if (!canKeep) {
+            this.reset();
+            this.libraryScope.set('personal');
+          } else {
+            this.libraryScope.set('shared');
+          }
+          this.expanded.set(false);
+        }
+      });
+      previous = current;
     });
   }
+
+  private providerPreviewToken: string | null = null;
+  private selectedScope: CoverScope | null = null;
 
   private contextKey(): string {
     return JSON.stringify([this.target(), this.native.activeContext()]);
@@ -377,6 +443,11 @@ export class CoverEditor {
 
   protected toggleOptions(): void {
     if (!this.busy() && !this.disabled()) this.expanded.update((open) => !open);
+  }
+
+  protected changeScope(scope: CoverScope): void {
+    this.libraryScope.set(scope);
+    if (this.selected()) this.selectedScope = scope;
   }
 
   protected closeOptions(trigger: HTMLButtonElement, event?: Event): void {
@@ -406,7 +477,14 @@ export class CoverEditor {
     }
   }
 
-  private async updateCover(selectImage: boolean): Promise<void> {
+  protected selectExternalCover(request: RebindExternalPreviewRequest): void {
+    void this.updateCover(true, request);
+  }
+
+  private async updateCover(
+    selectImage: boolean,
+    external?: RebindExternalPreviewRequest,
+  ): Promise<void> {
     if (this.busy() || this.disabled()) return;
     const target = this.target();
     const expected = this.native.activeContext();
@@ -417,11 +495,19 @@ export class CoverEditor {
     this.busy.set(true);
     this.error.set(null);
     let token: string | undefined;
+    let provenance: CoverProvenance | undefined;
     try {
       if (selectImage) {
-        const prepared = await this.client.prepare(target, expected);
-        if (!prepared) return;
+        const prepared = external
+          ? await this.client.prepareExternal(external)
+          : await this.client.prepare(target, expected);
+        if (!prepared) {
+          if (external && current()) this.providerCoverUnavailable.set(true);
+          return;
+        }
+        this.providerCoverUnavailable.set(false);
         token = prepared.token;
+        provenance = prepared.provenance;
         if (!current()) return;
       }
       if (target.kind === 'edit_personal' && expected) {
@@ -436,8 +522,12 @@ export class CoverEditor {
           return;
         }
         this.releaseSelection();
-        if (this.personalOnly()) this.libraryScope.set('personal');
-        this.selected.set({ token, url });
+        if (external) this.libraryScope.set('shared');
+        else if (this.personalOnly()) this.libraryScope.set('personal');
+        this.selected.set({ token, url, provenance });
+        this.providerCover.set(!!external);
+        this.providerPreviewToken = external?.preview_token ?? null;
+        this.selectedScope = this.scope();
         token = undefined;
         this.removed.set(false);
       }
@@ -454,6 +544,10 @@ export class CoverEditor {
     this.releaseSelection();
     this.busy.set(false);
     this.removed.set(false);
+    this.providerCover.set(false);
+    this.providerPreviewToken = null;
+    this.selectedScope = null;
+    this.providerCoverUnavailable.set(false);
     this.error.set(null);
   }
 

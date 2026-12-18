@@ -510,6 +510,8 @@ export function initializeFixture({
   globalThis.__TAURI_INTERNALS__ = {
     async invoke(command, args) {
       switch (command) {
+        case 'get_app_version':
+          return { version: '0.1.0' };
         case 'read_cover': {
           const { media_id, scope, revision, expected } = args.request;
           if (scope === 'personal') checkProfile(expected);
@@ -528,8 +530,50 @@ export function initializeFixture({
           };
         case 'read_prepared_cover':
           return Uint8Array.from(covers[0].bytes).buffer;
+        case 'read_external_thumbnail':
+          return args.request.reference.external_id === 'Q475693'
+            ? {
+                jpeg: covers[0].bytes,
+                source_url: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg',
+                credit: 'Illustrative cover',
+                rights_policy: 'CC0-1.0',
+              }
+            : null;
         case 'discard_prepared_cover':
           return null;
+        case 'get_discovery_preferences':
+          return {
+            language: 'interface',
+            cover_suggestions: true,
+            providers: Object.entries({
+              BOOK: ['open_library', 'bnf'],
+              SERIES: ['tvmaze', 'tmdb'],
+              FILM: ['tmdb', 'wikidata'],
+              ANIME: ['my_anime_list', 'wikidata'],
+              MANGA: ['my_anime_list', 'manga_updates', 'wikidata'],
+              COMICS: ['bnf', 'metron', 'open_library', 'wikidata'],
+            }).flatMap(([media_type, providers]) =>
+              providers.map((provider) => ({ media_type, provider, enabled: true })),
+            ),
+          };
+        case 'provider_credential_configured':
+          return args.request.provider === 'my_anime_list';
+        case 'list_provider_capabilities':
+          return ['BOOK', 'SERIES', 'FILM', 'ANIME', 'MANGA', 'COMICS'].map((media_type) => {
+            const provider =
+              media_type === 'BOOK'
+                ? 'open_library'
+                : media_type === 'SERIES'
+                  ? 'tvmaze'
+                  : 'wikidata';
+            const alternatives =
+              { BOOK: ['bnf'], SERIES: ['tmdb'], FILM: ['tmdb'] }[media_type] ?? [];
+            return {
+              media_type,
+              default_provider: provider,
+              available_providers: [provider, ...alternatives],
+            };
+          });
         case 'get_profile_state':
           return structuredClone(state);
         case 'list_genres':

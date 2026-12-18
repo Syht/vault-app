@@ -1,6 +1,8 @@
 mod covers;
+mod discovery_preferences;
 mod external;
 mod external_links;
+mod provider_credentials;
 mod storage;
 
 use std::{io::Write, sync::Arc};
@@ -701,6 +703,9 @@ fn initialize(app: &mut tauri::App) -> Result<(), StartupError> {
     }))
     .map_err(|_| StartupError::Runtime)??;
     app.manage(storage);
+    app.manage(discovery_preferences::PreferenceStore::new(
+        path.join("discovery-preferences.json"),
+    ));
     let db_path = path.join("vault.sqlite3");
     let profiles =
         tauri::async_runtime::block_on(tauri::async_runtime::spawn_blocking(move || {
@@ -834,7 +839,8 @@ pub fn run() {
     #[cfg(target_os = "android")]
     let builder = builder
         .plugin(covers::android_content_plugin())
-        .plugin(external_links::android_external_links());
+        .plugin(external_links::android_external_links())
+        .plugin(provider_credentials::android_provider_credentials());
     let result = builder
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -854,8 +860,17 @@ pub fn run() {
             list_genres,
             list_library,
             get_dashboard,
+            provider_credentials::provider_credential_configured,
+            provider_credentials::save_provider_credential,
+            provider_credentials::remove_provider_credential,
+            provider_credentials::test_provider_credential,
+            discovery_preferences::get_discovery_preferences,
+            discovery_preferences::save_discovery_preferences,
+            discovery_preferences::reset_discovery_preferences,
+            external::list_provider_capabilities,
             external::search_external,
             external::preview_external,
+            external::rebind_external_preview,
             external::confirm_external,
             external::list_external_sources,
             external_links::open_external_link,
@@ -864,6 +879,8 @@ pub fn run() {
             remove_from_library,
             update_library_tracking,
             covers::prepare_cover,
+            covers::prepare_external_cover,
+            covers::read_external_thumbnail,
             covers::read_prepared_cover,
             covers::discard_prepared_cover,
             covers::read_cover,

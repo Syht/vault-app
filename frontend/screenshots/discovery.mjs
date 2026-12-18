@@ -79,6 +79,9 @@ export async function captureDiscovery(browser, base, output) {
         const external = page.getByRole('region', { name: 'Open Library results' });
         await local.getByRole('button', { name: 'Add Dune to my library' }).waitFor();
         await external.getByRole('button', { name: /Dune Messiah/ }).waitFor();
+        await external.getByText('Filter results').click();
+        await external.getByLabel('Publication year').waitFor();
+        await page.getByLabel('External providers', { exact: true }).waitFor();
         await capture('results');
 
         await external.getByRole('button', { name: /Dune Messiah/ }).click();
@@ -88,8 +91,15 @@ export async function captureDiscovery(browser, base, output) {
         await capture('edition', true);
         await page.getByRole('button', { name: 'Preview title' }).click();
         await page.getByRole('heading', { name: 'Review Open Library title' }).waitFor();
+        assert.equal(
+          await page.getByRole('checkbox', { name: /Add to library/ }).isChecked(),
+          true,
+        );
+        assert.equal(await page.getByText('Continue manually', { exact: true }).count(), 0);
         await page.getByLabel('Publication status').selectOption('COMPLETE');
         await capture('review', true);
+        await page.getByRole('checkbox', { name: /Add to library/ }).scrollIntoViewIfNeeded();
+        await capture('destination');
         await page.locator('summary').filter({ hasText: 'Open Library source values' }).click();
         await capture('original-values', true);
 
@@ -184,6 +194,9 @@ export async function captureDiscovery(browser, base, output) {
               .getByText('Some results could not be retrieved.', { exact: false })
               .waitFor();
             await local.getByText('No results found in the local catalog.').waitFor();
+            await matches.first().scrollIntoViewIfNeeded();
+            await matches.first().getByText('Illustrative cover · CC0-1.0').waitFor();
+            await matches.first().locator('img[src^="blob:"]').waitFor();
             await capture('wikidata-partial-results');
             await page.evaluate(() => (globalThis.fixtureHoldOnlineSearch = true));
             await page.getByRole('button', { name: 'Search online' }).click();
@@ -253,6 +266,28 @@ export async function captureDiscovery(browser, base, output) {
             await capture('wikidata-sources', true);
           }
         }
+        await page.goto(base + 'dashboard');
+        if (mode === 'mobile') await page.locator('.menu-toggle').click();
+        await page.locator('#vault-navigation .settings-trigger').click();
+        await page.locator('.settings-category[data-category="discovery"]').click();
+        await page.getByRole('heading', { name: 'External providers' }).waitFor();
+        await page.getByLabel('Metadata language').waitFor();
+        await capture('provider-settings');
+        await page.getByRole('heading', { name: 'API credentials' }).scrollIntoViewIfNeeded();
+        await capture('provider-credentials');
+        const configured = page.getByRole('group', { name: 'MyAnimeList', exact: true });
+        assert.equal(await configured.getByLabel('API credential for MyAnimeList').count(), 0);
+        await configured.getByRole('button', { name: 'Edit', exact: true }).click();
+        await configured.getByLabel('API credential for MyAnimeList').waitFor();
+        await configured.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await configured.getByLabel('API credential for MyAnimeList').waitFor({ state: 'detached' });
+        await page.goto(base + 'dashboard');
+        if (mode === 'mobile') await page.locator('.menu-toggle').click();
+        await page.locator('#vault-navigation .settings-trigger').click();
+        await page.locator('.settings-category[data-category="about"]').click();
+        await page.getByRole('img', { name: 'TMDB', exact: true }).waitFor();
+        await page.getByText('This product uses the TMDB API', { exact: false }).waitFor();
+        await capture('tmdb-attribution');
       } finally {
         await page.close();
       }

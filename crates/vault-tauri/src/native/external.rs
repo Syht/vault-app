@@ -12,7 +12,7 @@ use crate::contracts::{
     ConfirmExternalRequest, CoverScope, CoverTarget, ExternalConfirmationResult,
     ExternalDestination, ExternalNetworkCategory, ExternalPreview, ExternalProvider,
     ExternalSearchResult, ExternalSource, IpcError, MediaIdRequest, PreviewExternalRequest,
-    SearchExternalRequest,
+    ProviderCapabilities, RebindExternalPreviewRequest, SearchExternalRequest,
 };
 
 use super::{
@@ -49,11 +49,9 @@ fn map_error(
         ExternalError::PreviewUnavailable => IpcError::ExternalPreviewUnavailable,
         ExternalError::PreviewInUse => IpcError::ExternalPreviewInUse,
         ExternalError::Network(error) => {
-            let provider = match provider {
-                ExternalProvider::OpenLibrary => "open_library",
-                ExternalProvider::Tvmaze => "tvmaze",
-                ExternalProvider::Wikidata => "wikidata",
-            };
+            let provider = convert::<discovery::ExternalProvider>(provider)
+                .map(discovery::ExternalProvider::code)
+                .unwrap_or("unknown");
             let _ = writeln!(
                 std::io::stderr(),
                 "provider={provider} operation={operation} phase={:?} category={:?} http_status={:?} elapsed_ms={}",
@@ -83,16 +81,84 @@ fn map_error(
 }
 
 #[tauri::command]
+pub(super) fn list_provider_capabilities(
+    store: State<'_, super::discovery_preferences::PreferenceStore>,
+) -> Result<Vec<ProviderCapabilities>, IpcError> {
+    use vault_core::catalog::MediaType;
+    [
+        MediaType::Book,
+        MediaType::Film,
+        MediaType::Series,
+        MediaType::Anime,
+        MediaType::Manga,
+        MediaType::Comics,
+    ]
+    .into_iter()
+    .map(|media_type| {
+        Ok(ProviderCapabilities {
+            media_type: convert(media_type)?,
+            default_provider: store.selected_provider(&convert(media_type)?)?,
+            available_providers: discovery::ExternalProvider::available_for(media_type)
+                .iter()
+                .copied()
+                .map(|provider| {
+                    let contract_provider = convert(provider)?;
+                    let contract_media = convert(media_type)?;
+                    Ok(store
+                        .is_enabled(&contract_media, contract_provider)?
+                        .then_some(contract_provider))
+                })
+                .collect::<Result<Vec<_>, IpcError>>()?
+                .into_iter()
+                .flatten()
+                .collect(),
+        })
+    })
+    .collect()
+}
+
+fn metadata_language(
+    store: &super::discovery_preferences::PreferenceStore,
+    interface: Option<crate::contracts::MetadataLanguage>,
+) -> Result<discovery::MetadataLanguage, IpcError> {
+    use crate::contracts::{DiscoveryLanguage, MetadataLanguage};
+    Ok(match store.language()? {
+        DiscoveryLanguage::En => discovery::MetadataLanguage::En,
+        DiscoveryLanguage::Fr => discovery::MetadataLanguage::Fr,
+        DiscoveryLanguage::Interface => match interface {
+            Some(MetadataLanguage::En) => discovery::MetadataLanguage::En,
+            Some(MetadataLanguage::Fr) | None => discovery::MetadataLanguage::Fr,
+        },
+    })
+}
+
+#[tauri::command]
 pub(super) async fn search_external(
+    app: tauri::AppHandle,
     discovery: State<'_, Discovery>,
+    store: State<'_, super::discovery_preferences::PreferenceStore>,
     request: Option<serde_json::Value>,
 ) -> Result<ExternalSearchResult, IpcError> {
     let request: SearchExternalRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
     let media_type = convert(request.media_type)?;
-    let provider = convert(discovery::ExternalProvider::for_media_type(media_type))?;
+    let contract_media = convert(media_type)?;
+    let provider = match request.provider {
+        Some(provider) => provider,
+        None => store.selected_provider(&contract_media)?,
+    };
+    if !store.is_enabled(&contract_media, provider)? {
+        return Err(IpcError::ExternalUnconfigured);
+    }
+    let language = metadata_language(&store, request.interface_language)?;
+    let credential = super::provider_credentials::credential_for_provider(app, provider).await?;
+    let access = discovery::ExternalAccess {
+        credential: credential.as_deref(),
+        language,
+        page: request.page,
+    };
     convert(
         discovery
-            .search(media_type, &request.query)
+            .search_authenticated(media_type, convert(provider)?, &request.query, access)
             .await
             .map_err(|error| map_error(provider, "search", error))?,
     )
@@ -100,23 +166,63 @@ pub(super) async fn search_external(
 
 #[tauri::command]
 pub(super) async fn preview_external(
+    app: tauri::AppHandle,
     discovery: State<'_, Discovery>,
     profiles: State<'_, Arc<Profiles>>,
+    store: State<'_, super::discovery_preferences::PreferenceStore>,
     request: Option<serde_json::Value>,
 ) -> Result<ExternalPreview, IpcError> {
     let request: PreviewExternalRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
     let provider = request.reference.provider;
+    if !store.is_enabled(&request.media_type, provider)? {
+        return Err(IpcError::ExternalUnconfigured);
+    }
+    let language = metadata_language(&store, request.interface_language)?;
+    let credential = super::provider_credentials::credential_for_provider(app, provider).await?;
+    let access = discovery::ExternalAccess {
+        credential: credential.as_deref(),
+        language,
+        page: None,
+    };
     convert(
         discovery
-            .preview(
+            .preview_authenticated(
                 &profiles,
                 convert(request.media_type)?,
                 convert(request.reference)?,
                 request.edition_id,
                 request.destination.into(),
+                access,
             )
             .await
             .map_err(|error| map_error(provider, "preview", error))?,
+    )
+}
+
+#[tauri::command]
+pub(super) async fn rebind_external_preview(
+    discovery: State<'_, Discovery>,
+    profiles: State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<ExternalPreview, IpcError> {
+    let request: RebindExternalPreviewRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let provider = request.reference.provider;
+    convert(
+        discovery
+            .rebind_preview(
+                &profiles,
+                discovery::ExternalPreviewBinding {
+                    media_type: convert(request.media_type)?,
+                    reference: convert(request.reference)?,
+                    edition_id: request.edition_id,
+                    revision: request.revision,
+                    preview_token: request.preview_token,
+                    destination: request.destination.into(),
+                },
+            )
+            .await
+            .map_err(|error| map_error(provider, "rebind", error))?,
     )
 }
 
@@ -151,7 +257,25 @@ pub(super) async fn confirm_external(
                 (CoverTarget::CreateLibrary, Some(expected.clone()))
             }
         };
-        let lease = match covers.lease(&cover.token, &target, &context) {
+        let prepared = covers
+            .lease_external(&cover.token, &target, &context, &confirmation.preview_token)
+            .or_else(|error| {
+                if !matches!(cover.scope, CoverScope::Shared) {
+                    return Err(error);
+                }
+                let alternate = match target {
+                    CoverTarget::CreateCatalog => CoverTarget::CreateLibrary,
+                    CoverTarget::CreateLibrary => CoverTarget::CreateCatalog,
+                    _ => return Err(error),
+                };
+                covers.lease_external(
+                    &cover.token,
+                    &alternate,
+                    &context,
+                    &confirmation.preview_token,
+                )
+            });
+        let lease = match prepared {
             Ok(lease) => lease,
             Err(error) => {
                 discovery

@@ -194,7 +194,7 @@ describe('personal cover editor', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'Impossible de préparer ce fichier comme couverture JPEG ou PNG.',
+      'Impossible de préparer ce fichier comme couverture JPEG, PNG ou WebP.',
     );
     expect(fixture.nativeElement.querySelector('img')?.getAttribute('src')).toBe('blob:previous');
     expect(cover.prepare).toHaveBeenCalledOnce();

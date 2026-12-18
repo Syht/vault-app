@@ -1,4 +1,4 @@
-//! Validates and normalizes user-selected cover images outside the database worker.
+//! Validates and normalizes cover images outside the database worker.
 
 use std::{io::Cursor, sync::Arc};
 
@@ -12,6 +12,8 @@ use zune_jpeg::{
     errors::DecodeErrors,
     zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions},
 };
+
+use crate::discovery::ExternalReference;
 
 pub const MAX_INPUT_BYTES: usize = 10 * 1024 * 1024;
 const MAX_SOURCE_PIXELS: u64 = 20_000_000;
@@ -29,10 +31,22 @@ pub enum CoverScope {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoverProvenance {
+    pub reference: ExternalReference,
+    pub source_url: String,
+    pub credit: String,
+    pub rights_policy: String,
+    pub verified_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CoverRef {
     pub revision: String,
     pub width: u32,
     pub height: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<CoverProvenance>,
 }
 
 pub enum CoverChange {
@@ -56,9 +70,19 @@ pub struct PreparedCover {
     bytes: Arc<[u8]>,
     width: u32,
     height: u32,
+    provenance: Option<CoverProvenance>,
 }
 
 impl PreparedCover {
+    pub fn from_provider(mut self, provenance: CoverProvenance) -> Self {
+        self.provenance = Some(provenance);
+        self
+    }
+
+    pub fn provenance(&self) -> Option<&CoverProvenance> {
+        self.provenance.as_ref()
+    }
+
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
@@ -78,7 +102,8 @@ pub fn prepare_cover(bytes: &[u8]) -> Result<PreparedCover, CoverError> {
     }
     let (decoded, orientation) = match image::guess_format(bytes) {
         Ok(ImageFormat::Jpeg) => decode_jpeg(bytes)?,
-        Ok(ImageFormat::Png) => decode_png(bytes)?,
+        Ok(ImageFormat::Png) => decode_with_limits(bytes, ImageFormat::Png)?,
+        Ok(ImageFormat::WebP) => decode_with_limits(bytes, ImageFormat::WebP)?,
         _ => return Err(CoverError::UnsupportedFormat),
     };
     let (width, height) = (decoded.width(), decoded.height());
@@ -127,6 +152,7 @@ pub fn prepare_cover(bytes: &[u8]) -> Result<PreparedCover, CoverError> {
         bytes: jpeg.into(),
         width,
         height,
+        provenance: None,
     })
 }
 
@@ -236,8 +262,11 @@ fn decode_jpeg(bytes: &[u8]) -> Result<(DynamicImage, Orientation), CoverError> 
     Ok((image, orientation))
 }
 
-fn decode_png(bytes: &[u8]) -> Result<(DynamicImage, Orientation), CoverError> {
-    let mut reader = ImageReader::with_format(Cursor::new(bytes), ImageFormat::Png);
+fn decode_with_limits(
+    bytes: &[u8],
+    format: ImageFormat,
+) -> Result<(DynamicImage, Orientation), CoverError> {
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
     let mut limits = Limits::default();
     // At most eight decoded bytes per pixel, with headroom for decoder-owned buffers.
     limits.max_alloc = Some(MAX_SOURCE_PIXELS * 12);
@@ -282,6 +311,28 @@ mod tests {
 
         let cover = prepare_cover(&png(1, 1, &[124, 54, 45, 255])).unwrap();
         assert_eq!((cover.width(), cover.height()), (1, 1));
+    }
+
+    #[test]
+    fn normalizes_webp_to_jpeg_and_rejects_truncation() {
+        let mut bytes = Vec::new();
+        image::codecs::webp::WebPEncoder::new_lossless(&mut bytes)
+            .write_image(
+                &[124, 54, 45, 255].repeat(4),
+                2,
+                2,
+                ExtendedColorType::Rgba8,
+            )
+            .unwrap();
+        let cover = prepare_cover(&bytes).unwrap();
+        assert_eq!((cover.width(), cover.height()), (2, 2));
+        assert_eq!(
+            image::guess_format(cover.bytes()).unwrap(),
+            ImageFormat::Jpeg
+        );
+        assert!(cover.provenance().is_none());
+        bytes.truncate(bytes.len() / 2);
+        assert!(prepare_cover(&bytes).is_err());
     }
 
     #[test]

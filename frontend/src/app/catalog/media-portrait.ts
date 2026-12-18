@@ -9,14 +9,15 @@ import {
   signal,
 } from '@angular/core';
 import { CoverClient } from './cover-client';
+import { offersProviderCover } from './external-display';
 import { NativeClient } from '../native/native-client';
-import type { CoverRef, MediaType } from '../native/generated/contracts';
+import type { CoverRef, ExternalReference, MediaType } from '../native/generated/contracts';
 
 @Component({
   selector: 'app-media-portrait',
   host: { 'aria-hidden': 'true', '[attr.data-media-type]': 'type()' },
   template: `
-    @if (preview() || url(); as source) {
+    @if (preview() || url() || thumbnail()?.url; as source) {
       <img [src]="source" alt="" (error)="imageFailed()" />
     } @else {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" focusable="false">
@@ -100,15 +101,44 @@ export class MediaPortrait implements OnInit, OnDestroy {
   readonly shared = input<CoverRef | null>(null);
   readonly personal = input<CoverRef | null>(null);
   readonly preview = input<string | null>(null);
+  readonly externalReference = input<ExternalReference | null>(null);
   readonly eager = input(false);
   protected readonly url = signal<string | null>(null);
+  readonly thumbnail = signal<{
+    url: string;
+    credit: string;
+    rights_policy: string;
+    source_url: string;
+  } | null>(null);
   private readonly visible = signal(false);
+  private readonly thumbnailVisible = signal(false);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly native = inject(NativeClient);
   private readonly covers = inject(CoverClient);
   private observer?: IntersectionObserver;
 
   constructor() {
+    effect((cleanup) => {
+      const reference = this.externalReference();
+      const media_type = this.type();
+      const visible = this.thumbnailVisible();
+      this.thumbnail.set(null);
+      if (!visible || !reference || !offersProviderCover(reference.provider, media_type)) return;
+      let active = true;
+      let url: string | undefined;
+      cleanup(() => {
+        active = false;
+        if (url) URL.revokeObjectURL(url);
+      });
+      void this.covers
+        .externalThumbnail({ reference, media_type }, () => active)
+        .then((image) => {
+          if (!image || !active) return;
+          const { jpeg, ...credit } = image;
+          url = URL.createObjectURL(new Blob([Uint8Array.from(jpeg)], { type: 'image/jpeg' }));
+          this.thumbnail.set({ url, ...credit });
+        });
+    });
     effect((cleanup) => {
       const id = this.mediaId();
       const shared = this.shared();
@@ -146,6 +176,7 @@ export class MediaPortrait implements OnInit, OnDestroy {
 
   protected imageFailed(): void {
     this.url.set(null);
+    this.thumbnail.set(null);
   }
 
   ngOnInit(): void {
@@ -153,9 +184,13 @@ export class MediaPortrait implements OnInit, OnDestroy {
       this.visible.set(true);
       return;
     }
-    this.observer = new IntersectionObserver(([entry]) => this.visible.set(entry.isIntersecting), {
-      rootMargin: '180px',
-    });
+    this.observer = new IntersectionObserver(
+      ([entry]) => {
+        this.visible.set(entry.isIntersecting);
+        if (entry.isIntersecting) this.thumbnailVisible.set(true);
+      },
+      { rootMargin: this.externalReference() ? '0px' : '180px' },
+    );
     this.observer.observe(this.host.nativeElement);
   }
 

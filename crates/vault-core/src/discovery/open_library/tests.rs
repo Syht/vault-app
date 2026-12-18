@@ -127,13 +127,21 @@ fn edition_import_uses_only_valid_edition_facts() {
 #[tokio::test]
 async fn cached_search_remains_available_during_another_operation() {
     let provider = OpenLibrary::with_contact(Some(PROJECT_CONTACT));
-    provider
-        .cache
-        .insert(MediaType::Book, "Title", Vec::new(), Instant::now());
+    provider.cache.insert(
+        MediaType::Book,
+        "fr:1:Title",
+        (Vec::new(), false),
+        Instant::now(),
+    );
     let _operation = provider.operation.try_lock().unwrap();
-    assert_eq!(provider.search("  Title  ").await, Ok(Vec::new()));
+    assert_eq!(
+        provider
+            .search(MediaType::Book, "  Title  ", 1, MetadataLanguage::Fr)
+            .await,
+        Ok((Vec::new(), false))
+    );
     assert!(matches!(
-        provider.search("Other title").await,
+        provider.search(MediaType::Book, "Other title", 1, MetadataLanguage::Fr).await,
         Err(ExternalError::Network(error))
             if error.category == crate::discovery::ExternalNetworkCategory::Busy
     ));
@@ -143,25 +151,33 @@ async fn cached_search_remains_available_during_another_operation() {
 async fn unavailable_contact_and_invalid_inputs_return_without_http() {
     let provider = OpenLibrary::with_contact(None);
     assert_eq!(
-        provider.search("Readable title").await,
+        provider
+            .search(MediaType::Book, "Readable title", 1, MetadataLanguage::Fr)
+            .await,
         Err(ExternalError::ProviderUnconfigured)
     );
     assert_eq!(
-        provider.search(" \n").await,
+        provider
+            .search(MediaType::Book, " \n", 1, MetadataLanguage::Fr)
+            .await,
         Err(ExternalError::InvalidInput("query"))
     );
     let work = reference(" /works/OL23W ", ExternalNamespace::Work);
     assert!(matches!(
-        provider.preview(&work, Some("/books/OL55M")).await,
+        provider
+            .preview(MediaType::Book, &work, Some("/books/OL55M"))
+            .await,
         Err(ExternalError::ProviderUnconfigured)
     ));
     let invalid = reference("/books/OL55M", ExternalNamespace::Work);
     assert!(matches!(
-        provider.preview(&invalid, None).await,
+        provider.preview(MediaType::Book, &invalid, None).await,
         Err(ExternalError::InvalidInput("reference"))
     ));
     assert!(matches!(
-        provider.preview(&work, Some("../OL55M")).await,
+        provider
+            .preview(MediaType::Book, &work, Some("../OL55M"))
+            .await,
         Err(ExternalError::InvalidEdition)
     ));
 }

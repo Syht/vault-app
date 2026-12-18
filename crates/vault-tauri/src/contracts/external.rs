@@ -13,6 +13,77 @@ pub enum ExternalProvider {
     OpenLibrary,
     Tvmaze,
     Wikidata,
+    Bnf,
+    MangaUpdates,
+    Metron,
+    MyAnimeList,
+    Tmdb,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum CredentialProvider {
+    Tmdb,
+    MyAnimeList,
+    Metron,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderCredentialRequest {
+    pub provider: CredentialProvider,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct SaveProviderCredentialRequest {
+    pub provider: CredentialProvider,
+    pub secret: String,
+}
+
+#[derive(Serialize, TS)]
+pub struct ProviderCapabilities {
+    pub media_type: MediaType,
+    pub default_provider: ExternalProvider,
+    pub available_providers: Vec<ExternalProvider>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderPreference {
+    pub media_type: MediaType,
+    pub provider: ExternalProvider,
+    pub enabled: bool,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DiscoveryLanguage {
+    Interface,
+    En,
+    Fr,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum MetadataLanguage {
+    En,
+    Fr,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryPreferences {
+    pub version: u8,
+    pub providers: Vec<ProviderPreference>,
+    pub language: DiscoveryLanguage,
+    pub cover_suggestions: bool,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct SaveDiscoveryPreferencesRequest {
+    pub preferences: DiscoveryPreferences,
 }
 
 #[derive(Serialize, Deserialize, TS)]
@@ -22,6 +93,12 @@ pub enum ExternalNamespace {
     Edition,
     Show,
     Item,
+    BnfRecord,
+    MetronSeries,
+    MalAnime,
+    MalManga,
+    TmdbMovie,
+    TmdbTv,
 }
 
 #[derive(Serialize, Deserialize, TS)]
@@ -43,6 +120,9 @@ pub struct ExternalEditionHint {
 pub struct ExternalSearchCandidate {
     pub reference: ExternalReference,
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub title_language_fallback: Option<bool>,
     pub authors: Vec<String>,
     pub first_publish_year: Option<u16>,
     pub suggested_edition: Option<ExternalEditionHint>,
@@ -50,6 +130,9 @@ pub struct ExternalSearchCandidate {
 
 #[derive(Serialize, Deserialize, TS)]
 pub struct ExternalSearchResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub next_page: Option<u16>,
     pub candidates: Vec<ExternalSearchCandidate>,
     pub partial: bool,
 }
@@ -191,6 +274,15 @@ pub struct ExternalPreview {
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct SearchExternalRequest {
+    #[serde(default)]
+    #[ts(optional)]
+    pub page: Option<u16>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub interface_language: Option<MetadataLanguage>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub provider: Option<ExternalProvider>,
     pub media_type: MediaType,
     pub query: String,
 }
@@ -198,9 +290,23 @@ pub struct SearchExternalRequest {
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct PreviewExternalRequest {
+    #[serde(default)]
+    #[ts(optional)]
+    pub interface_language: Option<MetadataLanguage>,
     pub media_type: MediaType,
     pub reference: ExternalReference,
     pub edition_id: Option<String>,
+    pub destination: ExternalDestination,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct RebindExternalPreviewRequest {
+    pub media_type: MediaType,
+    pub reference: ExternalReference,
+    pub edition_id: Option<String>,
+    pub revision: String,
+    pub preview_token: String,
     pub destination: ExternalDestination,
 }
 
@@ -268,9 +374,18 @@ pub struct OpenExternalLinkRequest {
     pub kind: ExternalLinkKind,
 }
 
-pub(super) fn declarations(config: &Config) -> [String; 23] {
-    [
+pub(super) fn declarations(config: &Config) -> Vec<String> {
+    vec![
+        ProviderPreference::decl(config),
+        DiscoveryLanguage::decl(config),
+        MetadataLanguage::decl(config),
+        DiscoveryPreferences::decl(config),
+        SaveDiscoveryPreferencesRequest::decl(config),
         ExternalProvider::decl(config),
+        CredentialProvider::decl(config),
+        ProviderCredentialRequest::decl(config),
+        SaveProviderCredentialRequest::decl(config),
+        ProviderCapabilities::decl(config),
         ExternalNamespace::decl(config),
         ExternalReference::decl(config),
         ExternalEditionHint::decl(config),
@@ -287,6 +402,7 @@ pub(super) fn declarations(config: &Config) -> [String; 23] {
         ExternalPreview::decl(config),
         SearchExternalRequest::decl(config),
         PreviewExternalRequest::decl(config),
+        RebindExternalPreviewRequest::decl(config),
         ConfirmExternalRequest::decl(config),
         ExternalReconfirmationReason::decl(config),
         ExternalConfirmationResult::decl(config),
