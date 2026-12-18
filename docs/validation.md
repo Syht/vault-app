@@ -261,6 +261,12 @@ The standalone lock-owner subprocess fixture is ignored because its parent test 
 
 On the refreshed Windows candidate, native backup creation, daily change detection, typed restore, safety publication and recovery reopening passed. The final frontend passed 154 tests, ESLint and Prettier. The targeted Rust portability suite passed 11 tests, and workspace Clippy passed with warnings denied.
 
-The refreshed Windows EXE and Android v2-signed ARM64 APK embed `main-5TJ6YLKS.js` and are available in `.agent/artifacts/l77-final/`. On the final Android APK, the offline recovery preview reported the selected external document's display name, the original damaged SQLite file kept its hash and the recovered installation reopened on the emulator. Physical Android acceptance and external desktop picker qualification remain outstanding.
+The refreshed Windows EXE and Android v2-signed ARM64 APK embed `main-5TJ6YLKS.js` and are available in `.agent/artifacts/l77-final/`. On the final Android APK, the offline recovery preview reported the selected external document's display name, the original damaged SQLite file kept its hash and the recovered installation reopened on the emulator.
 
 The final Android native export check created a saved backup, added a profile, then exported the saved copy and the current data through the system picker in airplane mode. The saved export excluded the new profile and the current export included it.
+
+### L7.7 owner acceptance
+
+The owner accepted the final candidate at `fbaaba8` after reviewing all affected interfaces and completing the remaining manual scenarios on Windows and a physical Android device. The owner reported no anomalies. This completes the Windows external picker and physical Android acceptance coverage.
+
+Targeted Linux core tests passed under Ubuntu WSL. Native Linux file picker qualification remains an explicit follow-up outside the L7.7 acceptance gate.
