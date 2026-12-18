@@ -5,6 +5,7 @@ use uuid::{Uuid, Variant};
 
 use crate::catalog::CatalogError;
 use crate::discovery::{ExternalDestination, ExternalError};
+use crate::portability::{ArchiveError, PreparedArchive};
 
 use super::{Profile, ProfileContext, ProfileError, ProfileState, schema};
 
@@ -20,6 +21,59 @@ pub(super) struct Store {
 }
 
 impl Store {
+    pub(super) fn replace_from_archive(
+        &mut self,
+        archive: &PreparedArchive,
+    ) -> Result<ProfileState, ArchiveError> {
+        let next_generation = self
+            .generation
+            .checked_add(1)
+            .ok_or(ProfileError::Internal)?;
+        let path = archive.database_path();
+        let path = path.to_str().ok_or(ProfileError::Unavailable)?;
+        self.connection
+            .execute("ATTACH DATABASE ?1 AS prepared", [path])?;
+        let result = (|| {
+            let transaction = self
+                .connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let previous = active_profile(&transaction)?;
+            transaction.execute_batch(
+                "DELETE FROM active_profile;
+                 DELETE FROM profile;
+                 DELETE FROM media;
+                 INSERT INTO profile SELECT * FROM prepared.profile;
+                 INSERT INTO media SELECT * FROM prepared.media;
+                 INSERT INTO media_contributor SELECT * FROM prepared.media_contributor;
+                 INSERT INTO media_genre SELECT * FROM prepared.media_genre;
+                 INSERT INTO library_entry SELECT * FROM prepared.library_entry;
+                 INSERT INTO media_cover SELECT * FROM prepared.media_cover;
+                 INSERT INTO personal_cover SELECT * FROM prepared.personal_cover;
+                 INSERT INTO external_reference SELECT * FROM prepared.external_reference;
+                 INSERT INTO field_attribution SELECT * FROM prepared.field_attribution;",
+            )?;
+            let profiles = archive.dataset().profile_ids()?;
+            let active = previous.filter(|id| profiles.contains(id)).or_else(|| {
+                (profiles.len() == 1)
+                    .then(|| profiles.first().copied())
+                    .flatten()
+            });
+            if let Some(active) = active {
+                set_active(&transaction, active)?;
+            }
+            let state = read_state(&transaction, context(active, next_generation))?;
+            transaction.commit()?;
+            Ok::<_, ArchiveError>(state)
+        })();
+        let detached = self.connection.execute_batch("DETACH DATABASE prepared");
+        if result.is_ok() {
+            self.generation = next_generation;
+        } else {
+            detached?;
+        }
+        result
+    }
+
     pub(super) fn open(path: &Path) -> Result<Self, ProfileError> {
         let mut connection = schema::open(path)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;

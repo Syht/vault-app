@@ -1,5 +1,14 @@
 //! Byte framing for Vault's versioned offline exchange files.
 
+mod dataset;
+mod inventory;
+mod recovery;
+mod staging;
+pub use dataset::{DatasetError, PortableDataset};
+pub use inventory::{BackupDirectory, BackupFile, BackupKind, DailyStamp};
+pub use recovery::DatabaseSelection;
+pub use staging::{ArchiveError, PortableSnapshot, PreparedArchive};
+
 use std::{
     collections::BTreeSet,
     io::{self, Read, Write},
@@ -14,6 +23,8 @@ const MAX_METADATA: u32 = 32 * 1024 * 1024;
 const MAX_COVER: u32 = 500 * 1024;
 const MAX_COVERS: u32 = 100_000;
 const MAX_COVER_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+pub const MAX_ARCHIVE_BYTES: u64 =
+    20 + MAX_METADATA as u64 + 4 * MAX_COVERS as u64 + MAX_COVER_BYTES + 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfirmationLevel {

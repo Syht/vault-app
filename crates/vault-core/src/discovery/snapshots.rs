@@ -23,6 +23,7 @@ struct Entry {
     revision: String,
     snapshot: VerifiedPreview,
     in_use: bool,
+    epoch: u64,
 }
 
 #[derive(Default)]
@@ -36,6 +37,7 @@ impl Snapshots {
         context: Option<ProfileContext>,
         revision: String,
         verified_at: Instant,
+        epoch: u64,
     ) -> Result<String, ExternalError> {
         let bytes = serde_json::to_vec(&snapshot).map_err(|_| ProfileError::Internal)?;
         let deadline = verified_at + LIFETIME;
@@ -60,6 +62,7 @@ impl Snapshots {
             revision,
             snapshot,
             in_use: false,
+            epoch,
         });
         Ok(token.to_string())
     }
@@ -98,6 +101,7 @@ impl Snapshots {
                 entries: Arc::clone(&self.0),
                 token: entry.token,
                 context: entry.context.clone(),
+                epoch: entry.epoch,
             },
             entry.snapshot.clone(),
         )
@@ -150,9 +154,14 @@ pub(crate) struct Lease {
     entries: Arc<Mutex<VecDeque<Entry>>>,
     token: Uuid,
     context: Option<ProfileContext>,
+    epoch: u64,
 }
 
 impl Lease {
+    pub(crate) fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
     pub(crate) fn context(&self) -> Option<&ProfileContext> {
         self.context.as_ref()
     }
@@ -241,6 +250,7 @@ mod tests {
                     None,
                     "fixture".into(),
                     Instant::now(),
+                    0,
                 )
                 .unwrap()
         };
@@ -277,6 +287,7 @@ mod tests {
                 None,
                 request.revision.clone(),
                 Instant::now(),
+                0,
             )
             .unwrap();
         let (lease, _) = snapshots.lease(&request).unwrap();
@@ -294,7 +305,8 @@ mod tests {
                 request.destination,
                 None,
                 request.revision,
-                Instant::now()
+                Instant::now(),
+                0,
             ),
             Err(ExternalError::PreviewUnavailable)
         );

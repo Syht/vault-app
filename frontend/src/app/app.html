@@ -55,6 +55,7 @@
         <ng-container
           *ngTemplateOutlet="profileForm; context: { $implicit: i18n.t('profile.createMine') }"
         />
+        <app-portable-import />
       </section>
     } @else {
       <section aria-labelledby="profiles-title">

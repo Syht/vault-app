@@ -598,6 +598,52 @@ pub struct ConnectivityReport {
     pub elapsed_ms: u64,
 }
 
+#[derive(Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum PortableConfirmation {
+    EmptyInstallation,
+    MatchingProfiles,
+    OverlappingProfiles,
+    DisjointProfiles,
+    Recovery,
+}
+
+#[derive(Serialize, TS)]
+pub struct PortablePreview {
+    pub token: String,
+    pub exported_at: String,
+    pub profiles: Vec<String>,
+    pub works: u32,
+    pub library_entries: u32,
+    pub covers: u32,
+    pub confirmation: PortableConfirmation,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum LocalBackupKind {
+    Manual,
+    Daily,
+    Safety,
+}
+
+#[derive(Serialize, TS)]
+pub struct LocalBackup {
+    pub id: String,
+    pub kind: LocalBackupKind,
+    #[ts(type = "number")]
+    pub bytes: u64,
+    #[ts(type = "number")]
+    pub modified_ms: u64,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct DailyBackupPreferences {
+    pub enabled: bool,
+    pub retention: u8,
+}
+
 pub fn typescript_contract() -> String {
     let c = Config::default();
     let mut declarations = vec![
@@ -605,6 +651,11 @@ pub fn typescript_contract() -> String {
         ProfileContext::decl(&c),
         Profile::decl(&c),
         ProfileState::decl(&c),
+        PortableConfirmation::decl(&c),
+        PortablePreview::decl(&c),
+        LocalBackupKind::decl(&c),
+        LocalBackup::decl(&c),
+        DailyBackupPreferences::decl(&c),
         CreateProfileRequest::decl(&c),
         SelectProfileRequest::decl(&c),
         DeleteProfileRequest::decl(&c),

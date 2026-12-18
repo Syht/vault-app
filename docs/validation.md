@@ -242,3 +242,15 @@ The complementary owner review passed 4 of 4 checks:
 - Long sidebar profile name on physical Android.
 
 The owner approved the final visuals and reported no anomalies. Cumulative owner acceptance is 20 of 20 checks. L7.3 is functionally accepted. Integration into `main` is pending an authorized pull request and successful CI on the integration candidate.
+
+## L7.7 offline backups and portable restoration
+
+The SQLite integration fixtures round-trip all six catalog types, multiple profiles, dormant tracking, shared and personal JPEG bytes, external references and attribution. They also verify that changes after preview invalidate the operation, safety publication failure preserves the destination, a forced SQL error during replacement rolls back, daily retention preserves manual and safety copies, and recovery leaves the damaged database and its sidecars in place.
+
+On Windows, the isolated standalone application created a manual backup, skipped a second daily backup for unchanged data, required typed confirmation for overlapping profiles and created a verified safety copy before restore. The startup recovery window restored an Android-produced archive from its local inventory, preserved the damaged SQLite file by hash and reopened the replacement. Windows native external picker automation could not select the dialog in the available desktop session. On Android, the isolated ARM64 build imported the Windows-produced file offline before creating a profile, exported through the system document picker with readback verification and recovered from an external file while preserving the damaged database. The recovered Android data reopened offline.
+
+The final signed ARM64 APK also restored a private manual backup on the Android emulator after an intentionally damaged active database. The test verified that the damaged database stayed byte-identical and that Vault reopened the replacement in airplane mode.
+
+Ubuntu WSL ran the targeted portability core suite. The browser suite captured the first-launch import, settings and recovery at desktop and mobile widths in both themes with simulated IPC. Browser captures do not establish native storage or picker behavior. The independent review found no concrete defects in the diff against `2c6717a` and requested native qualification before acceptance.
+
+The integrated Windows worktree passed 137 core and 23 Tauri tests, with two Tauri tests ignored, and 154 Angular tests. Strict Clippy, Rust formatting, IPC contract drift, ESLint, Prettier and the packaged Windows build passed. The Angular build retains its initial-bundle budget warning. The isolated Windows EXE and Android v2-signed ARM64 APK are in `.agent/artifacts/l77/`. GitHub Actions and owner acceptance remain pending.

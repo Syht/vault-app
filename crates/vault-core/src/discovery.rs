@@ -439,7 +439,7 @@ pub(crate) enum ExternalFieldValue<'a> {
     Genres(BTreeSet<&'a str>),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExternalFieldCode {
     Title,
@@ -533,7 +533,8 @@ impl ExternalFieldCode {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ExternalAttribution {
     pub field: ExternalFieldCode,
     pub source_url: String,
@@ -542,7 +543,8 @@ pub struct ExternalAttribution {
     pub modified: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ExternalSource {
     pub reference: ExternalReference,
     pub canonical_url: String,
@@ -877,11 +879,12 @@ impl Discovery {
         destination: ExternalDestination,
         access: ExternalAccess<'_>,
     ) -> Result<ExternalPreview, ExternalError> {
+        let epoch = profiles.data_epoch();
         let context = profiles.get().await?.active;
         let verified = self
             .verify(media_type, &reference, edition_id.as_deref(), access)
             .await?;
-        self.prepare_preview_for_context(profiles, verified, destination, context)
+        self.prepare_preview_for_context(profiles, verified, destination, context, epoch)
             .await
     }
 
@@ -892,8 +895,9 @@ impl Discovery {
         verified: VerifiedPreview,
         destination: ExternalDestination,
     ) -> Result<ExternalPreview, ExternalError> {
+        let epoch = profiles.data_epoch();
         let context = profiles.get().await?.active;
-        self.prepare_preview_for_context(profiles, verified, destination, context)
+        self.prepare_preview_for_context(profiles, verified, destination, context, epoch)
             .await
     }
 
@@ -903,6 +907,7 @@ impl Discovery {
         verified: VerifiedPreview,
         destination: ExternalDestination,
         context: Option<ProfileContext>,
+        epoch: u64,
     ) -> Result<ExternalPreview, ExternalError> {
         let verified_at = Instant::now();
         let utc = time::OffsetDateTime::now_utc();
@@ -928,12 +933,16 @@ impl Discovery {
                 None,
             )
             .await?;
+        if profiles.data_epoch() != epoch {
+            return Err(ProfileError::StaleContext.into());
+        }
         preview.preview_token = self.snapshots.insert(
             verified,
             destination,
             context,
             preview.revision.clone(),
             verified_at,
+            epoch,
         )?;
         Ok(preview)
     }

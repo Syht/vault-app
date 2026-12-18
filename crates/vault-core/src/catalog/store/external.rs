@@ -355,14 +355,23 @@ pub(crate) fn list_sources(
     let id = media_id(id)?;
     let transaction = connection.transaction()?;
     ensure_media(&transaction, id)?;
+    let sources = read_sources(&transaction, id)?;
+    transaction.commit()?;
+    Ok(sources)
+}
+
+pub(crate) fn read_sources(
+    connection: &Connection,
+    id: Uuid,
+) -> Result<Vec<ExternalSource>, CatalogError> {
     let mut sources = Vec::new();
     {
-        let mut statement = transaction.prepare(
+        let mut statement = connection.prepare(
             "SELECT r.id, r.provider, r.namespace, r.external_id, r.canonical_url, r.verified_at,
                     a.field_code, a.source_url, a.rights_policy, a.credit, a.modified
              FROM external_reference r LEFT JOIN field_attribution a ON a.reference_id = r.id
              WHERE r.media_id = ?1
-             ORDER BY r.provider, r.granularity DESC, r.external_id, a.field_code",
+             ORDER BY r.provider, r.granularity DESC, r.external_id, r.namespace, a.field_code",
         )?;
         let mut rows = statement.query([id.as_bytes().as_slice()])?;
         let mut current_id = None;
@@ -395,6 +404,5 @@ pub(crate) fn list_sources(
             }
         }
     }
-    transaction.commit()?;
     Ok(sources)
 }

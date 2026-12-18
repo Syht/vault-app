@@ -16,6 +16,7 @@ import { ipcErrorCode } from './i18n/ipc-error';
 import type { profileEn } from './i18n/profile-messages';
 import { LanguageSelector } from './language-selector';
 import { ThemePreference } from './theme-preference';
+import { PortableImport } from './portable-import';
 import { NativeClient } from './native/native-client';
 import type { IpcError, Profile, ProfileContext, ProfileState } from './native/generated/contracts';
 
@@ -43,7 +44,7 @@ const profileErrors: Partial<Record<IpcError['code'], ProfileErrorKey>> = {
       gap: 0.4rem;
     }
   `,
-  imports: [LanguageSelector, NgTemplateOutlet, PendingIndicator],
+  imports: [LanguageSelector, NgTemplateOutlet, PendingIndicator, PortableImport],
   host: { '(document:click)': 'dismissActions($event)' },
 })
 export class App implements OnInit {

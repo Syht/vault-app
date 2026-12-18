@@ -13,6 +13,7 @@ import { captureDiscovery } from './discovery.mjs';
 import { captureAppearance } from './appearance.mjs';
 import { captureInternationalization } from './internationalization.mjs';
 import { captureErgonomics } from './ergonomics.mjs';
+import { capturePortability } from './portability.mjs';
 
 const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const assets = resolve(frontend, process.env.VAULT_SCREENSHOT_ASSETS ?? 'dist/vault-app/browser');
@@ -26,6 +27,7 @@ const screenshotPaths = {
   internationalization: '../.agent/screenshots/l723',
   appearance: '../.agent/screenshots/l73',
   ergonomics: '../.agent/screenshots/l75-ergonomics',
+  portability: '../.agent/screenshots/l77',
 };
 const output = resolve(
   frontend,
@@ -59,10 +61,11 @@ if (
     'internationalization',
     'appearance',
     'ergonomics',
+    'portability',
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery, internationalization, ergonomics or appearance',
+    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery, internationalization, ergonomics, portability or appearance',
   );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -110,7 +113,9 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'appearance') {
+  if (suite === 'portability') {
+    await capturePortability(browser, base, output);
+  } else if (suite === 'appearance') {
     await captureAppearance(browser, base, output);
   } else if (suite === 'ergonomics') {
     await captureErgonomics(browser, base, output);

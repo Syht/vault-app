@@ -3,8 +3,8 @@
 use std::{io::Cursor, sync::Arc};
 
 use image::{
-    DynamicImage, ExtendedColorType, ImageDecoder, ImageFormat, ImageReader, Limits,
-    codecs::jpeg::JpegEncoder, metadata::Orientation,
+    DynamicImage, ExtendedColorType, GenericImageView, ImageDecoder, ImageFormat, ImageReader,
+    Limits, codecs::jpeg::JpegEncoder, metadata::Orientation,
 };
 use serde::{Deserialize, Serialize};
 use zune_jpeg::{
@@ -94,6 +94,28 @@ impl PreparedCover {
     pub fn height(&self) -> u32 {
         self.height
     }
+}
+
+pub(crate) fn validate_stored_jpeg(
+    bytes: &[u8],
+    width: u32,
+    height: u32,
+) -> Result<(), CoverError> {
+    if bytes.len() > MAX_OUTPUT_BYTES
+        || !(1..=MAX_OUTPUT_WIDTH).contains(&width)
+        || !(1..=MAX_OUTPUT_HEIGHT).contains(&height)
+    {
+        return Err(CoverError::InvalidDimensions);
+    }
+    if jpeg_end(bytes).map(|(end, _)| end + 2) != Some(bytes.len()) {
+        return Err(CoverError::InvalidImage);
+    }
+    let (decoded, orientation) =
+        decode_jpeg_with_limits(bytes, MAX_OUTPUT_WIDTH as usize, MAX_OUTPUT_HEIGHT as usize)?;
+    if decoded.dimensions() != (width, height) || orientation != Orientation::NoTransforms {
+        return Err(CoverError::InvalidDimensions);
+    }
+    Ok(())
 }
 
 pub fn prepare_cover(bytes: &[u8]) -> Result<PreparedCover, CoverError> {
@@ -203,6 +225,15 @@ fn jpeg_end(bytes: &[u8]) -> Option<(usize, bool)> {
 }
 
 fn decode_jpeg(bytes: &[u8]) -> Result<(DynamicImage, Orientation), CoverError> {
+    let maximum_dimension = usize::from(u16::MAX);
+    decode_jpeg_with_limits(bytes, maximum_dimension, maximum_dimension)
+}
+
+fn decode_jpeg_with_limits(
+    bytes: &[u8],
+    maximum_width: usize,
+    maximum_height: usize,
+) -> Result<(DynamicImage, Orientation), CoverError> {
     let (end, single_scan_baseline) = jpeg_end(bytes).ok_or(CoverError::InvalidImage)?;
     // The baseline decoder accepts a premature EOI and fills missing pixels.
     // Present EOF instead so the strict decoder checks for premature entropy exhaustion.
@@ -213,8 +244,8 @@ fn decode_jpeg(bytes: &[u8]) -> Result<(DynamicImage, Orientation), CoverError> 
     };
     let options = DecoderOptions::default()
         .set_strict_mode(true)
-        .set_max_width(usize::from(u16::MAX))
-        .set_max_height(usize::from(u16::MAX));
+        .set_max_width(maximum_width)
+        .set_max_height(maximum_height);
     let mut decoder = JpegDecoder::new_with_options(
         ZCursor::new(bytes.strip_suffix(&[0xff, 0xd9]).unwrap_or(bytes)),
         options,
