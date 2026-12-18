@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 export function checkL75Database(path) {
   const database = new DatabaseSync(path, { readOnly: true });
   try {
-    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 8);
+    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 9);
     assert.equal(database.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
     assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
     const profiles = database.prepare('SELECT count(*) AS total FROM profile').get().total;
@@ -29,7 +29,7 @@ export function checkL75Database(path) {
     database.close();
   }
   console.log(
-    'SQLite schema v8, integrity, foreign keys and per-profile chapter tracking verified',
+    'SQLite schema v9, integrity, foreign keys and per-profile chapter tracking verified',
   );
 }
 

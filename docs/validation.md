@@ -28,6 +28,52 @@ L7.5 must exercise the complete native flows on v8 before the shared integration
 
 The L7.4 follow-up passed 113 core tests and 21 Tauri tests on Windows, with the same subprocess fixture ignored as a standalone test. The regression coverage checks confirmed catalog creation and editing with shared covers, rollback and retry after a failed personal cover write, refusal to apply a submitted cover on reuse, and the typed cover request. The Wikidata regression checks year precision, absent inferred status and exclusion of season-scoped episode counts. Contract drift, Clippy, Rust formatting and the simulated discovery suite passed. Independent review approved the follow-up.
 
+## L7.6 external providers
+
+Use the isolated Windows executable and Android APK. Check that the selected provider, metadata language and cover suggestion preference survive restart. Enter the MyAnimeList client ID and Metron API token directly in Settings, use Test connection and verify that restoring defaults preserves the credentials. Test account removal with a disposable credential.
+
+Search through each enabled provider for an applicable media type. For paginated providers, load another page, then change provider and verify that the previous results clear while the query survives. Open a verified preview, edit a field and change the destination while offline. Confirm the title and check that retained provider fields carry attribution, edited values stay local and the saved title remains usable after an offline restart. Test a profile switch while a confirmation is open. On Film imports, check the optional Wikimedia Commons image, its credit and manual replacement. A failed image suggestion must leave confirmation available.
+
+For TMDB, enter the API read token, select TMDB for a Film or TV series search, and check its canonical source on the saved title. Check that the attribution is visible in About in both themes. Selecting TMDB explicitly leaves the current per-type preference intact.
+
+The final Windows executable passed the live TMDB connection test and the complete Film and TV series imports on a disposable catalog. Both records were read with persisted sources after restarting with external requests blocked for the validation process. The owner's original catalog was restored afterward. The final browser suite passed 149 tests, and the final Rust code passed 127 core tests and 23 Tauri tests, with two native opt-in tests outside the normal suite. Independent review covered the TMDB adapter, credential usage, preference migration and application attribution.
+
+The final ARM64 APK includes TMDB and uses application ID `com.syht.vault.acceptance.l76final`. Its v2 signature was verified. The delivered file installed and started on the Android 17 emulator, then reopened the saved Wikimedia title, source and attributed JPEG after restart in airplane mode. An external search failed as expected during the offline check. The initial validation harness timed out waiting for the WebView debug target. The same APK passed with a longer startup allowance. Live authenticated provider imports were qualified on Windows.
+
+Use `cargo test --locked -p vault-tauri --lib native_store_round_trip -- --ignored` for the targeted Windows Credential Manager and Linux Secret Service test. It writes, reads and removes a disposable entry using the application backend. Run Linux with an unlocked Secret Service collection in the current D-Bus session.
+
+On WSL, the application round trip also passed against the persistent GNOME Keyring login collection. A separate disposable probe built with the production Linux Keyring 3.6.3 features wrote a sentinel in one isolated D-Bus session and read it in a second session after daemon restart. Both sessions unlocked the same isolated collections on disk.
+
+The final Windows WebView2 smoke test verified the preferences and credential across restart, reset with the credential retained, credential removal, and read-only SQLite v9 integrity and foreign-key checks. The Rust suite passed 123 core and 22 Tauri tests. The targeted credential test passed in Windows Credential Manager and with an unlocked Secret Service session collection in WSL. The browser test suite passed 149 checks. The discovery captures cover both themes and desktop and mobile layouts with simulated IPC. Public endpoint checks for BnF and MangaUpdates verified connectivity. Packaged discovery and import still require their own checks.
+
+The v2-signed ARM64 APK installed and started on the Android 17 emulator using its isolated application ID. A disposable credential and preferences survived process restart. Reset preserved the credential, removal succeeded, and a read-only copy of the isolated SQLite v9 database passed integrity and foreign-key checks.
+
+With credentials configured locally by the owner, the isolated Windows executable passed the MyAnimeList and Metron connection checks. A live search and verified preview returned source records for MyAnimeList Anime, MyAnimeList Manga, and Metron Comics. This run stopped at preview to preserve the owner's acceptance catalog.
+
+On disposable Windows and Android catalogs, Open Library, TVmaze, Wikidata, BnF and MangaUpdates each passed live search, verified preview, local destination change, confirmation and persisted provenance on restart. The Android emulator was switched to airplane mode for confirmation and for the restart and readback. On Windows, a separate disposable catalog confirmed and reopened the MyAnimeList anime and manga and the Metron comics with their sources. A network search failed during Windows readback as expected. The owner's original catalog was restored after the test.
+
+The discovery captures exercise both an eligible poster thumbnail with visible credit and a result using the media-type placeholder. They use simulated IPC. Separate live Windows and Android checks used Wikidata item Q136106895, The Old Silo Farm. Vault returned a credited CC0 thumbnail, prepared the eligible cover, rebound the import locally and persisted its source, credit and licence. After restart with external requests blocked for the Windows validation process and the Android emulator in airplane mode, network search failed as expected. Both builds read back the title, its source and the attributed JPEG.
+
+### L7.6 complementary acceptance
+
+The owner fully accepted the final L7.6 candidate on Windows and a physical Android device, including the final API credential layout and the shared cover editor in the work creation form. The accepted flow keeps selection available during thumbnail loading, reuses downloaded images, and saves the verified cover shown in the form unless the owner replaces or removes it. No acceptance items remain open.
+
+The preceding complementary acceptance passed 7 of 7 checks on Windows and physical Android, including MyAnimeList Anime covers.
+
+The simulated IPC scenario holds a thumbnail response until after a different result is selected. It checks that the preview opens while the request is pending and displays the selected work's already downloaded image. The credential scenario verifies that a configured credential can show a successful connection test independently of its configuration status.
+
+The final signed APK passed the cache reuse check on an Android emulator. A live Wikidata result supplied an attributed JPEG. With airplane mode enabled and a fresh provider request confirmed unavailable, Vault prepared the image from its native cache and saved it with its provenance. After an offline restart it read back the stored JPEG and source. The final Windows standalone passed startup and restart on an isolated SQLite v9 catalogue.
+
+On a fresh installation, check that Film defaults to TMDB and that existing installations keep their selected provider order. Open each Settings category, verify that About presents Vault and its version above the TMDB attribution, and check that a configured credential can be tested, edited or removed. Editing can be cancelled. Failed operations keep the last known configured state visible. Verify that **Suggest covers** controls the optional image path.
+
+Use the common-title cases and provider boundaries in the [cover diagnosis](external-providers.md#cover-follow-up-from-owner-acceptance). Verify the thumbnail appears after scrolling the result into view, and that saving a suggested cover retains its credit and source when the title is reopened offline. For Open Library, verify that selecting a specific edition binds its cover attribution to that edition. A missing image must leave the result usable and manual cover selection available.
+
+The complementary Angular suite passed 149 tests and the Rust workspace run passed 127 Core and 23 Tauri tests. The browser capture scenarios checked the credential edit and cancel flow with simulated IPC. The first Windows live run obtained and saved covers with provenance from Open Library, TVmaze, MangaUpdates and MyAnimeList Manga. TMDB returned a thumbnail for The Matrix while the larger requested variant failed to prepare. The first MyAnimeList Anime request for Cowboy Bebop failed to read a thumbnail.
+
+The final Windows follow-up confirmed five attributed JPEGs, from Open Library, TVmaze, TMDB (The Matrix), MyAnimeList Manga and MangaUpdates, and read all five after restart with external requests blocked. The MyAnimeList Anime thumbnail also failed on Fullmetal Alchemist: Brotherhood. Its metadata import remains qualified separately. The authenticated qualification restored the owner's original catalog.
+
+The complementary Android APK signature was verified. The emulator imported The Hobbit, Person of Interest and 20th Century Boys through Open Library, TVmaze and MangaUpdates. Each had a credited thumbnail and a saved cover and source. All three attributed JPEGs were read after restart in airplane mode. The first harness run skipped cover preparation for the public-provider test phase. The corrected harness passed without an application change.
+
 ## L7.4 and L7.5 owner acceptance
 
 Start from an empty, isolated installation on Windows and Android. Use two profiles for the tracking and confirmation checks. Exercise the following journeys in both interface languages.

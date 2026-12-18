@@ -10,9 +10,12 @@ use crate::network::NetworkProbePhase;
 #[tokio::test]
 async fn cached_search_remains_available_during_provider_cooldown() {
     let provider = Tvmaze::default();
-    provider
-        .cache
-        .insert(MediaType::Series, "A series", Vec::new(), Instant::now());
+    provider.cache.insert(
+        MediaType::Series,
+        "A series",
+        (Vec::new(), false),
+        Instant::now(),
+    );
     provider
         .budget
         .action_cooldown(

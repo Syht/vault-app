@@ -78,6 +78,152 @@ async fn prepared_import_confirms_all_providers_from_verified_snapshots() {
 }
 
 #[tokio::test]
+async fn imported_cover_provenance_matches_snapshot_and_is_cleared_on_replacement() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let discovery = Discovery::default();
+    let destination = ExternalDestination::Catalog;
+    let preview = discovery
+        .prepare_preview(
+            &profiles,
+            test_preview(WORK_ID, TITLE, None),
+            destination.clone(),
+        )
+        .await
+        .unwrap();
+    let source = &preview.sources[0];
+    let provenance = crate::covers::CoverProvenance {
+        reference: source.reference.clone(),
+        source_url: "https://example.invalid/licensed-cover".into(),
+        credit: "Fixture creator".into(),
+        rights_policy: "CC0-1.0".into(),
+        verified_at: source.verified_at.clone().unwrap(),
+    };
+    let mut wrong = provenance.clone();
+    wrong.reference.external_id = "OL999W".into();
+    let confirm = request(&preview, destination);
+    assert_eq!(
+        discovery
+            .confirm(
+                &profiles,
+                confirm.clone(),
+                Some((CoverScope::Shared, cover([128, 0, 0]).from_provider(wrong)))
+            )
+            .await,
+        Err(ExternalError::RightsUnavailable)
+    );
+    let media = saved(
+        discovery
+            .confirm(
+                &profiles,
+                confirm,
+                Some((
+                    CoverScope::Shared,
+                    cover([128, 0, 0]).from_provider(provenance.clone()),
+                )),
+            )
+            .await
+            .unwrap(),
+        LibraryAddOutcome::Created,
+        true,
+    );
+    assert_eq!(
+        media.shared_cover.as_ref().unwrap().provenance.as_ref(),
+        Some(&provenance)
+    );
+    let replaced = profiles
+        .save_media_with_cover(
+            Some(media.id),
+            media.input,
+            CoverChange::Replace(cover([0, 64, 128])),
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(replaced.shared_cover.unwrap().provenance.is_none());
+}
+
+#[tokio::test]
+async fn preview_rebinds_offline_without_allowing_a_stale_profile_to_confirm() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let discovery = Discovery::default();
+    let alpha = create_profile(&profiles, "Alpha", None).await;
+    let original_destination = ExternalDestination::Library(alpha.clone());
+    let preview = discovery
+        .prepare_preview(
+            &profiles,
+            test_preview(WORK_ID, TITLE, None),
+            original_destination.clone(),
+        )
+        .await
+        .unwrap();
+    saved(
+        discovery
+            .confirm(
+                &profiles,
+                request(&preview, original_destination.clone()),
+                None,
+            )
+            .await
+            .unwrap(),
+        LibraryAddOutcome::Created,
+        false,
+    );
+    let preview = discovery
+        .prepare_preview(
+            &profiles,
+            test_preview(WORK_ID, TITLE, None),
+            original_destination.clone(),
+        )
+        .await
+        .unwrap();
+    assert!(preview.resolution.target.as_ref().unwrap().in_my_library);
+    let rebind =
+        |preview: &ExternalPreview, destination| crate::discovery::ExternalPreviewBinding {
+            media_type: crate::catalog::MediaType::Book,
+            reference: preview.reference.clone(),
+            edition_id: preview.edition_id.clone(),
+            revision: preview.revision.clone(),
+            preview_token: preview.preview_token.clone(),
+            destination,
+        };
+    let catalog = discovery
+        .rebind_preview(&profiles, rebind(&preview, ExternalDestination::Catalog))
+        .await
+        .unwrap();
+    assert!(!catalog.resolution.target.as_ref().unwrap().in_my_library);
+    assert_eq!(catalog.offered, preview.offered);
+    assert_eq!(catalog.sources, preview.sources);
+    assert_eq!(catalog.preview_token, preview.preview_token);
+    assert_eq!(
+        discovery.check_preview(&request(&preview, original_destination)),
+        Err(ExternalError::PreviewUnavailable)
+    );
+
+    let beta = create_profile(&profiles, "Beta", Some(alpha.clone())).await;
+    assert_eq!(
+        discovery
+            .rebind_preview(
+                &profiles,
+                rebind(&catalog, ExternalDestination::Library(beta))
+            )
+            .await,
+        Err(ProfileError::StaleContext.into())
+    );
+    assert_eq!(
+        discovery
+            .confirm(
+                &profiles,
+                request(&catalog, ExternalDestination::Catalog),
+                None
+            )
+            .await,
+        Err(ProfileError::StaleContext.into())
+    );
+}
+
+#[tokio::test]
 async fn prepared_import_keeps_snapshot_and_cover_after_reconfirmation_and_rollback() {
     let database = TestDatabase::new();
     let profiles = database.start().unwrap();
@@ -908,9 +1054,25 @@ async fn library_and_catalog_cover_confirmations_reject_a_b_a_context_changes() 
         stale
     );
     assert_eq!(count(&database, "SELECT count(*) FROM media"), 0);
+    assert_eq!(
+        discovery.confirm(&profiles, catalog_request, None).await,
+        stale
+    );
+    let refreshed = discovery
+        .prepare_preview(
+            &profiles,
+            test_preview(WORK_ID, TITLE, None),
+            ExternalDestination::Catalog,
+        )
+        .await
+        .unwrap();
     saved(
         discovery
-            .confirm(&profiles, catalog_request, None)
+            .confirm(
+                &profiles,
+                request(&refreshed, ExternalDestination::Catalog),
+                None,
+            )
             .await
             .unwrap(),
         LibraryAddOutcome::Created,

@@ -104,6 +104,17 @@ pub(crate) fn confirm(
         (None, _) => None,
     };
 
+    if let Some((scope, cover)) = &cover
+        && let Some(provenance) = cover.provenance()
+        && (*scope != CoverScope::Shared
+            || !preview
+                .sources
+                .iter()
+                .any(|source| source.reference == provenance.reference))
+    {
+        return Err(ExternalError::RightsUnavailable);
+    }
+
     let (id, outcome) = if let Some(id) = existing {
         (id, LibraryAddOutcome::Reused)
     } else {

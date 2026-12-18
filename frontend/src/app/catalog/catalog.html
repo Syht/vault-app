@@ -452,7 +452,7 @@
             </ul>
           </section>
         }
-        @if (sources().length || sourcesError()) {
+        @if (sources().length || sourcesError() || item.shared_cover?.provenance) {
           <section class="detail-section" [attr.aria-label]="i18n.t('catalog.sources')">
             <details class="sources-disclosure">
               <summary>{{ i18n.t('catalog.sources') }}</summary>
@@ -460,6 +460,12 @@
                 <p role="alert">{{ i18n.t('catalog.couldNotLoadTheSavedSourcesForThisWork') }}</p>
               } @else {
                 <app-work-sources [sources]="sources()" />
+              }
+              @if (item.shared_cover?.provenance; as origin) {
+                <p>
+                  {{ coverCredit(origin.credit, origin.rights_policy) }}
+                  <span class="source-url">{{ origin.source_url }}</span>
+                </p>
               }
             </details>
           </section>
@@ -578,7 +584,8 @@
       @let review = externalReview();
       @let target = review?.preview.resolution.target;
       @let provider = review ? providerLabels[review.preview.reference.provider] : '';
-      @let personalCover = target && library && !target.in_my_library;
+      @let previewLibrary = review ? review.destination.kind === 'library' : library;
+      @let personalCover = target && previewLibrary && !target.in_my_library;
       <section class="catalog-form">
         @if (view === 'new') {
           <button
@@ -604,12 +611,11 @@
           }}
         </h1>
         <form (submit)="$event.preventDefault(); save()" novalidate>
-          @if (review) {
+          @if (review && (target || renewal())) {
             <section
               class="form-section import-review"
-              aria-labelledby="import-destination-heading"
+              [attr.aria-label]="i18n.t('catalog.review', { provider })"
             >
-              <h2 id="import-destination-heading">{{ i18n.t('catalog.confirmDestination') }}</h2>
               @if (renewal(); as updated) {
                 <div #reviewNotice tabindex="-1" class="notice review-renewal" role="status">
                   <h3>
@@ -654,7 +660,6 @@
                   }
                 </div>
               }
-              <p class="import-destination">{{ destinationLabel(review) }}</p>
               @if (target) {
                 <div class="import-target">
                   <app-media-portrait
@@ -680,9 +685,9 @@
                     }
                   </div>
                 </div>
-                @if (library && target.in_my_library) {
+                @if (previewLibrary && target.in_my_library) {
                   <p>{{ i18n.t('catalog.thisWorkIsAlreadyInYourLibrary') }}</p>
-                } @else if (library) {
+                } @else if (previewLibrary) {
                   <p>{{ i18n.t('catalog.addTheExistingCatalogWorkToYourLibrary') }}</p>
                 } @else {
                   <p>{{ i18n.t('catalog.useTheExistingWorkFromTheSharedCatalog') }}</p>
@@ -711,14 +716,6 @@
                     }
                   </ul>
                 }
-              } @else {
-                <p>
-                  {{
-                    library
-                      ? i18n.t('catalog.createASharedCatalogWorkAndAddItToYourLibrary')
-                      : i18n.t('catalog.createAWorkInTheSharedCatalog')
-                  }}
-                </p>
               }
             </section>
           }
@@ -771,13 +768,15 @@
                 [target]="
                   view === 'edit'
                     ? { kind: 'edit_catalog', media_id: media()!.id }
-                    : library
+                    : previewLibrary
                       ? { kind: 'create_library' }
                       : { kind: 'create_catalog' }
                 "
                 [type]="type"
                 [media]="media()"
                 [personalOnly]="!!target"
+                [externalCover]="providerCoverRequest(review)"
+                [retainSharedSelection]="!!review"
                 [disabled]="loading() || confirmationSuspended() || (!!target && !personalCover)"
               />
               @if (!target) {
@@ -1177,6 +1176,12 @@
                 [sources]="review.preview.sources"
                 [offered]="review.preview.offered"
               />
+              @if (coverEditor()?.provenance(); as origin) {
+                <p>
+                  {{ coverCredit(origin.credit, origin.rights_policy) }}
+                  <span class="source-url">{{ origin.source_url }}</span>
+                </p>
+              }
             </details>
           }
           @if (
@@ -1265,6 +1270,20 @@
               </div>
             </section>
           }
+          @if (review) {
+            <label class="preview-library-option">
+              <input
+                type="checkbox"
+                [checked]="previewLibrary"
+                [disabled]="!canChangePreviewDestination()"
+                (change)="changePreviewDestination($any($event.target))"
+              />
+              {{ i18n.t('catalog.addToMyLibrary') }}
+            </label>
+            @if (stagedReviewCover(review)?.scope === 'personal') {
+              <p>{{ i18n.t('catalog.clearCoverToChangeDestination') }}</p>
+            }
+          }
           <div class="dialog-actions">
             @if (review) {
               @if (previewUnavailable()) {
@@ -1277,14 +1296,6 @@
                   {{ i18n.t('catalog.refreshPreview') }}
                 </button>
               }
-              <button
-                type="button"
-                class="secondary"
-                [disabled]="loading()"
-                (click)="continueManually()"
-              >
-                {{ i18n.t('catalog.continueManually') }}
-              </button>
             }
             <a class="secondary" [routerLink]="formBackLink" queryParamsHandling="preserve">{{
               i18n.t('catalog.cancel')

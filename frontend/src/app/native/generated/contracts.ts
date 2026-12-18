@@ -44,7 +44,9 @@ export type TrackingProgress = { "kind": "volume", volume: number, } | { "kind":
 
 export type Tracking = { entry_id: string, status: ConsumptionStatus, progress: TrackingProgress | null, rating_half_points: number | null, };
 
-export type CoverRef = { revision: string, width: number, height: number, };
+export type CoverProvenance = { reference: ExternalReference, source_url: string, credit: string, rights_policy: string, verified_at: string, };
+
+export type CoverRef = { revision: string, width: number, height: number, provenance?: CoverProvenance, };
 
 export type CoverScope = "shared" | "personal";
 
@@ -52,7 +54,11 @@ export type CoverTarget = { "kind": "create_catalog" } | { "kind": "create_libra
 
 export type PrepareCoverRequest = { target: CoverTarget, expected: ProfileContext | null, };
 
-export type PreparedCover = { token: string, width: number, height: number, };
+export type PreparedCover = { token: string, width: number, height: number, provenance?: CoverProvenance, };
+
+export type ExternalThumbnailRequest = { media_type: MediaType, reference: ExternalReference, };
+
+export type ExternalThumbnail = { jpeg: Array<number>, source_url: string, credit: string, rights_policy: string, };
 
 export type PreparedCoverRequest = { token: string, };
 
@@ -128,17 +134,35 @@ export type ConnectivityOutcome = "success" | "no_results" | "client_unavailable
 
 export type ConnectivityReport = { phase: ConnectivityPhase, outcome: ConnectivityOutcome, http_status: number | null, retry_after_ms: number | null, elapsed_ms: number, };
 
-export type ExternalProvider = "open_library" | "tvmaze" | "wikidata";
+export type ProviderPreference = { media_type: MediaType, provider: ExternalProvider, enabled: boolean, };
 
-export type ExternalNamespace = "work" | "edition" | "show" | "item";
+export type DiscoveryLanguage = "interface" | "en" | "fr";
+
+export type MetadataLanguage = "en" | "fr";
+
+export type DiscoveryPreferences = { version: number, providers: Array<ProviderPreference>, language: DiscoveryLanguage, cover_suggestions: boolean, };
+
+export type SaveDiscoveryPreferencesRequest = { preferences: DiscoveryPreferences, };
+
+export type ExternalProvider = "open_library" | "tvmaze" | "wikidata" | "bnf" | "manga_updates" | "metron" | "my_anime_list" | "tmdb";
+
+export type CredentialProvider = "tmdb" | "my_anime_list" | "metron";
+
+export type ProviderCredentialRequest = { provider: CredentialProvider, };
+
+export type SaveProviderCredentialRequest = { provider: CredentialProvider, secret: string, };
+
+export type ProviderCapabilities = { media_type: MediaType, default_provider: ExternalProvider, available_providers: Array<ExternalProvider>, };
+
+export type ExternalNamespace = "work" | "edition" | "show" | "item" | "bnf_record" | "metron_series" | "mal_anime" | "mal_manga" | "tmdb_movie" | "tmdb_tv";
 
 export type ExternalReference = { provider: ExternalProvider, namespace: ExternalNamespace, external_id: string, };
 
 export type ExternalEditionHint = { external_id: string, title: string, language: string | null, };
 
-export type ExternalSearchCandidate = { reference: ExternalReference, title: string, authors: Array<string>, first_publish_year: number | null, suggested_edition: ExternalEditionHint | null, };
+export type ExternalSearchCandidate = { reference: ExternalReference, title: string, title_language_fallback?: boolean, authors: Array<string>, first_publish_year: number | null, suggested_edition: ExternalEditionHint | null, };
 
-export type ExternalSearchResult = { candidates: Array<ExternalSearchCandidate>, partial: boolean, };
+export type ExternalSearchResult = { next_page?: number, candidates: Array<ExternalSearchCandidate>, partial: boolean, };
 
 export type ExternalDestination = { "kind": "catalog" } | { "kind": "library", expected: ProfileContext, };
 
@@ -158,9 +182,11 @@ export type ExternalResolution = { target: ExternalLocalTarget | null, candidate
 
 export type ExternalPreview = { reference: ExternalReference, edition_id: string | null, revision: string, preview_token: string, offered: ExternalOfferedFields, first_publish_year: number | null, sources: Array<ExternalSource>, resolution: ExternalResolution, };
 
-export type SearchExternalRequest = { media_type: MediaType, query: string, };
+export type SearchExternalRequest = { page?: number, interface_language?: MetadataLanguage, provider?: ExternalProvider, media_type: MediaType, query: string, };
 
-export type PreviewExternalRequest = { media_type: MediaType, reference: ExternalReference, edition_id: string | null, destination: ExternalDestination, };
+export type PreviewExternalRequest = { interface_language?: MetadataLanguage, media_type: MediaType, reference: ExternalReference, edition_id: string | null, destination: ExternalDestination, };
+
+export type RebindExternalPreviewRequest = { media_type: MediaType, reference: ExternalReference, edition_id: string | null, revision: string, preview_token: string, destination: ExternalDestination, };
 
 export type ConfirmExternalRequest = { media_type: MediaType, reference: ExternalReference, edition_id: string | null, destination: ExternalDestination, input: MediaInput, revision: string, preview_token: string, expected_media_id: string | null, decision?: IdentityDecision, cover?: LibraryCreationCover, };
 

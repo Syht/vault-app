@@ -191,7 +191,15 @@
                 (click)="openCategory(option)"
               >
                 <ng-container
-                  [ngTemplateOutlet]="option === 'general' ? generalIcon : appearanceIcon"
+                  [ngTemplateOutlet]="
+                    option === 'general'
+                      ? settingsIcon
+                      : option === 'appearance'
+                        ? appearanceIcon
+                        : option === 'discovery'
+                          ? globeIcon
+                          : infoIcon
+                  "
                 />
                 <span>{{ categoryLabel(option) }}</span>
                 @if (compact()) {
@@ -222,8 +230,20 @@
                 </div>
                 <app-language-selector />
               </div>
-            } @else {
+            } @else if (selected === 'appearance') {
               <app-appearance-settings />
+            } @else if (selected === 'discovery') {
+              <app-discovery-settings />
+            } @else {
+              <div class="about-vault">
+                <img src="vault-logo.svg" alt="" width="40" height="40" /><strong>Vault</strong>
+                <span>{{ version() }}</span>
+              </div>
+              <h3>{{ i18n.t('settings.dataCredits') }}</h3>
+              <img src="tmdb-approved-logo.svg" alt="TMDB" width="104" height="14" />
+              <p lang="en">
+                This product uses the TMDB API but is not endorsed or certified by TMDB.
+              </p>
             }
           </section>
         }
@@ -260,3 +280,14 @@
     <path d="M7.5 11h.01M10 7.5h.01m4.5 0h.01M17 11h.01" stroke-width="2.6" />
   </svg>
 </ng-template>
+
+<ng-template #globeIcon
+  ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></svg
+></ng-template>
+<ng-template #infoIcon
+  ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5m0-8h.01" /></svg
+></ng-template>

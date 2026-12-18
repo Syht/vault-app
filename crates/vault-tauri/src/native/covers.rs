@@ -34,6 +34,7 @@ struct CachedCover {
     target: CoverTarget,
     context: Option<ProfileContext>,
     prepared_at: Instant,
+    external_preview: Option<String>,
     image: CoreCover,
     leased: bool,
 }
@@ -42,6 +43,7 @@ struct CachedCover {
 pub(super) struct CoverState {
     cache: Mutex<CoverCache>,
     selecting: AtomicBool,
+    preparing_external: AtomicBool,
     reading: AtomicUsize,
 }
 
@@ -69,6 +71,14 @@ impl CoverCache {
 }
 
 struct Selection<'a>(&'a AtomicBool);
+
+impl<'a> Selection<'a> {
+    fn start(flag: &'a AtomicBool) -> Result<Self, IpcError> {
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
+            .map(|_| Self(flag))
+            .map_err(|_| IpcError::Busy)
+    }
+}
 
 impl Drop for Selection<'_> {
     fn drop(&mut self) {
@@ -121,10 +131,7 @@ impl CoverState {
     }
 
     fn start_selection(&self) -> Result<Selection<'_>, IpcError> {
-        self.selecting
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
-            .map(|_| Selection(&self.selecting))
-            .map_err(|_| IpcError::Busy)
+        Selection::start(&self.selecting)
     }
 
     fn start_read(&self) -> Result<CoverRead<'_>, IpcError> {
@@ -146,6 +153,16 @@ impl CoverState {
         context: Option<ProfileContext>,
         image: CoreCover,
     ) -> Result<PreparedCover, IpcError> {
+        self.insert_prepared(target, context, image, None)
+    }
+
+    fn insert_prepared(
+        &self,
+        target: CoverTarget,
+        context: Option<ProfileContext>,
+        image: CoreCover,
+        external_preview: Option<String>,
+    ) -> Result<PreparedCover, IpcError> {
         let mut cache = self.cache();
         if !cache.retain_context(&context) {
             return Err(IpcError::StaleContext);
@@ -163,12 +180,14 @@ impl CoverState {
             token: token.to_string(),
             width: image.width(),
             height: image.height(),
+            provenance: image.provenance().map(super::convert).transpose()?,
         };
         entries.push(CachedCover {
             token,
             target,
             context,
             prepared_at: Instant::now(),
+            external_preview,
             image,
             leased: false,
         });
@@ -199,6 +218,26 @@ impl CoverState {
         target: &CoverTarget,
         context: &Option<ProfileContext>,
     ) -> Result<CoverLease<'_>, IpcError> {
+        self.lease_bound(token, target, context, None)
+    }
+
+    pub(super) fn lease_external(
+        &self,
+        token: &str,
+        target: &CoverTarget,
+        context: &Option<ProfileContext>,
+        preview_token: &str,
+    ) -> Result<CoverLease<'_>, IpcError> {
+        self.lease_bound(token, target, context, Some(preview_token))
+    }
+
+    fn lease_bound(
+        &self,
+        token: &str,
+        target: &CoverTarget,
+        context: &Option<ProfileContext>,
+        preview_token: Option<&str>,
+    ) -> Result<CoverLease<'_>, IpcError> {
         let token = parse_token(token)?;
         let mut cache = self.cache();
         let entry = cache
@@ -207,6 +246,10 @@ impl CoverState {
             .find(|entry| {
                 entry.token == token
                     && &entry.target == target
+                    && entry
+                        .external_preview
+                        .as_deref()
+                        .is_none_or(|bound| Some(bound) == preview_token)
                     && &entry.context == context
                     && entry.prepared_at.elapsed() < PREPARATION_LIFETIME
                     && !entry.leased
@@ -337,6 +380,117 @@ pub(super) fn consume(lease: &Option<CoverLease<'_>>) {
 }
 
 #[tauri::command]
+pub(super) fn cancel_external_thumbnails(
+    generation: u64,
+    discovery: tauri::State<'_, vault_core::discovery::Discovery>,
+) {
+    discovery.cancel_external_thumbnails(generation);
+}
+
+#[tauri::command]
+pub(super) async fn read_external_thumbnail(
+    app: tauri::AppHandle,
+    discovery: tauri::State<'_, vault_core::discovery::Discovery>,
+    preferences: tauri::State<'_, super::discovery_preferences::PreferenceStore>,
+    request: Option<serde_json::Value>,
+    generation: Option<u64>,
+) -> Result<Option<crate::contracts::ExternalThumbnail>, IpcError> {
+    let request: crate::contracts::ExternalThumbnailRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    if !preferences.suggests_covers()?
+        || !preferences.is_enabled(&request.media_type, request.reference.provider)?
+    {
+        return Ok(None);
+    }
+    let credential = if matches!(
+        request.reference.provider,
+        crate::contracts::ExternalProvider::Tmdb | crate::contracts::ExternalProvider::MyAnimeList
+    ) {
+        super::provider_credentials::credential_for_provider(app, request.reference.provider)
+            .await?
+    } else {
+        None
+    };
+    let image = discovery
+        .external_thumbnail(
+            super::convert(request.media_type)?,
+            &super::convert(request.reference)?,
+            credential.as_deref(),
+            generation.unwrap_or_default(),
+        )
+        .await
+        .map_err(|_| IpcError::CoverReadFailed)?;
+    super::convert(image)
+}
+
+#[tauri::command]
+pub(super) async fn prepare_external_cover(
+    app: tauri::AppHandle,
+    discovery: tauri::State<'_, vault_core::discovery::Discovery>,
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    state: tauri::State<'_, CoverState>,
+    preferences: tauri::State<'_, super::discovery_preferences::PreferenceStore>,
+    request: Option<serde_json::Value>,
+) -> Result<Option<PreparedCover>, IpcError> {
+    use crate::contracts::RebindExternalPreviewRequest;
+    use vault_core::discovery::{ExternalError, ExternalPreviewBinding};
+    use vault_core::profiles::ProfileError;
+
+    let request: RebindExternalPreviewRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    if !preferences.suggests_covers()?
+        || !preferences.is_enabled(&request.media_type, request.reference.provider)?
+    {
+        return Ok(None);
+    }
+    let credential = if matches!(
+        request.reference.provider,
+        crate::contracts::ExternalProvider::Tmdb | crate::contracts::ExternalProvider::MyAnimeList
+    ) {
+        super::provider_credentials::credential_for_provider(app, request.reference.provider)
+            .await?
+    } else {
+        None
+    };
+    let binding = ExternalPreviewBinding {
+        media_type: super::convert(request.media_type)?,
+        reference: super::convert(request.reference)?,
+        edition_id: request.edition_id,
+        revision: request.revision,
+        preview_token: request.preview_token,
+        destination: request.destination.into(),
+    };
+    let _selection = Selection::start(&state.preparing_external)?;
+    let result = discovery
+        .prepare_external_cover(&profiles, &binding, credential.as_deref())
+        .await;
+    let (image, context) = match result {
+        Ok(Some(result)) => result,
+        Ok(None) | Err(ExternalError::NotFound | ExternalError::RightsUnavailable) => {
+            return Ok(None);
+        }
+        Err(ExternalError::Catalog(vault_core::catalog::CatalogError::Storage(
+            ProfileError::StaleContext,
+        ))) => return Err(IpcError::StaleContext),
+        Err(_) => return Err(IpcError::CoverReadFailed),
+    };
+    let target = match binding.destination {
+        vault_core::discovery::ExternalDestination::Catalog => CoverTarget::CreateCatalog,
+        vault_core::discovery::ExternalDestination::Library(_) => CoverTarget::CreateLibrary,
+    };
+    let context = context.map(|context| ProfileContext {
+        profile_id: context.profile_id,
+        generation: context.generation,
+    });
+    if active_context(&profiles).await? != context {
+        return Err(IpcError::StaleContext);
+    }
+    state
+        .insert_prepared(target, context, image, Some(binding.preview_token))
+        .map(Some)
+}
+
+#[tauri::command]
 pub(super) async fn prepare_cover(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
@@ -369,7 +523,7 @@ pub(super) async fn prepare_cover(
         .dialog()
         .file()
         .set_title("Choose a cover image")
-        .add_filter("Images", &["jpg", "jpeg", "png"]);
+        .add_filter("Images", &["jpg", "jpeg", "png", "webp"]);
     #[cfg(desktop)]
     let picker = picker.set_parent(&window);
     #[cfg(not(desktop))]
@@ -566,9 +720,15 @@ mod tests {
     fn native_image_work_is_bounded() {
         let state = CoverState::default();
         let selection = state.start_selection().ok().unwrap();
+        let external = Selection::start(&state.preparing_external).ok().unwrap();
+        assert!(matches!(
+            Selection::start(&state.preparing_external),
+            Err(IpcError::Busy)
+        ));
         assert!(matches!(state.start_selection(), Err(IpcError::Busy)));
         drop(selection);
         assert!(state.start_selection().is_ok());
+        drop(external);
         let mut reads: Vec<_> = (0..MAX_COVER_READS)
             .map(|_| state.start_read().ok().unwrap())
             .collect();

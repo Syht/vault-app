@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
@@ -23,14 +24,16 @@ import { ThemePreference } from './theme-preference';
 import { I18n } from './i18n/i18n';
 import { LanguageSelector } from './language-selector';
 import { AppearanceSettings } from './appearance-settings';
+import { DiscoverySettings } from './discovery-settings';
 
-const settingsCategories = ['general', 'appearance'] as const;
+const settingsCategories = ['general', 'appearance', 'discovery', 'about'] as const;
 type SettingsCategory = (typeof settingsCategories)[number];
 
 @Component({
   selector: 'app-root',
   imports: [
     AppearanceSettings,
+    DiscoverySettings,
     LanguageSelector,
     NgTemplateOutlet,
     RouterLink,
@@ -67,8 +70,13 @@ export class Shell {
   protected readonly compact = signal(this.viewport?.matches ?? false);
   protected readonly categories = settingsCategories;
   protected readonly category = signal<SettingsCategory | null>(null);
+  protected readonly version = signal('');
 
   constructor() {
+    if (this.native.available)
+      void invoke<{ version: string }>('get_app_version')
+        .then(({ version }) => this.version.set(version))
+        .catch(() => undefined);
     const destroy = inject(DestroyRef);
     const window = this.document.defaultView;
     const navigation = this.router.events.subscribe((event) => {

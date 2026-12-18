@@ -150,7 +150,8 @@ CREATE TABLE media_cover (
     revision BLOB NOT NULL CHECK (length(revision) = 16),
     width INTEGER NOT NULL CHECK (width BETWEEN 1 AND 800),
     height INTEGER NOT NULL CHECK (height BETWEEN 1 AND 1200),
-    jpeg BLOB NOT NULL CHECK (length(jpeg) BETWEEN 1 AND 512000)
+    jpeg BLOB NOT NULL CHECK (length(jpeg) BETWEEN 1 AND 512000),
+    provenance TEXT CHECK (provenance IS NULL OR json_valid(provenance))
 ) STRICT;
 
 CREATE TABLE personal_cover (

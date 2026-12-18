@@ -8,7 +8,7 @@ fn destination(request: OpenExternalLinkRequest) -> Result<String, IpcError> {
     let source = reference.public_url().ok_or(IpcError::InvalidRequest)?;
     match (request.kind, reference.provider) {
         (ExternalLinkKind::Source, _) => Ok(source),
-        (ExternalLinkKind::License, ExternalProvider::Tvmaze) => {
+        (ExternalLinkKind::License, ExternalProvider::Tvmaze | ExternalProvider::Metron) => {
             Ok("https://creativecommons.org/licenses/by-sa/4.0/".to_owned())
         }
         (ExternalLinkKind::License, ExternalProvider::Wikidata) => {
@@ -16,6 +16,18 @@ fn destination(request: OpenExternalLinkRequest) -> Result<String, IpcError> {
         }
         (ExternalLinkKind::License, ExternalProvider::OpenLibrary) => {
             Ok("https://openlibrary.org/developers/licensing".to_owned())
+        }
+        (ExternalLinkKind::License, ExternalProvider::Bnf) => {
+            Ok("https://www.etalab.gouv.fr/licence-ouverte-open-licence/".to_owned())
+        }
+        (ExternalLinkKind::License, ExternalProvider::MangaUpdates) => {
+            Ok("https://mangaupdates.apidocumentation.com/".to_owned())
+        }
+        (ExternalLinkKind::License, ExternalProvider::MyAnimeList) => {
+            Ok("https://myanimelist.net/static/apiagreement.html".to_owned())
+        }
+        (ExternalLinkKind::License, ExternalProvider::Tmdb) => {
+            Ok("https://www.themoviedb.org/api-terms-of-use".to_owned())
         }
     }
 }

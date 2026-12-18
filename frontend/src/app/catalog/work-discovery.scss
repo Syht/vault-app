@@ -4,6 +4,14 @@
 :host([hidden]) {
   display: none;
 }
+select {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.55rem 0.7rem;
+  max-width: 100%;
+}
 .discovery {
   display: grid;
   gap: 1rem;
@@ -195,6 +203,10 @@ select:focus-visible {
 .result-copy .membership {
   color: var(--accent);
   font-size: 0.79rem;
+}
+.result-copy .thumbnail-credit {
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 .add {
   flex: none;

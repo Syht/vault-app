@@ -5,8 +5,11 @@ use std::time::Duration;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use super::{ExternalConfirmation, ExternalDestination, ExternalError, VerifiedPreview};
-use crate::profiles::ProfileError;
+use super::{
+    ExternalConfirmation, ExternalDestination, ExternalError, ExternalPreviewBinding,
+    VerifiedPreview,
+};
+use crate::profiles::{ProfileContext, ProfileError};
 
 const LIFETIME: Duration = Duration::from_secs(30 * 60);
 const MAX_SNAPSHOTS: usize = 8;
@@ -16,6 +19,7 @@ struct Entry {
     token: Uuid,
     deadline: Instant,
     destination: ExternalDestination,
+    context: Option<ProfileContext>,
     revision: String,
     snapshot: VerifiedPreview,
     in_use: bool,
@@ -29,6 +33,7 @@ impl Snapshots {
         &self,
         snapshot: VerifiedPreview,
         destination: ExternalDestination,
+        context: Option<ProfileContext>,
         revision: String,
         verified_at: Instant,
     ) -> Result<String, ExternalError> {
@@ -51,6 +56,7 @@ impl Snapshots {
             token,
             deadline,
             destination,
+            context,
             revision,
             snapshot,
             in_use: false,
@@ -65,14 +71,36 @@ impl Snapshots {
         let mut entries = self.0.lock().map_err(|_| ProfileError::Internal)?;
         prune(&mut entries);
         let entry = find(&mut entries, request)?;
+        Ok(self.acquire(entry))
+    }
+
+    pub(super) fn lease_for_rebind(
+        &self,
+        request: &ExternalPreviewBinding,
+    ) -> Result<(Lease, VerifiedPreview), ExternalError> {
+        let mut entries = self.0.lock().map_err(|_| ProfileError::Internal)?;
+        prune(&mut entries);
+        let entry = locate(&mut entries, &request.preview_token)?;
+        if entry.snapshot.media_type != request.media_type
+            || entry.snapshot.reference != request.reference
+            || entry.snapshot.edition_id != request.edition_id
+            || entry.revision != request.revision
+        {
+            return Err(ExternalError::PreviewUnavailable);
+        }
+        Ok(self.acquire(entry))
+    }
+
+    fn acquire(&self, entry: &mut Entry) -> (Lease, VerifiedPreview) {
         entry.in_use = true;
-        Ok((
+        (
             Lease {
                 entries: Arc::clone(&self.0),
                 token: entry.token,
+                context: entry.context.clone(),
             },
             entry.snapshot.clone(),
-        ))
+        )
     }
 
     pub(super) fn check(&self, request: &ExternalConfirmation) -> Result<(), ExternalError> {
@@ -86,12 +114,7 @@ fn find<'a>(
     entries: &'a mut VecDeque<Entry>,
     request: &ExternalConfirmation,
 ) -> Result<&'a mut Entry, ExternalError> {
-    let token =
-        Uuid::parse_str(&request.preview_token).map_err(|_| ExternalError::PreviewUnavailable)?;
-    let entry = entries
-        .iter_mut()
-        .find(|entry| entry.token == token && entry.deadline > Instant::now())
-        .ok_or(ExternalError::PreviewUnavailable)?;
+    let entry = locate(entries, &request.preview_token)?;
     if entry.destination != request.destination
         || entry.snapshot.media_type != request.media_type
         || entry.snapshot.reference != request.reference
@@ -100,6 +123,18 @@ fn find<'a>(
     {
         return Err(ExternalError::PreviewUnavailable);
     }
+    Ok(entry)
+}
+
+fn locate<'a>(
+    entries: &'a mut VecDeque<Entry>,
+    token: &str,
+) -> Result<&'a mut Entry, ExternalError> {
+    let token = Uuid::parse_str(token).map_err(|_| ExternalError::PreviewUnavailable)?;
+    let entry = entries
+        .iter_mut()
+        .find(|entry| entry.token == token && entry.deadline > Instant::now())
+        .ok_or(ExternalError::PreviewUnavailable)?;
     if entry.in_use {
         return Err(ExternalError::PreviewInUse);
     }
@@ -114,9 +149,23 @@ fn prune(entries: &mut VecDeque<Entry>) {
 pub(crate) struct Lease {
     entries: Arc<Mutex<VecDeque<Entry>>>,
     token: Uuid,
+    context: Option<ProfileContext>,
 }
 
 impl Lease {
+    pub(crate) fn context(&self) -> Option<&ProfileContext> {
+        self.context.as_ref()
+    }
+
+    pub(crate) fn rebind(self, destination: ExternalDestination, revision: String) {
+        if let Ok(mut entries) = self.entries.lock()
+            && let Some(entry) = entries.iter_mut().find(|entry| entry.token == self.token)
+        {
+            entry.destination = destination;
+            entry.revision = revision;
+        }
+    }
+
     pub(crate) fn renew(self, revision: String) {
         if let Ok(mut entries) = self.entries.lock()
             && let Some(entry) = entries.iter_mut().find(|entry| entry.token == self.token)
@@ -189,6 +238,7 @@ mod tests {
                 .insert(
                     snapshot.clone(),
                     ExternalDestination::Catalog,
+                    None,
                     "fixture".into(),
                     Instant::now(),
                 )
@@ -224,6 +274,7 @@ mod tests {
             .insert(
                 snapshot.clone(),
                 request.destination.clone(),
+                None,
                 request.revision.clone(),
                 Instant::now(),
             )
@@ -241,6 +292,7 @@ mod tests {
             snapshots.insert(
                 snapshot,
                 request.destination,
+                None,
                 request.revision,
                 Instant::now()
             ),

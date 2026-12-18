@@ -117,6 +117,8 @@ enum Job {
     ResolveExternal(
         Box<VerifiedPreview>,
         ExternalDestination,
+        Option<Option<ProfileContext>>,
+        Option<PreviewLease>,
         ExternalReply<ExternalPreview>,
     ),
     ConfirmExternal(
@@ -202,22 +204,30 @@ impl Job {
             Self::ListExternalSources(id, reply) => {
                 let _ = reply.send(catalog::external::list_sources(&mut store.connection, &id));
             }
-            Self::ResolveExternal(verified, destination, reply) => {
-                let _ = reply.send(store.with_external_destination(
+            Self::ResolveExternal(verified, destination, context, lease, reply) => {
+                let result = store.with_external_destination(
                     &destination,
-                    None,
+                    context.as_ref().map(Option::as_ref),
                     TransactionBehavior::Deferred,
                     |transaction, profile| {
                         catalog::external::preview(transaction, profile, *verified)
                     },
-                ));
+                );
+                if let (Ok(preview), Some(lease)) = (&result, lease) {
+                    lease.rebind(destination, preview.revision.clone());
+                }
+                let _ = reply.send(result);
             }
             Self::ConfirmExternal(request, verified, cover, lease, reply) => {
                 let destination = request.destination.clone();
                 let cover_context = request.cover_context.clone();
+                let expected_context = lease.as_ref().map(PreviewLease::context).or_else(|| {
+                    (cover.is_some() && destination == ExternalDestination::Catalog)
+                        .then_some(cover_context.as_ref())
+                });
                 let result = store.with_external_destination(
                     &destination,
-                    cover.as_ref().map(|_| cover_context.as_ref()),
+                    expected_context,
                     TransactionBehavior::Immediate,
                     |transaction, profile| {
                         catalog::external::confirm(transaction, profile, *request, *verified, cover)
@@ -566,13 +576,29 @@ impl Profiles {
             .await
     }
 
+    #[cfg(test)]
     pub(crate) async fn resolve_external(
         &self,
         verified: VerifiedPreview,
         destination: ExternalDestination,
     ) -> Result<ExternalPreview, ExternalError> {
-        self.catalog_request(|reply| Job::ResolveExternal(Box::new(verified), destination, reply))
-            .await
+        self.catalog_request(|reply| {
+            Job::ResolveExternal(Box::new(verified), destination, None, None, reply)
+        })
+        .await
+    }
+
+    pub(crate) async fn resolve_external_for_context(
+        &self,
+        verified: VerifiedPreview,
+        destination: ExternalDestination,
+        context: Option<ProfileContext>,
+        lease: Option<PreviewLease>,
+    ) -> Result<ExternalPreview, ExternalError> {
+        self.catalog_request(|reply| {
+            Job::ResolveExternal(Box::new(verified), destination, Some(context), lease, reply)
+        })
+        .await
     }
 
     #[cfg(test)]

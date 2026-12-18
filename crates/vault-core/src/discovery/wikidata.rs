@@ -15,8 +15,8 @@ use crate::network::{NetworkProbeOutcome, PROJECT_CONTACT, application_user_agen
 use super::search_cache::SearchCache;
 use super::{
     ExternalAttribution, ExternalError, ExternalFieldCode, ExternalNamespace, ExternalProvider,
-    ExternalReference, ExternalSearchCandidate, ExternalSource, VerifiedPreview, busy,
-    constrained_text, invalid_response, network_failure,
+    ExternalReference, ExternalSearchCandidate, ExternalSource, MetadataLanguage, VerifiedPreview,
+    busy, constrained_text, invalid_response, network_failure,
 };
 use classification::{Classes, Kind};
 
@@ -58,6 +58,7 @@ struct Lookup<'a> {
     started: Instant,
     requests_left: usize,
     classes_left: usize,
+    language: MetadataLanguage,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -105,15 +106,17 @@ impl Wikidata {
         &self,
         media_type: MediaType,
         query: &str,
+        language: MetadataLanguage,
     ) -> Result<(Vec<ExternalSearchCandidate>, bool), ExternalError> {
         let query = constrained_text(query, 255).ok_or(ExternalError::InvalidInput("query"))?;
-        let mut lookup = Lookup::new(self);
-        if let Some(candidates) = self.cache.get(media_type, query, lookup.started) {
-            return Ok((candidates, false));
+        let mut lookup = Lookup::new(self, language);
+        let cache_key = format!("{}:{query}", language.code());
+        if let Some(candidates) = self.cache.get(media_type, &cache_key, lookup.started) {
+            return Ok(candidates);
         }
         let mut classes = self.classes.try_lock().map_err(|_| busy(lookup.started))?;
-        if let Some(candidates) = self.cache.get(media_type, query, Instant::now()) {
-            return Ok((candidates, false));
+        if let Some(candidates) = self.cache.get(media_type, &cache_key, Instant::now()) {
+            return Ok(candidates);
         }
         let mut selection = SearchSelection {
             candidates: Vec::new(),
@@ -121,14 +124,15 @@ impl Wikidata {
             seen: BTreeSet::new(),
             incomplete: None,
         };
-        let first = lookup.search_page(query, "fr", 0).await?;
+        let first = lookup.search_page(query, language.code(), 0).await?;
         let next = first.next;
         lookup
             .collect_candidates(media_type, first, &mut classes, &mut selection)
             .await;
         if selection.candidates.len() < SECOND_PAGE_THRESHOLD {
-            let (language, offset) = next.map_or(("en", 0), |offset| ("fr", offset));
-            match lookup.search_page(query, language, offset).await {
+            let (language, offset) =
+                next.map_or((language.fallback(), 0), |offset| (language, offset));
+            match lookup.search_page(query, language.code(), offset).await {
                 Ok(page) => {
                     lookup
                         .collect_candidates(media_type, page, &mut classes, &mut selection)
@@ -166,7 +170,7 @@ impl Wikidata {
                     .credit_ids
                     .get(&candidate.reference.external_id)
                     .and_then(|id| credits.entities.get(id))
-                    .and_then(metadata::label)
+                    .and_then(|entity| metadata::label(entity, language))
                 {
                     candidate.authors.push(label.to_owned());
                 }
@@ -176,8 +180,8 @@ impl Wikidata {
         if !partial {
             self.cache.insert(
                 media_type,
-                query,
-                selection.candidates.clone(),
+                &cache_key,
+                (selection.candidates.clone(), partial),
                 Instant::now(),
             );
         }
@@ -189,12 +193,13 @@ impl Wikidata {
         media_type: MediaType,
         reference: &ExternalReference,
         edition_id: Option<&str>,
+        language: MetadataLanguage,
     ) -> Result<VerifiedPreview, ExternalError> {
         let id = reference_id(reference).ok_or(ExternalError::InvalidInput("reference"))?;
         if edition_id.is_some() {
             return Err(ExternalError::InvalidEdition);
         }
-        let mut lookup = Lookup::new(self);
+        let mut lookup = Lookup::new(self, language);
         let _operation = self.classes.try_lock().map_err(|_| busy(lookup.started))?;
         let mut result = lookup.entities(&[id.to_owned()], "labels|claims").await;
         if let Some(error) = result.skipped {
@@ -216,15 +221,15 @@ impl Wikidata {
             .get(id)
             .copied()
             .ok_or_else(|| incomplete.unwrap_or(ExternalError::NotFound))?;
-        let title =
-            metadata::title(&entity).ok_or_else(|| invalid_response(200, lookup.started))?;
+        let title = metadata::title(&entity, language)
+            .ok_or_else(|| invalid_response(200, lookup.started))?;
         let (labels, claims) = metadata::related(&entity, kind);
         let mut related = lookup
             .entities(&claims, "labels|claims")
             .await
             .enrichment()?;
         related.extend(lookup.entities(&labels, "labels").await.enrichment()?);
-        let offered = metadata::offered(&entity, kind, title, &related);
+        let offered = metadata::offered(&entity, kind, title, &related, language);
         let canonical_url = format!("{PUBLIC_URL}/{id}");
         let attributions = offered
             .values()
@@ -253,9 +258,10 @@ impl Wikidata {
 }
 
 impl<'a> Lookup<'a> {
-    fn new(provider: &'a Wikidata) -> Self {
+    fn new(provider: &'a Wikidata, language: MetadataLanguage) -> Self {
         Self {
             provider,
+            language,
             started: Instant::now(),
             requests_left: OPERATION_REQUEST_LIMIT,
             classes_left: classification::MAX_CLASS_LOOKUPS,
@@ -369,7 +375,7 @@ impl<'a> Lookup<'a> {
             let Some(kind) = qualified.get(id).copied() else {
                 continue;
             };
-            let Some(title) = metadata::title(entity) else {
+            let Some(title) = metadata::title(entity, self.language) else {
                 continue;
             };
             if !selection.seen.insert(id.to_owned()) {
@@ -389,6 +395,9 @@ impl<'a> Lookup<'a> {
                     external_id: id.to_owned(),
                 },
                 title: title.to_owned(),
+                title_language_fallback: metadata::preferred_title(entity, self.language)
+                    .is_none()
+                    .then_some(true),
                 authors: Vec::new(),
                 first_publish_year: metadata::release(entity, kind).map(|date| date.year),
                 suggested_edition: None,

@@ -510,6 +510,8 @@ export function initializeFixture({
   globalThis.__TAURI_INTERNALS__ = {
     async invoke(command, args) {
       switch (command) {
+        case 'get_app_version':
+          return { version: '0.1.0' };
         case 'read_cover': {
           const { media_id, scope, revision, expected } = args.request;
           if (scope === 'personal') checkProfile(expected);
@@ -528,8 +530,74 @@ export function initializeFixture({
           };
         case 'read_prepared_cover':
           return Uint8Array.from(covers[0].bytes).buffer;
+        case 'prepare_external_cover':
+          return args.request.reference.external_id === 'Q475693'
+            ? {
+                token: 'provider-cover-fixture',
+                width: covers[0].ref.width,
+                height: covers[0].ref.height,
+                provenance: {
+                  reference: args.request.reference,
+                  source_url: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg',
+                  credit: 'Illustrative cover',
+                  rights_policy: 'CC0-1.0',
+                },
+              }
+            : null;
+        case 'cancel_external_thumbnails':
+          return null;
+        case 'read_external_thumbnail':
+          if (args.request.reference.external_id === 'Q475693') {
+            globalThis.fixtureThumbnailReads = (globalThis.fixtureThumbnailReads ?? 0) + 1;
+          } else if (args.request.media_type === 'FILM') {
+            await new Promise((resolve) => (globalThis.fixtureFinishThumbnail = resolve));
+          }
+          return args.request.reference.external_id === 'Q475693'
+            ? {
+                jpeg: covers[0].bytes,
+                source_url: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg',
+                credit: 'Illustrative cover',
+                rights_policy: 'CC0-1.0',
+              }
+            : null;
         case 'discard_prepared_cover':
           return null;
+        case 'get_discovery_preferences':
+          return {
+            language: 'interface',
+            cover_suggestions: true,
+            providers: Object.entries({
+              BOOK: ['open_library', 'bnf'],
+              SERIES: ['tvmaze', 'tmdb'],
+              FILM: ['tmdb', 'wikidata'],
+              ANIME: ['my_anime_list', 'wikidata'],
+              MANGA: ['my_anime_list', 'manga_updates', 'wikidata'],
+              COMICS: ['bnf', 'metron', 'open_library', 'wikidata'],
+            }).flatMap(([media_type, providers]) =>
+              providers.map((provider) => ({ media_type, provider, enabled: true })),
+            ),
+          };
+        case 'provider_credential_configured':
+          return ['tmdb', 'my_anime_list'].includes(args.request.provider);
+        case 'test_provider_credential':
+          if (args.request.provider === 'my_anime_list') throw { code: 'external_network' };
+          return null;
+        case 'list_provider_capabilities':
+          return ['BOOK', 'SERIES', 'FILM', 'ANIME', 'MANGA', 'COMICS'].map((media_type) => {
+            const provider =
+              media_type === 'BOOK'
+                ? 'open_library'
+                : media_type === 'SERIES'
+                  ? 'tvmaze'
+                  : 'wikidata';
+            const alternatives =
+              { BOOK: ['bnf'], SERIES: ['tmdb'], FILM: ['tmdb'] }[media_type] ?? [];
+            return {
+              media_type,
+              default_provider: provider,
+              available_providers: [provider, ...alternatives],
+            };
+          });
         case 'get_profile_state':
           return structuredClone(state);
         case 'list_genres':
@@ -656,6 +724,7 @@ export function initializeFixture({
           return;
         case 'confirm_external': {
           if (!discovery) throw new Error('Discovery fixture is disabled');
+          globalThis.fixtureConfirmedCover = args.request.cover;
           const current = preview(args.request);
           const target = current.resolution.target;
           if ((target?.id ?? null) !== args.request.expected_media_id) {
@@ -692,7 +761,7 @@ export function initializeFixture({
             kind: 'saved',
             media: withLibrary(work),
             outcome: alreadyPresent ? 'already_present' : target ? 'reused' : 'created',
-            cover_applied: false,
+            cover_applied: Boolean(args.request.cover),
           });
         }
         case 'add_to_library': {

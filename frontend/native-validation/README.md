@@ -53,7 +53,7 @@ after restarting, and SQLite v7 integrity.
 ## L7.5 Windows native regression
 
 Use the isolated build procedure with a fresh suffix and `-Suite l75`. This
-scenario uses real Windows WebView2 IPC and SQLite schema v8. It verifies
+scenario uses real Windows WebView2 IPC and the current SQLite schema (v9). It verifies
 manual identity review and explicit reuse, catalog and personal-library Genre
 filters, per-profile chapter progress, the review shown when a format makes
 progress dormant, restored progress after switching back to Series, Dashboard

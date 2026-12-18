@@ -120,6 +120,22 @@ impl Transport {
         user_agent: &str,
         started: Instant,
     ) -> Result<TransportResponse, TransportFailure> {
+        self.send(budget, started, |client| {
+            client
+                .get(endpoint)
+                .query(query)
+                .header(ACCEPT, "application/json")
+                .header(USER_AGENT, user_agent)
+        })
+        .await
+    }
+
+    pub(crate) async fn send(
+        &self,
+        budget: &ProviderBudget,
+        started: Instant,
+        build: impl FnOnce(&Client) -> reqwest::RequestBuilder,
+    ) -> Result<TransportResponse, TransportFailure> {
         let deadline = started + OPERATION_TIMEOUT;
         let mut state = budget.state.try_lock().map_err(|_| {
             TransportFailure::new(NetworkProbePhase::RequestBudget, NetworkProbeOutcome::Busy)
@@ -180,11 +196,7 @@ impl Transport {
         }
         state.next_request = Some(Instant::now() + budget.interval);
 
-        let request = client
-            .get(endpoint)
-            .query(query)
-            .header(ACCEPT, "application/json")
-            .header(USER_AGENT, user_agent);
+        let request = build(client);
         let response = timeout_at(deadline, request.send())
             .await
             .map_err(|_| {

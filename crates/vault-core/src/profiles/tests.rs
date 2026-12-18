@@ -18,6 +18,27 @@ struct TestDatabase {
     path: PathBuf,
 }
 
+struct TestProfiles(Profiles);
+
+impl std::ops::Deref for TestProfiles {
+    type Target = Profiles;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Drop for TestProfiles {
+    fn drop(&mut self) {
+        if let Err(error) = self.0.shutdown() {
+            assert!(
+                thread::panicking(),
+                "SQLite test shutdown failed: {error:?}"
+            );
+        }
+    }
+}
+
 impl TestDatabase {
     fn new() -> Self {
         let directory = std::env::temp_dir().join(format!("vault-core-{}", Uuid::new_v4()));
@@ -26,8 +47,8 @@ impl TestDatabase {
         Self { directory, path }
     }
 
-    fn start(&self) -> Result<Profiles, ProfileError> {
-        Profiles::start(self.path.clone())
+    fn start(&self) -> Result<TestProfiles, ProfileError> {
+        Profiles::start(self.path.clone()).map(TestProfiles)
     }
 
     fn inspect(&self) -> Connection {
@@ -1076,7 +1097,7 @@ fn refuses_version_schema_and_empty_file_mismatches_without_reset() {
     let v2_before = fs::read(&database.path).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(fs::read(&database.path).unwrap(), v2_before);
-    connection.pragma_update(None, "user_version", 8).unwrap();
+    connection.pragma_update(None, "user_version", 9).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(
         connection

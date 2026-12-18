@@ -51,6 +51,25 @@
         {{ i18n.t('discovery.length', { count: maxTitleCharacters }) }}
       </p>
     }
+    @if (availableProviders().length > 1 || (!providerId() && availableProviders().length)) {
+      <label>
+        {{ i18n.t('settings.discovery') }}
+        <select
+          [attr.aria-label]="i18n.t('settings.discovery')"
+          [value]="providerId() ?? ''"
+          (change)="changeProvider($any($event.target).value)"
+        >
+          @if (!providerId()) {
+            <option value="">{{ i18n.t('catalog.notSpecified') }}</option>
+          }
+          @for (option of availableProviders(); track option) {
+            <option [value]="option" [selected]="option === providerId()">
+              {{ providerLabels[option] }}
+            </option>
+          }
+        </select>
+      </label>
+    }
     <div class="search-actions">
       @if (provider(); as name) {
         <div class="online-search">
@@ -178,7 +197,7 @@
         </h2>
         @if (external(); as results) {
           <span class="count" role="status">{{
-            i18n.t('discovery.resultCount', { count: results.candidates.length })
+            i18n.t('discovery.resultCount', { count: filteredCandidates().length })
           }}</span>
         }
       </header>
@@ -199,23 +218,57 @@
             {{ i18n.t('discovery.partial') }}
           </p>
         }
-        @if (results.candidates.length) {
+        @if (publicationYears().length || publicationYear()) {
+          <details class="result-feedback">
+            <summary>{{ i18n.t('discovery.filters') }}</summary>
+            <label>
+              {{ i18n.t('discovery.publicationYear') }}
+              <select
+                [value]="publicationYear()"
+                (change)="changePublicationYear($any($event.target).value)"
+              >
+                <option value="">{{ i18n.t('discovery.allYears') }}</option>
+                @if (publicationYear() && !publicationYears().includes(+publicationYear())) {
+                  <option [value]="publicationYear()" selected>{{ publicationYear() }}</option>
+                }
+                @for (year of publicationYears(); track year) {
+                  <option [value]="year" [selected]="publicationYear() === year.toString()">
+                    {{ year }}
+                  </option>
+                }
+              </select>
+            </label>
+          </details>
+        }
+        @if (filteredCandidates().length) {
           <ul class="result-list external-list">
-            @for (result of results.candidates; track result.reference.external_id) {
+            @for (result of filteredCandidates(); track result.reference.external_id) {
               <li>
                 <button
                   type="button"
                   class="result-content"
                   [id]="'external-' + result.reference.external_id"
-                  [attr.aria-expanded]="type() === 'BOOK' ? selected() === result : null"
+                  [attr.aria-expanded]="supportsEditions() ? selected() === result : null"
                   [attr.aria-busy]="selected() === result && previewing() ? true : null"
                   (click)="select(result)"
                 >
-                  <app-media-portrait [type]="type()" />
+                  <app-media-portrait
+                    #portrait
+                    [type]="type()"
+                    [externalReference]="formOpen() || selected() ? null : result.reference"
+                  />
                   <span class="result-copy">
                     <strong>{{ result.title }}</strong>
                     @if (candidateMetadata(result); as metadata) {
                       <span>{{ metadata }}</span>
+                    }
+                    @if (result.title_language_fallback) {
+                      <span>{{ i18n.t('discovery.titleLanguageFallback') }}</span>
+                    }
+                    @if (portrait.thumbnail(); as image) {
+                      <span class="thumbnail-credit" [title]="image.source_url">
+                        {{ coverCredit(image.credit, image.rights_policy) }}
+                      </span>
                     }
                   </span>
                   <svg
@@ -228,7 +281,7 @@
                     <path d="m9 6 6 6-6 6" />
                   </svg>
                 </button>
-                @if (selected() === result && type() === 'BOOK') {
+                @if (selected() === result && supportsEditions()) {
                   <section class="edition-panel" aria-labelledby="edition-heading">
                     <h3 #editionHeading id="edition-heading" tabindex="-1">
                       {{ i18n.t('discovery.previewTitle', { title: result.title }) }}
@@ -297,6 +350,16 @@
           </ul>
         } @else if (!results.partial && !searching() && !externalError()) {
           <p class="muted">{{ i18n.t('discovery.noExternal', { provider: provider() }) }}</p>
+        }
+        @if (results.next_page; as nextPage) {
+          <button
+            class="secondary result-feedback"
+            type="button"
+            [disabled]="searching()"
+            (click)="search(nextPage)"
+          >
+            {{ i18n.t('discovery.loadMore') }}
+          </button>
         }
       }
     </section>

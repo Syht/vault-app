@@ -18,7 +18,7 @@ struct CachedSearch {
     media_type: MediaType,
     query: String,
     stored_at: Instant,
-    candidates: Vec<ExternalSearchCandidate>,
+    result: (Vec<ExternalSearchCandidate>, bool),
 }
 
 impl SearchCache {
@@ -27,20 +27,20 @@ impl SearchCache {
         media_type: MediaType,
         query: &str,
         now: Instant,
-    ) -> Option<Vec<ExternalSearchCandidate>> {
+    ) -> Option<(Vec<ExternalSearchCandidate>, bool)> {
         let mut entries = self.0.lock().unwrap_or_else(|error| error.into_inner());
         entries.retain(|entry| now.saturating_duration_since(entry.stored_at) < LIFETIME);
         entries
             .iter()
             .find(|entry| entry.media_type == media_type && entry.query == query)
-            .map(|entry| entry.candidates.clone())
+            .map(|entry| entry.result.clone())
     }
 
     pub(super) fn insert(
         &self,
         media_type: MediaType,
         query: &str,
-        candidates: Vec<ExternalSearchCandidate>,
+        result: (Vec<ExternalSearchCandidate>, bool),
         now: Instant,
     ) {
         let mut entries = self.0.lock().unwrap_or_else(|error| error.into_inner());
@@ -55,7 +55,7 @@ impl SearchCache {
             media_type,
             query: query.to_owned(),
             stored_at: now,
-            candidates,
+            result,
         });
     }
 }
@@ -69,7 +69,12 @@ mod tests {
         let cache = SearchCache::default();
         let now = Instant::now();
         for index in 0..=CAPACITY {
-            cache.insert(MediaType::Film, &index.to_string(), Vec::new(), now);
+            cache.insert(
+                MediaType::Film,
+                &index.to_string(),
+                (Vec::new(), false),
+                now,
+            );
         }
         assert_eq!(cache.0.lock().unwrap().len(), CAPACITY);
         assert_eq!(cache.get(MediaType::Film, "0", now), None);
@@ -80,7 +85,7 @@ mod tests {
                 "1",
                 now + LIFETIME - Duration::from_millis(1)
             ),
-            Some(Vec::new())
+            Some((Vec::new(), false))
         );
         assert_eq!(cache.get(MediaType::Film, "1", now + LIFETIME), None);
         assert!(cache.0.lock().unwrap().is_empty());

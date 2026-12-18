@@ -6,6 +6,7 @@ pub(crate) mod store;
 #[cfg(test)]
 mod tests;
 mod titles;
+pub(crate) use titles::normalize_title;
 mod tracking;
 pub(crate) mod validation;
 pub mod warnings;

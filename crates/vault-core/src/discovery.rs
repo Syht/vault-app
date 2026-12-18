@@ -1,8 +1,15 @@
 //! User-initiated external discovery and confirmation.
 
+mod bnf;
+mod manga_updates;
+mod metron;
+mod my_anime_list;
 mod open_library;
+mod provider_covers;
+pub use provider_covers::ExternalThumbnail;
 mod search_cache;
 mod snapshots;
+mod tmdb;
 mod tvmaze;
 mod wikidata;
 #[cfg(test)]
@@ -38,24 +45,39 @@ pub enum ExternalProvider {
     OpenLibrary,
     Tvmaze,
     Wikidata,
+    Bnf,
+    MangaUpdates,
+    Metron,
+    MyAnimeList,
+    Tmdb,
 }
 
 impl ExternalProvider {
     pub fn for_media_type(media_type: MediaType) -> Self {
+        Self::available_for(media_type)[0]
+    }
+
+    pub fn available_for(media_type: MediaType) -> &'static [Self] {
         match media_type {
-            MediaType::Book => Self::OpenLibrary,
-            MediaType::Series => Self::Tvmaze,
-            MediaType::Film | MediaType::Anime | MediaType::Manga | MediaType::Comics => {
-                Self::Wikidata
-            }
+            MediaType::Book => &[Self::OpenLibrary, Self::Bnf],
+            MediaType::Series => &[Self::Tvmaze, Self::Tmdb],
+            MediaType::Film => &[Self::Tmdb, Self::Wikidata],
+            MediaType::Anime => &[Self::MyAnimeList, Self::Wikidata],
+            MediaType::Manga => &[Self::MyAnimeList, Self::MangaUpdates, Self::Wikidata],
+            MediaType::Comics => &[Self::Bnf, Self::Metron, Self::OpenLibrary, Self::Wikidata],
         }
     }
 
-    pub(crate) fn code(self) -> &'static str {
+    pub fn code(self) -> &'static str {
         match self {
             Self::OpenLibrary => "open_library",
             Self::Tvmaze => "tvmaze",
             Self::Wikidata => "wikidata",
+            Self::Tmdb => "tmdb",
+            Self::MyAnimeList => "my_anime_list",
+            Self::Metron => "metron",
+            Self::MangaUpdates => "manga_updates",
+            Self::Bnf => "bnf",
         }
     }
 
@@ -64,6 +86,11 @@ impl ExternalProvider {
             "open_library" => Some(Self::OpenLibrary),
             "tvmaze" => Some(Self::Tvmaze),
             "wikidata" => Some(Self::Wikidata),
+            "tmdb" => Some(Self::Tmdb),
+            "my_anime_list" => Some(Self::MyAnimeList),
+            "metron" => Some(Self::Metron),
+            "manga_updates" => Some(Self::MangaUpdates),
+            "bnf" => Some(Self::Bnf),
             _ => None,
         }
     }
@@ -75,6 +102,12 @@ pub enum ExternalNamespace {
     Work,
     Edition,
     Show,
+    BnfRecord,
+    MetronSeries,
+    MalAnime,
+    MalManga,
+    TmdbMovie,
+    TmdbTv,
     Item,
 }
 
@@ -85,6 +118,12 @@ impl ExternalNamespace {
             Self::Edition => "edition",
             Self::Show => "show",
             Self::Item => "item",
+            Self::TmdbTv => "tmdb_tv",
+            Self::TmdbMovie => "tmdb_movie",
+            Self::MalManga => "mal_manga",
+            Self::MalAnime => "mal_anime",
+            Self::MetronSeries => "metron_series",
+            Self::BnfRecord => "bnf_record",
         }
     }
 
@@ -94,14 +133,20 @@ impl ExternalNamespace {
             "edition" => Some(Self::Edition),
             "show" => Some(Self::Show),
             "item" => Some(Self::Item),
+            "tmdb_tv" => Some(Self::TmdbTv),
+            "tmdb_movie" => Some(Self::TmdbMovie),
+            "mal_manga" => Some(Self::MalManga),
+            "mal_anime" => Some(Self::MalAnime),
+            "metron_series" => Some(Self::MetronSeries),
+            "bnf_record" => Some(Self::BnfRecord),
             _ => None,
         }
     }
 
     pub(crate) fn granularity(self) -> ExternalGranularity {
         match self {
-            Self::Work | Self::Show | Self::Item => ExternalGranularity::Work,
-            Self::Edition => ExternalGranularity::Edition,
+            Self::Edition | Self::BnfRecord => ExternalGranularity::Edition,
+            _ => ExternalGranularity::Work,
         }
     }
 }
@@ -135,6 +180,11 @@ impl ExternalReference {
             ExternalProvider::OpenLibrary => open_library::public_url(self),
             ExternalProvider::Tvmaze => tvmaze::public_url(self),
             ExternalProvider::Wikidata => wikidata::public_url(self),
+            ExternalProvider::Tmdb => tmdb::public_url(self),
+            ExternalProvider::MyAnimeList => my_anime_list::public_url(self),
+            ExternalProvider::Metron => metron::public_url(self),
+            ExternalProvider::MangaUpdates => manga_updates::public_url(self),
+            ExternalProvider::Bnf => bnf::public_url(self),
         }
     }
 }
@@ -150,6 +200,8 @@ pub struct ExternalEditionHint {
 pub struct ExternalSearchCandidate {
     pub reference: ExternalReference,
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_language_fallback: Option<bool>,
     pub authors: Vec<String>,
     pub first_publish_year: Option<u16>,
     pub suggested_edition: Option<ExternalEditionHint>,
@@ -157,6 +209,8 @@ pub struct ExternalSearchCandidate {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ExternalSearchResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_page: Option<u16>,
     pub candidates: Vec<ExternalSearchCandidate>,
     pub partial: bool,
 }
@@ -535,6 +589,15 @@ pub struct ExternalPreview {
     pub resolution: ExternalResolution,
 }
 
+pub struct ExternalPreviewBinding {
+    pub media_type: MediaType,
+    pub reference: ExternalReference,
+    pub edition_id: Option<String>,
+    pub revision: String,
+    pub preview_token: String,
+    pub destination: ExternalDestination,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternalConfirmation {
     pub media_type: MediaType,
@@ -622,11 +685,69 @@ pub struct ExternalNetworkError {
     pub elapsed_ms: u64,
 }
 
+/// A fixed credential check for the supported authenticated providers.
+#[derive(Clone, Copy)]
+pub enum CredentialCheck {
+    Tmdb,
+    MyAnimeList,
+    Metron,
+}
+
+impl CredentialCheck {
+    pub async fn test(self, discovery: &Discovery, secret: &str) -> Result<(), ExternalError> {
+        match self {
+            Self::Tmdb => discovery.tmdb.check_credential(secret).await,
+            Self::MyAnimeList => discovery.my_anime_list.check_credential(secret).await,
+            Self::Metron => discovery
+                .metron
+                .search("Watchmen", 1, secret)
+                .await
+                .map(|_| ()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MetadataLanguage {
+    En,
+    #[default]
+    Fr,
+}
+
+impl MetadataLanguage {
+    fn code(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::Fr => "fr",
+        }
+    }
+
+    fn fallback(self) -> Self {
+        match self {
+            Self::En => Self::Fr,
+            Self::Fr => Self::En,
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct ExternalAccess<'a> {
+    pub page: Option<u16>,
+    pub credential: Option<&'a str>,
+    pub language: MetadataLanguage,
+}
+
 #[derive(Default)]
 pub struct Discovery {
+    provider_covers: provider_covers::ProviderCovers,
     open_library: OpenLibrary,
     tvmaze: Tvmaze,
+    tmdb: tmdb::Tmdb,
     wikidata: Wikidata,
+    my_anime_list: my_anime_list::MyAnimeList,
+    metron: metron::Metron,
+    manga_updates: manga_updates::MangaUpdates,
+    bnf: bnf::Bnf,
     snapshots: Snapshots,
 }
 
@@ -636,14 +757,95 @@ impl Discovery {
         media_type: MediaType,
         query: &str,
     ) -> Result<ExternalSearchResult, ExternalError> {
-        let (candidates, partial) = match ExternalProvider::for_media_type(media_type) {
-            ExternalProvider::OpenLibrary => (self.open_library.search(query).await?, false),
+        self.search_with_provider(
+            media_type,
+            ExternalProvider::for_media_type(media_type),
+            query,
+        )
+        .await
+    }
+
+    pub async fn search_with_provider(
+        &self,
+        media_type: MediaType,
+        provider: ExternalProvider,
+        query: &str,
+    ) -> Result<ExternalSearchResult, ExternalError> {
+        self.search_authenticated(media_type, provider, query, ExternalAccess::default())
+            .await
+    }
+
+    pub async fn search_authenticated(
+        &self,
+        media_type: MediaType,
+        provider: ExternalProvider,
+        query: &str,
+        access: ExternalAccess<'_>,
+    ) -> Result<ExternalSearchResult, ExternalError> {
+        if !ExternalProvider::available_for(media_type).contains(&provider) {
+            return Err(ExternalError::UnsupportedType);
+        }
+        const MAX_PAGE: u16 = 100;
+        let page = access.page.unwrap_or(1);
+        let pageable = matches!(
+            provider,
+            ExternalProvider::OpenLibrary
+                | ExternalProvider::Bnf
+                | ExternalProvider::Metron
+                | ExternalProvider::MangaUpdates
+                | ExternalProvider::MyAnimeList
+                | ExternalProvider::Tmdb
+        );
+        if !(1..=MAX_PAGE).contains(&page) || (!pageable && page != 1) {
+            return Err(ExternalError::InvalidInput("page"));
+        }
+        let (candidates, more) = match provider {
+            ExternalProvider::OpenLibrary => {
+                self.open_library
+                    .search(media_type, query, page, access.language)
+                    .await?
+            }
             ExternalProvider::Tvmaze => (self.tvmaze.search(query).await?, false),
-            ExternalProvider::Wikidata => self.wikidata.search(media_type, query).await?,
+            ExternalProvider::Wikidata => {
+                self.wikidata
+                    .search(media_type, query, access.language)
+                    .await?
+            }
+            ExternalProvider::MangaUpdates => self.manga_updates.search(query, page).await?,
+            ExternalProvider::Metron => {
+                self.metron
+                    .search(query, page, required(access.credential)?)
+                    .await?
+            }
+            ExternalProvider::Bnf => self.bnf.search(media_type, query, page).await?,
+            ExternalProvider::MyAnimeList => {
+                self.my_anime_list
+                    .search(
+                        media_type,
+                        query,
+                        page,
+                        required(access.credential)?,
+                        access.language,
+                    )
+                    .await?
+            }
+            ExternalProvider::Tmdb => {
+                self.tmdb
+                    .search(
+                        media_type,
+                        query,
+                        page,
+                        required(access.credential)?,
+                        access.language,
+                    )
+                    .await?
+            }
         };
+        let next_page = (pageable && more && page < MAX_PAGE).then_some(page + 1);
         Ok(ExternalSearchResult {
             candidates,
-            partial,
+            partial: more && next_page.is_none(),
+            next_page,
         })
     }
 
@@ -655,17 +857,52 @@ impl Discovery {
         edition_id: Option<String>,
         destination: ExternalDestination,
     ) -> Result<ExternalPreview, ExternalError> {
-        let verified = self
-            .verify(media_type, &reference, edition_id.as_deref())
-            .await?;
-        self.prepare_preview(profiles, verified, destination).await
+        self.preview_authenticated(
+            profiles,
+            media_type,
+            reference,
+            edition_id,
+            destination,
+            ExternalAccess::default(),
+        )
+        .await
     }
 
+    pub async fn preview_authenticated(
+        &self,
+        profiles: &Profiles,
+        media_type: MediaType,
+        reference: ExternalReference,
+        edition_id: Option<String>,
+        destination: ExternalDestination,
+        access: ExternalAccess<'_>,
+    ) -> Result<ExternalPreview, ExternalError> {
+        let context = profiles.get().await?.active;
+        let verified = self
+            .verify(media_type, &reference, edition_id.as_deref(), access)
+            .await?;
+        self.prepare_preview_for_context(profiles, verified, destination, context)
+            .await
+    }
+
+    #[cfg(test)]
     pub(crate) async fn prepare_preview(
         &self,
         profiles: &Profiles,
         verified: VerifiedPreview,
         destination: ExternalDestination,
+    ) -> Result<ExternalPreview, ExternalError> {
+        let context = profiles.get().await?.active;
+        self.prepare_preview_for_context(profiles, verified, destination, context)
+            .await
+    }
+
+    async fn prepare_preview_for_context(
+        &self,
+        profiles: &Profiles,
+        verified: VerifiedPreview,
+        destination: ExternalDestination,
+        context: Option<ProfileContext>,
     ) -> Result<ExternalPreview, ExternalError> {
         let verified_at = Instant::now();
         let utc = time::OffsetDateTime::now_utc();
@@ -684,11 +921,34 @@ impl Discovery {
             source.verified_at = Some(timestamp.clone());
         }
         let mut preview = profiles
-            .resolve_external(verified.clone(), destination.clone())
+            .resolve_external_for_context(
+                verified.clone(),
+                destination.clone(),
+                context.clone(),
+                None,
+            )
             .await?;
-        preview.preview_token =
-            self.snapshots
-                .insert(verified, destination, preview.revision.clone(), verified_at)?;
+        preview.preview_token = self.snapshots.insert(
+            verified,
+            destination,
+            context,
+            preview.revision.clone(),
+            verified_at,
+        )?;
+        Ok(preview)
+    }
+
+    pub async fn rebind_preview(
+        &self,
+        profiles: &Profiles,
+        request: ExternalPreviewBinding,
+    ) -> Result<ExternalPreview, ExternalError> {
+        let (lease, verified) = self.snapshots.lease_for_rebind(&request)?;
+        let context = lease.context().cloned();
+        let mut preview = profiles
+            .resolve_external_for_context(verified, request.destination, context, Some(lease))
+            .await?;
+        preview.preview_token = request.preview_token;
         Ok(preview)
     }
 
@@ -723,16 +983,52 @@ impl Discovery {
         media_type: MediaType,
         reference: &ExternalReference,
         edition_id: Option<&str>,
+        access: ExternalAccess<'_>,
     ) -> Result<VerifiedPreview, ExternalError> {
-        if ExternalProvider::for_media_type(media_type) != reference.provider {
+        if !ExternalProvider::available_for(media_type).contains(&reference.provider) {
             return Err(ExternalError::UnsupportedType);
         }
         match reference.provider {
-            ExternalProvider::OpenLibrary => self.open_library.preview(reference, edition_id).await,
+            ExternalProvider::OpenLibrary => {
+                self.open_library
+                    .preview(media_type, reference, edition_id)
+                    .await
+            }
             ExternalProvider::Tvmaze => self.tvmaze.preview(reference, edition_id).await,
+            ExternalProvider::MangaUpdates => {
+                self.manga_updates.preview(reference, edition_id).await
+            }
+            ExternalProvider::Metron => {
+                self.metron
+                    .preview(reference, edition_id, required(access.credential)?)
+                    .await
+            }
+            ExternalProvider::Bnf => self.bnf.preview(media_type, reference, edition_id).await,
+            ExternalProvider::MyAnimeList => {
+                self.my_anime_list
+                    .preview(
+                        media_type,
+                        reference,
+                        edition_id,
+                        required(access.credential)?,
+                        access.language,
+                    )
+                    .await
+            }
+            ExternalProvider::Tmdb => {
+                self.tmdb
+                    .preview(
+                        media_type,
+                        reference,
+                        edition_id,
+                        required(access.credential)?,
+                        access.language,
+                    )
+                    .await
+            }
             ExternalProvider::Wikidata => {
                 self.wikidata
-                    .preview(media_type, reference, edition_id)
+                    .preview(media_type, reference, edition_id, access.language)
                     .await
             }
         }
@@ -750,6 +1046,40 @@ pub(crate) struct VerifiedPreview {
 }
 
 impl VerifiedPreview {
+    fn single_source(
+        media_type: MediaType,
+        reference: &ExternalReference,
+        offered: ExternalOfferedFields,
+        first_publish_year: Option<u16>,
+        policy: &str,
+        credit: &str,
+    ) -> Option<Self> {
+        let canonical_url = reference.public_url()?;
+        let attributions = offered
+            .values()
+            .map(|(field, _)| ExternalAttribution {
+                field,
+                source_url: canonical_url.clone(),
+                rights_policy: policy.to_owned(),
+                credit: credit.to_owned(),
+                modified: false,
+            })
+            .collect();
+        Some(Self {
+            media_type,
+            reference: reference.clone(),
+            edition_id: None,
+            offered,
+            first_publish_year,
+            sources: vec![ExternalSource {
+                reference: reference.clone(),
+                canonical_url,
+                verified_at: None,
+                attributions,
+            }],
+        })
+    }
+
     pub(crate) fn validate_rights(&self) -> Result<(), ExternalError> {
         let allowed = !self.sources.is_empty()
             && self
@@ -759,6 +1089,11 @@ impl VerifiedPreview {
                     ExternalProvider::OpenLibrary => open_library::rights_allowed(source),
                     ExternalProvider::Tvmaze => tvmaze::rights_allowed(source),
                     ExternalProvider::Wikidata => wikidata::rights_allowed(source),
+                    ExternalProvider::Tmdb => tmdb::rights_allowed(source),
+                    ExternalProvider::MyAnimeList => my_anime_list::rights_allowed(source),
+                    ExternalProvider::Metron => metron::rights_allowed(source),
+                    ExternalProvider::MangaUpdates => manga_updates::rights_allowed(source),
+                    ExternalProvider::Bnf => bnf::rights_allowed(source),
                 });
         if !allowed {
             return Err(ExternalError::RightsUnavailable);
@@ -881,4 +1216,36 @@ fn constrained_text(value: &str, limit: usize) -> Option<&str> {
 
 fn text(value: &serde_json::Value, limit: usize) -> Option<&str> {
     constrained_text(value.as_str()?, limit)
+}
+
+fn required(credential: Option<&str>) -> Result<&str, ExternalError> {
+    credential.ok_or(ExternalError::ProviderUnconfigured)
+}
+
+#[cfg(test)]
+mod provider_dispatch_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn rejects_invalid_pages_before_contacting_the_provider() {
+        let discovery = Discovery::default();
+        for (provider, media_type, page) in [
+            (ExternalProvider::Bnf, MediaType::Book, 0),
+            (ExternalProvider::MangaUpdates, MediaType::Manga, 101),
+            (ExternalProvider::Tvmaze, MediaType::Series, 2),
+        ] {
+            let result = discovery
+                .search_authenticated(
+                    media_type,
+                    provider,
+                    "Title",
+                    ExternalAccess {
+                        page: Some(page),
+                        ..ExternalAccess::default()
+                    },
+                )
+                .await;
+            assert_eq!(result, Err(ExternalError::InvalidInput("page")));
+        }
+    }
 }

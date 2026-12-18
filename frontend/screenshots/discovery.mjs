@@ -79,6 +79,9 @@ export async function captureDiscovery(browser, base, output) {
         const external = page.getByRole('region', { name: 'Open Library results' });
         await local.getByRole('button', { name: 'Add Dune to my library' }).waitFor();
         await external.getByRole('button', { name: /Dune Messiah/ }).waitFor();
+        await external.getByText('Filter results').click();
+        await external.getByLabel('Publication year').waitFor();
+        await page.getByLabel('External providers', { exact: true }).waitFor();
         await capture('results');
 
         await external.getByRole('button', { name: /Dune Messiah/ }).click();
@@ -88,8 +91,15 @@ export async function captureDiscovery(browser, base, output) {
         await capture('edition', true);
         await page.getByRole('button', { name: 'Preview title' }).click();
         await page.getByRole('heading', { name: 'Review Open Library title' }).waitFor();
+        assert.equal(
+          await page.getByRole('checkbox', { name: /Add to library/ }).isChecked(),
+          true,
+        );
+        assert.equal(await page.getByText('Continue manually', { exact: true }).count(), 0);
         await page.getByLabel('Publication status').selectOption('COMPLETE');
         await capture('review', true);
+        await page.getByRole('checkbox', { name: /Add to library/ }).scrollIntoViewIfNeeded();
+        await capture('destination');
         await page.locator('summary').filter({ hasText: 'Open Library source values' }).click();
         await capture('original-values', true);
 
@@ -184,6 +194,13 @@ export async function captureDiscovery(browser, base, output) {
               .getByText('Some results could not be retrieved.', { exact: false })
               .waitFor();
             await local.getByText('No results found in the local catalog.').waitFor();
+            await matches.first().scrollIntoViewIfNeeded();
+            await matches.first().getByText('Illustrative cover · CC0-1.0').waitFor();
+            await matches.first().locator('img[src^="blob:"]').waitFor();
+            await matches.last().scrollIntoViewIfNeeded();
+            await page.waitForFunction(
+              () => typeof globalThis.fixtureFinishThumbnail === 'function',
+            );
             await capture('wikidata-partial-results');
             await page.evaluate(() => (globalThis.fixtureHoldOnlineSearch = true));
             await page.getByRole('button', { name: 'Search online' }).click();
@@ -199,6 +216,18 @@ export async function captureDiscovery(browser, base, output) {
           }
           await matches.first().click();
           await page.getByRole('heading', { name: 'Review Wikidata title' }).waitFor();
+          if (type === 'Film') {
+            await page.locator('app-cover-editor img[src^="blob:"]').waitFor();
+            assert.equal(await page.evaluate(() => globalThis.fixtureThumbnailReads), 1);
+            await page.evaluate(() => globalThis.fixtureFinishThumbnail());
+            const editor = page.locator('app-cover-editor');
+            await editor.getByText('Illustrative cover · CC0-1.0').waitFor();
+            const coverMenu = editor.getByRole('button', { name: 'Change cover' });
+            await coverMenu.click();
+            await editor.getByRole('button', { name: 'Choose a file' }).waitFor();
+            await capture('provider-cover-menu');
+            await coverMenu.press('Escape');
+          }
           assert.equal(await page.locator('.edition-panel').count(), 0);
           const statusLabel =
             { Film: 'Release status', Anime: 'Airing status' }[type] ?? 'Publication status';
@@ -236,6 +265,11 @@ export async function captureDiscovery(browser, base, output) {
           }
           await capture(`wikidata-${type.toLowerCase()}-review`, true);
           if (type === 'Film') {
+            const provenance = page.locator('.form-section.sources-disclosure');
+            await provenance.locator('summary').click();
+            await provenance
+              .getByText('https://commons.wikimedia.org/wiki/File:Fixture.jpg')
+              .waitFor();
             await page.getByRole('button', { name: 'Remove Park Chan-wook' }).click();
             const director = page.getByLabel('Director', { exact: true });
             await director.fill('Park Chan-Wook');
@@ -246,6 +280,10 @@ export async function captureDiscovery(browser, base, output) {
           await wikidataSources.locator('summary').click();
           await wikidataSources.getByText(/Metadata provided by Wikidata · CC0 1.0/).waitFor();
           if (type === 'Film') {
+            assert.deepEqual(await page.evaluate(() => globalThis.fixtureConfirmedCover), {
+              token: 'provider-cover-fixture',
+              scope: 'shared',
+            });
             assert.equal(await wikidataSources.getByText('Edited in Vault').count(), 0);
             await wikidataSources.getByRole('button', { name: 'View license' }).click();
             await page.waitForFunction(() => globalThis.fixtureExternalLinks.length === 1);
@@ -253,6 +291,61 @@ export async function captureDiscovery(browser, base, output) {
             await capture('wikidata-sources', true);
           }
         }
+        await page.goto(base + 'dashboard');
+        if (mode === 'mobile') await page.locator('.menu-toggle').click();
+        await page.locator('#vault-navigation .settings-trigger').click();
+        await page.locator('.settings-category[data-category="discovery"]').click();
+        await page.getByRole('heading', { name: 'External providers' }).waitFor();
+        await page.getByLabel('Metadata language').waitFor();
+        await capture('provider-settings');
+        await page.getByRole('heading', { name: 'API credentials' }).scrollIntoViewIfNeeded();
+        await capture('provider-credentials');
+        const configured = page.getByRole('group', { name: 'MyAnimeList', exact: true });
+        assert.equal(await configured.getByLabel('API credential for MyAnimeList').count(), 0);
+        await configured.getByRole('button', { name: 'Edit', exact: true }).click();
+        await configured.getByLabel('API credential for MyAnimeList').waitFor();
+        await configured.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await configured
+          .getByLabel('API credential for MyAnimeList')
+          .waitFor({ state: 'detached' });
+        const tmdb = page.getByRole('group', { name: 'TMDB', exact: true });
+        await tmdb.getByRole('button', { name: 'Test connection' }).click();
+        await tmdb.getByText('Connection succeeded.').waitFor();
+        await configured.getByRole('button', { name: 'Test connection' }).click();
+        await configured
+          .getByText('Connection failed. Check the credential and network.')
+          .waitFor();
+        await configured.getByText('Configured', { exact: true }).waitFor();
+        await tmdb.getByText('Connection succeeded.').waitFor();
+        const remove = tmdb.getByRole('button', { name: 'Remove credential' });
+        assert.equal(await remove.getAttribute('title'), 'Remove credential');
+        assert.equal((await remove.textContent()).trim(), '');
+        const test = tmdb.getByRole('button', { name: 'Test connection' });
+        assert.equal(
+          await test.evaluate((button) => getComputedStyle(button).borderTopWidth),
+          '1px',
+        );
+        const testBox = await test.boundingBox();
+        const statusBox = await tmdb.locator('.connection-slot').boundingBox();
+        assert.ok(statusBox.x >= testBox.x + testBox.width);
+        const metron = page.getByRole('group', { name: 'Metron', exact: true });
+        const inputBox = await metron.getByLabel('API credential for Metron').boundingBox();
+        const saveBox = await metron
+          .getByRole('button', { name: 'Save', exact: true })
+          .boundingBox();
+        assert.ok(saveBox.x >= inputBox.x + inputBox.width);
+        assert.ok(Math.abs(saveBox.y - inputBox.y) < 2);
+        await page
+          .getByRole('heading', { name: 'API credentials' })
+          .evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
+        await capture('provider-credentials');
+        await page.goto(base + 'dashboard');
+        if (mode === 'mobile') await page.locator('.menu-toggle').click();
+        await page.locator('#vault-navigation .settings-trigger').click();
+        await page.locator('.settings-category[data-category="about"]').click();
+        await page.getByRole('img', { name: 'TMDB', exact: true }).waitFor();
+        await page.getByText('This product uses the TMDB API', { exact: false }).waitFor();
+        await capture('tmdb-attribution');
       } finally {
         await page.close();
       }

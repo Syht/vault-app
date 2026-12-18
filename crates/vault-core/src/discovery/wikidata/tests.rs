@@ -7,9 +7,12 @@ use crate::discovery::ExternalOfferedDetails;
 #[tokio::test]
 async fn cached_search_remains_available_during_cooldown_for_the_same_media_type() {
     let provider = Wikidata::default();
-    provider
-        .cache
-        .insert(MediaType::Film, "Oldboy", Vec::new(), Instant::now());
+    provider.cache.insert(
+        MediaType::Film,
+        "fr:Oldboy",
+        (Vec::new(), false),
+        Instant::now(),
+    );
     provider
         .budget
         .action_cooldown(
@@ -22,11 +25,13 @@ async fn cached_search_remains_available_during_cooldown_for_the_same_media_type
         )
         .await;
     assert_eq!(
-        provider.search(MediaType::Film, "  Oldboy ").await,
+        provider
+            .search(MediaType::Film, "  Oldboy ", MetadataLanguage::Fr)
+            .await,
         Ok((Vec::new(), false))
     );
     assert!(matches!(
-        provider.search(MediaType::Manga, "Oldboy").await,
+        provider.search(MediaType::Manga, "Oldboy", MetadataLanguage::Fr).await,
         Err(ExternalError::Network(error))
             if error.category == crate::discovery::ExternalNetworkCategory::RateLimited
     ));
@@ -56,7 +61,7 @@ fn labeled(id: &str, name: &str) -> Value {
 #[tokio::test]
 async fn action_errors_are_provider_failures_even_for_optional_enrichment() {
     let provider = Wikidata::default();
-    let lookup = Lookup::new(&provider);
+    let lookup = Lookup::new(&provider, MetadataLanguage::Fr);
     for (code, category) in [
         (
             "ratelimited",
@@ -145,8 +150,9 @@ fn film_keeps_the_original_title_and_the_verified_month_precision() {
     let mapped = metadata::offered(
         &entity,
         Kind::Film,
-        metadata::title(&entity).unwrap(),
+        metadata::title(&entity, MetadataLanguage::Fr).unwrap(),
         &related,
+        MetadataLanguage::Fr,
     );
     assert_eq!(mapped.title, "Titre français");
     assert_eq!(mapped.original_title.as_deref(), Some("Original title"));
@@ -169,7 +175,7 @@ fn film_keeps_the_original_title_and_the_verified_month_precision() {
         .as_array_mut()
         .unwrap()
         .push(item("Q110"));
-    let mapped = metadata::offered(&entity, Kind::Film, "title", &related);
+    let mapped = metadata::offered(&entity, Kind::Film, "title", &related, MetadataLanguage::Fr);
     assert_eq!(
         mapped.details,
         ExternalOfferedDetails::Film {
@@ -185,7 +191,13 @@ fn publication_year_and_season_scoped_episode_counts_stay_at_their_verified_scop
     let album = json!({"claims": {
         "P577": [date("+1980-01-01T00:00:00Z", 9)]
     }});
-    let offered = metadata::offered(&album, Kind::OriginalComic, "Album", &BTreeMap::new());
+    let offered = metadata::offered(
+        &album,
+        Kind::OriginalComic,
+        "Album",
+        &BTreeMap::new(),
+        MetadataLanguage::Fr,
+    );
     assert_eq!(
         offered.release_date,
         crate::catalog::PartialDate::from_iso("1980")
@@ -199,7 +211,13 @@ fn publication_year_and_season_scoped_episode_counts_stay_at_their_verified_scop
         "P580": [date("+2023-09-29T00:00:00Z", 11)],
         "P582": [date("+2024-03-22T00:00:00Z", 11)]
     }});
-    let offered = metadata::offered(&anime, Kind::Anime, "Series", &BTreeMap::new());
+    let offered = metadata::offered(
+        &anime,
+        Kind::Anime,
+        "Series",
+        &BTreeMap::new(),
+        MetadataLanguage::Fr,
+    );
     assert!(matches!(
         offered.details,
         ExternalOfferedDetails::Anime {
@@ -226,7 +244,13 @@ fn manga_counts_require_a_unit_or_a_sole_part_qualifier() {
         "P577": [date("+2010-03-10T00:00:00Z", 11)]
     }});
     let related = BTreeMap::from([("Q109".to_owned(), labeled("Q109", "Mangaka"))]);
-    let mapped = metadata::offered(&entity, Kind::Manga, "Manga", &related);
+    let mapped = metadata::offered(
+        &entity,
+        Kind::Manga,
+        "Manga",
+        &related,
+        MetadataLanguage::Fr,
+    );
     assert_eq!(mapped.release_date, None);
     assert_eq!(
         mapped.details,
@@ -239,7 +263,13 @@ fn manga_counts_require_a_unit_or_a_sole_part_qualifier() {
             demographic: Some(Demographic::Shonen),
         }
     );
-    let mapped = metadata::offered(&entity, Kind::OneShotManga, "One-shot", &related);
+    let mapped = metadata::offered(
+        &entity,
+        Kind::OneShotManga,
+        "One-shot",
+        &related,
+        MetadataLanguage::Fr,
+    );
     assert_eq!(
         mapped.release_date,
         crate::catalog::PartialDate::from_iso("2010-03-10")
@@ -265,7 +295,13 @@ fn anime_keeps_distinct_studio_and_source_roles_and_drops_inconsistent_end_date(
         ("Q21".to_owned(), publisher),
         ("Q22".to_owned(), source),
     ]);
-    let mapped = metadata::offered(&entity, Kind::Anime, "Anime", &related);
+    let mapped = metadata::offered(
+        &entity,
+        Kind::Anime,
+        "Anime",
+        &related,
+        MetadataLanguage::Fr,
+    );
     assert_eq!(mapped.end_date, None);
     assert_eq!(
         mapped.details,
@@ -280,7 +316,7 @@ fn anime_keeps_distinct_studio_and_source_roles_and_drops_inconsistent_end_date(
 #[tokio::test]
 async fn classification_distinguishes_homonyms_original_albums_parts_and_cycles() {
     let provider = Wikidata::default();
-    let mut lookup = Lookup::new(&provider);
+    let mut lookup = Lookup::new(&provider, MetadataLanguage::Fr);
     let mut classes = Classes::default();
     classes.insert(
         "Q100".to_owned(),
@@ -318,7 +354,13 @@ async fn classification_distinguishes_homonyms_original_albums_parts_and_cycles(
         .await;
     assert_eq!(films, BTreeMap::from([("Q4".to_owned(), Kind::Film)]));
     let related = BTreeMap::from([("Q109".to_owned(), labeled("Q109", "Writer"))]);
-    let mapped = metadata::offered(&original, Kind::OriginalComic, "Original album", &related);
+    let mapped = metadata::offered(
+        &original,
+        Kind::OriginalComic,
+        "Original album",
+        &related,
+        MetadataLanguage::Fr,
+    );
     assert_eq!(
         mapped.details,
         ExternalOfferedDetails::Comics {

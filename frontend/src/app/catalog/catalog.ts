@@ -67,9 +67,11 @@ import { RatingSummary } from './rating-summary';
 import { consumptionLabel, consumptionStatuses, progressLabel } from './tracking-display';
 import { CatalogLayoutPreference } from './catalog-layout-preference';
 import {
+  coverCredit,
   externalFieldLabel,
   externalFieldLabels,
   offeredValues,
+  offersProviderCover,
   providerLabels,
 } from './external-display';
 import { discoveryError } from './external-feedback';
@@ -220,7 +222,7 @@ export class Catalog implements OnInit, OnDestroy {
               this.confirmationSuspended.set(true);
               this.previewUnavailable.set(false);
               this.errorMessage.set(() =>
-                this.i18n.t('catalog.theActiveProfileChangedSearchAgainOrContinueManually'),
+                this.i18n.t('catalog.theActiveProfileChangedSearchAgain'),
               );
             }
           } else {
@@ -380,7 +382,8 @@ export class Catalog implements OnInit, OnDestroy {
   }
 
   private draftSnapshot(includeCover = true): string {
-    const cover = includeCover ? this.coverEditor() : undefined;
+    const editor = this.coverEditor();
+    const cover = includeCover && !editor?.hasAutomaticSelection() ? editor : undefined;
     return JSON.stringify({
       title: this.title,
       originalTitle: this.originalTitle,
@@ -421,6 +424,7 @@ export class Catalog implements OnInit, OnDestroy {
     return this.label(value);
   }
   protected readonly providerLabels = providerLabels;
+  protected readonly coverCredit = coverCredit;
   protected get filterCount(): number {
     return [
       this.query.media_type,
@@ -864,10 +868,90 @@ export class Catalog implements OnInit, OnDestroy {
     this.discovery()?.focusTitle();
   }
 
-  protected continueManually(): void {
-    this.clearReview();
+  protected providerCoverRequest(review: ExternalReview | null | undefined) {
+    if (
+      !review ||
+      !offersProviderCover(
+        review.preview.reference.provider,
+        review.preview.offered.details.media_type,
+      ) ||
+      review.preview.resolution.target
+    )
+      return null;
+    const { preview, destination } = review;
+    return {
+      media_type: preview.offered.details.media_type,
+      reference: preview.reference,
+      edition_id: preview.edition_id,
+      revision: preview.revision,
+      preview_token: preview.preview_token,
+      destination,
+    };
+  }
+
+  protected canChangePreviewDestination(): boolean {
+    const review = this.externalReview();
+    return (
+      !!review &&
+      !!this.native.activeContext() &&
+      !this.loading() &&
+      !this.confirmationSuspended() &&
+      !this.coverEditor()?.busy() &&
+      this.stagedReviewCover(review)?.scope !== 'personal'
+    );
+  }
+
+  protected async changePreviewDestination(input: HTMLInputElement): Promise<void> {
+    const review = this.externalReview();
+    const includeLibrary = input.checked;
+    input.checked = review?.destination.kind === 'library';
+    const expected = this.native.activeContext();
+    if (
+      !review ||
+      !expected ||
+      !this.canChangePreviewDestination() ||
+      includeLibrary === (review.destination.kind === 'library')
+    )
+      return;
+    const destination = includeLibrary
+      ? { kind: 'library' as const, expected }
+      : { kind: 'catalog' as const };
+    const operation = this.sequence;
+    const context = this.currentContextKey();
+    const current = () =>
+      operation === this.sequence &&
+      context === this.currentContextKey() &&
+      review === this.externalReview();
+    this.loading.set(true);
     this.errorMessage.set(null);
-    this.focusForm();
+    try {
+      const { preview } = review;
+      const updated = await this.native.rebindExternalPreview({
+        media_type: preview.offered.details.media_type,
+        reference: preview.reference,
+        edition_id: preview.edition_id,
+        preview_token: preview.preview_token,
+        revision: preview.revision,
+        destination,
+      });
+      if (!current()) return;
+      this.externalReview.set({ preview: updated, destination });
+      this.externalDeciding.set(false);
+      this.renewalInput.set(null);
+    } catch (error) {
+      if (!current()) return;
+      const code = ipcErrorCode(error);
+      if (code === 'external_preview_unavailable' || code === 'stale_context') {
+        this.confirmationSuspended.set(true);
+        this.previewUnavailable.set(code === 'external_preview_unavailable');
+      }
+      const message = () =>
+        discoveryError(this.i18n, error, providerLabels[review.preview.reference.provider]);
+      if (message()) this.errorMessage.set(message);
+      else this.fail(error);
+    } finally {
+      if (operation === this.sequence) this.loading.set(false);
+    }
   }
 
   protected async refreshExternalPreview(): Promise<void> {
@@ -886,6 +970,7 @@ export class Catalog implements OnInit, OnDestroy {
       const { preview, destination } = review;
       const updated = await this.native.previewExternal({
         media_type: preview.offered.details.media_type,
+        interface_language: this.i18n.language(),
         reference: preview.reference,
         edition_id: preview.edition_id,
         destination,
@@ -926,14 +1011,6 @@ export class Catalog implements OnInit, OnDestroy {
     } finally {
       if (operation === this.sequence) this.loading.set(false);
     }
-  }
-
-  protected destinationLabel(review: ExternalReview): string {
-    if (review.destination.kind === 'catalog') return this.i18n.t('catalog.sharedCatalog');
-    const active = this.native.activeProfile();
-    return active
-      ? this.i18n.t('catalog.libraryProfile', { name: active.name })
-      : this.i18n.t('catalog.myLibrary');
   }
 
   protected referenceLabel(reference: ExternalReference): string {
@@ -1581,7 +1658,8 @@ export class Catalog implements OnInit, OnDestroy {
             ? 'created'
             : `catalog:reused${ignored}`;
       this.markDraftSaved();
-      await this.router.navigate([this.listPath, result.media.id], {
+      const path = review.destination.kind === 'library' ? '/library' : '/catalog';
+      await this.router.navigate([path, result.media.id], {
         info,
         queryParamsHandling: 'preserve',
       });

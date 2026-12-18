@@ -146,6 +146,8 @@ export const catalogEn = {
     'No results found. Try changing your search or filters.',
   'catalog.inMyLibrary': 'In my library',
   'catalog.addToMyLibrary': 'Add to library',
+  'catalog.clearCoverToChangeDestination':
+    'Clear the selected cover to change where this title is added.',
   'catalog.resultPages': 'Result pages',
   'catalog.previous': 'Previous',
   'catalog.next': 'Next',
@@ -182,7 +184,6 @@ export const catalogEn = {
   'catalog.backToSearch': 'Back to search',
   'catalog.reuseCatalogWork': 'Use existing title',
   'catalog.createAndAddAWork': 'Create and add a title',
-  'catalog.confirmDestination': 'Confirm destination',
   'catalog.catalogMatchUpdated': 'Catalog match updated',
   'catalog.reviewTheChangesAndConfirmAgainYourEditsHaveBeenKept':
     'Review the changes and confirm again. Your edits have been kept.',
@@ -218,7 +219,6 @@ export const catalogEn = {
   'catalog.searchGenresShort': 'Search genres…',
   'catalog.noGenresFound': 'No genres found.',
   'catalog.refreshPreview': 'Refresh preview',
-  'catalog.continueManually': 'Continue manually',
   'catalog.backToSearchResults': 'Back to search results',
   'catalog.specificInformation': 'Specific information',
   'catalog.optional': 'Optional',
@@ -244,8 +244,7 @@ export const catalogEn = {
   'catalog.publisher': 'Publisher',
   'catalog.comicsCycle': 'Cycle',
   'catalog.status': 'Status',
-  'catalog.theActiveProfileChangedSearchAgainOrContinueManually':
-    'The active profile changed. Search again or continue manually.',
+  'catalog.theActiveProfileChangedSearchAgain': 'The active profile changed. Search again.',
   'catalog.couldNotLoadGenres': 'Could not load genres.',
   'catalog.existingWorkConfirmedInTheSharedCatalog':
     'Existing title confirmed in the shared catalog.',
@@ -436,6 +435,8 @@ export const catalogFr = {
     'Aucun résultat. Modifiez la recherche ou les filtres.',
   'catalog.inMyLibrary': 'Dans ma bibliothèque',
   'catalog.addToMyLibrary': 'Ajouter à la bibliothèque',
+  'catalog.clearCoverToChangeDestination':
+    'Retirez la couverture sélectionnée pour changer la destination de cette œuvre.',
   'catalog.resultPages': 'Pages de résultats',
   'catalog.previous': 'Précédent',
   'catalog.next': 'Suivant',
@@ -472,7 +473,6 @@ export const catalogFr = {
   'catalog.backToSearch': 'Retour à la recherche',
   'catalog.reuseCatalogWork': 'Utiliser une œuvre existante',
   'catalog.createAndAddAWork': 'Créer et ajouter une œuvre',
-  'catalog.confirmDestination': 'Confirmer la destination',
   'catalog.catalogMatchUpdated': 'Correspondance du catalogue mise à jour',
   'catalog.reviewTheChangesAndConfirmAgainYourEditsHaveBeenKept':
     'Vérifiez les changements et confirmez à nouveau. Vos modifications ont été conservées.',
@@ -509,7 +509,6 @@ export const catalogFr = {
   'catalog.searchGenresShort': 'Rechercher des genres…',
   'catalog.noGenresFound': 'Aucun genre trouvé.',
   'catalog.refreshPreview': 'Actualiser l’aperçu',
-  'catalog.continueManually': 'Continuer manuellement',
   'catalog.backToSearchResults': 'Retour aux résultats',
   'catalog.specificInformation': 'Informations spécifiques',
   'catalog.optional': 'Facultatif',
@@ -535,8 +534,7 @@ export const catalogFr = {
   'catalog.publisher': 'Éditeur',
   'catalog.comicsCycle': 'Cycle',
   'catalog.status': 'Statut',
-  'catalog.theActiveProfileChangedSearchAgainOrContinueManually':
-    'Le profil actif a changé. Relancez la recherche ou continuez manuellement.',
+  'catalog.theActiveProfileChangedSearchAgain': 'Le profil actif a changé. Relancez la recherche.',
   'catalog.couldNotLoadGenres': 'Impossible de charger les genres.',
   'catalog.existingWorkConfirmedInTheSharedCatalog':
     'Œuvre existante confirmée dans le catalogue partagé.',

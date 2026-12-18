@@ -10,24 +10,39 @@ import { mediaLabel, publicationLabel } from './media-display';
 
 type ExternalProvider = ExternalReference['provider'];
 
+export function coverCredit(credit: string, policy: string): string {
+  return policy.startsWith('LicenseRef-') ? credit : `${credit} · ${policy}`;
+}
+
+export function offersProviderCover(provider: ExternalProvider, type: MediaType): boolean {
+  switch (provider) {
+    case 'tmdb':
+      return type === 'FILM' || type === 'SERIES';
+    case 'open_library':
+      return type === 'BOOK' || type === 'COMICS';
+    case 'my_anime_list':
+      return type === 'ANIME' || type === 'MANGA';
+    case 'manga_updates':
+      return type === 'MANGA';
+    case 'tvmaze':
+      return type === 'SERIES';
+    case 'wikidata':
+      return type === 'FILM';
+    default:
+      return false;
+  }
+}
+
 export const providerLabels: Record<ExternalProvider, string> = {
   open_library: 'Open Library',
   tvmaze: 'TVmaze',
   wikidata: 'Wikidata',
+  bnf: 'BnF',
+  manga_updates: 'MangaUpdates',
+  metron: 'Metron',
+  my_anime_list: 'MyAnimeList',
+  tmdb: 'TMDB',
 };
-
-const providerByType: Record<MediaType, ExternalProvider> = {
-  BOOK: 'open_library',
-  SERIES: 'tvmaze',
-  FILM: 'wikidata',
-  ANIME: 'wikidata',
-  MANGA: 'wikidata',
-  COMICS: 'wikidata',
-};
-
-export function discoveryProvider(type: MediaType): ExternalProvider {
-  return providerByType[type];
-}
 
 export const externalFieldLabels = {
   title: 'catalog.title',

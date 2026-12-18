@@ -14,15 +14,18 @@ import { ipcErrorCode } from '../i18n/ipc-error';
 import type { MessageKey } from '../i18n/messages';
 import type {
   CoverEdit,
+  CoverProvenance,
   CoverScope,
   CoverTarget,
   LibraryCreationCover,
   Media,
   MediaType,
+  RebindExternalPreviewRequest,
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
 import { CoverClient } from './cover-client';
+import { coverCredit } from './external-display';
 import { MediaPortrait } from './media-portrait';
 
 type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
@@ -81,17 +84,8 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
             }
           </div>
         </div>
-      } @else if (personalOnly() && !visibleSelection()) {
-        <button
-          type="button"
-          class="secondary"
-          [disabled]="disabled() || busy()"
-          (click)="choose()"
-        >
-          {{ i18n.t('cover.choose') }}
-        </button>
       } @else {
-        <button type="button" class="preview" [disabled]="disabled() || busy()" (click)="choose()">
+        @if (!personalOnly() || visibleSelection()) {
           <app-media-portrait
             [type]="type()"
             [mediaId]="media()?.id ?? null"
@@ -99,8 +93,73 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
             [preview]="visibleSelection()?.url ?? null"
             [eager]="true"
           />
-          <span>{{ chooseLabel() }}</span>
-        </button>
+        }
+        <div
+          class="form-cover-controls"
+          #formControls
+          (focusout)="leaveOptions($event, formControls)"
+        >
+          <button
+            type="button"
+            class="secondary form-cover-trigger"
+            #formTrigger
+            aria-controls="form-cover-actions"
+            [attr.aria-expanded]="expanded()"
+            [disabled]="disabled() || busy()"
+            (click)="toggleOptions()"
+            (keydown.escape)="closeOptions(formTrigger, $event)"
+          >
+            {{ chooseLabel() }}
+          </button>
+          <div
+            class="cover-popover"
+            id="form-cover-actions"
+            role="group"
+            [attr.aria-label]="chooseLabel()"
+            [hidden]="!expanded()"
+          >
+            <button
+              type="button"
+              (click)="closeOptions(formTrigger); choose()"
+              (keydown.escape)="closeOptions(formTrigger, $event)"
+            >
+              {{ i18n.t('cover.chooseFile') }}
+            </button>
+            @if (!providerCover() && externalCover(); as request) {
+              <button
+                type="button"
+                (click)="closeOptions(formTrigger); selectExternalCover(request)"
+                (keydown.escape)="closeOptions(formTrigger, $event)"
+              >
+                {{ i18n.t('cover.providerSuggestion') }}
+              </button>
+            }
+            @if (visibleSelection() || (!removed() && storedCover())) {
+              <button
+                class="remove-cover"
+                type="button"
+                (click)="closeOptions(formTrigger); remove()"
+                (keydown.escape)="closeOptions(formTrigger, $event)"
+              >
+                {{ i18n.t('cover.remove') }}
+              </button>
+            }
+            @if (removed() && storedCover()) {
+              <button
+                type="button"
+                (click)="closeOptions(formTrigger); reset()"
+                (keydown.escape)="closeOptions(formTrigger, $event)"
+              >
+                {{ i18n.t('cover.undo') }}
+              </button>
+            }
+          </div>
+        </div>
+        @if (provenance(); as origin) {
+          <p class="cover-credit">
+            {{ coverCredit(origin.credit, origin.rights_policy) }}
+          </p>
+        }
       }
       @if (target().kind === 'create_library' && !personalOnly()) {
         <fieldset [disabled]="disabled() || busy()">
@@ -111,7 +170,13 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
                 type="radio"
                 name="cover-scope"
                 [checked]="scope() === 'personal'"
-                (change)="libraryScope.set('personal')"
+                [disabled]="providerCover()"
+                [title]="
+                  providerCover()
+                    ? i18n.t('cover.providerSharedHint')
+                    : i18n.t('cover.personalHint')
+                "
+                (change)="changeScope('personal')"
               />
               <span>{{ i18n.t('cover.personal') }}</span></label
             >
@@ -120,38 +185,19 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
                 type="radio"
                 name="cover-scope"
                 [checked]="scope() === 'shared'"
-                (change)="libraryScope.set('shared')"
+                [title]="i18n.t('cover.sharedHint')"
+                (change)="changeScope('shared')"
               />
               <span>{{ i18n.t('cover.shared') }}</span></label
             >
           </div>
-          <p>
-            {{ i18n.t(scope() === 'personal' ? 'cover.personalHint' : 'cover.sharedHint') }}
-          </p>
         </fieldset>
       }
       <div class="options">
-        @if (visibleSelection() || removed()) {
-          <button
-            type="button"
-            class="secondary"
-            [disabled]="disabled() || busy()"
-            (click)="reset()"
-          >
-            {{ i18n.t('cover.undo') }}
-          </button>
+        @if (providerCoverUnavailable()) {
+          <p role="status">{{ i18n.t('cover.providerUnavailable') }}</p>
         }
-        @if (target().kind === 'edit_catalog' && storedCover() && !removed() && !selected()) {
-          <button
-            type="button"
-            class="secondary"
-            [disabled]="disabled() || busy()"
-            (click)="remove()"
-          >
-            {{ i18n.t('cover.remove') }}
-          </button>
-        }
-        @if (busy()) {
+        @if (busy() || preparing()) {
           <p role="status" [class.visually-hidden]="target().kind === 'edit_personal'">
             {{ i18n.t('cover.busy') }}
           </p>
@@ -163,15 +209,17 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
     </div>
   `,
   styles: `
+    .cover-credit {
+      max-inline-size: 15rem;
+      font-size: 0.8rem;
+      overflow-wrap: anywhere;
+    }
     :host {
       display: block;
       min-width: 0;
     }
     app-media-portrait {
       border-radius: 0.55rem;
-    }
-    button.preview:focus-visible {
-      outline-offset: 2px;
     }
     .cover-editor,
     .options {
@@ -182,16 +230,30 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
     .options:empty {
       display: none;
     }
-    .preview {
-      padding: 0;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      border-radius: 0.55rem;
-      background: var(--surface);
+    .form-cover-controls {
+      position: relative;
     }
-    .preview span {
-      display: block;
-      padding: 0.5rem;
+    .form-cover-trigger {
+      width: 100%;
+    }
+    .form-cover-controls .cover-popover {
+      inset-block-start: calc(100% + 0.25rem);
+      inset-inline-start: 0;
+      min-width: 100%;
+      width: max-content;
+      max-width: min(18rem, 75vw);
+    }
+    .form-cover-controls .cover-popover button {
+      white-space: normal;
+    }
+    .remove-cover {
+      color: var(--danger-text);
+    }
+    .segments input:disabled {
+      cursor: default;
+    }
+    .segments input:disabled + span {
+      color: var(--muted);
     }
     .personal-portrait {
       position: relative;
@@ -238,10 +300,6 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
     }
     .cover-popover button:hover {
       background: var(--hover-surface);
-    }
-    .options button {
-      min-height: 2rem;
-      padding: 0.25rem 0.4rem;
     }
     p {
       margin: 0;
@@ -303,21 +361,31 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
   `,
 })
 export class CoverEditor {
+  protected readonly coverCredit = coverCredit;
   readonly target = input.required<CoverTarget>();
   readonly type = input.required<MediaType>();
   readonly media = input<Media | null>(null);
   readonly disabled = input(false);
   readonly personalOnly = input(false);
+  readonly externalCover = input<RebindExternalPreviewRequest | null>(null);
+  readonly retainSharedSelection = input(false);
+  protected readonly providerCoverUnavailable = signal(false);
   readonly updated = output<Media>();
   private readonly client = inject(CoverClient);
   private readonly catalog = inject(CatalogClient);
   private readonly native = inject(NativeClient);
   private readonly lifetime = inject(DestroyRef);
   protected readonly i18n = inject(I18n);
-  protected readonly selected = signal<{ token: string; url: string } | null>(null);
+  protected readonly selected = signal<{
+    token: string;
+    url: string;
+    provenance?: CoverProvenance;
+  } | null>(null);
   protected readonly expanded = signal(false);
   protected readonly removed = signal(false);
+  protected readonly providerCover = signal(false);
   readonly busy = signal(false);
+  protected readonly preparing = signal(false);
   protected readonly error = signal<CoverErrorKey | null>(null);
   protected readonly libraryScope = signal<CoverScope>('personal');
   protected readonly scope = computed(() => {
@@ -333,6 +401,7 @@ export class CoverEditor {
   protected readonly visibleSelection = computed(() =>
     this.personalOnly() && this.scope() === 'shared' ? null : this.selected(),
   );
+  readonly provenance = computed(() => this.visibleSelection()?.provenance);
   protected readonly storedCover = computed(() =>
     this.target().kind === 'edit_personal'
       ? (this.media()?.personal_cover ?? null)
@@ -347,8 +416,10 @@ export class CoverEditor {
   );
   protected readonly chooseLabel = computed(() =>
     this.i18n.t(
-      this.visibleSelection() || (this.storedCover() && !this.removed())
-        ? 'cover.replace'
+      this.visibleSelection() || (!this.removed() && this.storedCover())
+        ? this.target().kind === 'edit_personal'
+          ? 'cover.replace'
+          : 'cover.change'
         : 'cover.choose',
     ),
   );
@@ -356,20 +427,70 @@ export class CoverEditor {
 
   constructor() {
     this.lifetime.onDestroy(() => {
+      this.automaticKey = null;
       this.sequence++;
       this.releaseSelection();
     });
-    let key = '';
+    let previous: { key: string; profile: string; creation: boolean } | undefined;
     effect(() => {
-      const current = this.contextKey();
-      if (key && key !== current) {
-        untracked(() => this.reset());
-        this.libraryScope.set('personal');
-        this.expanded.set(false);
-      }
-      key = current;
+      const current = {
+        key: this.contextKey(),
+        profile: JSON.stringify(this.native.activeContext()),
+        creation:
+          this.target().kind === 'create_catalog' || this.target().kind === 'create_library',
+      };
+      const request = this.externalCover();
+      const previewToken = request?.preview_token;
+      const coverIdentity = request && JSON.stringify([request.reference, request.edition_id]);
+      const keepShared = this.retainSharedSelection();
+      untracked(() => {
+        if (this.providerPreviewToken && this.providerPreviewToken !== previewToken) {
+          this.reset();
+        } else if (previous && previous.key !== current.key) {
+          const canKeep =
+            keepShared &&
+            previous.profile === current.profile &&
+            previous.creation &&
+            current.creation &&
+            !!this.selected() &&
+            !this.busy() &&
+            this.selectedScope === 'shared';
+          if (!canKeep) {
+            this.reset();
+            this.libraryScope.set('personal');
+          } else {
+            this.libraryScope.set('shared');
+          }
+          this.expanded.set(false);
+        }
+        const coverKey = request && JSON.stringify([previewToken, current.key]);
+        if (coverKey !== this.automaticKey) {
+          this.automaticKey = coverKey;
+          if (request && !this.selected() && coverIdentity !== this.removedSuggestion) {
+            const prepare = () => {
+              if (this.automaticKey === coverKey && !this.selected() && !this.removed()) {
+                return this.updateCover(true, request, true);
+              }
+              return Promise.resolve();
+            };
+            this.automaticPreparation = this.automaticPreparation
+              ? this.automaticPreparation.then(prepare)
+              : prepare();
+          } else if (request && coverIdentity === this.removedSuggestion) {
+            this.removed.set(true);
+          }
+        }
+      });
+      previous = current;
     });
   }
+
+  private providerPreviewToken: string | null = null;
+  private selectedScope: CoverScope | null = null;
+  private automaticKey: string | null = null;
+  private automaticPreparation?: Promise<void>;
+  private automaticSelection = false;
+  private removedSuggestion: string | null = null;
 
   private contextKey(): string {
     return JSON.stringify([this.target(), this.native.activeContext()]);
@@ -377,6 +498,11 @@ export class CoverEditor {
 
   protected toggleOptions(): void {
     if (!this.busy() && !this.disabled()) this.expanded.update((open) => !open);
+  }
+
+  protected changeScope(scope: CoverScope): void {
+    this.libraryScope.set(scope);
+    if (this.selected()) this.selectedScope = scope;
   }
 
   protected closeOptions(trigger: HTMLButtonElement, event?: Event): void {
@@ -394,6 +520,7 @@ export class CoverEditor {
   }
 
   protected choose(): Promise<void> {
+    this.preparing.set(false);
     return this.updateCover(true);
   }
 
@@ -401,28 +528,55 @@ export class CoverEditor {
     if (this.target().kind === 'edit_personal') {
       await this.updateCover(false);
     } else {
+      const request = this.externalCover();
+      if (request) this.removedSuggestion = JSON.stringify([request.reference, request.edition_id]);
+      this.reset();
       this.removed.set(true);
-      this.error.set(null);
     }
   }
 
-  private async updateCover(selectImage: boolean): Promise<void> {
+  protected async selectExternalCover(request: RebindExternalPreviewRequest): Promise<void> {
+    if (this.preparing()) {
+      await this.automaticPreparation;
+      return;
+    }
+    if (this.providerCover()) return;
+    await this.updateCover(true, request);
+  }
+
+  private async updateCover(
+    selectImage: boolean,
+    external?: RebindExternalPreviewRequest,
+    automatic = false,
+  ): Promise<void> {
     if (this.busy() || this.disabled()) return;
     const target = this.target();
     const expected = this.native.activeContext();
     if (target.kind === 'edit_personal' && !expected) return;
     const seq = ++this.sequence;
     const context = this.contextKey();
-    const current = () => seq === this.sequence && context === this.contextKey();
-    this.busy.set(true);
+    const current = () =>
+      seq === this.sequence &&
+      context === this.contextKey() &&
+      (!external || external.preview_token === this.externalCover()?.preview_token);
+    const pending = automatic ? this.preparing : this.busy;
+    pending.set(true);
     this.error.set(null);
     let token: string | undefined;
+    let provenance: CoverProvenance | undefined;
     try {
       if (selectImage) {
-        const prepared = await this.client.prepare(target, expected);
-        if (!prepared) return;
+        const prepared = external
+          ? await this.client.prepareExternal(external)
+          : await this.client.prepare(target, expected);
+        if (!prepared) {
+          if (external && current() && !automatic) this.providerCoverUnavailable.set(true);
+          return;
+        }
         token = prepared.token;
+        provenance = prepared.provenance;
         if (!current()) return;
+        this.providerCoverUnavailable.set(false);
       }
       if (target.kind === 'edit_personal' && expected) {
         const change: CoverEdit = token ? { kind: 'replace', token } : { kind: 'remove' };
@@ -436,16 +590,22 @@ export class CoverEditor {
           return;
         }
         this.releaseSelection();
-        if (this.personalOnly()) this.libraryScope.set('personal');
-        this.selected.set({ token, url });
+        if (external) this.libraryScope.set('shared');
+        else if (this.personalOnly() || this.providerCover()) this.libraryScope.set('personal');
+        this.selected.set({ token, url, provenance });
+        this.providerCover.set(!!external);
+        this.automaticSelection = automatic;
+        this.removedSuggestion = null;
+        this.providerPreviewToken = external?.preview_token ?? null;
+        this.selectedScope = this.scope();
         token = undefined;
         this.removed.set(false);
       }
     } catch (error: unknown) {
-      if (current()) this.error.set(this.errorKey(error));
+      if (current() && !automatic) this.error.set(this.errorKey(error));
     } finally {
       if (token) this.client.discard(token);
-      if (seq === this.sequence) this.busy.set(false);
+      if (seq === this.sequence) pending.set(false);
     }
   }
 
@@ -453,7 +613,13 @@ export class CoverEditor {
     this.sequence++;
     this.releaseSelection();
     this.busy.set(false);
+    this.preparing.set(false);
     this.removed.set(false);
+    this.providerCover.set(false);
+    this.automaticSelection = false;
+    this.providerPreviewToken = null;
+    this.selectedScope = null;
+    this.providerCoverUnavailable.set(false);
     this.error.set(null);
   }
 
@@ -463,6 +629,10 @@ export class CoverEditor {
       return { kind: 'replace', token: selected.token };
     }
     return this.removed() ? { kind: 'remove' } : undefined;
+  }
+
+  hasAutomaticSelection(): boolean {
+    return this.automaticSelection;
   }
 
   libraryCover(): LibraryCreationCover | undefined {
