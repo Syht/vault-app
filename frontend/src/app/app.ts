@@ -9,6 +9,7 @@ import {
   OnInit,
   PendingTasks,
   signal,
+  viewChild,
 } from '@angular/core';
 import { PendingIndicator } from './pending-indicator';
 import { I18n } from './i18n/i18n';
@@ -16,6 +17,7 @@ import { ipcErrorCode } from './i18n/ipc-error';
 import type { profileEn } from './i18n/profile-messages';
 import { LanguageSelector } from './language-selector';
 import { ThemePreference } from './theme-preference';
+import { PortableImport } from './portable-import';
 import { NativeClient } from './native/native-client';
 import type { IpcError, Profile, ProfileContext, ProfileState } from './native/generated/contracts';
 
@@ -43,7 +45,7 @@ const profileErrors: Partial<Record<IpcError['code'], ProfileErrorKey>> = {
       gap: 0.4rem;
     }
   `,
-  imports: [LanguageSelector, NgTemplateOutlet, PendingIndicator],
+  imports: [LanguageSelector, NgTemplateOutlet, PendingIndicator, PortableImport],
   host: { '(document:click)': 'dismissActions($event)' },
 })
 export class App implements OnInit {
@@ -60,6 +62,8 @@ export class App implements OnInit {
   protected readonly creating = signal(false);
   protected readonly state = signal<ProfileState | null>(null);
   protected readonly loading = signal(false);
+  protected readonly importBlocking = signal(false);
+  protected readonly portableImport = viewChild(PortableImport);
   protected readonly error = signal<{ key: ProfileErrorKey; code?: IpcError['code'] } | null>(null);
   protected readonly pendingDelete = signal<{
     profile: Profile;
@@ -107,6 +111,7 @@ export class App implements OnInit {
   }
 
   protected async create(dialog?: HTMLDialogElement): Promise<void> {
+    if (this.importBlocking() || this.loading()) return;
     const name = this.name.trim();
     if (!name) {
       this.error.set({ key: 'profile.error.enterName' });

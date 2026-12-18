@@ -242,3 +242,31 @@ The complementary owner review passed 4 of 4 checks:
 - Long sidebar profile name on physical Android.
 
 The owner approved the final visuals and reported no anomalies. Cumulative owner acceptance is 20 of 20 checks. L7.3 is functionally accepted. Integration into `main` is pending an authorized pull request and successful CI on the integration candidate.
+
+## L7.7 offline backups and portable restoration
+
+The SQLite integration fixtures round-trip all six catalog types, multiple profiles, dormant tracking, shared and personal JPEG bytes, external references and attribution. They also verify that changes after preview invalidate the operation, safety publication failure preserves the destination, a forced SQL error during replacement rolls back, daily retention preserves manual and safety copies, and recovery leaves the damaged database and its sidecars in place.
+
+On Windows, the isolated standalone application created a manual backup, skipped a second daily backup for unchanged data, required typed confirmation for overlapping profiles and created a verified safety copy before restore. The startup recovery window restored an Android-produced archive from its local inventory, preserved the damaged SQLite file by hash and reopened the replacement. Windows native external picker automation could not select the dialog in the available desktop session. On Android, the isolated ARM64 build imported the Windows-produced file offline before creating a profile, exported through the system document picker with readback verification and recovered from an external file while preserving the damaged database. The recovered Android data reopened offline.
+
+The final signed ARM64 APK also restored a private manual backup on the Android emulator after an intentionally damaged active database. The test verified that the damaged database stayed byte-identical and that Vault reopened the replacement in airplane mode.
+
+Ubuntu WSL ran the targeted portability core suite. The browser suite captured the first-launch import, settings and recovery at desktop and mobile widths in both themes with simulated IPC. Browser captures do not establish native storage or picker behavior. The independent review found no concrete defects in the diff against `2c6717a` and requested native qualification before acceptance.
+
+The integrated Windows worktree passed 137 core and 23 Tauri tests, with two Tauri tests ignored, and 154 Angular tests. Strict Clippy, Rust formatting, IPC contract drift, ESLint, Prettier and the packaged Windows build passed. The Angular build retains its initial-bundle budget warning. The isolated Windows EXE and Android v2-signed ARM64 APK are in `.agent/artifacts/l77/`. GitHub Actions and owner acceptance remain pending.
+
+The ergonomics follow-up combines language and appearance under General. The portability capture suite covers the welcome action, import preview, recovery, General and backup settings at desktop and mobile widths in French and English and both themes. Its simulated IPC checks welcome confirmation blocking, backup action labels and the distinct inputs to current-data export and saved-backup export. The native inventory regression checks newest-first ordering across backup kinds.
+
+The standalone lock-owner subprocess fixture is ignored because its parent test starts and exercises it. The standalone credentials smoke test is ignored by default because it needs the OS credentials backend and writes a disposable entry there.
+
+On the refreshed Windows candidate, native backup creation, daily change detection, typed restore, safety publication and recovery reopening passed. The final frontend passed 154 tests, ESLint and Prettier. The targeted Rust portability suite passed 11 tests, and workspace Clippy passed with warnings denied.
+
+The refreshed Windows EXE and Android v2-signed ARM64 APK embed `main-5TJ6YLKS.js` and are available in `.agent/artifacts/l77-final/`. On the final Android APK, the offline recovery preview reported the selected external document's display name, the original damaged SQLite file kept its hash and the recovered installation reopened on the emulator.
+
+The final Android native export check created a saved backup, added a profile, then exported the saved copy and the current data through the system picker in airplane mode. The saved export excluded the new profile and the current export included it.
+
+### L7.7 owner acceptance
+
+The owner accepted the final candidate at `fbaaba8` after reviewing all affected interfaces and completing the remaining manual scenarios on Windows and a physical Android device. The owner reported no anomalies. This completes the Windows external picker and physical Android acceptance coverage.
+
+Targeted Linux core tests passed under Ubuntu WSL. Native Linux file picker qualification remains an explicit follow-up outside the L7.7 acceptance gate.

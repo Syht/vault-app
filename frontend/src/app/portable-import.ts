@@ -1,0 +1,216 @@
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  OnInit,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { invoke } from '@tauri-apps/api/core';
+import { I18n } from './i18n/i18n';
+import { ipcErrorCode } from './i18n/ipc-error';
+import type {
+  DailyBackupPreferences,
+  LocalBackup,
+  LocalBackupKind,
+  PortableConfirmation,
+  PortablePreview,
+} from './native/generated/contracts';
+
+@Component({
+  selector: 'app-portable-import',
+  imports: [NgTemplateOutlet],
+  templateUrl: './portable-import.html',
+  styleUrl: './portable-import.scss',
+})
+export class PortableImport implements OnInit {
+  private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+  private readonly previewHeading = viewChild<ElementRef<HTMLHeadingElement>>('previewHeading');
+  protected readonly i18n = inject(I18n);
+  protected readonly busy = signal(false);
+  protected readonly preview = signal<PortablePreview | null>(null);
+  protected readonly typedValue = signal('');
+  protected readonly recovered = signal(false);
+  protected readonly exported = signal(false);
+  readonly mode = input<'welcome' | 'settings' | 'recovery'>('welcome');
+  readonly dailyFailure = input(false);
+  readonly blockingChange = output<boolean>();
+  protected readonly selectedBackup = signal<LocalBackup | null>(null);
+  protected readonly backups = signal<LocalBackup[]>([]);
+  protected readonly preferences = signal<DailyBackupPreferences | null>(null);
+  protected readonly pendingDeletion = signal<LocalBackup | null>(null);
+  protected readonly limits = [1, 2, 3, 5, 7];
+  protected readonly totalBytes = computed(() =>
+    this.backups().reduce((sum, item) => sum + item.bytes, 0),
+  );
+  protected readonly latestDaily = computed(() =>
+    this.backups().find((item) => item.kind === 'daily'),
+  );
+  protected readonly error = signal<
+    | 'portability.failed'
+    | 'portability.invalid'
+    | 'portability.incompatible'
+    | 'portability.changed'
+    | null
+  >(null);
+  protected readonly typed = computed(() => {
+    const level = this.preview()?.confirmation;
+    return (
+      level === 'overlapping_profiles' || level === 'disjoint_profiles' || level === 'recovery'
+    );
+  });
+
+  ngOnInit(): void {
+    if (this.mode() !== 'welcome') {
+      void this.perform(async () => {
+        await this.loadBackups();
+        if (this.mode() === 'settings') {
+          this.preferences.set(await invoke('get_daily_backup_preferences'));
+        }
+      });
+    }
+  }
+
+  private async loadBackups(): Promise<void> {
+    this.backups.set(await invoke('list_local_backups'));
+  }
+
+  protected size(bytes: number): string {
+    return new Intl.NumberFormat(this.i18n.language(), {
+      style: 'unit',
+      unit: bytes >= 1_000_000 ? 'megabyte' : 'kilobyte',
+      maximumFractionDigits: 1,
+    }).format(bytes / (bytes >= 1_000_000 ? 1_000_000 : 1000));
+  }
+
+  protected localDate(value: string | number): string {
+    return new Date(value).toLocaleString(this.i18n.language(), {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    });
+  }
+
+  protected kindTitle(kind: LocalBackupKind): string {
+    return this.i18n.t(`portability.${kind}`);
+  }
+
+  protected async inspect(backup: LocalBackup): Promise<void> {
+    this.resetPreview();
+    this.selectedBackup.set(backup);
+    await this.perform(async () =>
+      this.showPreview(
+        await invoke('prepare_local_restore', {
+          id: backup.id,
+          kind: backup.kind,
+        }),
+      ),
+    );
+  }
+
+  protected async savePreferences(preferences: DailyBackupPreferences): Promise<void> {
+    await this.perform(async () => {
+      await invoke('save_daily_backup_preferences', { preferences });
+      this.preferences.set(preferences);
+      await this.loadBackups();
+    });
+  }
+
+  protected async createBackup(): Promise<void> {
+    await this.perform(async () => {
+      await invoke('create_local_backup', { exportedAt: new Date().toISOString() });
+      await this.loadBackups();
+    });
+  }
+
+  protected async remove(backup: LocalBackup): Promise<void> {
+    await this.perform(async () => {
+      await invoke('delete_local_backup', { id: backup.id, kind: backup.kind, confirmed: true });
+      this.pendingDeletion.set(null);
+      await this.loadBackups();
+    });
+  }
+
+  protected async exportFile(backup?: LocalBackup): Promise<void> {
+    await this.perform(async () =>
+      this.exported.set(
+        await invoke('export_portable', {
+          source: backup ? { id: backup.id, kind: backup.kind } : null,
+          exportedAt: new Date().toISOString(),
+        }),
+      ),
+    );
+  }
+
+  protected resetPreview(): void {
+    this.preview.set(null);
+    this.selectedBackup.set(null);
+    this.typedValue.set('');
+    this.blockingChange.emit(this.busy());
+  }
+
+  protected confirmationMessage(value: PortableConfirmation): string {
+    return this.i18n.t(`portability.${value}`);
+  }
+
+  async select(): Promise<void> {
+    if (this.busy()) return;
+    this.resetPreview();
+    await this.perform(async () => this.showPreview(await invoke('prepare_portable_import')));
+  }
+
+  private showPreview(preview: PortablePreview | null): void {
+    this.preview.set(preview);
+    if (preview)
+      afterNextRender(() => this.previewHeading()?.nativeElement.focus(), {
+        injector: this.injector,
+      });
+  }
+
+  protected async apply(data: PortablePreview): Promise<void> {
+    await this.perform(async () => {
+      await invoke('apply_portable_import', {
+        token: data.token,
+        confirmation: this.typed() ? this.typedValue() : 'confirm',
+        exportedAt: new Date().toISOString(),
+      });
+      this.preview.set(null);
+      if (data.confirmation === 'recovery') {
+        this.recovered.set(true);
+      } else {
+        this.document.defaultView?.location.reload();
+      }
+    });
+  }
+
+  private async perform(operation: () => Promise<void>): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.blockingChange.emit(true);
+    this.error.set(null);
+    this.exported.set(false);
+    try {
+      await operation();
+    } catch (error) {
+      const code = ipcErrorCode(error);
+      this.error.set(
+        code === 'corrupt'
+          ? 'portability.invalid'
+          : code === 'incompatible'
+            ? 'portability.incompatible'
+            : code === 'stale_context'
+              ? 'portability.changed'
+              : 'portability.failed',
+      );
+    } finally {
+      this.busy.set(false);
+      this.blockingChange.emit(this.preview() !== null);
+    }
+  }
+}

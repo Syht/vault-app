@@ -25,8 +25,8 @@ macro_rules! catalog_enum {
         pub enum $name { $(#[serde(rename = $code)] $variant),+ }
 
         impl $name {
-            fn code(self) -> &'static str { match self { $(Self::$variant => $code),+ } }
-            fn from_code(value: &str) -> Option<Self> {
+            pub(crate) fn code(self) -> &'static str { match self { $(Self::$variant => $code),+ } }
+            pub(crate) fn from_code(value: &str) -> Option<Self> {
                 match value { $($code => Some(Self::$variant),)+ _ => None }
             }
         }

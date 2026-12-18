@@ -4,6 +4,7 @@ import { dashboardEn, dashboardFr } from './dashboard-messages';
 import { discoveryEn, discoveryFr } from './discovery-messages';
 import type { Message } from './message-types';
 import { navigationEn, navigationFr } from './navigation-messages';
+import { portabilityEn, portabilityFr } from './portability-messages';
 import { profileEn, profileFr } from './profile-messages';
 import { settingsEn, settingsFr } from './settings-messages';
 import { sourceEn, sourceFr } from './source-messages';
@@ -15,6 +16,7 @@ const en = {
   ...dashboardEn,
   ...discoveryEn,
   ...navigationEn,
+  ...portabilityEn,
   ...profileEn,
   ...settingsEn,
   ...sourceEn,
@@ -26,6 +28,7 @@ const fr = {
   ...dashboardFr,
   ...discoveryFr,
   ...navigationFr,
+  ...portabilityFr,
   ...profileFr,
   ...settingsFr,
   ...sourceFr,

@@ -22,11 +22,13 @@ import {
 import { NativeClient } from './native/native-client';
 import { ThemePreference } from './theme-preference';
 import { I18n } from './i18n/i18n';
+import { ipcErrorCode } from './i18n/ipc-error';
 import { LanguageSelector } from './language-selector';
 import { AppearanceSettings } from './appearance-settings';
 import { DiscoverySettings } from './discovery-settings';
+import { PortableImport } from './portable-import';
 
-const settingsCategories = ['general', 'appearance', 'discovery', 'about'] as const;
+const settingsCategories = ['general', 'discovery', 'portability', 'about'] as const;
 type SettingsCategory = (typeof settingsCategories)[number];
 
 @Component({
@@ -36,6 +38,7 @@ type SettingsCategory = (typeof settingsCategories)[number];
     DiscoverySettings,
     LanguageSelector,
     NgTemplateOutlet,
+    PortableImport,
     RouterLink,
     RouterLinkActive,
     RouterOutlet,
@@ -71,6 +74,7 @@ export class Shell {
   protected readonly categories = settingsCategories;
   protected readonly category = signal<SettingsCategory | null>(null);
   protected readonly version = signal('');
+  protected readonly dailyBackupFailure = signal(false);
 
   constructor() {
     if (this.native.available)
@@ -79,6 +83,29 @@ export class Shell {
         .catch(() => undefined);
     const destroy = inject(DestroyRef);
     const window = this.document.defaultView;
+    if (this.native.available && window) {
+      const dailyBackup = () => {
+        if (this.document.visibilityState !== 'visible') return;
+        const now = new Date();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        void invoke('check_daily_backup', {
+          localDay: `${now.getFullYear()}-${month}-${day}`,
+          exportedAt: now.toISOString(),
+        })
+          .then(() => this.dailyBackupFailure.set(false))
+          .catch((error: unknown) => {
+            if (ipcErrorCode(error) !== 'busy') this.dailyBackupFailure.set(true);
+          });
+      };
+      const interval = window.setInterval(dailyBackup, 5 * 60 * 1000);
+      this.document.addEventListener('visibilitychange', dailyBackup);
+      afterNextRender(dailyBackup, { injector: this.injector });
+      destroy.onDestroy(() => {
+        window.clearInterval(interval);
+        this.document.removeEventListener('visibilitychange', dailyBackup);
+      });
+    }
     const navigation = this.router.events.subscribe((event) => {
       if (event instanceof NavigationEnd && window && this.settingsHistoryDepth) {
         this.settingsHistoryUrl = window.location.href;
@@ -236,6 +263,7 @@ export class Shell {
   }
 
   protected categoryLabel(category: SettingsCategory): string {
+    if (category === 'portability') return this.i18n.t('portability.title');
     return this.i18n.t(`settings.${category}`);
   }
 

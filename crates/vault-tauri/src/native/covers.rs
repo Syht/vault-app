@@ -147,6 +147,12 @@ impl CoverState {
         self.cache().retain_context(context);
     }
 
+    pub(super) fn reset_after_restore(&self, context: &Option<ProfileContext>) {
+        let mut cache = self.cache();
+        *cache = CoverCache::default();
+        cache.retain_context(context);
+    }
+
     fn insert(
         &self,
         target: CoverTarget,
@@ -315,6 +321,67 @@ fn read_selection(app: &tauri::AppHandle, selection: FilePath) -> Result<CoreCov
 struct AndroidCoverReader(tauri::plugin::PluginHandle<tauri::Wry>);
 
 #[cfg(target_os = "android")]
+pub(super) fn stage_vault_document(
+    app: &tauri::AppHandle,
+    selection: FilePath,
+) -> Result<(std::path::PathBuf, Option<String>), IpcError> {
+    use tauri::Manager;
+
+    #[derive(serde::Deserialize)]
+    struct StagedDocument {
+        path: std::path::PathBuf,
+        name: Option<String>,
+    }
+
+    let FilePath::Url(uri) = selection else {
+        return Err(IpcError::InvalidRequest);
+    };
+    if uri.scheme() != "content" {
+        return Err(IpcError::InvalidRequest);
+    }
+    let staged: StagedDocument = app
+        .state::<AndroidCoverReader>()
+        .0
+        .run_mobile_plugin(
+            "stageVault",
+            serde_json::json!({
+                "uri": uri.as_str(),
+                "maximumBytes": vault_core::portability::MAX_ARCHIVE_BYTES
+            }),
+        )
+        .map_err(|_| IpcError::Unavailable)?;
+    Ok((staged.path, staged.name))
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn write_vault_document(
+    app: &tauri::AppHandle,
+    selection: FilePath,
+    file: &std::path::Path,
+) -> Result<(), IpcError> {
+    use tauri::Manager;
+
+    let FilePath::Url(uri) = selection else {
+        return Err(IpcError::InvalidRequest);
+    };
+    if uri.scheme() != "content" {
+        return Err(IpcError::InvalidRequest);
+    }
+    let _: serde_json::Value = app
+        .state::<AndroidCoverReader>()
+        .0
+        .run_mobile_plugin(
+            "writeVault",
+            serde_json::json!({
+                "uri": uri.as_str(),
+                "path": file
+            }),
+        )
+        .map_err(|_| IpcError::Unavailable)?;
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
 pub(super) fn android_content_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     use tauri::Manager;
 
@@ -436,6 +503,7 @@ pub(super) async fn prepare_external_cover(
     use vault_core::discovery::{ExternalError, ExternalPreviewBinding};
     use vault_core::profiles::ProfileError;
 
+    let epoch = profiles.data_epoch();
     let request: RebindExternalPreviewRequest =
         parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
     if !preferences.suggests_covers()?
@@ -482,7 +550,7 @@ pub(super) async fn prepare_external_cover(
         profile_id: context.profile_id,
         generation: context.generation,
     });
-    if active_context(&profiles).await? != context {
+    if active_context(&profiles).await? != context || profiles.data_epoch() != epoch {
         return Err(IpcError::StaleContext);
     }
     state
@@ -498,6 +566,7 @@ pub(super) async fn prepare_cover(
     state: tauri::State<'_, CoverState>,
     request: Option<serde_json::Value>,
 ) -> Result<Option<PreparedCover>, IpcError> {
+    let epoch = profiles.data_epoch();
     let request: PrepareCoverRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
     let target_id = match &request.target {
         CoverTarget::CreateCatalog | CoverTarget::CreateLibrary => None,
@@ -537,7 +606,7 @@ pub(super) async fn prepare_cover(
     let image = tauri::async_runtime::spawn_blocking(move || read_selection(&app, selection))
         .await
         .map_err(|_| IpcError::Internal)??;
-    if active_context(&profiles).await? != context {
+    if active_context(&profiles).await? != context || profiles.data_epoch() != epoch {
         return Err(IpcError::StaleContext);
     }
     state.insert(request.target, context, image).map(Some)

@@ -8,7 +8,8 @@ mod tests;
 use std::{
     path::PathBuf,
     sync::{
-        Mutex, TryLockError,
+        Arc, Mutex, TryLockError,
+        atomic::{AtomicU64, Ordering},
         mpsc::{self, SyncSender, TrySendError},
     },
     thread::{self, JoinHandle},
@@ -26,6 +27,10 @@ use crate::covers::{CoverChange, CoverScope, PreparedCover};
 use crate::discovery::{
     ExternalConfirmation, ExternalConfirmationResult, ExternalDestination, ExternalError,
     ExternalPreview, ExternalSource, PreviewLease, VerifiedPreview,
+};
+use crate::portability::{
+    ArchiveError, BackupDirectory, BackupKind, ConfirmationLevel, PortableSnapshot,
+    PreparedArchive, confirmation_level,
 };
 
 use store::{Mutation, Store};
@@ -111,6 +116,9 @@ enum Job {
         request: Request,
         reply: oneshot::Sender<Reply>,
     },
+    CapturePortable(PathBuf, String, ArchiveReply<PortableSnapshot>),
+    PreviewRestore(Arc<PreparedArchive>, ArchiveReply<RestorePreview>),
+    Restore(Box<RestoreRequest>, ArchiveReply<ProfileState>),
     ListCatalog(CatalogQuery, CatalogReply<CatalogPage>),
     GetMedia(String, CatalogReply<Media>),
     ListExternalSources(String, CatalogReply<Vec<ExternalSource>>),
@@ -173,13 +181,50 @@ enum Job {
     ),
 }
 
+struct Submission {
+    epoch: u64,
+    job: Job,
+}
+
 type CatalogReply<T> = oneshot::Sender<Result<T, CatalogError>>;
 type ExternalReply<T> = oneshot::Sender<Result<T, ExternalError>>;
+type ArchiveReply<T> = oneshot::Sender<Result<T, ArchiveError>>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RestorePreview {
+    pub confirmation: ConfirmationLevel,
+    revision: u64,
+}
+
+struct RestoreRequest {
+    archive: Arc<PreparedArchive>,
+    preview: RestorePreview,
+    confirmed: ConfirmationLevel,
+    backup_directory: PathBuf,
+    exported_at: String,
+}
 
 impl Job {
-    fn execute(self, store: &mut Store, reviews: &mut Reviews) {
+    fn execute(self, store: &mut Store, reviews: &mut Reviews, epoch: &AtomicU64) {
         use crate::catalog::store as catalog;
         match self {
+            Self::CapturePortable(directory, exported_at, reply) => {
+                let result =
+                    PortableSnapshot::capture(&mut store.connection, &directory, exported_at);
+                let _ = reply.send(result);
+            }
+            Self::PreviewRestore(archive, reply) => {
+                let result = preview_restore(store, &archive);
+                let _ = reply.send(result);
+            }
+            Self::Restore(request, reply) => {
+                let result = restore(store, *request);
+                if result.is_ok() {
+                    *reviews = Reviews::default();
+                    epoch.fetch_add(1, Ordering::Release);
+                }
+                let _ = reply.send(result);
+            }
             Self::Profile { request, reply } => {
                 let result = match request {
                     Request::Get => store.get(),
@@ -205,6 +250,13 @@ impl Job {
                 let _ = reply.send(catalog::external::list_sources(&mut store.connection, &id));
             }
             Self::ResolveExternal(verified, destination, context, lease, reply) => {
+                if lease
+                    .as_ref()
+                    .is_some_and(|lease| lease.epoch() != epoch.load(Ordering::Acquire))
+                {
+                    let _ = reply.send(Err(ProfileError::StaleContext.into()));
+                    return;
+                }
                 let result = store.with_external_destination(
                     &destination,
                     context.as_ref().map(Option::as_ref),
@@ -219,6 +271,13 @@ impl Job {
                 let _ = reply.send(result);
             }
             Self::ConfirmExternal(request, verified, cover, lease, reply) => {
+                if lease
+                    .as_ref()
+                    .is_some_and(|lease| lease.epoch() != epoch.load(Ordering::Acquire))
+                {
+                    let _ = reply.send(Err(ProfileError::StaleContext.into()));
+                    return;
+                }
                 let destination = request.destination.clone();
                 let cover_context = request.cover_context.clone();
                 let expected_context = lease.as_ref().map(PreviewLease::context).or_else(|| {
@@ -473,16 +532,109 @@ impl Job {
     }
 }
 
+fn preview_restore(
+    store: &mut Store,
+    archive: &PreparedArchive,
+) -> Result<RestorePreview, ArchiveError> {
+    let revision = store.connection.total_changes();
+    let transaction = store.connection.transaction()?;
+    let mut statement = transaction.prepare("SELECT id FROM profile")?;
+    let profiles = statement
+        .query_map([], |row| Ok(uuid::Uuid::from_bytes(row.get(0)?)))?
+        .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
+    let has_catalog =
+        transaction.query_row("SELECT EXISTS(SELECT 1 FROM media)", [], |row| row.get(0))?;
+    let confirmation =
+        confirmation_level(&profiles, has_catalog, &archive.dataset().profile_ids()?);
+    drop(statement);
+    transaction.commit()?;
+    Ok(RestorePreview {
+        confirmation,
+        revision,
+    })
+}
+
+fn restore(store: &mut Store, request: RestoreRequest) -> Result<ProfileState, ArchiveError> {
+    if preview_restore(store, &request.archive)? != request.preview {
+        return Err(ArchiveError::DestinationChanged);
+    }
+    if request.confirmed != request.preview.confirmation {
+        return Err(ArchiveError::ConfirmationRequired);
+    }
+    // This job retains the worker through safety publication and replacement.
+    let snapshot = PortableSnapshot::capture(
+        &mut store.connection,
+        &request.backup_directory,
+        request.exported_at,
+    )?;
+    let safety = snapshot.publish_verified(&request.backup_directory, BackupKind::Safety)?;
+    let restored = store.replace_from_archive(&request.archive)?;
+    if BackupDirectory::open(request.backup_directory)
+        .and_then(|backups| backups.prune_safety_except(&safety))
+        .is_err()
+    {
+        eprintln!("Vault could not prune older safety backups.");
+    }
+    Ok(restored)
+}
+
 pub struct Profiles {
-    sender: Mutex<Option<SyncSender<Job>>>,
+    sender: Mutex<Option<SyncSender<Submission>>>,
     worker: Mutex<Option<Worker>>,
+    epoch: Arc<AtomicU64>,
 }
 
 impl Profiles {
+    pub fn data_epoch(&self) -> u64 {
+        self.epoch.load(Ordering::Acquire)
+    }
+
+    pub async fn capture_portable(
+        &self,
+        staging_directory: PathBuf,
+        exported_at: String,
+    ) -> Result<PortableSnapshot, ArchiveError> {
+        self.catalog_request(|reply| Job::CapturePortable(staging_directory, exported_at, reply))
+            .await
+    }
+
+    pub async fn preview_restore(
+        &self,
+        archive: Arc<PreparedArchive>,
+    ) -> Result<RestorePreview, ArchiveError> {
+        self.catalog_request(|reply| Job::PreviewRestore(archive, reply))
+            .await
+    }
+
+    pub async fn restore_portable(
+        &self,
+        archive: Arc<PreparedArchive>,
+        preview: RestorePreview,
+        confirmed: ConfirmationLevel,
+        backup_directory: PathBuf,
+        exported_at: String,
+    ) -> Result<ProfileState, ArchiveError> {
+        self.catalog_request(|reply| {
+            Job::Restore(
+                Box::new(RestoreRequest {
+                    archive,
+                    preview,
+                    confirmed,
+                    backup_directory,
+                    exported_at,
+                }),
+                reply,
+            )
+        })
+        .await
+    }
+
     /// Starts the SQLite owner and waits for schema validation. Call from a blocking context.
     pub fn start(path: PathBuf) -> Result<Self, ProfileError> {
-        let (sender, jobs) = mpsc::sync_channel::<Job>(QUEUE_CAPACITY);
+        let (sender, jobs) = mpsc::sync_channel::<Submission>(QUEUE_CAPACITY);
         let (ready, startup) = mpsc::sync_channel(0);
+        let epoch = Arc::new(AtomicU64::new(0));
+        let worker_epoch = Arc::clone(&epoch);
         let worker = thread::Builder::new()
             .name("vault-sqlite".into())
             .spawn(move || {
@@ -495,8 +647,12 @@ impl Profiles {
                 };
                 if ready.send(Ok(())).is_ok() {
                     let mut reviews = Reviews::default();
-                    for job in jobs {
-                        job.execute(&mut store, &mut reviews);
+                    for submission in jobs {
+                        if submission.epoch == worker_epoch.load(Ordering::Acquire) {
+                            submission
+                                .job
+                                .execute(&mut store, &mut reviews, &worker_epoch);
+                        }
                     }
                 }
                 store.close()
@@ -507,6 +663,7 @@ impl Profiles {
             Ok(()) => Ok(Self {
                 sender: Mutex::new(Some(sender)),
                 worker: Mutex::new(Some(worker)),
+                epoch,
             }),
             Err(error) => {
                 let _ = worker.join();
@@ -802,11 +959,12 @@ impl Profiles {
     }
 
     async fn request(&self, request: Request) -> Reply {
-        self.submit(request)?
-            .await
-            .map_err(|_| ProfileError::Internal)?
+        let (reply, result) = oneshot::channel();
+        let epoch = self.admit(Job::Profile { request, reply })?;
+        result.await.map_err(|_| self.closed_reply(epoch))?
     }
 
+    #[cfg(test)]
     fn submit(&self, request: Request) -> Result<oneshot::Receiver<Reply>, ProfileError> {
         let (reply, result) = oneshot::channel();
         self.admit(Job::Profile { request, reply })?;
@@ -818,22 +976,32 @@ impl Profiles {
         build_job: impl FnOnce(oneshot::Sender<Result<T, E>>) -> Job,
     ) -> Result<T, E> {
         let (reply, result) = oneshot::channel();
-        self.admit(build_job(reply))?;
-        result.await.map_err(|_| ProfileError::Internal)?
+        let epoch = self.admit(build_job(reply))?;
+        result.await.map_err(|_| self.closed_reply(epoch))?
     }
 
-    fn admit(&self, job: Job) -> Result<(), ProfileError> {
+    fn closed_reply(&self, epoch: u64) -> ProfileError {
+        if self.epoch.load(Ordering::Acquire) == epoch {
+            ProfileError::Internal
+        } else {
+            ProfileError::StaleContext
+        }
+    }
+
+    fn admit(&self, job: Job) -> Result<u64, ProfileError> {
         let sender = self.sender.try_lock().map_err(|error| match error {
             TryLockError::WouldBlock => ProfileError::Busy,
             TryLockError::Poisoned(_) => ProfileError::Internal,
         })?;
+        let epoch = self.epoch.load(Ordering::Acquire);
         sender
             .as_ref()
             .ok_or(ProfileError::Unavailable)?
-            .try_send(job)
+            .try_send(Submission { job, epoch })
             .map_err(|error| match error {
                 TrySendError::Full(_) => ProfileError::Busy,
                 TrySendError::Disconnected(_) => ProfileError::Unavailable,
-            })
+            })?;
+        Ok(epoch)
     }
 }

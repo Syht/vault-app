@@ -12,6 +12,7 @@ use crate::catalog::{
 mod cover_tests;
 mod external_tests;
 mod identity_tests;
+mod portability_tests;
 
 struct TestDatabase {
     directory: PathBuf,

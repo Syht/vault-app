@@ -2,6 +2,7 @@ mod covers;
 mod discovery_preferences;
 mod external;
 mod external_links;
+mod portability;
 mod provider_credentials;
 mod storage;
 
@@ -703,10 +704,13 @@ fn initialize(app: &mut tauri::App) -> Result<(), StartupError> {
     }))
     .map_err(|_| StartupError::Runtime)??;
     app.manage(storage);
+    app.manage(portability::PortabilityState::new(path.clone()));
     app.manage(discovery_preferences::PreferenceStore::new(
         path.join("discovery-preferences.json"),
     ));
-    let db_path = path.join("vault.sqlite3");
+    let db_path = vault_core::portability::DatabaseSelection::new(path)
+        .resolve()
+        .map_err(|_| StartupError::Profiles(ProfileError::Corrupt))?;
     let profiles =
         tauri::async_runtime::block_on(tauri::async_runtime::spawn_blocking(move || {
             Profiles::start(db_path)
@@ -784,50 +788,68 @@ impl StartupError {
 }
 
 fn report_startup_error(app: &tauri::AppHandle, error: StartupError) {
+    let recoverable = matches!(error, StartupError::Profiles(_));
     let (message, page, code) = error.details();
     let _ = writeln!(std::io::stderr(), "{message}");
 
     #[cfg(desktop)]
     {
         app.manage(StartupExitCode(code));
-        if show_startup_error_window(app, page).is_ok() {
+        if show_startup_error_window(app, page, recoverable).is_ok() {
             return;
         }
     }
 
     #[cfg(not(desktop))]
-    if WebviewWindowBuilder::new(
-        app,
-        "startup-error",
-        tauri::WebviewUrl::App(format!("startup-error.html#{page}").into()),
-    )
-    .title("Vault")
-    .build()
-    .is_ok()
+    if WebviewWindowBuilder::new(app, "startup-error", startup_error_url(page, recoverable))
+        .title("Vault")
+        .build()
+        .is_ok()
     {
         return;
     }
     app.exit(code);
 }
 
+fn startup_error_url(page: &str, recoverable: bool) -> tauri::WebviewUrl {
+    let path = if recoverable {
+        format!("index.html?recovery={page}")
+    } else {
+        format!("startup-error.html#{page}")
+    };
+    tauri::WebviewUrl::App(path.into())
+}
+
 #[cfg(desktop)]
-fn show_startup_error_window(app: &tauri::AppHandle, page: &str) -> tauri::Result<()> {
+fn show_startup_error_window(
+    app: &tauri::AppHandle,
+    page: &str,
+    recoverable: bool,
+) -> tauri::Result<()> {
     // WebView2 opens its profile before applying private mode.
     let profile = app
         .path()
         .cache_dir()?
         .join(format!("{}.startup-error", app.config().identifier));
-    let url = tauri::WebviewUrl::App(format!("startup-error.html#{page}").into());
-    WebviewWindowBuilder::new(app, "startup-error", url)
-        .title("Vault")
-        .inner_size(460.0, 170.0)
-        .resizable(false)
-        .minimizable(false)
-        .maximizable(false)
-        .data_directory(profile)
-        .incognito(true)
-        .center()
-        .build()?;
+    let (width, height) = if recoverable {
+        (620.0, 620.0)
+    } else {
+        (460.0, 170.0)
+    };
+    let builder =
+        WebviewWindowBuilder::new(app, "startup-error", startup_error_url(page, recoverable))
+            .title("Vault")
+            .inner_size(width, height)
+            .resizable(recoverable)
+            .minimizable(false)
+            .maximizable(false)
+            .center();
+    let builder = if recoverable {
+        builder
+    } else {
+        builder.data_directory(profile).incognito(true)
+    };
+    builder.build()?;
     Ok(())
 }
 
@@ -846,6 +868,16 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_app_version,
             get_profile_state,
+            portability::prepare_portable_import,
+            portability::apply_portable_import,
+            portability::list_local_backups,
+            portability::prepare_local_restore,
+            portability::create_local_backup,
+            portability::delete_local_backup,
+            portability::export_portable,
+            portability::get_daily_backup_preferences,
+            portability::save_daily_backup_preferences,
+            portability::check_daily_backup,
             create_profile,
             select_profile,
             delete_profile,

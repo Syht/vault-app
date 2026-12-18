@@ -17,6 +17,14 @@ pub(crate) fn open(path: &Path) -> Result<Connection, ProfileError> {
         Err(error) if error.kind() == ErrorKind::AlreadyExists => false,
         Err(_) => return Err(ProfileError::Unavailable),
     };
+    open_database(path, new_file)
+}
+
+pub(crate) fn open_existing(path: &Path) -> Result<Connection, ProfileError> {
+    open_database(path, false)
+}
+
+fn open_database(path: &Path, new_file: bool) -> Result<Connection, ProfileError> {
     let mut connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     if connection.is_readonly("main")? {
         return Err(ProfileError::Unavailable);

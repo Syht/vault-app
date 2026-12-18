@@ -1,0 +1,158 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.backup-section + .backup-section {
+  border-top: 1px solid var(--border);
+  margin-top: 1.4rem;
+  padding-top: 1.4rem;
+}
+h3,
+p {
+  margin: 0;
+}
+h3 {
+  font-size: 1rem;
+}
+small {
+  display: block;
+  margin-top: 0.35rem;
+}
+.preference,
+.section-heading,
+.backup-actions,
+.transfer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.preference,
+.section-heading {
+  justify-content: space-between;
+}
+.preference {
+  min-height: 3rem;
+}
+.preference input {
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: var(--accent);
+}
+.preference select,
+.confirmation input {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+}
+.preference select {
+  width: auto;
+  min-width: 3rem;
+}
+.confirmation input {
+  width: 100%;
+}
+.backup-list,
+.backup-empty,
+.preview {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  margin: 0.85rem 0 0;
+  padding: 0;
+}
+.backup-empty {
+  padding: 1rem;
+}
+.backup-list {
+  list-style: none;
+  overflow: hidden;
+}
+.backup-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+}
+.backup-list li + li {
+  border-top: 1px solid var(--border);
+}
+.backup-list li.selected {
+  background: var(--surface);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.backup-kind {
+  width: 1.15rem;
+  color: var(--accent);
+}
+.backup-actions {
+  gap: 0.15rem;
+}
+.backup-actions button {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+}
+.delete-action {
+  color: var(--danger-text);
+}
+.transfer-actions {
+  flex-wrap: wrap;
+  margin-block: 0.75rem;
+}
+.transfer-actions button {
+  border: 1px solid var(--border);
+}
+.preview {
+  padding: 1rem;
+  background: var(--surface);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.preview .source {
+  margin-top: 0.4rem;
+}
+.preview-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-block: 0.8rem;
+}
+.preview-counts div {
+  border: 1px solid var(--border);
+  padding: 0.45rem;
+  border-radius: 0.5rem;
+}
+.preview-counts dt {
+  font-size: 0.78rem;
+}
+.preview-counts dd {
+  margin: 0.2rem 0 0;
+  font-weight: 700;
+}
+.preview-profiles {
+  padding-inline-start: 1.2rem;
+  max-height: 8rem;
+  overflow: auto;
+}
+.confirmation {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 0.85rem;
+}
+.dialog-actions {
+  margin-top: 0.85rem;
+}
+:host > .notice {
+  margin-top: 0.75rem;
+}
+@media (max-width: 410px) {
+  .backup-list li {
+    gap: 0.45rem;
+    padding-inline: 0.5rem;
+  }
+  .backup-actions button {
+    min-width: 2.25rem;
+  }
+}

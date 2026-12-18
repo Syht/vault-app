@@ -8,6 +8,16 @@ export type Profile = { id: string, name: string, created_at: string, };
 
 export type ProfileState = { profiles: Array<Profile>, active: ProfileContext | null, };
 
+export type PortableConfirmation = "empty_installation" | "matching_profiles" | "overlapping_profiles" | "disjoint_profiles" | "recovery";
+
+export type PortablePreview = { token: string, source_name: string | null, exported_at: string, profiles: Array<string>, works: number, library_entries: number, covers: number, confirmation: PortableConfirmation, };
+
+export type LocalBackupKind = "manual" | "daily" | "safety";
+
+export type LocalBackup = { id: string, kind: LocalBackupKind, bytes: number, modified_ms: number, };
+
+export type DailyBackupPreferences = { enabled: boolean, retention: number, };
+
 export type CreateProfileRequest = { name: string, expected: ProfileContext | null, };
 
 export type SelectProfileRequest = { profile_id: string, expected: ProfileContext | null, };

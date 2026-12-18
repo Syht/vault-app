@@ -20,7 +20,7 @@ async function openAppearance(page, base, compact) {
   await page.goto(base + 'dashboard');
   if (compact) await page.locator('.menu-toggle').click();
   await page.locator('#vault-navigation .settings-trigger').click();
-  await page.locator('.settings-category[data-category="appearance"]').click();
+  await page.locator('.settings-category[data-category="general"]').click();
 }
 
 function option(page, name, value) {

@@ -145,6 +145,8 @@ Validate compatibility and integrity before any change. Preview export date, pro
 
 Settings provides manual, daily and safety backups, inspection, restore and manual deletion, with individual and total sizes. Backups are full and standalone. Daily backups default on whenever Vault is open and data changed, with configurable retention of 1, 2, 3, 5 or 7, default 3. Manual backups persist until deliberate deletion. Retain the last verified pre-import safety backup independently. After production apply the equivalent independent rule before future migrations. Remove the prior safety copy only after verifying the new copy. No historical migration or conversion in Lot 7.
 
+Backups and transfer lists the newest local copies first and offers separate actions to export a saved copy or the current data. The welcome header offers import before creating the first profile and suspends profile creation during import confirmation. If the active database cannot open, the recovery screen can inspect or export local backups and restore a selected local backup or external file into a fresh database in the same installation. Recovery preserves the damaged database and its associated files.
+
 ## Native configuration and qualification
 
 Desktop has one instance. A second launch restores and raises the existing window. Restore previous geometry and maximized state and move windows back to an available display if needed. Closing the main window exits, without a tray process. No launch at system startup or permanent background service. Respect Android lifecycle. Verify Linux focus behavior in supported environments.

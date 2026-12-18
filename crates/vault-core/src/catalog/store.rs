@@ -246,7 +246,7 @@ pub(crate) fn save_catalog_in_transaction(
     read_media(transaction, id)
 }
 
-fn save_work(
+pub(crate) fn save_work(
     connection: &Connection,
     id: Uuid,
     mut input: MediaInput,
