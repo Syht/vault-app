@@ -70,9 +70,12 @@ export async function captureErgonomics(browser, base, output) {
         assert.ok((await sources.boundingBox()).y < (await manage.boundingBox()).y);
         await manage.getByRole('button', { name: 'Remove from library' }).waitFor();
         assert.equal(
-          await manage.getByRole('button', { name: 'Delete' }).getAttribute('aria-disabled'),
+          await manage
+            .getByRole('button', { name: 'Delete from catalog' })
+            .getAttribute('aria-disabled'),
           'true',
         );
+        await manage.getByText('In a library', { exact: true }).waitFor();
         await page.screenshot({ path: join(output, `${prefix}-detail.png`), fullPage: true });
         if (mode === 'mobile') {
           await page.evaluate(() => window.scrollTo(0, 0));
@@ -135,6 +138,20 @@ export async function captureErgonomics(browser, base, output) {
         await page.getByRole('region', { name: 'Manga details' }).scrollIntoViewIfNeeded();
         await snap('Format and ordered contributors');
         await page.screenshot({ path: join(output, `${prefix}-manga-form.png`), fullPage: true });
+
+        for (const [id, referenced] of [
+          ['102', true],
+          ['106', false],
+        ]) {
+          await page.goto(base + 'catalog/00000000-0000-4000-8000-000000000' + id);
+          await manage.getByRole('button', { name: 'Add to library', exact: true }).waitFor();
+          const deletion = manage.getByRole('button', { name: 'Delete from catalog' });
+          assert.equal(await deletion.getAttribute('aria-disabled'), referenced ? 'true' : null);
+          assert.equal(
+            await manage.getByText('In a library', { exact: true }).isVisible(),
+            referenced,
+          );
+        }
       } finally {
         await page.close();
       }

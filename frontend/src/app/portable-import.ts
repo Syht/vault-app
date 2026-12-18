@@ -33,6 +33,7 @@ export class PortableImport implements OnInit {
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
   private readonly previewHeading = viewChild<ElementRef<HTMLHeadingElement>>('previewHeading');
+  private previewTrigger: HTMLElement | null = null;
   protected readonly i18n = inject(I18n);
   protected readonly busy = signal(false);
   protected readonly preview = signal<PortablePreview | null>(null);
@@ -103,6 +104,7 @@ export class PortableImport implements OnInit {
 
   protected async inspect(backup: LocalBackup): Promise<void> {
     this.resetPreview();
+    this.rememberPreviewTrigger();
     this.selectedBackup.set(backup);
     await this.perform(async () =>
       this.showPreview(
@@ -155,6 +157,13 @@ export class PortableImport implements OnInit {
     this.blockingChange.emit(this.busy());
   }
 
+  protected cancelPreview(): void {
+    const trigger = this.previewTrigger;
+    this.resetPreview();
+    this.previewTrigger = null;
+    afterNextRender(() => trigger?.focus(), { injector: this.injector });
+  }
+
   protected confirmationMessage(value: PortableConfirmation): string {
     return this.i18n.t(`portability.${value}`);
   }
@@ -162,7 +171,13 @@ export class PortableImport implements OnInit {
   async select(): Promise<void> {
     if (this.busy()) return;
     this.resetPreview();
+    this.rememberPreviewTrigger();
     await this.perform(async () => this.showPreview(await invoke('prepare_portable_import')));
+  }
+
+  private rememberPreviewTrigger(): void {
+    const active = this.document.activeElement;
+    this.previewTrigger = active instanceof HTMLElement ? active : null;
   }
 
   private showPreview(preview: PortablePreview | null): void {

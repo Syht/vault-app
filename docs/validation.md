@@ -294,3 +294,40 @@ The owner accepted the candidate recorded in `0247333` after passing all nine ma
 - Physical Android (3/3): offline import, return to the foreground, and data persistence.
 
 Full qualification on a native Linux desktop remains a follow-up before the first public distribution. It includes restoring and activating a minimized window and verifying its position after restart. The WSLg evidence above remains limited to that environment. This follow-up does not block L7.8 integration.
+
+## L7.9 cross-cutting ergonomics
+
+### Initial candidate qualification
+
+The L7.9 review starts from `9e1ff85` and follows the owner decisions in the [functional specification](lot7-functional-specification.md#l79-owner-approved-ergonomics). Windows frontend validation uses Node 26.15.0. The Angular suite passed 154 tests, ESLint and Prettier passed, and the production bundle was reproducible with `main-RKH4BZ42.js` and `styles-2HNRIH6G.css`. The initial bundle totals 630.09 kB against the existing 500 kB warning budget.
+
+Rustfmt, strict Clippy, workspace tests (138 Core and 26 Tauri passed, two Tauri tests ignored), and the IPC contract drift check passed on Windows. The independent review found no actionable issue in the application diff.
+
+Browser scenarios with simulated IPC covered catalog and profiles, responsive layouts, successive creation, library, tracking, covers, Dashboard, discovery, appearance, localization and portability in French and English. Targeted French captures exercised manual creation for all six media types, detail shortcuts, an import preview, and mixed-cover grids at 320, 390 and 1,440 CSS pixels. At 320 pixels the grid kept two columns with the same portrait height for a cover and a placeholder, and an operable 44-pixel quick-add control. The scenarios also verify the catalog-to-detail focus, the filtered return, and focus restoration when cancelling a backup preview.
+
+The local before-and-after boards are under `.agent/screenshots/l79/comparatifs/`. The final artifacts supersede the initial binaries. The initial manual procedure is in `.agent/artifacts/l79/recette-manuelle.md`. Browser evidence uses simulated IPC. GitHub Actions remains part of integration.
+
+Windows WebView2 and the Android 17 emulator both loaded the packaged bundle and passed real first launch, successive creation, shared edit, keyboard focus and return, manual backup inspection and cancellation, and persistence after a cold launch. Windows also restored a test backup from recovery, reopened the restored installation and preserved the hash of the damaged database. Native cover selection and live provider requests were outside these candidate checks. The owner's physical Android results are recorded below.
+
+The standalone Windows executable uses `vault-l79-data` beside the executable and the APK uses `com.syht.vault.acceptance.l79`. Both start with isolated storage. The ARM64 APK uses the Android debug signing key and passed APK Signature Scheme v2 verification. The local frontend checks used npm 11.21.3 with the installed locked dependency set. CI uses npm 12.2.3 and retains Ubuntu coverage.
+
+### L7.9 final visual refinements
+
+The owner passed all five manual scenarios on Windows and physical Android for the preceding candidate and then requested the final form alignment, cover presentation and default scope, and compact title management rows. The final implementation changes the frontend. The preceding Rust, contract and Windows recovery evidence remains applicable to the unchanged paths.
+
+The current frontend passed 155 Angular tests, ESLint, Prettier, and the production build. The initial bundle retains its budget warning at 631.82 kB. Targeted Playwright scenarios with simulated IPC covered capture suites for creation, editing, import, covers, library, ergonomics and responsive layouts. French and English probes checked desktop alignment and mobile field order at 1,440, 390 and 320 CSS pixels, the default shared cover, provider caption and disabled personal option for a provider image, and all three title management states across both themes and multiple palettes. The independent review found no actionable issue.
+
+The final standalone Windows EXE and v2-signed ARM64 debug APK both loaded `main-UVNBJRNX.js`. Real IPC and SQLite on Windows and the Android 17 emulator verified all three title management states, the blocked deletion focus, personal removal preserving the catalog title, and confirmed deletion of the disposable title after removal of its final library association. Installing the final APK as an update preserved the previously seeded profile. The final candidate retains the same acceptance storage identifiers. The automated native checks used disposable data. The owner exercised native cover selection in the final manual recipe, and the final candidate's live provider coverage remains limited to the owner-reported recipe result.
+
+The targeted boards are `.agent/screenshots/l79/finitions/gestion.png` and `.agent/screenshots/l79/finitions/formulaires-et-couverture.png`. Artifacts, SHA-256 checksums and the short final owner recipe are in `.agent/artifacts/l79-final/`.
+
+### L7.9 final owner acceptance
+
+The owner accepted the final Windows standalone executable and signed ARM64 APK after passing all five initial scenarios and all three final scenarios on both Windows and physical Android (8/8 per platform). The final recipe covered form layout across creation, editing and import review, cover presentation and shared/personal scope, and the three title-management states. The owner reported no functional or ergonomic defects and no remaining feedback.
+
+| Accepted artifact | SHA-256 |
+| --- | --- |
+| `Vault-L7.9-Windows.exe` | `F3DE7E2E270356ED59774327F1859CA9D9A458A862DE40D5654B8E0E81FC3738` |
+| `Vault-L7.9-Android-arm64.apk` | `E45EBD923DC745BEBF05C67575AEBC8E7F967BDE55512CCFB86CD064D384F3B2` |
+
+The accepted application diff is on `feature/ux-refinement`, based on `9e1ff85`. GitHub Actions and integration into `main` remain pending. The initial bundle budget warning, the opt-in credential store smoke test, and the previously recorded platform limits remain documented above. Full native Linux qualification, including minimized-window activation and position restoration, remains due before first public distribution. L7.10 starts after the owner confirms the merge and the local `main` update.

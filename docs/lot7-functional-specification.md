@@ -166,6 +166,16 @@ The owner passed 12 of 12 checks for the common L7.4 and L7.5 candidate on Windo
 - Use one shared contributor input with an Add button, Enter support and individually removable chips. Preserve contributor order. Manual manga creation defaults to Series. Unknown provider format requires an explicit choice while common fields remain visible.
 - Keep the validated blocking date rule. Continue manually leaves the verified provider path and still uses the normal local identity review. Removal of Continue manually and the destination panel stays in L7.6.
 
+## L7.9 owner-approved ergonomics
+
+- Opening a title detail moves keyboard focus to its heading when the originating control is removed. The detail return link preserves the list query and restores the originating card when it is present.
+- Detail pages offer an icon-only shared catalog edit and an accent plus for the current catalog or library flow. Keep the plus available after saving to support repeated creation. Removal and deletion stay in the management sections.
+- Manual creation, editing and provider review group titles and type-specific metadata. On desktop, the title and original title share the right column, while media type and publication status occupy the left column. For manga and comics, the format takes the left position beside the original title and the status follows. On mobile, the original title follows the title and precedes the applicable format and cover. Desktop keeps the cover beside the fields. Cover dimensions are consistent with or without an image.
+- New cover selection defaults to shared where permitted. Explicit personal selections remain available and provider cover restrictions stay in force. In the form the cover caption identifies its provider and keeps its credit and rights information. The scope selector retains an accessible name.
+- Title management groups library membership and shared deletion in two compact rows. Icons have the applicable action names and tooltips. A catalog deletion blocked by a library entry shows the short reason below the shared catalog label. Existing confirmation and protection rules apply.
+- Catalog and library grids fit two columns from 320 CSS pixels on narrow screens. The list layout is preserved. Cover scope options display their labels without splitting words.
+- Search shows the provider hint when no provider selector is visible. Recovery places the unencrypted-export disclosure near the backup export controls. First-launch import and backup actions retain their icon presentation and accessible names.
+
 ## Implementation gaps and decisions
 
 L7.5 adds a Genre filter to the personal library. Reuse the catalog filter behavior and allow it to combine with existing library filters on desktop and mobile.

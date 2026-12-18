@@ -99,6 +99,9 @@
                 class="icon-button"
                 [attr.aria-label]="i18n.t('portability.exportBackup')"
                 [attr.title]="i18n.t('portability.exportBackup')"
+                [attr.aria-describedby]="
+                  mode() === 'recovery' ? 'backup-export-help' : 'data-export-help'
+                "
                 [disabled]="busy()"
                 (click)="exportFile(backup)"
               >
@@ -153,6 +156,9 @@
         </div>
       </div>
     }
+    @if (mode() === 'recovery' && backups().length) {
+      <small id="backup-export-help">{{ i18n.t('portability.exportHelp') }}</small>
+    }
     @if (selectedBackup()) {
       <ng-container *ngTemplateOutlet="restorePreview" />
     }
@@ -164,7 +170,13 @@
     }
     <div class="transfer-actions">
       @if (mode() === 'settings') {
-        <button type="button" class="secondary" [disabled]="busy()" (click)="exportFile()">
+        <button
+          type="button"
+          class="secondary"
+          aria-describedby="data-export-help"
+          [disabled]="busy()"
+          (click)="exportFile()"
+        >
           {{ i18n.t('portability.export') }}
         </button>
       }
@@ -172,7 +184,9 @@
         {{ i18n.t('portability.import') }}
       </button>
     </div>
-    <small>{{ i18n.t('portability.exportHelp') }}</small>
+    @if (mode() === 'settings') {
+      <small id="data-export-help">{{ i18n.t('portability.exportHelp') }}</small>
+    }
   </section>
 }
 @if (error(); as message) {
@@ -244,7 +258,7 @@
         </label>
       }
       <div class="dialog-actions">
-        <button type="button" class="secondary" [disabled]="busy()" (click)="resetPreview()">
+        <button type="button" class="secondary" [disabled]="busy()" (click)="cancelPreview()">
           {{ i18n.t('profile.cancel') }}
         </button>
         <button

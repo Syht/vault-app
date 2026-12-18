@@ -98,7 +98,7 @@ export const discoveryFr = {
   'discovery.localError':
     'Impossible d’effectuer la recherche dans le catalogue local. Modifiez le titre et réessayez.',
   'discovery.searchingLocal': 'Recherche dans le catalogue local…',
-  'discovery.externalResults': 'Résultats de {provider}',
+  'discovery.externalResults': 'Résultats — {provider}',
   'discovery.searchingExternal': 'Recherche dans {provider}…',
   'discovery.previousResults': 'Les résultats précédents restent disponibles.',
   'discovery.filters': 'Filtrer les résultats',

@@ -109,15 +109,15 @@ export async function capturePortability(browser, base, output) {
           console.log(file);
         };
         await page.goto(base + '?empty=1');
-        await page
+        const welcomeImport = page
           .locator('.header-preferences')
-          .getByRole('button', { name: labels.import })
-          .waitFor();
+          .getByRole('button', { name: labels.import });
+        await welcomeImport.waitFor();
+        assert.equal(await welcomeImport.getAttribute('title'), labels.import);
+        const welcomeBounds = await welcomeImport.boundingBox();
+        assert.ok(welcomeBounds.width >= 44 && welcomeBounds.height >= 44);
         await capture('welcome-start');
-        await page
-          .locator('.header-preferences')
-          .getByRole('button', { name: labels.import })
-          .click();
+        await welcomeImport.press('Enter');
         await page.getByText(labels.empty).waitFor();
         const createProfile = page.locator('.welcome button[type="submit"]');
         assert.ok(await createProfile.isDisabled());
@@ -127,9 +127,18 @@ export async function capturePortability(browser, base, output) {
           const button = document.querySelector('.welcome button[type="submit"]');
           return button && !button.disabled;
         });
+        await page.locator('.header-preferences button:focus').and(welcomeImport).waitFor();
 
         await page.goto(base + '?recovery=database-corrupt');
         await page.getByRole('heading', { name: labels.recover }).waitFor();
+        await page.locator('.backup-section #backup-export-help').waitFor();
+        assert.equal(
+          await page
+            .getByRole('button', { name: labels.exportBackup })
+            .first()
+            .getAttribute('aria-describedby'),
+          'backup-export-help',
+        );
         await page.getByRole('button', { name: labels.import }).click();
         const phrase = page.getByRole('textbox', { name: labels.phrase });
         await phrase.waitFor();
@@ -164,6 +173,8 @@ export async function capturePortability(browser, base, output) {
           const label = await button.getAttribute('aria-label');
           assert.ok(label);
           assert.equal(await button.getAttribute('title'), label);
+          const bounds = await button.boundingBox();
+          assert.ok(bounds.width >= 44 && bounds.height >= 44);
         }
         await page.getByRole('button', { name: labels.exportBackup }).first().click();
         await page.getByRole('button', { name: labels.export, exact: true }).click();
@@ -172,9 +183,11 @@ export async function capturePortability(browser, base, output) {
           null,
         ]);
         const firstBackup = page.getByRole('button', { name: labels.inspect }).first();
-        await firstBackup.click();
-        await page.getByRole('heading', { name: labels.restore }).waitFor();
+        await firstBackup.press('Enter');
+        await page.locator('.preview h4:focus, .preview h3:focus').waitFor();
         assert.equal(await firstBackup.getAttribute('aria-pressed'), 'true');
+        await page.getByRole('button', { name: labels.cancel, exact: true }).click();
+        await firstBackup.and(page.locator(':focus')).waitFor();
       } finally {
         await page.close();
       }

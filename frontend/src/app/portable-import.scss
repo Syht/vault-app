@@ -90,10 +90,6 @@ small {
 .backup-actions {
   gap: 0.15rem;
 }
-.backup-actions button {
-  min-width: 2.5rem;
-  min-height: 2.5rem;
-}
 .delete-action {
   color: var(--danger-text);
 }
@@ -151,8 +147,5 @@ small {
   .backup-list li {
     gap: 0.45rem;
     padding-inline: 0.5rem;
-  }
-  .backup-actions button {
-    min-width: 2.25rem;
   }
 }

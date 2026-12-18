@@ -93,7 +93,7 @@ export async function captureCovers(browser, base, output) {
         await page.getByLabel('Grid view').click();
         await imageReady('.catalog-card img');
         await capture('library-grid');
-        await page.locator('.catalog-card[href$="101"]').click();
+        await page.locator('.catalog-card[data-work-id$="101"]').click();
         await imageReady('.detail-hero img');
         assert.equal(await page.locator('.catalog-detail app-media-portrait').count(), 1);
         const options = page.getByRole('button', { name: 'Personal cover options' });
@@ -110,7 +110,7 @@ export async function captureCovers(browser, base, output) {
         await options.press('Escape');
         await page.getByRole('button', { name: 'Replace cover' }).waitFor({ state: 'hidden' });
         await capture('personal-cover-detail');
-        await page.getByRole('link', { name: 'Edit work' }).click();
+        await page.getByRole('link', { name: 'Edit details' }).click();
         await page.waitForFunction(
           () => document.querySelector('.general-cover-layout img')?.naturalWidth === 240,
         );
@@ -132,41 +132,54 @@ export async function captureCovers(browser, base, output) {
           return items.some((item) => item.personal_cover?.revision === 'new-personal-cover');
         });
         await page.goto(base + 'catalog');
-        await page.getByRole('link', { name: /New work/ }).click();
+        await page.getByRole('link', { name: /Create a title/ }).click();
         await page.getByRole('button', { name: 'Create manually' }).click();
         await page.getByRole('button', { name: 'Choose cover' }).click();
+        await page.getByRole('button', { name: 'Choose a file' }).click();
         assert.equal(await page.getByRole('checkbox', { name: /right to share/ }).count(), 0);
         await imageReady('.catalog-form app-cover-editor img');
         await capture('shared-cover-preview');
-        await page.locator('.catalog-form').getByLabel('Title').fill('Shared cover fixture');
-        await page.getByRole('button', { name: 'Save work' }).click();
+        await page
+          .locator('.catalog-form')
+          .getByRole('textbox', { name: 'Title', exact: true })
+          .fill('Shared cover fixture');
+        await page.getByRole('button', { name: 'Create', exact: true }).click();
         await page.getByRole('heading', { name: 'Shared cover fixture' }).waitFor();
         assert.deepEqual(await page.evaluate(() => globalThis.fixtureCoverWrites), [
           { kind: 'replace', token: 'cover-fixture' },
         ]);
         await page.goto(base + 'library');
-        await page.getByRole('link', { name: /Add a work/ }).click();
+        await page.getByRole('link', { name: /Add a title/ }).click();
         await page.getByRole('button', { name: 'Create manually' }).click();
         await page.getByRole('button', { name: 'Choose cover' }).click();
+        await page.getByRole('button', { name: 'Choose a file' }).click();
         await imageReady('.catalog-form app-cover-editor img');
-        assert.ok(await page.getByRole('radio', { name: 'Personal' }).isChecked());
-        await page.getByRole('radio', { name: 'Shared' }).check();
-        await page.getByText('Available to every profile.').waitFor();
+        assert.ok(await page.getByRole('radio', { name: 'Shared' }).isChecked());
+        assert.equal(
+          await page.getByRole('radio', { name: 'Shared' }).getAttribute('title'),
+          'Available to every profile.',
+        );
         await capture('library-shared-cover-preview');
         await page.getByRole('radio', { name: 'Personal' }).check();
         const placement = await page.locator('.general-cover-layout').evaluate((layout) => {
           const cover = layout.querySelector('app-cover-editor').getBoundingClientRect();
-          const fields = layout.querySelector('.catalog-form-grid').getBoundingClientRect();
-          return { beside: cover.right < fields.left, above: cover.bottom < fields.top };
+          const title = layout.querySelector('.original-title').getBoundingClientRect();
+          const general = layout.querySelector('.general-fields').getBoundingClientRect();
+          return {
+            beside: cover.right < title.left && cover.right < general.left,
+            between: title.bottom < cover.top && cover.bottom < general.top,
+          };
         });
-        assert.ok(mode === 'desktop' ? placement.beside : placement.above);
+        assert.ok(mode === 'desktop' ? placement.beside : placement.between);
         await capture('personal-cover-preview');
-        await page.getByRole('radio', { name: 'Shared' }).check();
-        await page.locator('.catalog-form').getByLabel('Title').fill('Library cover fixture');
+        await page
+          .locator('.catalog-form')
+          .getByRole('textbox', { name: 'Title', exact: true })
+          .fill('Library cover fixture');
         await page.getByRole('button', { name: 'Create', exact: true }).click();
         await page.getByRole('heading', { name: 'Library cover fixture' }).waitFor();
         assert.deepEqual(await page.evaluate(() => globalThis.fixtureCoverWrites), [
-          { token: 'cover-fixture', scope: 'shared' },
+          { token: 'cover-fixture', scope: 'personal' },
         ]);
       } finally {
         await page.close();

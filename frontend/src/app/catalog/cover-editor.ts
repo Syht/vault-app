@@ -25,7 +25,7 @@ import type {
 import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
 import { CoverClient } from './cover-client';
-import { coverCredit } from './external-display';
+import { coverCredit, providerLabels } from './external-display';
 import { MediaPortrait } from './media-portrait';
 
 type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
@@ -86,13 +86,18 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
         </div>
       } @else {
         @if (!personalOnly() || visibleSelection()) {
-          <app-media-portrait
-            [type]="type()"
-            [mediaId]="media()?.id ?? null"
-            [shared]="original()"
-            [preview]="visibleSelection()?.url ?? null"
-            [eager]="true"
-          />
+          <figure>
+            <app-media-portrait
+              [type]="type()"
+              [mediaId]="media()?.id ?? null"
+              [shared]="original()"
+              [preview]="visibleSelection()?.url ?? null"
+              [eager]="true"
+            />
+            @if (caption(); as text) {
+              <figcaption class="cover-credit">{{ text }}</figcaption>
+            }
+          </figure>
         }
         <div
           class="form-cover-controls"
@@ -155,15 +160,10 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
             }
           </div>
         </div>
-        @if (provenance(); as origin) {
-          <p class="cover-credit">
-            {{ coverCredit(origin.credit, origin.rights_policy) }}
-          </p>
-        }
       }
       @if (target().kind === 'create_library' && !personalOnly()) {
         <fieldset [disabled]="disabled() || busy()">
-          <legend>{{ i18n.t('cover.scope') }}</legend>
+          <legend class="visually-hidden">{{ i18n.t('cover.scope') }}</legend>
           <div class="segments">
             <label
               ><input
@@ -209,10 +209,15 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
     </div>
   `,
   styles: `
+    figure {
+      margin: 0;
+    }
     .cover-credit {
-      max-inline-size: 15rem;
+      margin-block-start: 0.3rem;
+      color: var(--muted);
       font-size: 0.8rem;
       overflow-wrap: anywhere;
+      text-align: center;
     }
     :host {
       display: block;
@@ -311,21 +316,20 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
       border: 0;
       min-width: 0;
     }
-    legend {
-      margin-bottom: 0.35rem;
-      padding: 0;
-      font-size: 0.85rem;
-    }
     .segments {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      display: flex;
+      flex-wrap: wrap;
       gap: 0.2rem;
       padding: 0.2rem;
       margin-bottom: 0.35rem;
+      width: fit-content;
+      max-width: 100%;
+      margin-inline: auto;
       border: 1px solid var(--border);
       border-radius: 0.6rem;
     }
     .segments label {
+      flex: 1 1 auto;
       position: relative;
       cursor: pointer;
     }
@@ -339,10 +343,12 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
       cursor: inherit;
     }
     .segments span {
-      display: block;
+      display: grid;
+      place-items: center;
+      min-height: 2.75rem;
       padding: 0.35rem 0.2rem;
       border-radius: 0.35rem;
-      text-align: center;
+      white-space: nowrap;
       font-size: 0.85rem;
     }
     .segments input:checked + span {
@@ -361,7 +367,6 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
   `,
 })
 export class CoverEditor {
-  protected readonly coverCredit = coverCredit;
   readonly target = input.required<CoverTarget>();
   readonly type = input.required<MediaType>();
   readonly media = input<Media | null>(null);
@@ -379,6 +384,7 @@ export class CoverEditor {
   protected readonly selected = signal<{
     token: string;
     url: string;
+    scope: CoverScope;
     provenance?: CoverProvenance;
   } | null>(null);
   protected readonly expanded = signal(false);
@@ -387,21 +393,29 @@ export class CoverEditor {
   readonly busy = signal(false);
   protected readonly preparing = signal(false);
   protected readonly error = signal<CoverErrorKey | null>(null);
-  protected readonly libraryScope = signal<CoverScope>('personal');
+  private readonly libraryScope = signal<CoverScope>('shared');
   protected readonly scope = computed(() => {
     switch (this.target().kind) {
       case 'create_library':
-        return this.libraryScope();
+        return this.providerCover() ? 'shared' : this.libraryScope();
       case 'edit_personal':
         return 'personal';
       default:
         return 'shared';
     }
   });
-  protected readonly visibleSelection = computed(() =>
-    this.personalOnly() && this.scope() === 'shared' ? null : this.selected(),
-  );
+  protected readonly visibleSelection = computed(() => {
+    const selection = this.selected();
+    return this.personalOnly() && selection?.scope === 'shared' ? null : selection;
+  });
   readonly provenance = computed(() => this.visibleSelection()?.provenance);
+  protected readonly caption = computed(() => {
+    const origin = this.visibleSelection() ? this.provenance() : this.original()?.provenance;
+    if (!origin) return null;
+    const provider = providerLabels[origin.reference.provider];
+    const credit = coverCredit(origin.credit, origin.rights_policy);
+    return origin.credit === provider ? credit : `${provider} · ${credit}`;
+  });
   protected readonly storedCover = computed(() =>
     this.target().kind === 'edit_personal'
       ? (this.media()?.personal_cover ?? null)
@@ -454,12 +468,12 @@ export class CoverEditor {
             current.creation &&
             !!this.selected() &&
             !this.busy() &&
-            this.selectedScope === 'shared';
+            this.selected()?.scope === 'shared';
           if (!canKeep) {
             this.reset();
-            this.libraryScope.set('personal');
-          } else {
-            this.libraryScope.set('shared');
+            if (!previous.creation || !current.creation || previous.profile !== current.profile) {
+              this.libraryScope.set('shared');
+            }
           }
           this.expanded.set(false);
         }
@@ -486,7 +500,6 @@ export class CoverEditor {
   }
 
   private providerPreviewToken: string | null = null;
-  private selectedScope: CoverScope | null = null;
   private automaticKey: string | null = null;
   private automaticPreparation?: Promise<void>;
   private automaticSelection = false;
@@ -501,8 +514,9 @@ export class CoverEditor {
   }
 
   protected changeScope(scope: CoverScope): void {
+    if (this.providerCover()) return;
     this.libraryScope.set(scope);
-    if (this.selected()) this.selectedScope = scope;
+    this.selected.update((selection) => selection && { ...selection, scope });
   }
 
   protected closeOptions(trigger: HTMLButtonElement, event?: Event): void {
@@ -590,14 +604,12 @@ export class CoverEditor {
           return;
         }
         this.releaseSelection();
-        if (external) this.libraryScope.set('shared');
-        else if (this.personalOnly() || this.providerCover()) this.libraryScope.set('personal');
-        this.selected.set({ token, url, provenance });
         this.providerCover.set(!!external);
+        const scope = this.personalOnly() && !external ? 'personal' : this.scope();
+        this.selected.set({ token, url, provenance, scope });
         this.automaticSelection = automatic;
         this.removedSuggestion = null;
         this.providerPreviewToken = external?.preview_token ?? null;
-        this.selectedScope = this.scope();
         token = undefined;
         this.removed.set(false);
       }
@@ -618,7 +630,6 @@ export class CoverEditor {
     this.providerCover.set(false);
     this.automaticSelection = false;
     this.providerPreviewToken = null;
-    this.selectedScope = null;
     this.providerCoverUnavailable.set(false);
     this.error.set(null);
   }
@@ -636,12 +647,8 @@ export class CoverEditor {
   }
 
   libraryCover(): LibraryCreationCover | undefined {
-    const change = this.change();
-    if (change?.kind !== 'replace') return undefined;
-    return {
-      token: change.token,
-      scope: this.scope(),
-    };
+    const selection = this.selected();
+    return selection ? { token: selection.token, scope: selection.scope } : undefined;
   }
 
   private releaseSelection(): void {
