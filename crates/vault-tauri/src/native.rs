@@ -1,4 +1,6 @@
 mod covers;
+#[cfg(desktop)]
+mod desktop;
 mod discovery_preferences;
 mod external;
 mod external_links;
@@ -708,7 +710,7 @@ fn initialize(app: &mut tauri::App) -> Result<(), StartupError> {
     app.manage(discovery_preferences::PreferenceStore::new(
         path.join("discovery-preferences.json"),
     ));
-    let db_path = vault_core::portability::DatabaseSelection::new(path)
+    let db_path = vault_core::portability::DatabaseSelection::new(path.clone())
         .resolve()
         .map_err(|_| StartupError::Profiles(ProfileError::Corrupt))?;
     let profiles =
@@ -728,9 +730,15 @@ fn initialize(app: &mut tauri::App) -> Result<(), StartupError> {
         .iter()
         .find(|window| window.label == "main")
         .ok_or(StartupError::Runtime)?;
-    WebviewWindowBuilder::from_config(app, main)
-        .and_then(WebviewWindowBuilder::build)
-        .map_err(|_| StartupError::Runtime)?;
+    let builder =
+        WebviewWindowBuilder::from_config(app, main).map_err(|_| StartupError::Runtime)?;
+    #[cfg(desktop)]
+    let builder = builder.visible(false);
+    let window = builder.build().map_err(|_| StartupError::Runtime)?;
+    #[cfg(desktop)]
+    desktop::configure_main(&window, path);
+    #[cfg(not(desktop))]
+    let _ = window;
     Ok(())
 }
 
@@ -849,13 +857,21 @@ fn show_startup_error_window(
     } else {
         builder.data_directory(profile).incognito(true)
     };
-    builder.build()?;
+    let window = builder.build()?;
+    desktop::Activation::window_ready(&window);
     Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder =
+        builder
+            .manage(desktop::Activation::default())
+            .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+                desktop::Activation::request(app)
+            }));
     #[cfg(not(target_os = "android"))]
     let builder = builder.plugin(tauri_plugin_fs::init());
     #[cfg(target_os = "android")]

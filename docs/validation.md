@@ -270,3 +270,27 @@ The final Android native export check created a saved backup, added a profile, t
 The owner accepted the final candidate at `fbaaba8` after reviewing all affected interfaces and completing the remaining manual scenarios on Windows and a physical Android device. The owner reported no anomalies. This completes the Windows external picker and physical Android acceptance coverage.
 
 Targeted Linux core tests passed under Ubuntu WSL. Native Linux file picker qualification remains an explicit follow-up outside the L7.7 acceptance gate.
+
+## L7.8 desktop lifecycle
+
+The Windows standalone candidate on an isolated installation restored the original minimized window and brought it to the foreground on a second launch. Another launch while the window was open exited with the original instance still running. Native tests verified saved normal bounds, maximized reopening, a reachable fallback for coordinates outside all monitors, an ordinary reopen after minimizing, and process termination after closing the window. A second launch also restored and focused the recovery window while preserving the original damaged SQLite bytes.
+
+The L7.7 native Windows regression covered manual backup, daily change detection, typed restore, safety backup, startup recovery and reopening the replacement database. The desktop geometry unit tests cover mixed-scale resizing and negative monitor coordinates, as well as replacement of the preferences file and unreadable content fallback. The frontend is unchanged and its 154 tests, ESLint and Prettier passed on this candidate.
+
+On Ubuntu under WSLg/XWayland, Vault owned its D-Bus service and a second launch exited successfully while the original window remained active. An X11 close request terminated the process and saved the geometry. The reopened client area measured 760 × 540. WSLg did not expose a minimized state to the X11 test, and exact outer-position restoration was not established under its compositor. Physical mixed-DPI displays and other Linux compositors remain manual qualification items.
+
+The v2-signed ARM64 acceptance APK passed first-launch external import in airplane mode, Home and resume, private manual backup, and cold reopen on the emulator. It also recovered from an external .vault file while preserving the deliberately damaged database hash, then reopened the replacement. The Single Instance plugin is absent from the Android dependency graph.
+
+The additional Windows test uncovered a resize transition that could replace normal bounds with maximized bounds. The corrected Windows binary passed maximize, close, reopen and unmaximize with the original bounds, and started and closed successfully with an invalid preference and with a directory blocking preference replacement. The independent follow-up review approved the correction. The Windows-only change leaves the Linux and Android runtime evidence applicable.
+
+Qualification totals are 138 core, 26 Tauri and 154 Angular tests passed. The Tauri count was confirmed on the corrected sources. The two ignored Tauri cases are the lock-owner child fixture exercised by its parent and the opt-in OS credential store smoke test. The tests cover storage lock exclusion and worker shutdown with accepted writes. Workspace Clippy and the generated IPC contract check passed.
+
+### L7.8 owner acceptance
+
+The owner accepted the candidate recorded in `0247333` after passing all nine manual checks, with no anomalies or usability feedback.
+
+- Windows single instance (2/2): second launch, and restoration and foreground activation.
+- Windows geometry and lifecycle (4/4): remembered window geometry, remembered maximization, recovery after disconnecting the second display, and complete process exit.
+- Physical Android (3/3): offline import, return to the foreground, and data persistence.
+
+Full qualification on a native Linux desktop remains a follow-up before the first public distribution. It includes restoring and activating a minimized window and verifying its position after restart. The WSLg evidence above remains limited to that environment. This follow-up does not block L7.8 integration.

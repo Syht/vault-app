@@ -38,6 +38,14 @@ The first-launch profile screen offers portable import before profile creation. 
 
 The import preview identifies the selected backup by type, date and size or uses the external document's display name. Android reads that name through the system document provider and falls back to a generic label when the provider supplies none. The webview receives the display name only.
 
+### L7.8 desktop lifecycle
+
+The desktop runtime registers Tauri Single Instance before storage startup. The plugin forwards a second launch for the same application identifier to the existing main or recovery window. Vault shows the window, restores it if minimized and requests focus. The canonical data-directory lock remains the SQLite exclusion boundary across application identifiers and when the Linux session bus is unavailable. Window activation on Linux remains subject to compositor or window-manager policy.
+
+Vault saves the main window's last normal bounds, scale factor and maximized state in the installation-local `window-geometry-v1.json`. It writes a sibling temporary file and renames it over the preference after flushing the contents. A missing, invalid or unreadable preference leaves the window at its default geometry. Saving is best effort on close. Restoration chooses the available work area with the largest overlap, otherwise centers the window on the primary display. Size is rescaled for the destination display and bounded by its work area before reapplying maximization. On Windows, bounds matching the maximized frame are excluded from normal geometry capture during resize transitions. Minimized state is transient. Recovery windows use their own default geometry.
+
+Closing the desktop window exits the runtime and drains the SQLite worker while holding the storage lock. Desktop window preferences remain outside the portable dataset. Android uses its existing startup and lifecycle path.
+
 | Data | Rule |
 | --- | --- |
 | Profiles | Active profile is persisted. An operation captures the active profile and context generation and validates both atomically before a private mutation. An A → B → A switch still invalidates the first context. Discard stale UI responses. Local profiles are organizational contexts. |
