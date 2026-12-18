@@ -122,6 +122,21 @@ describe('personal cover editor', () => {
     else localStorage.setItem('vault.language', savedLanguage);
   });
 
+  it('closes the form cover options with Escape and returns focus to the trigger', async () => {
+    fixture.componentRef.setInput('target', { kind: 'create_catalog' });
+    fixture.componentRef.setInput('media', null);
+    await settle();
+    const trigger = button('Choose cover');
+    trigger.click();
+    fixture.detectChanges();
+    const action = button('Choose a file');
+    action.focus();
+    action.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('saves a prepared image immediately and swaps the stored cover only after success', async () => {
     const save = deferred<Media>();
     cover.prepare.mockResolvedValue(prepared);

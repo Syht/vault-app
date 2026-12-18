@@ -98,7 +98,6 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
           class="form-cover-controls"
           #formControls
           (focusout)="leaveOptions($event, formControls)"
-          (keydown.escape)="closeOptions(formTrigger, $event)"
         >
           <button
             type="button"
@@ -108,6 +107,7 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
             [attr.aria-expanded]="expanded()"
             [disabled]="disabled() || busy()"
             (click)="toggleOptions()"
+            (keydown.escape)="closeOptions(formTrigger, $event)"
           >
             {{ chooseLabel() }}
           </button>
@@ -118,13 +118,18 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
             [attr.aria-label]="chooseLabel()"
             [hidden]="!expanded()"
           >
-            <button type="button" (click)="closeOptions(formTrigger); choose()">
+            <button
+              type="button"
+              (click)="closeOptions(formTrigger); choose()"
+              (keydown.escape)="closeOptions(formTrigger, $event)"
+            >
               {{ i18n.t('cover.chooseFile') }}
             </button>
             @if (!providerCover() && externalCover(); as request) {
               <button
                 type="button"
                 (click)="closeOptions(formTrigger); selectExternalCover(request)"
+                (keydown.escape)="closeOptions(formTrigger, $event)"
               >
                 {{ i18n.t('cover.providerSuggestion') }}
               </button>
@@ -134,12 +139,17 @@ type CoverErrorKey = Extract<MessageKey, `cover.error.${string}`>;
                 class="remove-cover"
                 type="button"
                 (click)="closeOptions(formTrigger); remove()"
+                (keydown.escape)="closeOptions(formTrigger, $event)"
               >
                 {{ i18n.t('cover.remove') }}
               </button>
             }
             @if (removed() && storedCover()) {
-              <button type="button" (click)="closeOptions(formTrigger); reset()">
+              <button
+                type="button"
+                (click)="closeOptions(formTrigger); reset()"
+                (keydown.escape)="closeOptions(formTrigger, $event)"
+              >
                 {{ i18n.t('cover.undo') }}
               </button>
             }
