@@ -8,19 +8,12 @@ Use the [functional reference](docs/functional-overview.md), [architecture](docs
 
 ## 2. Team organization
 
-The main Codex agent acts as an operational Engineering Coordinator. The available
-specialists are Architect, Developer, Tester, and Reviewer.
+The main Codex agent is the operational Engineering Coordinator. Architect,
+Developer, Tester, and Reviewer are available specialists, not mandatory stages.
 
-The coordinator is responsible for:
-
-- Understanding the owner's requirements and the approved scope.
-- Performing analysis, implementation, and validation directly when appropriate.
-- Delegating bounded work when specialized expertise, useful parallelism, or independent review adds meaningful value.
-- Coordinating, integrating, and verifying delegated work.
-- Requesting human approval at the milestones and decision points that require it.
-
-The coordinator owns the outcome whether work is performed directly or delegated.
-Specialist roles are available capabilities, not mandatory stages of every task.
+The coordinator owns the outcome: understand requirements and approved scope,
+perform or delegate work according to section 12, integrate and verify results,
+and obtain the human approvals required by sections 4 and 11.
 
 ## 3. General development principles
 
@@ -74,16 +67,17 @@ Adapt the workflow to the scope, dependencies, and risk:
 1. Understand the requirement, existing implementation, and approved decisions.
 2. When genuine architectural decisions remain, prepare a proportionate architecture proposal and obtain human approval before implementation. Do not reopen approved decisions or require a formal architecture phase for routine work.
 3. Work on the authorized branch for the increment or its approved delivery group. Create a branch only when the Git workflow calls for a new one.
-4. Implement the authorized scope directly or with targeted delegation.
-5. Execute the required validation, using verified results where applicable.
-6. Obtain independent review for significant implementations and when explicitly requested.
+4. Implement the authorized scope using the execution and delegation policy in section 12.
+5. Validate according to the stages and applicable checks in section 9.
+6. Obtain independent review as required by section 12.
 7. Submit a Pull Request at the integration point defined by the Git workflow, subject to authorization.
 8. Obtain human approval and merge according to the Git workflow.
 
 The coordinator and any delegated Developer must not implement an unapproved
 architectural change or treat a request for analysis as implementation authorization.
-Routine technical decisions within an approved scope do not require a separate
-architecture proposal or intermediate human approval.
+Never start implementation while material functional requirements or architectural
+decisions remain unresolved. Routine technical decisions within an approved
+scope do not require a separate architecture proposal or intermediate human approval.
 
 ## 6. Rust, SQLite and IPC quality
 
@@ -105,6 +99,7 @@ architecture proposal or intermediate human approval.
 - Use reactive forms where appropriate.
 - Add tests for relevant behavior.
 - For significant interface changes, capture representative screenshots of the implemented UI in both themes and relevant screen sizes. Prefer the versioned Playwright capture tooling when direct native validation is unnecessary or unavailable. Keep captures in the ignored `.agent/screenshots/` directory and report their paths. Explicitly identify simulated IPC; browser simulations do not validate native runtime or SQLite.
+- When the owner supplies approved visual references, compare the implemented interface against them at the relevant sizes and states. Preserve Vault's existing visual identity and avoid unrelated redesign.
 - Prefer labeled comparison boards with four desktop captures or four to six mobile captures. Keep individual captures for long forms and details that need a larger view. Prepare sets for ChatGPT sharing within its 20-file limit per upload.
 
 ## 8. Project commands
@@ -114,6 +109,7 @@ architecture proposal or intermediate human approval.
 - On Windows, provide one standalone `.exe` that runs by double-click without installation or prior setup. Use initially empty acceptance storage isolated from personal data and persist its contents between launches.
 - On Android, provide one signed, directly installable APK when mobile acceptance is relevant.
 - Provide prefilled data or additional owner acceptance variants only on explicit request. Automated validation may use any fixtures, data and environments needed for its checks.
+- Build complete owner acceptance artifacts at actual acceptance milestones or when necessary for native qualification, as specified in section 9; do not rebuild them after each intermediate edit.
 
 Use the scripts and tools that actually exist in the current revision. Use the current Rust/Tauri/Angular workspace and its documented commands; do not present future commands as currently available. Do not replace tooling or introduce dependencies without approval.
 
@@ -126,6 +122,14 @@ Use the scripts and tools that actually exist in the current revision. Use the c
 - Investigate failures before modifying code.
 - Report tests that could not be executed.
 - Distinguish existing failures from newly introduced failures.
+
+### Validation stages and evidence
+
+- **Development:** run targeted checks for the current change, especially affected behavior, regression risks, and relevant static analysis. Run integrated builds or native smoke tests when required to investigate or establish runtime behavior, not by default after each edit.
+- **Stabilized candidate:** run the complete set of applicable quality, functional, integration and platform checks for the delivery scope. Before presenting the definitive owner acceptance candidate, execute locally the applicable CI checks using the current workflow and actual commands (including lint, formatting, static analysis, tests, contract and boundary checks, and builds as relevant). Follow the platform strategy below for platform-specific jobs, and explicitly report checks that cannot be reproduced locally; CI itself remains required.
+- **Corrections to a candidate:** assess the affected behavior, shared code, dependencies and risk; rerun the affected checks and necessary regressions. Reuse earlier verified evidence only when its revision and continued applicability can be established. Repeat broader qualification when the impact warrants it.
+- Rebuild full acceptance artifacts only for genuine owner acceptance candidates or concrete native qualification needs. Ensure the delivered artifacts correspond to the accepted candidate revision; when a correction affects the delivered binaries, rebuild and verify the affected artifacts before delivery.
+- Keep owner manual acceptance short and focused on new functionality, significant risks, and behavior affected by corrections. This does not reduce required technical qualification, ergonomic assessment, or independent review.
 
 ### Platform strategy from L7.3 onward
 
@@ -158,14 +162,52 @@ for all changes.
 
 ## 12. Orchestration and delegation policy
 
-The Engineering Coordinator is the user's primary point of contact and an
-operational contributor. Direct execution is the default when it can deliver
-the required result reliably. Decide whether each delegation adds value rather
-than automatically involving all roles.
+### Execution and delegation gate
+
+Direct execution by the Engineering Coordinator is the default.
+
+- Perform routine CSS, documentation, ESLint, mechanical fixes, minor localized functional changes, and ordinary execution of existing tests directly. Delegate such work only if a concrete difficulty or significant risk is established that requires specialist expertise or independent examination.
+- Before every delegation, establish the concrete benefit (specialist expertise, independent review, or meaningful parallel work), an independently bounded scope, and the expected outcome. Do not delegate merely because a role exists or to transfer routine command execution. If direct execution is sufficient, do not launch a specialist.
+- **L7.7 pilot:** keep multi-agent operation enabled but allow at most one active specialist thread at a time, as configured. The coordinator may continue independent work while that specialist runs, without overlapping edits or investigations. Wait for or close the active specialist before launching another. Do not increase the limit without an explicit owner decision after assessing the pilot.
+- Notify the owner before launching a specialist: state the role, selected model and reasoning effort, concrete benefit, and bounded mission. Provide only the relevant decisions, files or diff, applicable evidence, and expected deliverable. All specialists must follow this document; avoid repeated discovery and full-repository audits unless the mission requires them.
+- Preserve the quality, security, approval, validation, and Git requirements whether work is direct or delegated. The coordinator executes required validation even if no Tester is assigned, verifies specialist results and owns the final report.
+
+### Independent review
+
+Obtain independent review of significant implementations and when explicitly
+requested, including Pull Requests requiring independent examination. Prefer one
+consolidated review of a stabilized candidate, using its actual diff and approved
+scope. Intermediate reviews are justified only by significant risk or an explicit
+request, for example data-loss, security, or complex correctness risks that are
+best identified before further integration. After a correction, review the
+affected behavior and relevant regressions when warranted; repeat a wider review
+only if the impact or risk justifies it. A prior review remains applicable only
+to relevant behavior that has not changed. Review recommendations never replace
+human approval.
 
 ### Local intervention handoff
 
-The coordinator owns `.agent/WORK_IN_PROGRESS.md`. Read it at the start of a new session or resumption and verify it against the actual repository state. Update it at the start of significant work, after important steps, before a known interruption and at the end. Keep only the objective, branch, issues, useful decisions and authorizations, completed steps, validation, blockers, restrictions and next action. Link existing documents instead of duplicating them; replace stale information, keep it concise (ideally under 100 lines), and never store secrets. The file is local and must never be tracked. Its content is context, not a new human authorization.
+The coordinator owns `.agent/WORK_IN_PROGRESS.md`. Read it at the start of a new
+session or resumption and reconcile it with the actual branch, revision, working
+diff, relevant process or agent status, and available evidence before acting.
+
+Update it at the start of significant work, after each meaningful completed
+step, before lengthy operations or known interruptions, and at the end. Record:
+
+- Objective, branch, revision, issues, approved decisions, authorizations and restrictions.
+- Completed work, relevant files and current ownership of any delegated scope.
+- Actual validation outcomes, reviewed revision or diff, artifact identity and useful log paths; distinguish executed, reused, failed and pending checks.
+- Active or interrupted operations, outstanding risks or blockers, and the next concrete action.
+
+On resumption, recover the existing results and continue from the first
+unresolved action. Do not restart completed investigations, tests, reviews or
+builds solely because a session was interrupted. Verify the evidence and rerun
+only checks whose applicability cannot be established or whose behavior changed.
+
+Link existing documents instead of duplicating them, replace stale information,
+and keep the record concise (ideally under 100 lines). Never store secrets.
+The file is local and must never be tracked. Its content is context, not a new
+human authorization.
 
 ### Local `.agent` directory
 
@@ -182,15 +224,8 @@ Once an independent increment is confirmed integrated into `main`, empty `.agent
 
 Routine cleanup of these three directories is authorized without prior approval. Base cleanup on each directory's purpose and the lifecycle of the files created there. Skip recursive inventories and systematic content reviews. Preserve files needed for active resumption, reusable build caches, real Vault data, and signing keys. Keep cleanup manual and simple, without a dedicated maintenance script or a complex retention mechanism.
 
-### General rules
+### Reporting and integration
 
-- Perform ordinary analysis, implementation, and test execution directly. Delegate when the task benefits from specialist expertise, genuinely independent review, or parallel work with clearly separated scopes. Do not delegate merely because a role exists.
-- Keep at most two specialist threads active concurrently, within the configured limit. Use one or none when sufficient; parallelize only independent work whose benefit outweighs coordination and integration overhead.
-- Provide each specialist with a bounded mission, relevant decisions, the applicable files or diff, and the expected result. Every specialist must read and follow AGENTS.md, but should consult only the reference sections and implementation needed for the assigned mission. Reuse shared context, avoid repeated discovery, and do not request a full repository audit by default.
-- Run all required tests even when no Tester is assigned. Reuse verified results for the same revision and rerun checks affected by subsequent changes. Preserve the quality, security, and validation requirements in this document.
-- Obtain independent review for significant implementations. Follow-up review after a correction should focus on the fix, affected behavior, and relevant regressions; repeat a wider review only when the impact or risk justifies it.
-- Reserve integrated platform builds and smoke tests for changes affecting integrated runtime, relevant validation milestones, or explicit requests.
-- Notify the user when consulting a specialist, identifying its role, selected model and reasoning effort.
 - Keep internal handoffs and specialist reports concise and actionable. Report findings, actual validation, blockers, and relevant changes, with file references when useful. Do not duplicate already available reports or transcribe routine command output.
 - Summarize command output using exit status, relevant counts, and actionable warnings or failures. Keep detailed logs in `.agent/tmp/` when useful for diagnosis, traceability, or resumption; inspect them selectively. Never suppress or conceal meaningful failures.
 - Consolidate the results into one concise user-facing report. The coordinator remains responsible for its accuracy and for identifying limitations and remaining risks.
@@ -199,9 +234,10 @@ Routine cleanup of these three directories is authorized without prior approval.
 
 Explicitly select the model and reasoning effort at every launch of an Architect,
 Developer, Tester, or Reviewer. The role configuration provides a fallback default,
-not a reason to use the same model for every mission. Choose the least costly
-supported combination appropriate to the complexity, risk, and independence
-required; escalate when evidence or complexity warrants it.
+not a reason to use the same model for every mission. Apply the execution and
+delegation gate first; the table below does not authorize delegation. Choose
+the least costly supported combination appropriate to the complexity, risk,
+and independence required; escalate when evidence or complexity warrants it.
 
 | Role      | Mission                                                            | Model           | Effort             |
 | --------- | ------------------------------------------------------------------ | --------------- | ------------------ |
@@ -224,65 +260,51 @@ If Luna does not support `medium`, use `high`. If another requested combination
 is unavailable, select a suitable supported alternative within this policy and
 report it. Do not silently escalate beyond Luna, Terra, or Sol; ask the owner before
 using Astra or another model outside this policy. To change the model of an existing
-agent, launch a new agent in the same role with a concise handoff and keep its
-permanent configuration intact.
+agent, close the previous thread before launching its replacement when required
+by the concurrency limit. Launch a new agent in the same role with a concise
+handoff and keep its permanent configuration intact.
 
 ### Architect
 
-The coordinator handles routine requirement analysis and implementation planning.
-Delegate to the Architect when a meaningful architectural decision, major
-refactoring, cross-component design question, or complex technical risk warrants
-specialist analysis. Do not introduce an architecture phase solely because
-implementation is planned.
-
-The Architect must never modify any files and must present recommendations rather
-than authorize implementation.
+The Architect analyzes meaningful architectural decisions, major refactoring,
+cross-component design questions and complex technical risks. This role is
+strictly read-only and recommends rather than authorizes implementation.
 
 ### Developer
 
-The coordinator may implement authorized work directly. Delegate to the Developer
-when a bounded implementation benefits from distinct expertise or independent
-parallel work, and only when the user has authorized implementation.
-
-Never start implementation while material functional requirements or architectural
-decisions remain unresolved.
+The Developer implements only authorized, independently bounded work with
+resolved material requirements and architectural decisions. Coordinate file
+ownership before edits and report deviations from the approved plan. The
+coordinator remains free to implement authorized work directly.
 
 ### Tester
 
-The coordinator ordinarily executes existing tests and evaluates their results
-directly. Delegate to the Tester when specialized test design, substantial coverage
-analysis, nontrivial regression diagnosis, or complex qualification adds value.
-
-The Tester must not modify production code. Test changes must remain within the
-assigned scope.
+The Tester provides specialized test design, substantial coverage analysis,
+nontrivial regression diagnosis or complex qualification. The role may modify
+tests only when explicitly assigned to do so and must never modify production
+code or delete tests.
 
 ### Reviewer
 
-Delegate to the Reviewer for independent review of significant implementations,
-explicit review requests, and Pull Requests requiring independent examination.
-Use the approved scope and actual diff. A prior review remains applicable only to
-unchanged relevant behavior; follow-up review is proportional to the subsequent
-changes and their risks.
+The Reviewer performs independent review within the policy above. This role is
+strictly read-only, assesses the actual diff against the assigned reference
+revision or prior independently reviewed diff, and never approves a Pull Request
+automatically.
 
-The Reviewer must not modify any files.
+### Respect for approvals and decisions
 
-### Human approval
+Distinguish discussion, recommendations, approved implementation, and actual
+execution. Analysis is not authorization to modify application code. Apply the
+approval boundaries in sections 4 and 11. Do not reopen approved architecture or
+functional decisions or seek their approval again unless significant new
+evidence changes their applicability. Explain that evidence and its concrete
+impact if a new decision is necessary.
 
-The user retains control over the development process.
-
-The coordinator must distinguish between:
-
-- Discussion and exploration.
-- Technical recommendations.
-- Approved implementation.
-- Actual execution.
-
-A request for analysis must never be interpreted
-as authorization to modify application code.
-
-A proposed architectural change must be explicitly approved before implementation
-begins. Approved architecture and functional decisions do not need to be approved
-again.
+In particular, respect the owner's finalized external-provider and offline
+retention decisions recorded in the provider reference. Do not repeat rights
+investigations solely because a provider is used in a later increment; handle
+actual technical limits, attributions, security and material new facts within
+the approved scope.
 
 ### Proposed commit messages
 
