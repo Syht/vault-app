@@ -31,12 +31,12 @@ Vault `0.1.0` is the first complete functional milestone. The `v0.1.0` tag ident
 
 | Increment | Scope | Issue |
 | --- | --- | --- |
-| L8.1 | Shared data foundation for Lots 8 and 9. Design approval precedes implementation. | [#82](https://github.com/Syht/vault-app/issues/82) |
+| L8.1 | Shared data foundation for Lots 8 and 9. Design approved. Independent integration PR after owner acceptance. | [#82](https://github.com/Syht/vault-app/issues/82) |
 | L8.2 | Advanced catalog and library ordering. | [#75](https://github.com/Syht/vault-app/issues/75) |
 | L8.3 | Cross-media sagas and saga filtering. | [#76](https://github.com/Syht/vault-app/issues/76) |
 | L8.4 | Random selection over the complete filtered result set, including saga filters. | [#77](https://github.com/Syht/vault-app/issues/77) |
 
-The [approved functional requirements](future-functional-specification.md) and [L8.1 proposal](lot8-data-foundation.md) define the preparation scope. L8.1 qualifies persistence and archive compatibility before the dependent increments. Confirm the integration point with the owner before grouping any increments in one PR.
+The [approved functional requirements](future-functional-specification.md) and [approved L8.1 design](lot8-data-foundation.md) define the preparation scope. L8.1 qualifies persistence and archive compatibility before the dependent increments. L8.1 has its own integration PR.
 
 ## Later delivery
 

@@ -11,6 +11,7 @@ use crate::catalog::{
 
 mod cover_tests;
 mod external_tests;
+mod foundation_tests;
 mod identity_tests;
 mod portability_tests;
 
@@ -1098,7 +1099,7 @@ fn refuses_version_schema_and_empty_file_mismatches_without_reset() {
     let v2_before = fs::read(&database.path).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(fs::read(&database.path).unwrap(), v2_before);
-    connection.pragma_update(None, "user_version", 9).unwrap();
+    connection.pragma_update(None, "user_version", 10).unwrap();
     assert!(matches!(database.start(), Err(ProfileError::Incompatible)));
     assert_eq!(
         connection

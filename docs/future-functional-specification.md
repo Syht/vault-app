@@ -1,16 +1,18 @@
 # Approved future capabilities
 
-The [roadmap](roadmap.md) records the approved sequence and release targets. The [L8.1 data foundation proposal](lot8-data-foundation.md) awaits design approval.
+The [roadmap](roadmap.md) records the approved sequence and release targets. The [approved L8.1 data foundation](lot8-data-foundation.md) defines persistence and the portable format.
 
 ## Advanced ordering
 
 Catalog and library support shared criteria and additional media-specific criteria from existing metadata. Users can combine filters with an ordered list of sort criteria, reorder the criteria, and choose ascending or descending direction independently for each. Persist catalog and library preferences independently for each profile. Place missing values last in both directions. Use a deterministic identifier tie-break across pages. The existing normalized title order is the default.
 
-Exclude catalog and library addition dates, personal activity dates and metadata modification dates. The exact criterion list, partial release-date semantics and behavior across media filters are refined in the design.
+Exclude catalog and library addition dates, personal activity dates and metadata modification dates. The [approved criterion list and ordering semantics](lot8-data-foundation.md#tris-et-index) govern L8.2.
+
+Use a separate Sort button and a temporary modal adapted to Windows and Android. The modal supports adding, removing and reordering criteria and independently changing directions, with Apply and Cancel. Show an ordered, compact summary below the filters when custom criteria are active. Each criterion supports immediate removal and direction reversal, and the user can reset the configuration. Temporarily inapplicable criteria remain visible as inactive in the modal only.
 
 ## Cross-media sagas
 
-An optional shared saga can group works across all six media types. Let users reuse or select an existing saga, find works by saga, and filter catalog and library by saga. Inventory the current book literary series, film saga and comics cycle. Agree on a migration or harmonization preserving those values and work identities, including portable data and applicable provenance. Relationship graphs, parent-child hierarchies and generalized work relations are outside scope.
+An optional shared saga can group works across all six media types. Let users reuse or select an existing saga, find works by saga, and filter catalog and library by saga. Inventory the current book literary series, film saga and comics cycle. Preserve historical values, work identities and provenance. Treat shared sagas as the primary grouping and navigation mechanism. On creation, warn non-blockingly about homonyms and offer reuse. Use historical metadata to suggest associations that require explicit confirmation. Refine display of the historical values in L8.3 to limit redundant or conflicting presentation. Relationship graphs, parent-child hierarchies and generalized work relations are outside scope.
 
 ## Random selection
 
@@ -18,11 +20,11 @@ Offer random selection in both catalog and library. Draw from all works matching
 
 ## Personal comments
 
-Allow an optional free-form comment on a personal library entry. Keep it scoped to the owning profile and independent of shared catalog metadata. Other profiles have their own comments. Keep empty comments out of the detail view. Define validation and portable storage in the design.
+Allow an optional free-form comment on a personal library entry. Keep it scoped to the owning profile and independent of shared catalog metadata. Other profiles have their own comments. Keep empty comments out of the detail view. Store one optional plain-text multiline comment with a 4,000 Unicode scalar limit, treat whitespace-only input as absent and reject NUL. Removing a work from the library deletes its comment. Re-adding the work starts with an empty comment. Include comments in portable backups and exports.
 
 ## Personal collections
 
-Allow a profile to group works from its personal library into named collections. A work can belong to multiple collections. Keep these memberships personal and independent of catalog genres, statuses and sagas. Provide collection filters and include them in the random selection contract. Prefer integration into existing library workflows with minimal impact on primary navigation. Define membership removal and portable storage before implementation.
+Allow a profile to group works from its personal library into named collections. A work can belong to multiple collections. Keep these memberships personal and independent of catalog genres, statuses and sagas. Provide collection filters and include them in the random selection contract. Use the navigation order Dashboard, My Library, Collections, Catalog. Collections is a top-level sidebar entry with the Lucide `folders` icon and a dedicated page for the active profile. Opening a collection reuses the library grid, list, search, filters, sorting and random selection. Use the existing library sort preference across collections. Provide a collection filter in My Library and manage memberships from work details. A collection can be renamed, stay empty or be deleted independently of its entries. Removing a work from the library removes all memberships of that entry.
 
 ## External enrichment of an existing work
 

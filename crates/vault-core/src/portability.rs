@@ -18,7 +18,8 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 const MAGIC: &[u8; 8] = b"VAULT\r\n\x1a";
-const VERSION: u32 = 1;
+const LEGACY_VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const MAX_METADATA: u32 = 32 * 1024 * 1024;
 const MAX_COVER: u32 = 500 * 1024;
 const MAX_COVERS: u32 = 100_000;
@@ -119,8 +120,9 @@ fn check_cover_budget(total: &mut u64, length: u32) -> Result<(), FormatError> {
 
 /// Writes metadata and JPEG blocks in the order referenced by the metadata.
 /// The caller publishes the output only after successful writing and verification.
-pub fn write_v1<B: AsRef<[u8]>>(
+fn write_archive<B: AsRef<[u8]>>(
     mut output: impl Write,
+    version: u32,
     metadata: &[u8],
     covers: impl ExactSizeIterator<Item = Result<B, FormatError>>,
 ) -> Result<(), FormatError> {
@@ -131,7 +133,7 @@ pub fn write_v1<B: AsRef<[u8]>>(
     }
     let mut hash = Sha256::new();
     write_hashed(&mut output, &mut hash, MAGIC)?;
-    write_hashed(&mut output, &mut hash, &VERSION.to_be_bytes())?;
+    write_hashed(&mut output, &mut hash, &version.to_be_bytes())?;
     write_hashed(&mut output, &mut hash, &metadata_length.to_be_bytes())?;
     write_hashed(&mut output, &mut hash, &cover_count.to_be_bytes())?;
     write_hashed(&mut output, &mut hash, metadata)?;
@@ -152,10 +154,10 @@ pub fn write_v1<B: AsRef<[u8]>>(
 /// Streams JPEG blocks into private staging. Discard staged data on any error.
 /// On success the returned metadata and staged blocks have passed byte integrity checks.
 /// Domain validation is required separately before any data is applied.
-pub fn read_v1(
+fn read_archive(
     mut input: impl Read,
     mut stage_cover: impl FnMut(u32, &[u8]) -> Result<(), FormatError>,
-) -> Result<Vec<u8>, FormatError> {
+) -> Result<(u32, Vec<u8>), FormatError> {
     let mut hash = Sha256::new();
     let mut magic = [0; MAGIC.len()];
     read_hashed(&mut input, &mut hash, &mut magic)?;
@@ -163,7 +165,7 @@ pub fn read_v1(
         return Err(FormatError::Invalid);
     }
     let version = read_u32(&mut input, &mut hash)?;
-    if version != VERSION {
+    if !matches!(version, LEGACY_VERSION | VERSION) {
         return Err(FormatError::UnsupportedVersion(version));
     }
     let metadata_length = read_u32(&mut input, &mut hash)?;
@@ -192,7 +194,7 @@ pub fn read_v1(
         return Err(FormatError::Integrity);
     }
     match input.read_exact(&mut [0]) {
-        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(metadata),
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok((version, metadata)),
         Err(error) => Err(error.into()),
         Ok(()) => Err(FormatError::Invalid),
     }
@@ -204,7 +206,13 @@ mod tests {
 
     fn sample() -> Vec<u8> {
         let mut bytes = Vec::new();
-        write_v1(&mut bytes, b"{}", [Ok(b"cover")].into_iter()).unwrap();
+        write_archive(
+            &mut bytes,
+            LEGACY_VERSION,
+            b"{}",
+            [Ok(b"cover")].into_iter(),
+        )
+        .unwrap();
         bytes
     }
 
@@ -241,12 +249,12 @@ mod tests {
     #[test]
     fn round_trips_metadata_and_blocks() {
         let mut staged = Vec::new();
-        let metadata = read_v1(sample().as_slice(), |index, bytes| {
+        let metadata = read_archive(sample().as_slice(), |index, bytes| {
             staged.push((index, bytes.to_vec()));
             Ok(())
         })
         .unwrap();
-        assert_eq!(metadata, b"{}");
+        assert_eq!(metadata, (LEGACY_VERSION, b"{}".to_vec()));
         assert_eq!(staged, [(0, b"cover".to_vec())]);
     }
 
@@ -255,13 +263,13 @@ mod tests {
         let mut bytes = sample();
         for end in 0..bytes.len() {
             assert!(matches!(
-                read_v1(&bytes[..end], |_, _| Ok(())),
+                read_archive(&bytes[..end], |_, _| Ok(())),
                 Err(FormatError::Invalid)
             ));
         }
         bytes.push(0);
         assert!(matches!(
-            read_v1(bytes.as_slice(), |_, _| Ok(())),
+            read_archive(bytes.as_slice(), |_, _| Ok(())),
             Err(FormatError::Invalid)
         ));
     }
@@ -271,18 +279,97 @@ mod tests {
         let mut bytes = sample();
         bytes[20] ^= 1;
         assert!(matches!(
-            read_v1(bytes.as_slice(), |_, _| Ok(())),
+            read_archive(bytes.as_slice(), |_, _| Ok(())),
             Err(FormatError::Integrity)
         ));
         bytes[12..16].copy_from_slice(&u32::MAX.to_be_bytes());
         assert!(matches!(
-            read_v1(bytes.as_slice(), |_, _| Ok(())),
+            read_archive(bytes.as_slice(), |_, _| Ok(())),
             Err(FormatError::LimitExceeded)
         ));
-        bytes[8..12].copy_from_slice(&2_u32.to_be_bytes());
+        bytes[8..12].copy_from_slice(&3_u32.to_be_bytes());
         assert!(matches!(
-            read_v1(bytes.as_slice(), |_, _| Ok(())),
-            Err(FormatError::UnsupportedVersion(2))
+            read_archive(bytes.as_slice(), |_, _| Ok(())),
+            Err(FormatError::UnsupportedVersion(3))
         ));
+    }
+
+    #[test]
+    fn versioned_metadata_rejects_unknown_fields_and_invalid_foundation_relations() {
+        let v1 = include_bytes!("profiles/tests/fixtures/vault-0.1.0.vault");
+        let mut blocks = Vec::new();
+        let (_, payload) = read_archive(v1.as_slice(), |_, block| {
+            blocks.push(block.to_vec());
+            Ok(())
+        })
+        .unwrap();
+        let mut data: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+        let root = std::env::temp_dir().join(format!("vault-wire-{}", Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let prepare = |version, data: &serde_json::Value| {
+            let mut bytes = Vec::new();
+            write_archive(
+                &mut bytes,
+                version,
+                &serde_json::to_vec(data).unwrap(),
+                blocks.iter().map(Ok),
+            )
+            .unwrap();
+            PreparedArchive::prepare(bytes.as_slice(), &root)
+        };
+        data["unexpected"] = serde_json::Value::Null;
+        assert!(matches!(
+            prepare(LEGACY_VERSION, &data),
+            Err(ArchiveError::Metadata(_))
+        ));
+        data.as_object_mut().unwrap().remove("unexpected");
+
+        let collection = "00000000-0000-4000-8000-000000000001";
+        let owner = data["library"][0]["profile"].clone();
+        let entry = data["library"][1]["id"].clone();
+        assert_ne!(owner, data["library"][1]["profile"]);
+        let empty = serde_json::json!({
+            "sagas": [],
+            "comments": [],
+            "collections": [],
+            "collection_members": [],
+            "sorts": []
+        });
+        let mut v2 = serde_json::json!({ "data": data, "foundation": empty });
+        assert!(prepare(VERSION, &v2).is_ok());
+
+        v2["foundation"]["collections"] =
+            serde_json::json!([{ "id": collection, "profile": owner, "name": "Mine" }]);
+        v2["foundation"]["collection_members"] =
+            serde_json::json!([{ "collection": collection, "entry": entry }]);
+        assert!(matches!(
+            prepare(VERSION, &v2),
+            Err(ArchiveError::Dataset(_))
+        ));
+
+        v2["foundation"]["collection_members"] = serde_json::json!([]);
+        v2["foundation"]["comments"] =
+            serde_json::json!([{ "entry": entry, "profile": owner, "text": "Other owner" }]);
+        assert!(matches!(
+            prepare(VERSION, &v2),
+            Err(ArchiveError::Dataset(_))
+        ));
+
+        v2["foundation"]["comments"] = serde_json::json!([]);
+        v2["foundation"]["sorts"] = serde_json::json!([{
+            "profile": owner,
+            "scope": "catalog",
+            "keys": [{ "criterion": "personal_rating", "direction": "ascending" }]
+        }]);
+        assert!(matches!(
+            prepare(VERSION, &v2),
+            Err(ArchiveError::Dataset(_))
+        ));
+        v2["foundation"]["sorts"][0]["keys"][0]["criterion"] = serde_json::json!("unknown");
+        assert!(matches!(
+            prepare(VERSION, &v2),
+            Err(ArchiveError::Metadata(_))
+        ));
+        std::fs::remove_dir(&root).unwrap();
     }
 }

@@ -1,5 +1,8 @@
 use std::collections::BTreeSet;
 
+mod foundation;
+use foundation::PortableFoundation;
+
 use rusqlite::{Connection, Transaction};
 use serde::{Deserialize, Serialize};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -16,6 +19,7 @@ pub enum DatasetError {
     Invalid,
     Spool(std::io::Error),
     Sqlite(rusqlite::Error),
+    Foundation(crate::profiles::foundation::FoundationError),
     Catalog(CatalogError),
 }
 
@@ -40,6 +44,21 @@ pub struct PortableDataset {
     works: Vec<PortableWork>,
     library: Vec<PortableEntry>,
     covers: Vec<PortableCover>,
+    #[serde(skip)]
+    foundation: PortableFoundation,
+}
+
+#[derive(Serialize)]
+pub(super) struct WireV2<'a> {
+    data: &'a PortableDataset,
+    foundation: &'a PortableFoundation,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReadV2 {
+    data: PortableDataset,
+    foundation: PortableFoundation,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,6 +140,29 @@ fn validate_text(value: &str) -> Result<(), DatasetError> {
 }
 
 impl PortableDataset {
+    pub(super) fn wire(&self) -> WireV2<'_> {
+        WireV2 {
+            data: self,
+            foundation: &self.foundation,
+        }
+    }
+
+    pub(super) fn decode(version: u32, json: &[u8]) -> serde_json::Result<Self> {
+        if version == super::LEGACY_VERSION {
+            return serde_json::from_slice(json);
+        }
+        let ReadV2 {
+            mut data,
+            foundation,
+        } = serde_json::from_slice(json)?;
+        data.foundation = foundation;
+        Ok(data)
+    }
+
+    pub(super) fn has_sagas(&self) -> bool {
+        !self.foundation.sagas.is_empty()
+    }
+
     /// Capture metadata within the caller's SQLite snapshot.
     pub fn capture(
         connection: &Transaction<'_>,
@@ -205,6 +247,7 @@ impl PortableDataset {
             works,
             library,
             covers,
+            foundation: PortableFoundation::capture(connection)?,
         })
     }
 
@@ -311,6 +354,7 @@ impl PortableDataset {
                 ),
             )?;
         }
+        self.foundation.populate(transaction)?;
         for (index, cover) in self.covers.iter().enumerate() {
             cover.insert(transaction, jpeg(index)?)?;
         }

@@ -383,3 +383,40 @@ The final mobile-only adjustment enlarges the illustration to 245 px at a 390 px
 The owner accepted Vault `0.1.0` for [L7.10 (#62)](https://github.com/Syht/vault-app/issues/62) with no outstanding feedback. The integrated recipe passed 9/9 on Windows and physical Android, including cross-platform data exchange. The owner also accepted the unified select chevrons, the corrected Android launcher icon and the final About illustration on desktop and mobile. The final graphical changes were accepted from captures with simulated IPC, with native launcher evidence from the packaged follow-up described above. No native artifacts were rebuilt for the final About layouts. Each set of binaries and fingerprints retains the qualification scope recorded above.
 
 Existing warnings, ignored tests and platform limits remain applicable. Full native Linux desktop qualification, including manual acceptance, remains due before the first public distribution. [PR #81](https://github.com/Syht/vault-app/pull/81) integrated Lot 7 into `main` at `faec2fa` with successful Windows and Linux CI. The `v0.1.0` tag points to that integration commit.
+
+## L8.1 — Shared data foundation
+
+The [approved L8.1 design](lot8-data-foundation.md) applies from SQLite schema 10 and portable format v2. The version of the application remains 0.2.0. Schema 9 is recovered through a portable archive into a new database. The old database remains in place.
+
+The automated fixture `crates/vault-core/src/profiles/tests/fixtures/vault-0.1.0.vault` was produced by the actual writer at `v0.1.0` (`faec2fa`) using synthetic data. It has two profiles with separate tracking for one film, the six media types, historical literary series, film saga and comics cycle, a dormant tracking value, two covers and provider attribution. The archive is also used to verify re-export to v2 and strict rejection of invalid relationships and metadata. The v2 round trip adds same-name sagas, ordered cross-media membership, comments, collections and independent sort preferences. Transaction and fingerprint tests cover a mid-restore failure, safety backup verification and changes to each new aggregate.
+
+The Windows workspace passed 145 core tests and 26 Tauri tests. The opt-in credential-store test and the lock-owner subprocess fixture were ignored as standalone tests. Strict Clippy, Rust formatting and generated TypeScript contract checks passed. Frontend ESLint, Prettier and all 155 Angular tests passed with the installed Node 24.22.1 and npm 11.19.1. CI uses its workflow-pinned toolchain. The platform build reports the existing Angular initial-bundle budget warning at 639.89 kB against 500 kB. Existing ts-rs attribute warnings remain.
+
+The independent reviewer examined the persistence and compatibility diff and the saved-backup re-export. The reviewer found a missing branch for current-installation export in the first re-export diff, then confirmed it was restored.
+
+### Native qualification and acceptance artifacts
+
+The isolated standalone executable opens with an empty profile list via real WebView2 IPC and reports 0.2.0. Against a genuine SQLite schema 9 database created from the tagged 0.1.0 code, startup reports incompatibility and the database SHA-256 is identical before and after the launch. Automated testing already covers restoration into a new database. The native Windows restore and external picker checks are pending because the local WebView2 automation repeatedly lost its debugger endpoint.
+
+On the Android 17 emulator, the signed ARM64 APK restored the genuine 0.1.0 archive from the recovery screen via native IPC, reopened with two profiles and saved a v2 archive. The original SQLite 9 file retained its SHA-256. A second native backup captured a saga with two ordered works, a multiline comment, a collection and membership, and a library sort preference. Both v2 archives preserve the legacy logical data and JPEG blocks. Transfer through the platform pickers in both directions and acceptance on physical Android remain owner checks.
+
+The artifacts in `.agent/artifacts/l81/` were reused after comparing the build copy with the integration diff. The acceptance builds use a dedicated identifier, with Windows data in `vault-l81-data` beside the executable and Android package `com.syht.vault.acceptance.l81`. The Android APK contains the verified ARM64 library with debug symbols removed. The isolated copy also contains a later test-only fixture producer outside the integration diff. No application behavior changes were made at handoff. No deviations from the approved persistence design were identified.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `Vault-0.2.0-L8.1.exe` | `28d37b4bc8fdc8dec587ae0ce161cefbe789fd399962fee1e620038473945f6a` |
+| `Vault-0.2.0-L8.1-arm64.apk` | `1fde5883271987a021a91e9967a8d3f357ec07952c1647c178025cec4ae09b0b` |
+| `fixtures/vault-0.1.0.vault` | `f8298193dd958724e6ee2d7c65aa543a2c31229dcad208813ea752a346fd49e3` |
+| `fixtures/vault-0.1.0.sqlite3` | `f9684994d7b70ec7adb8c0e47d429452db51de8e0eef65c491eb99e10fd9577f` |
+| `fixtures/android-recovery-v2.vault` | `2e315c85d75d6f05782ea4511c88b8cf1856319ecd013d668acb402799547df8` |
+| `fixtures/android-foundation-v2.vault` | `976bba422aff4253db44a24ea38294fdbb2a780ffa2a436a0bfa6ec8de005608` |
+
+### Owner recipe
+
+Use copies of the acceptance artifacts and the synthetic fixtures in the table above. Keep the original kit for repeat runs.
+
+1. **Windows recovery.** In a new folder, copy the EXE and place a copy of `fixtures/vault-0.1.0.sqlite3` at `vault-l81-data/vault.sqlite3`. Record its SHA-256. Launch Vault and confirm it reports an incompatible database. Use the recovery screen to import `fixtures/vault-0.1.0.vault`. Close and reopen Vault. Check that the original file and hash are preserved and that Vault opens the restored database.
+2. **Windows to physical Android.** On Windows, check that the catalog has six works and that Alpha and Beta see different ratings for the same film (4 and 7.5 out of 10). Check shared and personal covers and confirm the current profile and tracking survive a restart. Export the current data and import the file using the document picker in the signed Android acceptance app. Repeat the profile and tracking checks after a cold launch.
+3. **Physical Android to Windows.** Export the current data from Android. On Windows, open its import preview and cancel once to check the destination is unchanged. Open it again and confirm restoration. Check the two profiles and film ratings, and verify that a safety backup is listed. If testing the saved-backup export separately, place the v1 fixture in the isolated backup inventory under `backups/manual-75ee60f8-a503-4fc7-a886-cc975abab301.vault` while Vault is closed. Export that saved backup and verify that the v1 source remains intact and that the new file is accepted by Vault 0.2.0. In a v2 file, bytes at offsets 8–11 are `00 00 00 02`.
+
+The two Android-produced archives can also be restored on Windows independently of the physical device. The L8.1 aggregates without interfaces are covered by the automated suites. Owner acceptance and integration CI are pending.

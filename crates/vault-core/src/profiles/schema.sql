@@ -137,9 +137,12 @@ CREATE TABLE library_entry (
     chapter INTEGER CHECK (chapter BETWEEN 1 AND 2147483647),
     season INTEGER CHECK (season BETWEEN 1 AND 2147483647),
     episode INTEGER CHECK (episode BETWEEN 1 AND 2147483647),
+    personal_comment TEXT CHECK (length(personal_comment) BETWEEN 1 AND 4000
+        AND instr(personal_comment, char(0)) = 0),
     CHECK ((season IS NULL) = (episode IS NULL)),
     CHECK ((volume IS NOT NULL) + (chapter IS NOT NULL) + (season IS NOT NULL) <= 1),
-    UNIQUE (profile_id, media_id)
+    UNIQUE (profile_id, media_id),
+    UNIQUE (profile_id, id)
 ) STRICT;
 
 CREATE INDEX library_entry_by_media ON library_entry (media_id);
@@ -184,4 +187,63 @@ CREATE TABLE field_attribution (
     credit TEXT NOT NULL CHECK (length(credit) > 0),
     modified INTEGER NOT NULL DEFAULT 0 CHECK (modified IN (0, 1)),
     PRIMARY KEY (reference_id, field_code)
+) STRICT;
+
+CREATE TABLE saga (
+    id BLOB NOT NULL PRIMARY KEY CHECK (
+        length(id) = 16 AND substr(hex(id), 13, 1) = '4'
+        AND substr(hex(id), 17, 1) IN ('8', '9', 'A', 'B')
+    ),
+    name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 255 AND instr(name, char(0)) = 0)
+) STRICT;
+
+CREATE TABLE saga_member (
+    saga_id BLOB NOT NULL REFERENCES saga(id) ON DELETE CASCADE,
+    media_id BLOB NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK (position >= 1),
+    PRIMARY KEY (saga_id, media_id),
+    UNIQUE (saga_id, position)
+) STRICT;
+
+CREATE INDEX saga_member_by_media ON saga_member (media_id, saga_id);
+
+CREATE TABLE personal_collection (
+    id BLOB NOT NULL PRIMARY KEY CHECK (
+        length(id) = 16 AND substr(hex(id), 13, 1) = '4'
+        AND substr(hex(id), 17, 1) IN ('8', '9', 'A', 'B')
+    ),
+    profile_id BLOB NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 255 AND instr(name, char(0)) = 0),
+    normalized_name TEXT NOT NULL CHECK (length(normalized_name) > 0 AND instr(normalized_name, char(0)) = 0),
+    UNIQUE (profile_id, id),
+    UNIQUE (profile_id, normalized_name)
+) STRICT;
+
+CREATE TABLE collection_member (
+    profile_id BLOB NOT NULL,
+    collection_id BLOB NOT NULL,
+    entry_id BLOB NOT NULL,
+    PRIMARY KEY (collection_id, entry_id),
+    FOREIGN KEY (profile_id, collection_id) REFERENCES personal_collection(profile_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (profile_id, entry_id) REFERENCES library_entry(profile_id, id) ON DELETE CASCADE
+) STRICT;
+
+CREATE INDEX collection_member_by_entry ON collection_member (profile_id, entry_id);
+
+CREATE TABLE profile_sort_criterion (
+    profile_id BLOB NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+    scope TEXT NOT NULL CHECK (scope IN ('catalog', 'library')),
+    position INTEGER NOT NULL CHECK (position >= 1),
+    criterion TEXT NOT NULL CHECK (criterion IN (
+        'title', 'release_date', 'shared_mean_rating', 'personal_rating', 'media_type',
+        'release_state', 'consumption_status', 'book_page_count', 'book_author',
+        'film_duration', 'film_director', 'series_seasons_count', 'series_episodes_count',
+        'series_episode_duration', 'anime_seasons_count', 'anime_episodes_count',
+        'anime_episode_duration', 'manga_chapters_count', 'manga_volume_count', 'manga_author',
+        'comics_volume_count', 'comics_author'
+    )),
+    direction TEXT NOT NULL CHECK (direction IN ('ascending', 'descending')),
+    CHECK (scope = 'library' OR criterion NOT IN ('personal_rating', 'consumption_status')),
+    PRIMARY KEY (profile_id, scope, position),
+    UNIQUE (profile_id, scope, criterion)
 ) STRICT;
