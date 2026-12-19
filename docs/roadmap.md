@@ -16,8 +16,8 @@ The [functional overview](functional-overview.md), [technical architecture](tech
 | L7.6 | External providers, configuration, covers and discovery | Final owner acceptance complete on Windows and physical Android, including the API credential layout and cover editor. Complementary acceptance passed 7/7. Ready for the single integration PR into `main`. | [#60](https://github.com/Syht/vault-app/issues/60) |
 | L7.7 | Offline backup, restoration and portable exchange | After the shared model stabilizes and L7.6 resolves provider storage and export eligibility. | [#16](https://github.com/Syht/vault-app/issues/16) |
 | L7.8 | Native desktop configuration | Owner accepted all nine manual checks on Windows and physical Android. Integrated in [PR #73](https://github.com/Syht/vault-app/pull/73). Native Linux desktop qualification remains due before the first public distribution. | [#61](https://github.com/Syht/vault-app/issues/61) · [Validation](validation.md#l78-owner-acceptance) |
-| L7.9 | Remaining cross-cutting ergonomics | Final candidate accepted on Windows and physical Android (eight scenarios on each, no remaining feedback). Integration into `main` is pending. | [#29](https://github.com/Syht/vault-app/issues/29) · [Validation](validation.md#l79-final-owner-acceptance) |
-| L7.10 | Integrated qualification, documentation and final integration | Start after L7.9 is merged and the owner confirms the local `main` is updated. Qualify Windows and Android, keep Windows and Linux CI coverage, and run targeted local Linux checks for Linux-specific risks. Public beta and public distribution are outside Lot 7. | [#62](https://github.com/Syht/vault-app/issues/62) |
+| L7.9 | Remaining cross-cutting ergonomics | Final candidate accepted on Windows and physical Android (eight scenarios on each, no remaining feedback). Integrated in [PR #74](https://github.com/Syht/vault-app/pull/74). | [#29](https://github.com/Syht/vault-app/issues/29) · [Validation](validation.md#l79-final-owner-acceptance) |
+| L7.10 | [Approved About, icons, palette and rating refinements](lot7-functional-specification.md#l710-approved-finishing-work), integrated qualification, documentation and Lot 7 closure | Implementation awaits owner authorization. Qualify Windows and Android, keep Windows and Linux CI coverage, and run targeted local Linux checks for Linux-specific risks. Public beta and public distribution are outside Lot 7. | [#62](https://github.com/Syht/vault-app/issues/62) |
 
 Full native Linux qualification, including manual acceptance, is required before the first production release.
 
@@ -26,7 +26,21 @@ L7.4 and L7.5 have two distinct development and validation stages and one approv
 ## Later delivery
 
 - [Lot 8](https://github.com/Syht/vault-app/milestone/7) tracks Android adaptation and delivery. [#20](https://github.com/Syht/vault-app/issues/20)
-- [Future milestones](https://github.com/Syht/vault-app/milestone/9) include possible synchronization between installations, selective profile export and consolidating the initial SQLite schema as version 1 before the first production release. The latter establishes the baseline for immutable incremental migrations after production. Broader verified-rights artwork and a dedicated workflow for external enrichment of existing titles also remain future work. [#32](https://github.com/Syht/vault-app/issues/32) · [#33](https://github.com/Syht/vault-app/issues/33) · [#63](https://github.com/Syht/vault-app/issues/63) · [#64](https://github.com/Syht/vault-app/issues/64) · [#65](https://github.com/Syht/vault-app/issues/65)
+- The existing [Future milestone](https://github.com/Syht/vault-app/milestone/9) also retains verified-rights artwork, selective profile export and the preproduction SQLite version 1 baseline. [#33](https://github.com/Syht/vault-app/issues/33) · [#63](https://github.com/Syht/vault-app/issues/63) · [#64](https://github.com/Syht/vault-app/issues/64)
+
+### Proposed delivery groups
+
+The [future functional specification](future-functional-specification.md) records approved product requirements. The sequence below is a proposal for owner arbitration. Lot numbers remain unassigned and Lot 8 retains its existing scope and milestone.
+
+| Group | Proposed scope | Tracking |
+| --- | --- | --- |
+| Search and navigation | Advanced ordering, cross-media sagas and random selection. Establish saga filtering before qualifying random selection with sagas. Separate saga migration as an independent delivery if design requires it. | [#75](https://github.com/Syht/vault-app/issues/75), [#76](https://github.com/Syht/vault-app/issues/76), [#77](https://github.com/Syht/vault-app/issues/77) |
+| Personalization | Personal comments and collections. Extend random selection to collection filters when collections land. | [#78](https://github.com/Syht/vault-app/issues/78), [#79](https://github.com/Syht/vault-app/issues/79) |
+| External enrichment | Explicit review and selective updates to an existing catalog title. Keep its design and qualification independent from bulk import. | [#65](https://github.com/Syht/vault-app/issues/65) |
+| Bulk CSV import | Standalone design and delivery for validated bulk import, using the established identity and portability rules. | [#80](https://github.com/Syht/vault-app/issues/80) |
+| Synchronization | Deferred until real use demonstrates a need. | [#32](https://github.com/Syht/vault-app/issues/32) |
+
+Groups with significant complexity need their own design, qualification and integration scope. None of the proposed groups is part of L7.10.
 
 ## Lot 6 integration
 

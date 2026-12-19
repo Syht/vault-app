@@ -176,6 +176,26 @@ The owner passed 12 of 12 checks for the common L7.4 and L7.5 candidate on Windo
 - Catalog and library grids fit two columns from 320 CSS pixels on narrow screens. The list layout is preserved. Cover scope options display their labels without splitting words.
 - Search shows the provider hint when no provider selector is visible. Recovery places the unencrypted-export disclosure near the backup export controls. First-launch import and backup actions retain their icon presentation and accessible names.
 
+## L7.10 approved finishing work
+
+L7.10 consists of these refinements, integrated qualification, documentation reconciliation and Lot 7 closure. The capabilities in the [future functional specification](future-functional-specification.md) are outside this increment.
+
+### About
+
+Show Vault's identity and actual build version, a short description as a local multimedia library, a GitHub repository link, an issue-reporting entry point, and an action to copy useful technical diagnostics. The copied payload must exclude personal data, private paths, secrets and identifiers. Include applicable provider data sources, credits and licences, preserving required notices such as TMDB, and third-party component licence notices. Show Vault's own licence only if it is defined. Release notes may follow when distributed releases exist. Automatic updating is outside scope.
+
+### Navigation icons
+
+Use Lucide `house` for Dashboard and `layers` for Catalog. Keep the current My Library icon.
+
+### Palettes
+
+Keep Indigo and Grey unchanged. Slightly increase chroma for the other eight palettes while preserving contrast, hue identity and restrained saturation. Reference swatches are Blue `#268FC8`, Green `#369773`, Amber `#D69B28`, Turquoise `#199FA0`, Terracotta `#CE7751`, Raspberry `#BA4E6C`, Pink `#CE7EAC` and Purple `#A06BC8`. These are visual targets for tuning each palette's tones in both themes.
+
+### Ratings
+
+Use brighter gold stars in light mode, with indicative fill `#F6CB36` and outline `#976600`. Keep the numeric value distinct and high-contrast, preferably neutral. Preserve full, empty and half-star states, palette-independent semantic colors and the existing dark theme. Synchronize the displayed number with the current preview during touch, pointer hold or other previews. Keep tentative interaction state distinct from the persisted half-point rating. Persist once on commit, with existing cancellation and accessible keyboard and assistive-technology behavior.
+
 ## Implementation gaps and decisions
 
 L7.5 adds a Genre filter to the personal library. Reuse the catalog filter behavior and allow it to combine with existing library filters on desktop and mobile.

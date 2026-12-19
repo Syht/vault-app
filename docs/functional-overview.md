@@ -1,6 +1,6 @@
 # Vault functional overview
 
-This document describes the delivered Lot 6 baseline. See the [Lot 7 specification](lot7-functional-specification.md) for planned behavior and the [roadmap](roadmap.md) for delivery.
+This document describes the delivered Lot 6 baseline. See the [Lot 7 specification](lot7-functional-specification.md) for Lot 7 decisions, the [roadmap](roadmap.md) for delivery state and the [future functional specification](future-functional-specification.md) for approved work awaiting design.
 
 Vault manages a collection and personal consumption tracking in a standalone installation. Profiles share the catalog and retain separate libraries. The [validation record](validation.md) identifies accepted platforms and scenarios.
 
