@@ -584,4 +584,8 @@ Angular passed 158 tests, including the queued-save and stale response regressio
 
 Chromium with simulated IPC checked creation, editing and cancellation, clearing, plain-text multiline rendering, the Unicode counter and the 4,001-scalar save guard, expansion and collapse, and the absence of controls outside the library. It checked the layouts at 1440, 390 and 320 CSS pixels and in dark and light Indigo, with mobile touch and an Android user agent for the narrow layouts. The eight French dark Indigo captures are in `.agent/screenshots/l91/`.
 
-Owner graphical and functional acceptance is pending before an independent integration PR into `main`. Native Windows and Android qualification is scheduled for integrated Lot 9 after L9.2.
+The owner accepted the L9.1 graphical and functional review at **8/8**, subject to two graphical corrections. The tracking heading now keeps the height of the touch-sized add control in both comment states. The editor uses the same keyboard focus outline width, offset and accent color as the existing controls.
+
+The targeted Chromium run with simulated IPC confirmed identical status, progress and rating positions with and without a comment on desktop and Android-sized layouts. It compared the editor focus outline with the existing controls on 1440 px desktop and 390 px Android layouts, including light Indigo. The two Android tracking views and both focused editor captures were refreshed. The four other accepted captures were retained. The frontend build and formatting and lint checks for the touched files passed. The build retains the initial size warning at 688.08 kB against the 500 kB threshold. Earlier functional and Rust evidence remains applicable.
+
+Final owner approval of the retouches is pending before an independent integration PR into `main`. Native Windows and Android qualification is scheduled for integrated Lot 9 after L9.2.

@@ -4,6 +4,28 @@ import { devices } from 'playwright';
 import { initializeFixture } from './catalog-fixture.mjs';
 
 export async function captureComments(browser, base, output) {
+  const polish = process.argv[3] === 'polish';
+  const geometry = (panel) =>
+    panel.evaluate((section) => {
+      const top = section.getBoundingClientRect().top;
+      return [
+        '.comment-heading',
+        '#tracking-status',
+        '.tracking-position fieldset',
+        '.tracking-rating',
+      ].map((selector) => {
+        const rect = section.querySelector(selector)?.getBoundingClientRect();
+        return rect ? rect.top - top : null;
+      });
+    });
+  const focusOutline = (control) =>
+    control.evaluate((element) => {
+      if (document.activeElement !== element || !element.matches(':focus-visible')) {
+        throw new Error('Expected visible keyboard focus');
+      }
+      const { outlineColor, outlineWidth, outlineStyle, outlineOffset } = getComputedStyle(element);
+      return { outlineColor, outlineWidth, outlineStyle, outlineOffset };
+    });
   const long = [
     'Une excellente découverte. L’univers est particulièrement bien construit, la mise en scène réussie et les personnages sont développés avec beaucoup de soin.',
     'Le dernier tiers est un peu lent, mais la conclusion reste mémorable.',
@@ -15,6 +37,7 @@ export async function captureComments(browser, base, output) {
     ['compact', 320, 740, 'dark'],
     ['clair', 390, 844, 'light'],
   ]) {
+    if (polish && width === 320) continue;
     const short =
       width === 320
         ? 'Une ambiance exceptionnelle.\n\nUne fin mémorable.'
@@ -51,7 +74,11 @@ export async function captureComments(browser, base, output) {
         );
         assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme);
         assert.equal(await page.evaluate(() => document.documentElement.dataset.palette), 'indigo');
-        if (width >= 390 && theme === 'dark') {
+        if (
+          width >= 390 &&
+          theme === 'dark' &&
+          (!polish || platform === 'android' || label === 'modale')
+        ) {
           await page.mouse.move(0, 0);
           await page.screenshot({ path: join(output, platform + '-' + label + '.png') });
         }
@@ -60,12 +87,23 @@ export async function captureComments(browser, base, output) {
       assert.equal(await comment.count(), 0);
       assert.equal(await add.getAttribute('title'), 'Ajouter un commentaire');
       await clip('sans-commentaire');
+      const withoutComment = polish ? await geometry(panel) : null;
+      let sharedOutline;
+      if (polish) {
+        await add.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        sharedOutline = await focusOutline(add);
+        assert.equal(sharedOutline.outlineWidth, '2px');
+        assert.equal(sharedOutline.outlineStyle, 'solid');
+      }
       await add.click();
-      await field.fill('😀'.repeat(4000));
-      assert.equal(await save.isEnabled(), true);
-      await field.fill('😀'.repeat(4001));
-      assert.equal(await save.isDisabled(), true);
-      assert.equal((await field.inputValue()).length, 8002);
+      if (!polish) {
+        await field.fill('😀'.repeat(4000));
+        assert.equal(await save.isEnabled(), true);
+        await field.fill('😀'.repeat(4001));
+        assert.equal(await save.isDisabled(), true);
+        assert.equal((await field.inputValue()).length, 8002);
+      }
       await field.fill(short);
       await save.click();
       await edit.waitFor();
@@ -75,9 +113,33 @@ export async function captureComments(browser, base, output) {
       await comment.getByRole('button', { name: 'Afficher plus' }).waitFor({ state: 'hidden' });
       await clip('avec-commentaire');
 
-      await edit.click();
+      if (polish) {
+        assert.deepEqual(await geometry(panel), withoutComment);
+        await edit.press('Enter');
+      } else await edit.click();
       assert.equal(await field.inputValue(), short);
+      if (polish) {
+        assert.deepEqual(await focusOutline(field), sharedOutline);
+      }
       await clip('modale', dialog);
+      if (polish) {
+        await dialog.getByRole('button', { name: 'Annuler' }).click();
+        await page.goto(base + 'library/00000000-0000-4000-8000-000000000103');
+        await add.waitFor();
+        const withProgress = await geometry(panel);
+        assert.notEqual(withProgress[2], null);
+        const progress = panel.getByRole('spinbutton').first();
+        await progress.focus();
+        assert.deepEqual(await focusOutline(progress), sharedOutline);
+        await add.click();
+        await field.fill(short);
+        await save.click();
+        await edit.waitFor();
+        assert.deepEqual(await geometry(panel), withProgress);
+        assert.deepEqual(errors, []);
+        assert.deepEqual(await page.evaluate(() => globalThis.fixtureUnexpected), []);
+        continue;
+      }
       await dialog.getByRole('button', { name: 'Effacer' }).click();
       await page.waitForFunction(() => document.querySelector('dialog textarea')?.value === '');
       await dialog.getByRole('button', { name: 'Annuler' }).click();
