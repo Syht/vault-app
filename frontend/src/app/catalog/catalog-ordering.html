@@ -62,17 +62,11 @@
 >
   <h2 id="sort-dialog-title">{{ i18n.t('sort.open') }}</h2>
   @if (draft().length) {
-    <ol class="sort-criteria">
+    <ol class="sort-criteria" role="list">
       @for (key of draft(); track key.criterion; let index = $index; let last = $last) {
         <li>
           <div class="criterion-row">
-            <span class="criterion-label"
-              >{{ label(key.criterion) }}
-              @if (!applicable(key.criterion)) {
-                <small>{{ i18n.t('sort.inactive') }}</small>
-              }
-            </span>
-            <div class="criterion-actions">
+            <div class="criterion-start">
               <button
                 type="button"
                 class="secondary direction"
@@ -86,6 +80,14 @@
                   [ngTemplateOutletContext]="{ $implicit: key }"
                 />
               </button>
+              <span class="criterion-label"
+                ><span aria-hidden="true">{{ index + 1 }}.</span> {{ label(key.criterion) }}
+                @if (!applicable(key.criterion)) {
+                  <small>{{ i18n.t('sort.inactive') }}</small>
+                }
+              </span>
+            </div>
+            <div class="criterion-actions">
               <button
                 type="button"
                 class="secondary"

@@ -10,7 +10,7 @@ Exclude catalog and library addition dates, personal activity dates and metadata
 
 Place Sort in the results toolbar immediately before the grid/list controls, with the result count on the left. Display active criteria below the toolbar as a full-width, wrapping summary. Chips use short labels and never wrap internally. Each chip reverses its direction on activation and has a separate removal control. Hide the summary when no custom criterion applies.
 
-Use a numbered, responsive modal with full criterion labels. Arrow buttons change direction and chevrons move a criterion up or down. Keep the accessible names and tooltips explicit. The modal supports adding and removing criteria, with Reset, Cancel and Apply. Temporarily inapplicable criteria remain visible as inactive in the modal only. Cancel discards the draft, and Reset is available only in the modal.
+Use a numbered, responsive modal with full criterion labels. An arrow button before each criterion number changes direction. Keep the number next to the label. Group the reorder chevrons and remove control at the right, with wrapping allowed below the label on narrow screens. Keep the accessible names and tooltips explicit. The modal supports adding and removing criteria, with Reset, Cancel and Apply. Temporarily inapplicable criteria remain visible as inactive in the modal only. Cancel discards the draft, and Reset is available only in the modal.
 
 At narrow widths, allow the add/create action to wrap below the view heading and use the short search placeholder while keeping the full accessible name. The criterion picker shares the standard select chevron and theme styles.
 

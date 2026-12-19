@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { initializeFixture } from './catalog-fixture.mjs';
 
 export async function captureOrdering(browser, base, output) {
+  const modalOnly = process.argv[3] === 'modal-only';
   for (const [label, width, height, theme] of [
     ['windows', 1440, 960, 'dark'],
     ['android', 390, 844, 'dark'],
@@ -60,7 +61,9 @@ export async function captureOrdering(browser, base, output) {
         });
         assert.deepEqual(await page.evaluate(() => globalThis.fixtureUnexpected), []);
         assert.deepEqual(failures, []);
-        await page.screenshot({ path: join(output, `${label}-${theme}-${state}.png`) });
+        if (!modalOnly || (state === 'dialog' && theme === 'dark')) {
+          await page.screenshot({ path: join(output, `${label}-${theme}-${state}.png`) });
+        }
       };
       const view = mobile ? 'library' : 'catalog';
       const otherView = mobile ? 'catalog' : 'library';
@@ -138,6 +141,21 @@ export async function captureOrdering(browser, base, output) {
       }
       await activate(toDescending);
       await direction(dialog, 'Note moyenne partagée', 'Décroissant').waitFor();
+      const positions = await dialog.locator('.criterion-row').evaluateAll((rows) =>
+        rows.map((row) => {
+          const arrow = row.querySelector('.direction').getBoundingClientRect();
+          const label = row.querySelector('.criterion-label').getBoundingClientRect();
+          const actions = row.querySelector('.criterion-actions').getBoundingClientRect();
+          return (
+            arrow.right <= label.left &&
+            arrow.top < label.bottom &&
+            label.top < arrow.bottom &&
+            (label.right <= actions.left || label.bottom <= actions.top) &&
+            actions.right <= row.getBoundingClientRect().right
+          );
+        }),
+      );
+      assert.deepEqual(positions, [true, true, true]);
       assert.deepEqual(await saved(), []);
       await capture('dialog');
       const removeDraft = dialog.getByRole('button', { name: 'Supprimer · Titre', exact: true });

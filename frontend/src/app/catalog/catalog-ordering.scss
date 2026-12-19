@@ -71,7 +71,8 @@ h2 {
 }
 
 .sort-criteria {
-  padding-inline-start: 1.45rem;
+  padding-inline-start: 0;
+  list-style: none;
 }
 
 .sort-criteria li {
@@ -80,6 +81,7 @@ h2 {
 }
 
 .criterion-row,
+.criterion-start,
 .criterion-actions,
 .dialog-actions {
   display: flex;
@@ -90,6 +92,16 @@ h2 {
 
 .criterion-row {
   justify-content: space-between;
+}
+
+.criterion-start {
+  flex: 1 1 15rem;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.criterion-start .direction {
+  flex: none;
 }
 
 .criterion-label {
@@ -107,6 +119,7 @@ h2 {
   flex-wrap: nowrap;
 }
 
+.criterion-start .direction,
 .criterion-actions button {
   width: 2.5rem;
   min-height: 2.5rem;
@@ -115,15 +128,17 @@ h2 {
   -webkit-tap-highlight-color: transparent;
 }
 
+.criterion-start svg,
 .criterion-actions svg {
   width: 1.1rem;
   height: 1.1rem;
 }
 
-.criterion-actions .direction {
+.criterion-start .direction {
   background-color: var(--active-surface);
 }
 
+.criterion-start .direction:active:enabled,
 .criterion-actions button:active:enabled {
   background-color: var(--hover-surface);
 }
