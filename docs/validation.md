@@ -488,7 +488,7 @@ Angular passed 155 tests. The production frontend build passed with the existing
 
 Independent review of persistence and portability identified three issues corrected within the feature candidate. A matching draft and provider suggestion share one new saga. Older grouping values and their obsolete attribution retain their historical validations before removal. An explicitly chosen provider match is revalidated even if only one candidate remains. The targeted follow-up found no remaining mismatch in these changes.
 
-Owner graphical acceptance is pending before integration preparation. Windows and Android native owner acceptance is scheduled with the integrated Lot 8 after L8.4.
+The initial candidate proceeded to the graphical follow-up below.
 
 ### L8.3 graphical follow-up
 
@@ -496,12 +496,18 @@ The owner accepted the functional scope and requested adjustments to match the s
 
 Angular passed 155 tests. The production frontend build, ESLint, Prettier and Git whitespace checks passed. The existing initial bundle warning remains at 674.16 kB against the 500 kB budget. The Chromium suite renewed fourteen French dark Indigo captures at 1440 and 390 px, checked the same flows at 320 px and verified a light Indigo pass at 390 px. It covers the placement of saga chips, edition controls, selection persistence across searches, the single association field and cancellation. The L8.2 ordering suite passed with the extracted shared dialog styling. Browser validation uses simulated IPC. This follow-up changed the frontend only and reuses the earlier Rust and Tauri evidence.
 
-Final owner graphical acceptance is pending. Native qualification remains scheduled with the integrated Lot 8 after L8.4.
-
 ### L8.3 final graphical adjustments
 
 The owner accepted the second graphical review at **11/11**, subject to four localized adjustments. The association dialog uses the revised prompt, the desktop saga filter takes slightly more space from search, mobile saga details align the actions with the work count, and work details use matching Sagas and Genres headings with more compact saga chips.
 
 The focused Chromium run on the changes from `f74b560` verified the full creation path from a work detail at 1440, 390 and 320 px. An unused name displayed the contextual action, confirmation immediately added the linked chip, and a deliberate homonym showed a warning and created a distinct saga containing the work. The run uses simulated IPC. It also checked the mobile heading layout, truncation styling, heading typography and compact control dimensions.
 
-The production frontend build passed with the existing initial bundle warning at 674.40 kB against 500 kB. Five French dark Indigo captures were replaced and the nine other accepted captures were retained. The final owner confirmation remains pending before integration preparation.
+The production frontend build passed with the existing initial bundle warning at 674.40 kB against 500 kB. Five French dark Indigo captures were replaced and the nine other accepted captures were retained.
+
+### L8.3 integration acceptance
+
+The owner definitively accepted the functional and graphical results on application revision `2582e5d`, including the **11/11** second graphical review and the final targeted adjustments. The closeout inspected the complete feature diff against `main` at `27b4dc0` and passed the Git whitespace check. It reused the recorded automated checks and independent review.
+
+The Rust, SQLite, Tauri and generated IPC changes are confined to `578d172`. The two later commits preserve that scope, including the independently reviewed archive and transaction corrections. The 155 Angular tests, broader Chromium saga and L8.2 ordering runs, and light-theme check cover the graphical follow-up in `f74b560`. The focused Chromium run and frontend build cover the final adjustments in `2582e5d`. Chromium used simulated IPC throughout.
+
+L8.3 is accepted for an independent integration PR into `main`. Integration still requires successful GitHub Actions checks and owner merge authorization. The Windows and Android native recipe, including schema 11 archive recovery, remains scheduled for integrated Lot 8 acceptance after L8.4.
