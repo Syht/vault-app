@@ -1,6 +1,17 @@
 import type { TranslationOf } from './message-types';
 
 export const catalogEn = {
+  'catalog.searchCompact': 'Search…',
+  'sort.reverseDirection': '{criterion} · {direction} · Reverse direction',
+  'sort.sharedRatingShort': 'Average rating',
+  'sort.releaseDateShort': 'Publication / release',
+  'sort.episodeDurationShort': 'Episode duration',
+  'sort.pageCount': 'Number of pages',
+  'sort.seasonCount': 'Number of seasons',
+  'sort.episodeCount': 'Number of episodes',
+  'sort.chapterCount': 'Number of chapters',
+  'sort.volumeCount': 'Number of volumes',
+
   'sort.open': 'Sort',
   'sort.active': 'Active sort criteria',
   'sort.reset': 'Reset',
@@ -311,6 +322,17 @@ export const catalogEn = {
 } as const;
 
 export const catalogFr = {
+  'catalog.searchCompact': 'Rechercher…',
+  'sort.reverseDirection': '{criterion} · {direction} · Inverser le sens',
+  'sort.sharedRatingShort': 'Note moyenne',
+  'sort.releaseDateShort': 'Publication / sortie',
+  'sort.episodeDurationShort': 'Durée des épisodes',
+  'sort.pageCount': 'Nombre de pages',
+  'sort.seasonCount': 'Nombre de saisons',
+  'sort.episodeCount': 'Nombre d’épisodes',
+  'sort.chapterCount': 'Nombre de chapitres',
+  'sort.volumeCount': 'Nombre de volumes',
+
   'sort.open': 'Trier',
   'sort.active': 'Critères de tri actifs',
   'sort.reset': 'Réinitialiser',

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -28,27 +29,43 @@ const criteria = {
   media_type: ['catalog.type'],
   release_state: ['sort.releaseState'],
   consumption_status: ['catalog.consumptionStatus', null, 'library'],
-  book_page_count: ['catalog.pages', 'BOOK'],
+  book_page_count: ['sort.pageCount', 'BOOK'],
   book_author: ['catalog.author', 'BOOK'],
   film_duration: ['catalog.durationMinutes', 'FILM'],
   film_director: ['catalog.director', 'FILM'],
-  series_seasons_count: ['catalog.seasons', 'SERIES'],
-  series_episodes_count: ['catalog.episodes', 'SERIES'],
+  series_seasons_count: ['sort.seasonCount', 'SERIES'],
+  series_episodes_count: ['sort.episodeCount', 'SERIES'],
   series_episode_duration: ['sort.episodeDuration', 'SERIES'],
-  anime_seasons_count: ['catalog.seasons', 'ANIME'],
-  anime_episodes_count: ['catalog.episodes', 'ANIME'],
+  anime_seasons_count: ['sort.seasonCount', 'ANIME'],
+  anime_episodes_count: ['sort.episodeCount', 'ANIME'],
   anime_episode_duration: ['sort.episodeDuration', 'ANIME'],
-  manga_chapters_count: ['catalog.chapters', 'MANGA'],
-  manga_volume_count: ['catalog.volumes', 'MANGA'],
+  manga_chapters_count: ['sort.chapterCount', 'MANGA'],
+  manga_volume_count: ['sort.volumeCount', 'MANGA'],
   manga_author: ['catalog.mangaka', 'MANGA'],
-  comics_volume_count: ['catalog.volumes', 'COMICS'],
+  comics_volume_count: ['sort.volumeCount', 'COMICS'],
   comics_author: ['catalog.scenarist', 'COMICS'],
 } as const satisfies Record<
   SortCriterion,
   readonly [StaticMessageKey, (MediaType | null)?, SortScope?]
 >;
 
+const summaryLabels: Partial<Record<SortCriterion, StaticMessageKey>> = {
+  shared_mean_rating: 'sort.sharedRatingShort',
+  release_date: 'sort.releaseDateShort',
+  series_episode_duration: 'sort.episodeDurationShort',
+  anime_episode_duration: 'sort.episodeDurationShort',
+  book_page_count: 'catalog.pages',
+  series_seasons_count: 'catalog.seasons',
+  series_episodes_count: 'catalog.episodes',
+  anime_seasons_count: 'catalog.seasons',
+  anime_episodes_count: 'catalog.episodes',
+  manga_chapters_count: 'catalog.chapters',
+  manga_volume_count: 'catalog.volumes',
+  comics_volume_count: 'catalog.volumes',
+};
+
 @Component({
+  imports: [NgTemplateOutlet],
   selector: 'app-catalog-ordering',
   templateUrl: './catalog-ordering.html',
   styleUrl: './catalog-ordering.scss',
@@ -65,6 +82,7 @@ export class CatalogOrdering {
   protected readonly draft = signal<SortKey[]>([]);
   protected readonly pending = signal(false);
   protected readonly ready = signal(false);
+  readonly canOpen = computed(() => this.ready() && !this.pending());
   protected readonly failed = signal(false);
   private revision = 0;
   protected readonly active = computed(() =>
@@ -118,11 +136,21 @@ export class CatalogOrdering {
     return this.i18n.t(criteria[criterion][0]);
   }
 
-  protected direction(key: SortKey): string {
-    return this.i18n.t(key.direction === 'ascending' ? 'sort.ascending' : 'sort.descending');
+  protected summaryLabel(criterion: SortCriterion): string {
+    return this.i18n.t(summaryLabels[criterion] ?? criteria[criterion][0]);
   }
 
-  protected open(): void {
+  protected directionAction(key: SortKey): string {
+    const direction = this.i18n.t(
+      key.direction === 'ascending' ? 'sort.ascending' : 'sort.descending',
+    );
+    return this.i18n.t('sort.reverseDirection', {
+      criterion: this.label(key.criterion),
+      direction,
+    });
+  }
+
+  open(): void {
     this.draft.set(this.saved());
     this.failed.set(false);
     this.dialog().nativeElement.showModal();

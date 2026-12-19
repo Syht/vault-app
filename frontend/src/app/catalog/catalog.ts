@@ -257,6 +257,7 @@ export class Catalog implements OnInit, OnDestroy {
   private observer?: ResizeObserver;
   private resizeTimer?: ReturnType<typeof setTimeout>;
   protected readonly mobileDevice = /Android/i.test(navigator.userAgent);
+  protected readonly compactSearch = signal(this.mobileDevice || window.innerWidth <= 768);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly types = types;
@@ -618,6 +619,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.scheduleResize();
   }
   private readonly scheduleResize = (): void => {
+    this.compactSearch.set(this.mobileDevice || window.innerWidth <= 768);
     clearTimeout(this.resizeTimer);
     this.resizeTimer = setTimeout(() => this.resizePage(), 180);
   };

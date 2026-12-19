@@ -1,53 +1,51 @@
-<div class="ordering-bar">
-  @if (active().length) {
-    <div class="sort-summary" role="group" [attr.aria-label]="i18n.t('sort.active')">
-      @for (key of active(); track key.criterion) {
-        <span class="sort-chip">
-          <button
-            type="button"
-            [disabled]="pending()"
-            [attr.aria-label]="label(key.criterion) + ' · ' + direction(key)"
-            (click)="flip(key.criterion, true)"
-          >
-            {{ label(key.criterion) }}
-            <span aria-hidden="true">{{ key.direction === 'ascending' ? '↑' : '↓' }}</span>
-          </button>
-          <button
-            type="button"
-            [disabled]="pending()"
-            [attr.aria-label]="i18n.t('sort.remove') + ' · ' + label(key.criterion)"
-            (click)="remove(key.criterion, true)"
-          >
-            ×
-          </button>
-        </span>
-      }
-      <button type="button" class="secondary" [disabled]="pending()" (click)="persist([])">
-        {{ i18n.t('sort.reset') }}
-      </button>
-    </div>
-  }
-  <button
-    type="button"
-    class="secondary sort-button"
-    [disabled]="!ready() || pending()"
-    aria-haspopup="dialog"
-    (click)="open()"
+@if (active().length) {
+  <div class="sort-summary" role="group" [attr.aria-label]="i18n.t('sort.active')">
+    @for (key of active(); track key.criterion) {
+      <span class="sort-chip">
+        <button
+          type="button"
+          class="chip-direction"
+          [disabled]="pending()"
+          [attr.aria-label]="directionAction(key)"
+          [title]="directionAction(key)"
+          (click)="flip(key.criterion, true)"
+        >
+          <span class="chip-label">{{ summaryLabel(key.criterion) }}</span>
+          <ng-container
+            [ngTemplateOutlet]="directionIcon"
+            [ngTemplateOutletContext]="{ $implicit: key }"
+          />
+        </button>
+        <button
+          type="button"
+          class="chip-remove"
+          [disabled]="pending()"
+          [attr.aria-label]="i18n.t('sort.remove') + ' · ' + label(key.criterion)"
+          (click)="remove(key.criterion, true)"
+        >
+          ×
+        </button>
+      </span>
+    }
+  </div>
+}
+<ng-template #directionIcon let-key>
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
   >
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="m3 16 4 4 4-4M7 20V4m14 4-4-4-4 4m4-4v16" />
-    </svg>
-    {{ i18n.t('sort.open') }}
-  </button>
-</div>
+    @if (key.direction === 'ascending') {
+      <path d="m5 12 7-7 7 7M12 19V5" />
+    } @else {
+      <path d="M12 5v14m7-7-7 7-7-7" />
+    }
+  </svg>
+</ng-template>
 @if (failed() && !dialog.open) {
   <p role="alert">
     {{ i18n.t('sort.failed') }}
@@ -56,55 +54,88 @@
     }
   </p>
 }
-<dialog #dialog aria-labelledby="sort-dialog-title" (cancel)="pending() && $event.preventDefault()">
+<dialog
+  #dialog
+  class="dialog ordering-dialog"
+  aria-labelledby="sort-dialog-title"
+  (cancel)="pending() && $event.preventDefault()"
+>
   <h2 id="sort-dialog-title">{{ i18n.t('sort.open') }}</h2>
   @if (draft().length) {
     <ol class="sort-criteria">
       @for (key of draft(); track key.criterion; let index = $index; let last = $last) {
         <li>
-          <span class="criterion-label"
-            >{{ label(key.criterion) }}
-            @if (!applicable(key.criterion)) {
-              <small>{{ i18n.t('sort.inactive') }}</small>
-            }
-          </span>
-          <div class="criterion-actions">
-            <button
-              type="button"
-              class="secondary direction"
-              [disabled]="pending()"
-              (click)="flip(key.criterion)"
-              [attr.aria-label]="label(key.criterion) + ' · ' + direction(key)"
-            >
-              {{ direction(key) }}
-            </button>
-            <button
-              type="button"
-              class="secondary"
-              [attr.aria-label]="i18n.t('sort.up') + ' · ' + label(key.criterion)"
-              [disabled]="pending() || index === 0"
-              (click)="move(index, -1)"
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              class="secondary"
-              [attr.aria-label]="i18n.t('sort.down') + ' · ' + label(key.criterion)"
-              [disabled]="pending() || last"
-              (click)="move(index, 1)"
-            >
-              ↓
-            </button>
-            <button
-              type="button"
-              class="secondary"
-              [disabled]="pending()"
-              [attr.aria-label]="i18n.t('sort.remove') + ' · ' + label(key.criterion)"
-              (click)="remove(key.criterion)"
-            >
-              ×
-            </button>
+          <div class="criterion-row">
+            <span class="criterion-label"
+              >{{ label(key.criterion) }}
+              @if (!applicable(key.criterion)) {
+                <small>{{ i18n.t('sort.inactive') }}</small>
+              }
+            </span>
+            <div class="criterion-actions">
+              <button
+                type="button"
+                class="secondary direction"
+                [disabled]="pending()"
+                (click)="flip(key.criterion)"
+                [attr.aria-label]="directionAction(key)"
+                [title]="directionAction(key)"
+              >
+                <ng-container
+                  [ngTemplateOutlet]="directionIcon"
+                  [ngTemplateOutletContext]="{ $implicit: key }"
+                />
+              </button>
+              <button
+                type="button"
+                class="secondary"
+                [attr.aria-label]="i18n.t('sort.up') + ' · ' + label(key.criterion)"
+                [title]="i18n.t('sort.up') + ' · ' + label(key.criterion)"
+                [disabled]="pending() || index === 0"
+                (click)="move(index, -1)"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m18 15-6-6-6 6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="secondary"
+                [attr.aria-label]="i18n.t('sort.down') + ' · ' + label(key.criterion)"
+                [title]="i18n.t('sort.down') + ' · ' + label(key.criterion)"
+                [disabled]="pending() || last"
+                (click)="move(index, 1)"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="secondary"
+                [disabled]="pending()"
+                [attr.aria-label]="i18n.t('sort.remove') + ' · ' + label(key.criterion)"
+                (click)="remove(key.criterion)"
+              >
+                ×
+              </button>
+            </div>
           </div>
         </li>
       }
