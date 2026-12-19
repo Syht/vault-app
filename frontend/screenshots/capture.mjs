@@ -14,6 +14,7 @@ import { captureAppearance } from './appearance.mjs';
 import { captureInternationalization } from './internationalization.mjs';
 import { captureErgonomics } from './ergonomics.mjs';
 import { captureOrdering } from './ordering.mjs';
+import { captureRandomSelection } from './random-selection.mjs';
 import { captureSagas } from './sagas.mjs';
 import { capturePortability } from './portability.mjs';
 
@@ -32,6 +33,7 @@ const screenshotPaths = {
   portability: '../.agent/screenshots/l77',
   ordering: '../.agent/screenshots/l82',
   sagas: '../.agent/screenshots/l83',
+  random: '../.agent/screenshots/l84',
 };
 const output = resolve(
   frontend,
@@ -68,10 +70,11 @@ if (
     'portability',
     'ordering',
     'sagas',
+    'random',
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery, internationalization, ergonomics, portability, ordering, sagas or appearance',
+    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery, internationalization, ergonomics, portability, ordering, sagas, random or appearance',
   );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -119,7 +122,9 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'sagas') {
+  if (suite === 'random') {
+    await captureRandomSelection(browser, base, output);
+  } else if (suite === 'sagas') {
     await captureSagas(browser, base, output);
   } else if (suite === 'ordering') {
     await captureOrdering(browser, base, output);

@@ -511,3 +511,15 @@ The owner definitively accepted the functional and graphical results on applicat
 The Rust, SQLite, Tauri and generated IPC changes are confined to `578d172`. The two later commits preserve that scope, including the independently reviewed archive and transaction corrections. The 155 Angular tests, broader Chromium saga and L8.2 ordering runs, and light-theme check cover the graphical follow-up in `f74b560`. The focused Chromium run and frontend build cover the final adjustments in `2582e5d`. Chromium used simulated IPC throughout.
 
 L8.3 is accepted for an independent integration PR into `main`. Integration still requires successful GitHub Actions checks and owner merge authorization. The Windows and Android native recipe, including schema 11 archive recovery, remains scheduled for integrated Lot 8 acceptance after L8.4.
+
+## L8.4 random selection
+
+The accepted implementation at `3e23394` on `feature/lot8-random-selection`, based on `4c1da1c`, passed the locked Windows workspace suites (154 Core and 26 Tauri tests, two Tauri tests ignored by design). Deterministic SQLite tests enumerate draw offsets across a filtered set larger than the page and check that SQLite reports no writes. The profile-worker tests cover the Catalog and My library, combined search and saga filters, stale profile context, empty and singleton results, and different saved sort directions. Rustfmt, strict Clippy and the generated IPC contract drift check pass. The contract check emits the existing ts-rs and no-default-feature warnings.
+
+Angular passed 155 tests, ESLint, Prettier and the production build. The initial bundle reports the existing size warning at 676.86 kB against the 500 kB threshold. Independent review of the draw, profile context, IPC and navigation found no actionable issue.
+
+Chromium with simulated IPC verifies direct detail navigation, an off-page selection, empty results and an empty draw response, duplicate activation, and restoration of search, filters, sort, layout, page and scroll. Scroll restoration is exercised via the detail link and browser history. The toolbar fits at 1440, 390 and 320 CSS pixels and is checked in dark and light Indigo. The three French dark Indigo captures are in `.agent/screenshots/l84/`.
+
+The screenshot fixture supplies the descending Title preference through `read_sort` and returns paginated works in fixture insertion order. This accounts for the apparent mismatch between the active sort chip and the captured cards. Real SQLite lists apply the saved sort before pagination. The accepted Rust suite includes a descending Title regression with Saga, search and pagination.
+
+The owner definitively accepted the functional and graphical results (7/7) without further corrections. The acceptance update changes documentation only, so the existing automated and review evidence applies to the implementation. The independent PR targets `main`. Successful CI and owner merge authorization remain integration gates. Windows and Android native IPC and manual qualification are scheduled for integrated Lot 8 after L8.4. Vault stays at 0.2.0.

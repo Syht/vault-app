@@ -141,6 +141,7 @@ enum Job {
     PreviewRestore(Arc<PreparedArchive>, ArchiveReply<RestorePreview>),
     Restore(Box<RestoreRequest>, ArchiveReply<ProfileState>),
     ListCatalog(CatalogQuery, CatalogReply<CatalogPage>),
+    PickCatalog(CatalogQuery, CatalogReply<Option<String>>),
     GetMedia(String, CatalogReply<Media>),
     ListExternalSources(String, CatalogReply<Vec<ExternalSource>>),
     ResolveExternal(
@@ -185,6 +186,7 @@ enum Job {
     ListGenres(CatalogReply<Vec<String>>),
     Dashboard(ProfileContext, u32, CatalogReply<DashboardSummary>),
     ListLibrary(LibraryQuery, ProfileContext, CatalogReply<CatalogPage>),
+    PickLibrary(LibraryQuery, ProfileContext, CatalogReply<Option<String>>),
     AddToLibrary(String, ProfileContext, CatalogReply<LibraryAddResult>),
     CreateAndAddToLibrary(
         Box<MediaInput>,
@@ -318,6 +320,9 @@ impl Job {
             }
             Self::ListCatalog(query, reply) => {
                 let _ = reply.send(catalog::list(&mut store.connection, query));
+            }
+            Self::PickCatalog(query, reply) => {
+                let _ = reply.send(catalog::pick_catalog(&mut store.connection, query));
             }
             Self::GetMedia(id, reply) => {
                 let _ = reply.send(catalog::get(&mut store.connection, &id));
@@ -544,6 +549,13 @@ impl Job {
                     &expected,
                     TransactionBehavior::Deferred,
                     |transaction, profile| catalog::list_library(transaction, query, profile),
+                ));
+            }
+            Self::PickLibrary(query, expected, reply) => {
+                let _ = reply.send(store.with_library_context(
+                    &expected,
+                    TransactionBehavior::Deferred,
+                    |transaction, profile| catalog::pick_library(transaction, query, profile),
                 ));
             }
             Self::AddToLibrary(id, expected, reply) => {
@@ -859,6 +871,11 @@ impl Profiles {
             .await
     }
 
+    pub async fn pick_catalog(&self, query: CatalogQuery) -> Result<Option<String>, CatalogError> {
+        self.catalog_request(|reply| Job::PickCatalog(query, reply))
+            .await
+    }
+
     pub async fn get_media(&self, id: String) -> Result<Media, CatalogError> {
         self.catalog_request(|reply| Job::GetMedia(id, reply)).await
     }
@@ -1056,6 +1073,15 @@ impl Profiles {
         expected: ProfileContext,
     ) -> Result<CatalogPage, CatalogError> {
         self.catalog_request(|reply| Job::ListLibrary(query, expected, reply))
+            .await
+    }
+
+    pub async fn pick_library(
+        &self,
+        query: LibraryQuery,
+        expected: ProfileContext,
+    ) -> Result<Option<String>, CatalogError> {
+        self.catalog_request(|reply| Job::PickLibrary(query, expected, reply))
             .await
     }
 

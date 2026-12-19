@@ -713,13 +713,17 @@ export function initializeFixture({
           }
           return saga_id;
         }
+        case 'pick_library':
+        case 'pick_catalog':
         case 'list_library':
         case 'list_catalog': {
-          if (command === 'list_library') checkProfile(args.request.expected);
+          const library = command.endsWith('_library');
+          if (library) checkProfile(args.request.expected);
           const {
             title,
             media_type,
             release_state,
+            missing_release_state,
             genre,
             status,
             page,
@@ -729,15 +733,17 @@ export function initializeFixture({
           } = args.request.query;
           const matches = works.filter(
             ({ id, input }) =>
-              (command !== 'list_library' || membership.has(id)) &&
+              (!library || membership.has(id)) &&
               (!title || input.title.toLowerCase().includes(title.toLowerCase())) &&
               (!media_type || input.details.media_type === media_type) &&
               (!release_state || input.release_state === release_state) &&
+              (!missing_release_state || input.release_state === null) &&
               (!genre || input.genres.includes(genre)) &&
               (!saga_id || sagas.get(saga_id)?.workIds.includes(id)) &&
               (!exclude_saga_id || !sagas.get(exclude_saga_id)?.workIds.includes(id)) &&
               (!status || membership.get(id)?.status === status),
           );
+          if (command.startsWith('pick_')) return matches.at(-1)?.id ?? null;
           return structuredClone({
             items: matches.slice(page * size, (page + 1) * size).map(withLibrary),
             total: matches.length,

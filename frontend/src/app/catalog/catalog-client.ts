@@ -15,6 +15,8 @@ import type {
   CoverReplacement,
   LibraryCreationCover,
   LibraryQuery,
+  ListCatalogRequest,
+  ListLibraryRequest,
   TrackingChange,
   Media,
   MediaInput,
@@ -53,6 +55,12 @@ export class CatalogClient {
   }
   list(query: CatalogQuery): Promise<CatalogPage> {
     return invoke('list_catalog', { request: { query } });
+  }
+  pickCatalog(request: ListCatalogRequest): Promise<string | null> {
+    return invoke('pick_catalog', { request });
+  }
+  pickLibrary(request: ListLibraryRequest): Promise<string | null> {
+    return invoke('pick_library', { request });
   }
   get(id: string): Promise<Media> {
     return invoke('get_media', { request: { id } });

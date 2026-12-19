@@ -14,6 +14,8 @@ Catalog title search is literal, including percent and underscore. Catalog filte
 
 L8.3 adds shared sagas to the Catalog header, work details and forms, and both list filters. Saga membership is independent of each profile's library. A saga contains a name and a manually ordered list of works, and an individual work may appear in several sagas. The publication format Series remains a property of the work. See the [Lot 8 functional specification](future-functional-specification.md#cross-media-sagas).
 
+In Catalog and My library, the dice button before Sort opens a uniformly selected work from all matches to the current search and filters, including Saga. My library draws only from the active profile's entries. The draw is independent of sort, layout, page and scroll position. A single match opens directly, and the button is disabled for an empty set. Consecutive draws can open the same work. The draw leaves catalog and personal data intact. Returning preserves the list criteria and restores the page and position when available.
+
 Catalog creation rejects a duplicate identity. Library creation creates or reuses the work and adds the personal association atomically, preserving existing shared data on reuse. Repeating an addition preserves the existing association and tracking. Removing a work from a library removes that personal association and its data. A work remains in the catalog even if no library follows it. Explicit catalog deletion is available only when no library references the work.
 
 ## Profiles and Dashboard

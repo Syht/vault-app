@@ -5,7 +5,7 @@ mod ordering;
 pub(crate) use super::validation::media_id;
 
 use rusqlite::{
-    Connection, OptionalExtension, Row, Transaction, TransactionBehavior, named_params,
+    Connection, OptionalExtension, Row, ToSql, Transaction, TransactionBehavior, named_params,
     params_from_iter,
 };
 use uuid::Uuid;
@@ -82,6 +82,66 @@ pub(crate) fn list_library(
     let status = query.status;
     let keys = read_sort(connection, profile, SortScope::Library)?;
     list_filtered(connection, query.into(), Some(profile), status, None, &keys)
+}
+
+pub(crate) fn pick_catalog(
+    connection: &mut Connection,
+    query: CatalogQuery,
+) -> Result<Option<String>, CatalogError> {
+    let transaction = connection.transaction()?;
+    pick_filtered(&transaction, &query, None, None, uniform_offset)
+}
+
+pub(crate) fn pick_library(
+    transaction: &Transaction<'_>,
+    query: LibraryQuery,
+    profile: Uuid,
+) -> Result<Option<String>, CatalogError> {
+    let status = query.status;
+    pick_filtered(
+        transaction,
+        &query.into(),
+        Some(profile),
+        status,
+        uniform_offset,
+    )
+}
+
+fn pick_filtered(
+    transaction: &Transaction<'_>,
+    query: &CatalogQuery,
+    library_profile: Option<Uuid>,
+    status: Option<ConsumptionStatus>,
+    choose_offset: impl FnOnce(u64) -> u64,
+) -> Result<Option<String>, CatalogError> {
+    with_filters(query, library_profile, status, |params| {
+        let count = count_filtered(transaction, params)?;
+        if count == 0 {
+            return Ok(None);
+        }
+        let offset = i64::try_from(choose_offset(count)).map_err(|_| ProfileError::Internal)?;
+        let mut pick_params = params.to_vec();
+        pick_params.push((":offset", &offset));
+        let id = transaction.query_row(
+            &format!("SELECT m.id {MEDIA_SOURCE} {FILTER} LIMIT 1 OFFSET :offset"),
+            &pick_params[..],
+            |row| row.get(0),
+        )?;
+        Ok(Some(Uuid::from_bytes(id).to_string()))
+    })
+}
+
+fn uniform_offset(count: u64) -> u64 {
+    // Drop the short initial interval to give every remainder the same number of draws.
+    let threshold = count.wrapping_neg() % count;
+    loop {
+        // These halves exclude the version and variant bits of a v4 UUID.
+        let (high, low) = Uuid::new_v4().as_u64_pair();
+        let draw = (high & 0xffff_ffff_0000_0000) | (low & 0xffff_ffff);
+        if draw >= threshold {
+            return draw % count;
+        }
+    }
 }
 
 pub(crate) fn dashboard(
@@ -177,13 +237,54 @@ fn list_filtered(
     if !(1..=100).contains(&query.size) || offset > i32::MAX as u64 {
         return Err(CatalogError::InvalidField("pagination"));
     }
+    let offset = i64::try_from(offset).map_err(|_| CatalogError::InvalidField("pagination"))?;
+    with_filters(&query, library_profile, status, |params| {
+        let total = match known_total {
+            Some(total) => total,
+            None => count_filtered(connection, params)?,
+        };
+        let order = ordering::order_by(keys, query.media_type);
+        let mut page_params = params.to_vec();
+        page_params.extend([(":size", &query.size as &dyn ToSql), (":offset", &offset)]);
+        let mut items = {
+            let mut statement = connection.prepare(&format!(
+            "SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} {FILTER} ORDER BY {order} LIMIT :size OFFSET :offset"
+        ))?;
+            let rows = statement.query_map(&page_params[..], read_row)?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
+        read_related_media(connection, &mut items)?;
+        Ok(CatalogPage {
+            items: items.into_iter().map(|(_, item)| item).collect(),
+            total,
+        })
+    })
+}
+
+fn count_filtered(
+    connection: &Connection,
+    params: &[(&str, &dyn ToSql)],
+) -> Result<u64, CatalogError> {
+    let count = connection.query_row(
+        &format!("SELECT count(*) {MEDIA_SOURCE} {FILTER}"),
+        params,
+        |row| row.get::<_, i64>(0),
+    )?;
+    u64::try_from(count).map_err(|_| ProfileError::Internal.into())
+}
+
+fn with_filters<T>(
+    query: &CatalogQuery,
+    library_profile: Option<Uuid>,
+    status: Option<ConsumptionStatus>,
+    run: impl FnOnce(&[(&str, &dyn ToSql)]) -> Result<T, CatalogError>,
+) -> Result<T, CatalogError> {
     if query.genre.as_deref().is_some_and(|genre| !is_genre(genre)) {
         return Err(CatalogError::InvalidField("genre"));
     }
     if query.missing_release_state && query.release_state.is_some() {
         return Err(CatalogError::InvalidField("release_state"));
     }
-    let offset = i64::try_from(offset).map_err(|_| CatalogError::InvalidField("pagination"))?;
     let title = query
         .title
         .as_deref()
@@ -205,30 +306,17 @@ fn list_filtered(
     let release_state = query.release_state.map(ReleaseState::code);
     let library_profile = library_profile.as_ref().map(|id| id.as_bytes().as_slice());
     let status = status.map(ConsumptionStatus::code);
-    let total = match known_total {
-        Some(total) => total,
-        None => u64::try_from(connection.query_row(
-            &format!("SELECT count(*) {MEDIA_SOURCE} {FILTER}"),
-            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":missing_release_state": query.missing_release_state, ":genre": query.genre, ":saga_id": saga_id, ":exclude_saga_id": exclude_saga_id, ":library_profile": library_profile, ":status": status},
-            |row| row.get::<_, i64>(0),
-        )?).map_err(|_| ProfileError::Internal)?,
-    };
-    let order = ordering::order_by(keys, query.media_type);
-    let mut items = {
-        let mut statement = connection.prepare(&format!(
-            "SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} {FILTER} ORDER BY {order} LIMIT :size OFFSET :offset"
-        ))?;
-        let rows = statement.query_map(
-            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":missing_release_state": query.missing_release_state, ":genre": query.genre, ":saga_id": saga_id, ":exclude_saga_id": exclude_saga_id, ":library_profile": library_profile, ":status": status, ":size": query.size, ":offset": offset},
-            read_row,
-        )?;
-        rows.collect::<Result<Vec<_>, _>>()?
-    };
-    read_related_media(connection, &mut items)?;
-    Ok(CatalogPage {
-        items: items.into_iter().map(|(_, item)| item).collect(),
-        total,
-    })
+    run(&[
+        (":title", &title),
+        (":media_type", &media_type),
+        (":release_state", &release_state),
+        (":missing_release_state", &query.missing_release_state),
+        (":genre", &query.genre),
+        (":saga_id", &saga_id),
+        (":exclude_saga_id", &exclude_saga_id),
+        (":library_profile", &library_profile),
+        (":status", &status),
+    ])
 }
 
 pub(crate) fn get(connection: &mut Connection, id: &str) -> Result<Media, CatalogError> {
@@ -1025,4 +1113,60 @@ fn write_media(
         return Err(ProfileError::Internal.into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod random_tests {
+    use super::*;
+    use crate::catalog::tests::{Database, book, input, query};
+
+    #[test]
+    fn random_offsets_cover_every_matching_work_despite_pagination() {
+        let database = Database::new();
+        let mut connection = database.open();
+        let mut expected = Vec::new();
+        for title in ["Tide Alpha", "Tide Beta", "Tide Gamma", "Harbor"] {
+            let item = save(&mut connection, None, input(title, book())).unwrap();
+            if title.starts_with("Tide") {
+                expected.push(item.id);
+            }
+        }
+        let query = CatalogQuery {
+            title: Some("tide".into()),
+            media_type: Some(MediaType::Book),
+            release_state: Some(ReleaseState::Complete),
+            genre: Some("SCI-FI".into()),
+            page: 1,
+            size: 1,
+            ..query()
+        };
+        let page = list(&mut connection, query.clone()).unwrap();
+        assert_eq!(page.total, 3);
+        assert_eq!(page.items.len(), 1);
+        let changes = connection.total_changes();
+        let transaction = connection.transaction().unwrap();
+        let mut selected = (0..3)
+            .map(|offset| {
+                pick_filtered(&transaction, &query, None, None, |count| {
+                    assert_eq!(count, 3);
+                    offset
+                })
+                .unwrap()
+                .unwrap()
+            })
+            .collect::<Vec<_>>();
+        let empty = CatalogQuery {
+            title: Some("Missing".into()),
+            ..query
+        };
+        assert_eq!(
+            pick_filtered(&transaction, &empty, None, None, |_| unreachable!()).unwrap(),
+            None
+        );
+        transaction.commit().unwrap();
+        selected.sort();
+        expected.sort();
+        assert_eq!(selected, expected);
+        assert_eq!(connection.total_changes(), changes);
+    }
 }

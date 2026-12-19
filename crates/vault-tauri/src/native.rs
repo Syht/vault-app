@@ -592,6 +592,18 @@ async fn list_catalog(
             .map_err(map_catalog_error)?,
     )
 }
+
+#[tauri::command]
+async fn pick_catalog(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Option<String>, IpcError> {
+    let request: ListCatalogRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    profiles
+        .pick_catalog(convert(request.query)?)
+        .await
+        .map_err(map_catalog_error)
+}
 #[tauri::command]
 async fn get_media(
     profiles: tauri::State<'_, Arc<Profiles>>,
@@ -799,6 +811,18 @@ async fn list_library(
             .await
             .map_err(map_catalog_error)?,
     )
+}
+
+#[tauri::command]
+async fn pick_library(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Option<String>, IpcError> {
+    let request: ListLibraryRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    profiles
+        .pick_library(convert(request.query)?, request.expected.into())
+        .await
+        .map_err(map_catalog_error)
 }
 
 #[tauri::command]
@@ -1093,6 +1117,7 @@ pub fn run() {
             select_profile,
             delete_profile,
             list_catalog,
+            pick_catalog,
             list_sagas,
             read_saga,
             change_saga,
@@ -1107,6 +1132,7 @@ pub fn run() {
             delete_media,
             list_genres,
             list_library,
+            pick_library,
             get_dashboard,
             provider_credentials::provider_credential_configured,
             provider_credentials::save_provider_credential,

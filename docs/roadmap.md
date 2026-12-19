@@ -33,12 +33,12 @@ Vault `0.1.0` is the first complete functional milestone. The `v0.1.0` tag ident
 | --- | --- | --- |
 | L8.1 | Shared data foundation for Lots 8 and 9. Owner accepted 3/3 after the tracking validation fix. Integrated in [PR #83](https://github.com/Syht/vault-app/pull/83). | [#82](https://github.com/Syht/vault-app/issues/82) |
 | L8.2 | Advanced catalog and library ordering. Owner accepted the feature for integration with 12/12 visual checks and the applicable automated evidence. Integrated in [PR #85](https://github.com/Syht/vault-app/pull/85). Native owner acceptance is deferred to integrated Lot 8 qualification. | [#75](https://github.com/Syht/vault-app/issues/75) · [Validation](validation.md#l82-integration-acceptance) |
-| L8.3 | Cross-media sagas, saga filtering and schema 11 archive recovery. Owner accepted the final functional and graphical results, including the 11/11 visual review and final adjustments. Independent PR into `main` and integration CI pending. Native owner acceptance is deferred to integrated Lot 8 qualification after L8.4. | [#76](https://github.com/Syht/vault-app/issues/76) · [Validation](validation.md#l83-integration-acceptance) |
-| L8.4 | Random selection over the complete filtered result set, including saga filters. | [#77](https://github.com/Syht/vault-app/issues/77) |
+| L8.3 | Cross-media sagas, saga filtering and schema 11 archive recovery. Owner accepted the final functional and graphical results, including the 11/11 visual review and final adjustments. Integrated into `main` in [PR #86](https://github.com/Syht/vault-app/pull/86). Native owner acceptance is deferred to integrated Lot 8 qualification after L8.4. | [#76](https://github.com/Syht/vault-app/issues/76) · [Validation](validation.md#l83-integration-acceptance) |
+| L8.4 | Random selection over the complete filtered result set, including Saga. Owner definitively accepted the functional and graphical results (7/7) without further corrections. Independent integration PR into `main` is prepared. Native owner acceptance is scheduled for integrated Lot 8 qualification. | [#77](https://github.com/Syht/vault-app/issues/77) · [Validation](validation.md#l84-random-selection) |
 
 The [approved functional requirements](future-functional-specification.md) and [approved L8.1 design](lot8-data-foundation.md) define the preparation scope. L8.1 qualifies persistence and archive compatibility before the dependent increments. L8.1 has its own integration PR.
 
-After L8.3 and L8.4 are integrated, qualify Lot 8 on Windows and Android with one integrated owner acceptance cycle, including L8.2 ordering and L8.3 sagas and archive recovery. The individual L8.2 native qualification was canceled.
+After L8.4 is integrated, qualify Lot 8 on Windows and Android with one integrated owner acceptance cycle covering L8.2 ordering, L8.3 sagas and archive recovery, and L8.4 random selection. The individual L8.2 native qualification was canceled.
 
 ## Later delivery
 

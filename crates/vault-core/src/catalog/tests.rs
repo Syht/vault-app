@@ -5,16 +5,16 @@ use uuid::Uuid;
 
 use super::*;
 
-struct Database(PathBuf);
+pub(super) struct Database(PathBuf);
 
 impl Database {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let path = std::env::temp_dir().join(format!("vault-catalog-{}", Uuid::new_v4()));
         fs::create_dir(&path).unwrap();
         Self(path)
     }
 
-    fn open(&self) -> Connection {
+    pub(super) fn open(&self) -> Connection {
         crate::profiles::schema::open(&self.0.join("catalog.sqlite3")).unwrap()
     }
 }
@@ -29,7 +29,7 @@ fn names(values: &[&str]) -> Vec<String> {
     values.iter().map(|name| (*name).into()).collect()
 }
 
-fn book() -> MediaDetails {
+pub(super) fn book() -> MediaDetails {
     MediaDetails::Book {
         authors: names(&["Octavia Butler", "Ursula K. Le Guin"]),
         edition: Some("Second".into()),
@@ -78,7 +78,7 @@ fn comics() -> MediaDetails {
     }
 }
 
-fn input(title: &str, details: MediaDetails) -> MediaInput {
+pub(super) fn input(title: &str, details: MediaDetails) -> MediaInput {
     MediaInput {
         title: title.into(),
         original_title: None,
@@ -91,7 +91,7 @@ fn input(title: &str, details: MediaDetails) -> MediaInput {
     }
 }
 
-fn query() -> CatalogQuery {
+pub(super) fn query() -> CatalogQuery {
     CatalogQuery {
         title: None,
         media_type: None,
