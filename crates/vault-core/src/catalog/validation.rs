@@ -89,16 +89,13 @@ pub(crate) fn normalize_input(
         MediaDetails::Book {
             edition,
             page_count,
-            series,
             ..
         } => {
             clean_text(edition, Some(255), "edition")?;
-            clean_text(series, Some(255), "series")?;
             minimum(*page_count, 1, "page_count")?;
         }
-        MediaDetails::Film { duration, saga, .. } => {
+        MediaDetails::Film { duration, .. } => {
             minimum(*duration, 1, "duration")?;
-            clean_text(saga, Some(255), "saga")?;
         }
         MediaDetails::Series {
             seasons_count,
@@ -137,7 +134,6 @@ pub(crate) fn normalize_input(
             format,
             volume_count,
             publisher,
-            cycle,
             ..
         } => {
             if *format == ComicsFormat::StandaloneAlbum && volume_count.is_some() {
@@ -145,10 +141,6 @@ pub(crate) fn normalize_input(
             }
             minimum(*volume_count, 0, "volume_count")?;
             clean_text(publisher, Some(255), "publisher")?;
-            clean_text(cycle, Some(255), "cycle")?;
-            if *format == ComicsFormat::Series && cycle.is_some() {
-                return Err(CatalogError::InvalidField("cycle"));
-            }
         }
     }
     Ok((title, original_title))

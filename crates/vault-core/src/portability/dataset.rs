@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 mod foundation;
+mod legacy_grouping;
 use foundation::PortableFoundation;
 
 use rusqlite::{Connection, Transaction};
@@ -77,7 +78,9 @@ struct PortableProfile {
 struct PortableWork {
     id: String,
     created_at: String,
+    #[serde(deserialize_with = "legacy_grouping::metadata")]
     metadata: MediaInput,
+    #[serde(deserialize_with = "legacy_grouping::sources")]
     sources: Vec<ExternalSource>,
 }
 

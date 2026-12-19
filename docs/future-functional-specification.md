@@ -16,7 +16,13 @@ At narrow widths, allow the add/create action to wrap below the view heading and
 
 ## Cross-media sagas
 
-An optional shared saga can group works across all six media types. Let users reuse or select an existing saga, find works by saga, and filter catalog and library by saga. Inventory the current book literary series, film saga and comics cycle. Preserve historical values, work identities and provenance. Treat shared sagas as the primary grouping and navigation mechanism. On creation, warn non-blockingly about homonyms and offer reuse. Use historical metadata to suggest associations that require explicit confirmation. Refine display of the historical values in L8.3 to limit redundant or conflicting presentation. Relationship graphs, parent-child hierarchies and generalized work relations are outside scope.
+Shared sagas are the sole catalog grouping mechanism. A saga has a name and a manually ordered list of works, may be empty, and may span all six media types. A work can belong to several sagas. Every profile sees the same sagas and membership order. Append new members. Deleting a saga removes its memberships and preserves works, libraries and personal tracking.
+
+Open Sagas from the Catalog header. Search the alphabetical list and see each saga's work count. The saga detail shows positions, covers, titles, media types and available years, with links to the works. Add several catalog works in one operation. Use edit mode to rename, reorder with chevrons, remove memberships or confirm deletion. Work details link to their sagas and allow association, creation and removal. Creation and edit forms can select existing sagas or name a new one. Manual homonyms are allowed with a warning and an offer to reuse an existing saga.
+
+Catalog and My Library can combine the saga filter with search, existing filters, advanced ordering and pagination. External provider suggestions are resolved at confirmation. Reuse a single normalized match, create a saga if there are no matches, and request a choice for multiple matches. Keep existing memberships during later imports or enrichment.
+
+Remove book literary series, film saga and comics cycle from work metadata. Publication format Series remains independent. Archive recovery discards the three historical fields and the obsolete film-saga attribution without converting them into memberships. Actual shared sagas from v2 archives retain their works and order.
 
 ## Random selection
 

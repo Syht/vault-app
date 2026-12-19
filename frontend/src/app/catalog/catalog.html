@@ -2,6 +2,33 @@
   @if (error()) {
     <p role="alert" class="notice" [class.list-message]="view === 'list'">{{ error() }}</p>
   }
+  @if (externalSagaChoice(); as choice) {
+    <section class="notice" role="group" [attr.aria-label]="i18n.t('saga.choose')">
+      <strong>{{ i18n.t('saga.choose') }}</strong>
+      <ul class="saga-options">
+        @for (saga of choice.candidates; track saga.id) {
+          <li>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="loading()"
+              (click)="chooseExternalSaga(saga.id)"
+            >
+              {{ saga.name }} · {{ i18n.t('catalog.count', { count: saga.work_count }) }}
+            </button>
+          </li>
+        }
+      </ul>
+      <button
+        type="button"
+        class="secondary"
+        [disabled]="loading()"
+        (click)="externalSagaChoice.set(null)"
+      >
+        {{ i18n.t('catalog.cancel') }}
+      </button>
+    </section>
+  }
   @if (view === 'list') {
     <p role="status" class="visually-hidden">
       @if (quickFeedback(); as message) {
@@ -12,14 +39,32 @@
       <h1 #listHeading tabindex="-1">
         {{ library ? i18n.t('catalog.myLibrary') : i18n.t('catalog.catalog') }}
       </h1>
-      <a
-        class="primary catalog-button"
-        [routerLink]="library ? '/library/new' : '/catalog/new'"
-        queryParamsHandling="preserve"
-      >
-        <span aria-hidden="true" class="plus">+</span>
-        {{ library ? i18n.t('catalog.addAWork') : i18n.t('catalog.newWork') }}
-      </a>
+      <div class="catalog-heading-actions">
+        @if (!library) {
+          <a class="secondary bordered-control saga-entry" routerLink="/catalog/sagas"
+            ><svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 6h11M10 12h11M10 18h11M4 5h1v5M3 14c0-2 4-2 4 0 0 1-4 3-4 4h4" />
+            </svg>
+            {{ i18n.t('saga.title') }}</a
+          >
+        }
+        <a
+          class="primary catalog-button"
+          [routerLink]="library ? '/library/new' : '/catalog/new'"
+          queryParamsHandling="preserve"
+        >
+          <span aria-hidden="true" class="plus">+</span>
+          {{ library ? i18n.t('catalog.addAWork') : i18n.t('catalog.newWork') }}
+        </a>
+      </div>
     </div>
     <section
       class="catalog-filters"
@@ -124,6 +169,23 @@
             <option value="" [selected]="!query.genre">{{ i18n.t('catalog.allGenres') }}</option>
             @for (g of genres(); track g) {
               <option [value]="g" [selected]="query.genre === g">{{ label(g) }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          {{ i18n.t('saga.filter') }}
+          <select
+            class="saga-filter-select"
+            [attr.aria-label]="i18n.t('saga.filter')"
+            [title]="selectedSagaName()"
+            [value]="query.saga_id ?? ''"
+            (change)="setQuery('saga_id', $any($event.target).value)"
+          >
+            <option value="" [selected]="!query.saga_id">{{ i18n.t('saga.all') }}</option>
+            @for (saga of sagas(); track saga.id) {
+              <option [value]="saga.id" [selected]="query.saga_id === saga.id">
+                {{ saga.name }}
+              </option>
             }
           </select>
         </label>
@@ -347,12 +409,17 @@
   } @else if (view === 'detail') {
     <nav class="detail-navigation">
       <a
-        [routerLink]="listPath"
+        [routerLink]="fromSaga ? ['/catalog/sagas', fromSaga] : listPath"
         queryParamsHandling="preserve"
         [info]="media() ? 'detail:return:' + media()!.id : undefined"
         class="back-link"
       >
-        ← {{ library ? i18n.t('catalog.backToMyLibrary') : i18n.t('catalog.backToCatalog') }}
+        ←
+        {{
+          i18n.t(
+            fromSaga ? 'saga.back' : library ? 'catalog.backToMyLibrary' : 'catalog.backToCatalog'
+          )
+        }}
       </a>
       @if (media(); as item) {
         @let editLabel = i18n.t('catalog.editWork');
@@ -473,46 +540,192 @@
             <p class="description">{{ info.description }}</p>
           </section>
         }
-        @if (
-          (info.original_title && info.original_title !== info.title) ||
-          info.release_date ||
-          info.end_date ||
-          details.length
-        ) {
-          <section class="detail-section">
-            <h2>{{ i18n.t('catalog.details') }}</h2>
-            <dl>
-              @if (info.original_title && info.original_title !== info.title) {
-                <div>
-                  <dt>{{ i18n.t('catalog.originalTitle') }}</dt>
-                  <dd>{{ info.original_title }}</dd>
-                </div>
+        <section class="detail-section">
+          <h2>{{ i18n.t('catalog.details') }}</h2>
+          <dl>
+            @if (info.original_title && info.original_title !== info.title) {
+              <div>
+                <dt>{{ i18n.t('catalog.originalTitle') }}</dt>
+                <dd>{{ info.original_title }}</dd>
+              </div>
+            }
+            @if (info.release_date; as date) {
+              <div>
+                <dt>{{ dateLabel(info.details.media_type) }}</dt>
+                <dd>
+                  <time [attr.datetime]="partialDateIso(date)">{{ displayDate(date) }}</time>
+                </dd>
+              </div>
+            }
+            @if (info.end_date; as date) {
+              <div>
+                <dt>{{ i18n.t('catalog.endDate') }}</dt>
+                <dd>
+                  <time [attr.datetime]="partialDateIso(date)">{{ displayDate(date) }}</time>
+                </dd>
+              </div>
+            }
+            @for (field of details; track field.label) {
+              <div>
+                <dt>{{ field.label }}</dt>
+                <dd>{{ field.value }}</dd>
+              </div>
+            }
+          </dl>
+          <div class="work-sagas" [attr.aria-label]="i18n.t('saga.title')">
+            <div class="work-saga-heading">
+              <h2>{{ i18n.t('saga.title') }}</h2>
+              <button
+                type="button"
+                class="secondary icon-button"
+                [attr.aria-label]="i18n.t('saga.associate')"
+                [title]="i18n.t('saga.associate')"
+                (click)="openSagaAssociation(associateSaga)"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </button>
+            </div>
+            @if (workSagas().length) {
+              <ul class="work-saga-list">
+                @for (saga of workSagas(); track saga.id) {
+                  <li class="work-saga-chip compact-chip">
+                    <a [routerLink]="['/catalog/sagas', saga.id]" [title]="saga.name">{{
+                      saga.name
+                    }}</a>
+                    <button
+                      type="button"
+                      class="secondary icon-button"
+                      [attr.aria-label]="i18n.t('saga.remove') + ' · ' + saga.name"
+                      [title]="i18n.t('saga.remove')"
+                      [disabled]="sagaBusy()"
+                      (click)="
+                        changeWorkSaga(item, {
+                          action: 'remove',
+                          saga_id: saga.id,
+                          work_id: item.id,
+                        })
+                      "
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m18 6-12 12M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+            @if (sagaFailed() && !associateSaga.open) {
+              <p role="alert">{{ i18n.t('saga.failed') }}</p>
+            }
+            <dialog
+              #associateSaga
+              class="dialog dialog-wide saga-association"
+              aria-labelledby="associate-saga-title"
+              (cancel)="sagaBusy() && $event.preventDefault()"
+            >
+              <h2 id="associate-saga-title">{{ i18n.t('saga.associate') }}</h2>
+              @if (sagaFailed()) {
+                <p role="alert">{{ i18n.t('saga.failed') }}</p>
               }
-              @if (info.release_date; as date) {
-                <div>
-                  <dt>{{ dateLabel(info.details.media_type) }}</dt>
-                  <dd>
-                    <time [attr.datetime]="partialDateIso(date)">{{ displayDate(date) }}</time>
-                  </dd>
+              <form (submit)="$event.preventDefault(); createWorkSaga(associateSaga, item)">
+                <label class="search-field"
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m21 21-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0" /></svg
+                  ><input
+                    type="search"
+                    maxlength="255"
+                    [attr.aria-label]="i18n.t('saga.searchOrCreate')"
+                    [placeholder]="i18n.t('saga.searchOrCreate')"
+                    [value]="sagaSearch()"
+                    (input)="sagaSearch.set($any($event.target).value)"
+                /></label>
+                <ul class="saga-options">
+                  @for (saga of matchingWorkSagas(); track saga.id) {
+                    <li>
+                      <button
+                        type="button"
+                        class="secondary vault-choice saga-result"
+                        [disabled]="sagaBusy()"
+                        (click)="
+                          changeWorkSaga(
+                            item,
+                            { action: 'append', saga_id: saga.id, work_ids: [item.id] },
+                            associateSaga
+                          )
+                        "
+                      >
+                        <span class="saga-result-copy"
+                          ><strong>{{ saga.name }}</strong
+                          ><span>{{
+                            i18n.t('catalog.count', { count: saga.work_count })
+                          }}</span></span
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 5v14M5 12h14" />
+                        </svg>
+                      </button>
+                    </li>
+                  } @empty {
+                    @if (!sagaSearch().trim()) {
+                      <li>{{ i18n.t('saga.empty') }}</li>
+                    }
+                  }
+                </ul>
+                @if (homonymousSagas().length) {
+                  <p>{{ i18n.t('saga.duplicate') }}</p>
+                }
+                <div class="dialog-actions">
+                  <button
+                    type="button"
+                    class="secondary"
+                    [disabled]="sagaBusy()"
+                    (click)="associateSaga.close()"
+                  >
+                    {{ i18n.t('catalog.cancel') }}
+                  </button>
+                  @if (sagaSearch().trim()) {
+                    <button type="submit" class="primary saga-create-named" [disabled]="sagaBusy()">
+                      {{ i18n.t('saga.createNamed', { name: sagaSearch().trim() }) }}
+                    </button>
+                  }
                 </div>
-              }
-              @if (info.end_date; as date) {
-                <div>
-                  <dt>{{ i18n.t('catalog.endDate') }}</dt>
-                  <dd>
-                    <time [attr.datetime]="partialDateIso(date)">{{ displayDate(date) }}</time>
-                  </dd>
-                </div>
-              }
-              @for (field of details; track field.label) {
-                <div>
-                  <dt>{{ field.label }}</dt>
-                  <dd>{{ field.value }}</dd>
-                </div>
-              }
-            </dl>
-          </section>
-        }
+              </form>
+            </dialog>
+          </div>
+        </section>
         @if (info.genres.length) {
           <section class="detail-section">
             <h2>{{ i18n.t('catalog.genres') }}</h2>
@@ -1197,6 +1410,60 @@
               </div>
             </section>
           }
+          <section class="form-section" aria-labelledby="draft-saga-heading">
+            <h2 id="draft-saga-heading">{{ i18n.t('saga.title') }}</h2>
+            <label class="search-field">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <circle cx="10.5" cy="10.5" r="5.5" />
+                <path d="m15 15 4 4" />
+              </svg>
+              <input
+                type="search"
+                [attr.aria-label]="i18n.t('saga.search')"
+                [placeholder]="i18n.t('saga.searchPlaceholder')"
+                [value]="draftSagaSearch()"
+                (input)="draftSagaSearch.set($any($event.target).value)"
+              />
+            </label>
+            <ul class="saga-options">
+              @for (saga of filteredDraftSagas(); track saga.id) {
+                <li>
+                  <label class="vault-choice saga-option">
+                    <span class="saga-result-copy">
+                      <strong>{{ saga.name }}</strong>
+                      <span>{{ i18n.t('catalog.count', { count: saga.work_count }) }}</span>
+                    </span>
+                    <input
+                      class="vault-checkbox"
+                      type="checkbox"
+                      [checked]="draftSagaSelected(saga.id)"
+                      (change)="selectDraftSaga(saga.id, $any($event.target).checked)"
+                    />
+                  </label>
+                </li>
+              }
+            </ul>
+            <label
+              >{{ i18n.t('saga.create') }}
+              <input
+                maxlength="255"
+                [value]="draftNewSaga()"
+                (input)="draftNewSaga.set($any($event.target).value)"
+              />
+            </label>
+            @if (draftSagaHomonyms().length) {
+              <p>{{ i18n.t('saga.duplicate') }}</p>
+              @for (saga of draftSagaHomonyms(); track saga.id) {
+                <button
+                  type="button"
+                  class="secondary"
+                  (click)="selectDraftSaga(saga.id, true); draftNewSaga.set('')"
+                >
+                  {{ saga.name }} · {{ i18n.t('catalog.count', { count: saga.work_count }) }}
+                </button>
+              }
+            }
+          </section>
           @if (!target) {
             <section class="form-section" aria-labelledby="genre-heading">
               <h2 id="genre-heading">{{ i18n.t('catalog.genres') }}</h2>

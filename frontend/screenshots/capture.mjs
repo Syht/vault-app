@@ -14,6 +14,7 @@ import { captureAppearance } from './appearance.mjs';
 import { captureInternationalization } from './internationalization.mjs';
 import { captureErgonomics } from './ergonomics.mjs';
 import { captureOrdering } from './ordering.mjs';
+import { captureSagas } from './sagas.mjs';
 import { capturePortability } from './portability.mjs';
 
 const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -30,6 +31,7 @@ const screenshotPaths = {
   ergonomics: '../.agent/screenshots/l75-ergonomics',
   portability: '../.agent/screenshots/l77',
   ordering: '../.agent/screenshots/l82',
+  sagas: '../.agent/screenshots/l83',
 };
 const output = resolve(
   frontend,
@@ -65,10 +67,11 @@ if (
     'ergonomics',
     'portability',
     'ordering',
+    'sagas',
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery, internationalization, ergonomics, portability, ordering or appearance',
+    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, covers, dashboard, discovery, internationalization, ergonomics, portability, ordering, sagas or appearance',
   );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -116,7 +119,9 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'ordering') {
+  if (suite === 'sagas') {
+    await captureSagas(browser, base, output);
+  } else if (suite === 'ordering') {
     await captureOrdering(browser, base, output);
   } else if (suite === 'portability') {
     await capturePortability(browser, base, output);

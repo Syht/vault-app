@@ -3,6 +3,7 @@ export function initializeFixture({
   covers = [],
   dashboard = null,
   discovery = false,
+  sagaReview = false,
 } = {}) {
   const day = (value) => {
     if (!value) return null;
@@ -63,7 +64,6 @@ export function initializeFixture({
         authors: ['Maya Lowell'],
         edition: 'Paperback',
         page_count: 346,
-        series: null,
       },
     ],
     [
@@ -75,7 +75,6 @@ export function initializeFixture({
         media_type: 'FILM',
         directors: ['Avery Quinn'],
         duration: 117,
-        saga: null,
       },
     ],
     [
@@ -133,7 +132,6 @@ export function initializeFixture({
         illustrators: ['Ellis Ward'],
         colorists: ['Adrian Lane'],
         publisher: 'Red Fern',
-        cycle: null,
       },
     ],
   ];
@@ -154,6 +152,30 @@ export function initializeFixture({
           : null,
     },
   }));
+  const sagas = new Map();
+  if (sagaReview) {
+    const titles = [
+      'La Carte des rivages lointains',
+      'Les Archives des marées',
+      'La Cité des lanternes',
+      'Le Jardin de verre',
+      'L’Horizon de papier',
+      'Le Courrier de nuit',
+    ];
+    works.slice(0, titles.length).forEach(({ input }, index) => {
+      input.title = titles[index];
+    });
+    for (const [index, name, members] of [
+      [1, 'Les Chroniques des marées', [0, 1, 2, 5]],
+      [2, 'Les Cartographes de l’inconnu', [0, 4]],
+      [3, 'Les Mondes de verre', [3]],
+      [4, 'Veilleurs du large', []],
+    ]) {
+      const id = '00000000-0000-4000-8000-00000000020' + index;
+      sagas.set(id, { id, name, workIds: members.map((member) => works[member].id) });
+    }
+  }
+  const sagaSummary = ({ id, name, workIds }) => ({ id, name, work_count: workIds.length });
   if (new URLSearchParams(location.search).has('many')) {
     for (let index = 0; index < 70; index++) {
       const work = structuredClone(works[index % works.length]);
@@ -281,9 +303,14 @@ export function initializeFixture({
         'Q475693',
         'Oldboy',
         '2003-11-21',
-        { directors: ['Park Chan-wook'], duration: 120, saga: null },
+        { directors: ['Park Chan-wook'], duration: 120, suggested_saga: null },
       ],
-      ['Q1529637', 'Oldboy', '2013-11-27', { directors: ['Spike Lee'], duration: 104, saga: null }],
+      [
+        'Q1529637',
+        'Oldboy',
+        '2013-11-27',
+        { directors: ['Spike Lee'], duration: 104, suggested_saga: null },
+      ],
     ],
     ANIME: [
       [
@@ -646,11 +673,60 @@ export function initializeFixture({
           }
           return JSON.parse(localStorage.getItem(storageKey) ?? '[]');
         }
+        case 'list_sagas': {
+          const { work_id, search } = args.request;
+          return [...sagas.values()]
+            .filter(
+              ({ name, workIds }) =>
+                (!work_id || workIds.includes(work_id)) &&
+                (!search || name.toLowerCase().includes(search.toLowerCase())),
+            )
+            .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+            .map(sagaSummary);
+        }
+        case 'read_saga': {
+          const saga = sagas.get(args.request.saga_id);
+          if (!saga) throw { code: 'missing_media' };
+          return {
+            saga: sagaSummary(saga),
+            works: saga.workIds.map((id) => withLibrary(works.find((work) => work.id === id))),
+          };
+        }
+        case 'change_saga': {
+          const { action, name, saga_id, work_ids, work_id } = args.request;
+          if (action === 'create') {
+            const id = crypto.randomUUID();
+            sagas.set(id, { id, name, workIds: [...work_ids] });
+            return id;
+          }
+          const saga = sagas.get(saga_id);
+          if (!saga) throw { code: 'missing_media' };
+          if (action === 'edit') {
+            saga.name = name;
+            saga.workIds = [...work_ids];
+          } else if (action === 'append') {
+            saga.workIds = [...new Set([...saga.workIds, ...work_ids])];
+          } else if (action === 'remove') {
+            saga.workIds = saga.workIds.filter((id) => id !== work_id);
+          } else {
+            sagas.delete(saga_id);
+          }
+          return saga_id;
+        }
         case 'list_library':
         case 'list_catalog': {
           if (command === 'list_library') checkProfile(args.request.expected);
-          const { title, media_type, release_state, genre, status, page, size } =
-            args.request.query;
+          const {
+            title,
+            media_type,
+            release_state,
+            genre,
+            status,
+            page,
+            size,
+            saga_id,
+            exclude_saga_id,
+          } = args.request.query;
           const matches = works.filter(
             ({ id, input }) =>
               (command !== 'list_library' || membership.has(id)) &&
@@ -658,6 +734,8 @@ export function initializeFixture({
               (!media_type || input.details.media_type === media_type) &&
               (!release_state || input.release_state === release_state) &&
               (!genre || input.genres.includes(genre)) &&
+              (!saga_id || sagas.get(saga_id)?.workIds.includes(id)) &&
+              (!exclude_saga_id || !sagas.get(exclude_saga_id)?.workIds.includes(id)) &&
               (!status || membership.get(id)?.status === status),
           );
           return structuredClone({

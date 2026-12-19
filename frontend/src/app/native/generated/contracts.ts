@@ -42,11 +42,11 @@ export type SourceMaterial = "ORIGINAL" | "MANGA" | "LIGHT_NOVEL" | "NOVEL_OR_SH
 
 export type Demographic = "SHONEN" | "SEINEN" | "SHOJO" | "JOSEI" | "KODOMO";
 
-export type MediaDetails = { "media_type": "BOOK", authors: Array<string>, edition: string | null, page_count: number | null, series: string | null, } | { "media_type": "FILM", directors: Array<string>, duration: number | null, saga: string | null, } | { "media_type": "SERIES", seasons_count: number | null, episodes_count: number | null, creators: Array<string>, episode_duration: EpisodeDuration | null, } | { "media_type": "ANIME", studios: Array<string>, seasons_count: number | null, episodes_count: number | null, episode_duration: EpisodeDuration | null, source_material: SourceMaterial | null, } | { "media_type": "MANGA", format: MangaFormat, authors: Array<string>, illustrators: Array<string>, chapters_count: number | null, volume_count: number | null, demographic: Demographic | null, } | { "media_type": "COMICS", format: ComicsFormat, writers: Array<string>, volume_count: number | null, illustrators: Array<string>, colorists: Array<string>, publisher: string | null, cycle: string | null, };
+export type MediaDetails = { "media_type": "BOOK", authors: Array<string>, edition: string | null, page_count: number | null, } | { "media_type": "FILM", directors: Array<string>, duration: number | null, } | { "media_type": "SERIES", seasons_count: number | null, episodes_count: number | null, creators: Array<string>, episode_duration: EpisodeDuration | null, } | { "media_type": "ANIME", studios: Array<string>, seasons_count: number | null, episodes_count: number | null, episode_duration: EpisodeDuration | null, source_material: SourceMaterial | null, } | { "media_type": "MANGA", format: MangaFormat, authors: Array<string>, illustrators: Array<string>, chapters_count: number | null, volume_count: number | null, demographic: Demographic | null, } | { "media_type": "COMICS", format: ComicsFormat, writers: Array<string>, volume_count: number | null, illustrators: Array<string>, colorists: Array<string>, publisher: string | null, };
 
 export type MediaInput = { title: string, original_title: string | null, description: string | null, release_date: PartialDate | null, end_date: PartialDate | null, release_state: ReleaseState | null, genres: Array<string>, details: MediaDetails, };
 
-export type CatalogQuery = { title: string | null, media_type: MediaType | null, release_state: ReleaseState | null, missing_release_state: boolean, genre: string | null, page: number, size: number, };
+export type CatalogQuery = { title: string | null, media_type: MediaType | null, release_state: ReleaseState | null, missing_release_state: boolean, genre: string | null, saga_id?: string, exclude_saga_id?: string, page: number, size: number, };
 
 export type SortScope = "catalog" | "library";
 
@@ -110,17 +110,29 @@ export type ListCatalogRequest = { query: CatalogQuery, };
 
 export type MediaIdRequest = { id: string, };
 
-export type CreateMediaRequest = { input: MediaInput, cover?: CoverReplacement, };
+export type CreateMediaRequest = { input: MediaInput, sagas?: WorkSagaChanges, cover?: CoverReplacement, };
 
-export type UpdateMediaRequest = { id: string, input: MediaInput, cover?: CoverEdit, };
+export type UpdateMediaRequest = { id: string, input: MediaInput, sagas?: WorkSagaChanges, cover?: CoverEdit, };
 
-export type LibraryQuery = { genre: string | null, title: string | null, media_type: MediaType | null, status: ConsumptionStatus | null, page: number, size: number, };
+export type LibraryQuery = { genre: string | null, saga_id?: string, title: string | null, media_type: MediaType | null, status: ConsumptionStatus | null, page: number, size: number, };
+
+export type SagaSummary = { id: string, name: string, work_count: number, };
+
+export type SagaDetail = { saga: SagaSummary, works: Array<Media>, };
+
+export type ListSagasRequest = { work_id: string | null, search: string | null, };
+
+export type ReadSagaRequest = { saga_id: string, };
+
+export type ChangeSagaRequest = { "action": "create", name: string, work_ids: Array<string>, } | { "action": "edit", saga_id: string, name: string, work_ids: Array<string>, } | { "action": "append", saga_id: string, work_ids: Array<string>, } | { "action": "remove", saga_id: string, work_id: string, } | { "action": "delete", saga_id: string, };
+
+export type WorkSagaChanges = { add: Array<string>, remove: Array<string>, create: string | null, };
 
 export type ListLibraryRequest = { query: LibraryQuery, expected: ProfileContext, };
 
 export type LibraryMediaRequest = { id: string, expected: ProfileContext, };
 
-export type CreateLibraryMediaRequest = { input: MediaInput, expected: ProfileContext, cover?: LibraryCreationCover, };
+export type CreateLibraryMediaRequest = { input: MediaInput, sagas?: WorkSagaChanges, expected: ProfileContext, cover?: LibraryCreationCover, };
 
 export type LibraryAddOutcome = "created" | "reused" | "already_present";
 
@@ -140,7 +152,7 @@ export type ReviewIdentityRequest = { action: IdentityAction, input: MediaInput,
 
 export type ConfirmIdentityCover = { "kind": "catalog", cover: CoverEdit, } | { "kind": "library", cover: LibraryCreationCover, };
 
-export type ConfirmIdentityRequest = { action: IdentityAction, input: MediaInput, expected: ProfileContext | null, token: string, decision: IdentityDecision, cover?: ConfirmIdentityCover, };
+export type ConfirmIdentityRequest = { action: IdentityAction, input: MediaInput, sagas?: WorkSagaChanges, expected: ProfileContext | null, token: string, decision: IdentityDecision, cover?: ConfirmIdentityCover, };
 
 export type ValidateCatalogDraftRequest = { input: MediaInput, local_date: PartialDate, progress: TrackingProgress | null, };
 
@@ -190,9 +202,9 @@ export type ExternalDestination = { "kind": "catalog" } | { "kind": "library", e
 
 export type ExternalOfferedFields = { title: string, original_title: string | null, release_date: PartialDate | null, end_date: PartialDate | null, release_state: ReleaseState | null, genres: Array<string>, details: ExternalOfferedDetails, };
 
-export type ExternalOfferedDetails = { "media_type": "BOOK", authors: Array<string>, edition: string | null, page_count: number | null, } | { "media_type": "SERIES", seasons_count: number | null, episodes_count: number | null, } | { "media_type": "FILM", directors: Array<string>, duration: number | null, saga: string | null, } | { "media_type": "ANIME", studios: Array<string>, episodes_count: number | null, source_material: SourceMaterial | null, } | { "media_type": "MANGA", format: MangaFormat | null, authors: Array<string>, illustrators: Array<string>, chapters_count: number | null, volume_count: number | null, demographic: Demographic | null, } | { "media_type": "COMICS", format: ComicsFormat | null, writers: Array<string>, volume_count: number | null, illustrators: Array<string>, colorists: Array<string>, publisher: string | null, };
+export type ExternalOfferedDetails = { "media_type": "BOOK", authors: Array<string>, edition: string | null, page_count: number | null, } | { "media_type": "SERIES", seasons_count: number | null, episodes_count: number | null, } | { "media_type": "FILM", directors: Array<string>, duration: number | null, suggested_saga: string | null, } | { "media_type": "ANIME", studios: Array<string>, episodes_count: number | null, source_material: SourceMaterial | null, } | { "media_type": "MANGA", format: MangaFormat | null, authors: Array<string>, illustrators: Array<string>, chapters_count: number | null, volume_count: number | null, demographic: Demographic | null, } | { "media_type": "COMICS", format: ComicsFormat | null, writers: Array<string>, volume_count: number | null, illustrators: Array<string>, colorists: Array<string>, publisher: string | null, };
 
-export type ExternalFieldCode = "title" | "author" | "edition" | "page_count" | "release_date" | "end_date" | "release_state" | "genres" | "original_title" | "format" | "seasons_count" | "episodes_count" | "director" | "duration" | "saga" | "studio" | "source_material" | "mangaka" | "illustrator" | "chapters_count" | "volume_count" | "demographic" | "scenarist" | "colorist" | "publisher";
+export type ExternalFieldCode = "title" | "author" | "edition" | "page_count" | "release_date" | "end_date" | "release_state" | "genres" | "original_title" | "format" | "seasons_count" | "episodes_count" | "director" | "duration" | "studio" | "source_material" | "mangaka" | "illustrator" | "chapters_count" | "volume_count" | "demographic" | "scenarist" | "colorist" | "publisher";
 
 export type ExternalAttribution = { field: ExternalFieldCode, source_url: string, rights_policy: string, credit: string, modified: boolean, };
 
@@ -210,11 +222,11 @@ export type PreviewExternalRequest = { interface_language?: MetadataLanguage, me
 
 export type RebindExternalPreviewRequest = { media_type: MediaType, reference: ExternalReference, edition_id: string | null, revision: string, preview_token: string, destination: ExternalDestination, };
 
-export type ConfirmExternalRequest = { media_type: MediaType, reference: ExternalReference, edition_id: string | null, destination: ExternalDestination, input: MediaInput, revision: string, preview_token: string, expected_media_id: string | null, decision?: IdentityDecision, cover?: LibraryCreationCover, };
+export type ConfirmExternalRequest = { media_type: MediaType, reference: ExternalReference, edition_id: string | null, destination: ExternalDestination, input: MediaInput, revision: string, preview_token: string, expected_media_id: string | null, decision?: IdentityDecision, saga_id?: string, sagas?: WorkSagaChanges, cover?: LibraryCreationCover, };
 
 export type ExternalReconfirmationReason = "provider_changed" | "local_resolution_changed";
 
-export type ExternalConfirmationResult = { "kind": "saved", media: Media, outcome: LibraryAddOutcome, cover_applied: boolean, } | { "kind": "reconfirm", preview: ExternalPreview, reason: ExternalReconfirmationReason, };
+export type ExternalConfirmationResult = { "kind": "saved", media: Media, outcome: LibraryAddOutcome, cover_applied: boolean, } | { "kind": "reconfirm", preview: ExternalPreview, reason: ExternalReconfirmationReason, } | { "kind": "choose_saga", candidates: Array<SagaSummary>, };
 
 export type ExternalNetworkCategory = "busy" | "connection_failed" | "timed_out" | "rate_limited" | "unavailable" | "invalid_response";
 

@@ -34,7 +34,9 @@ use crate::portability::{
     PreparedArchive, confirmation_level,
 };
 
-use foundation::{FoundationError, PersonalChange, SagaChange, SortKey, SortScope};
+use foundation::{
+    FoundationError, PersonalChange, SagaChange, SortKey, SortScope, WorkSagaChanges,
+};
 use store::{Mutation, Store};
 
 // Keep short bursts useful while bounding wait time and memory under contention.
@@ -119,6 +121,12 @@ enum Job {
         reply: oneshot::Sender<Reply>,
     },
     ChangeSaga(SagaChange, oneshot::Sender<Result<(), FoundationError>>),
+    ListSagas(
+        Option<uuid::Uuid>,
+        Option<String>,
+        oneshot::Sender<Result<Vec<foundation::SagaSummary>, FoundationError>>,
+    ),
+    ReadSaga(uuid::Uuid, CatalogReply<foundation::SagaDetail>),
     ChangePersonal(
         ProfileContext,
         PersonalChange,
@@ -154,6 +162,7 @@ enum Job {
         Box<MediaInput>,
         CoverChange,
         Option<Option<ProfileContext>>,
+        WorkSagaChanges,
         CatalogReply<Media>,
     ),
     ReviewIdentity(
@@ -169,6 +178,7 @@ enum Job {
         String,
         IdentityDecision,
         Option<IdentityCover>,
+        WorkSagaChanges,
         CatalogReply<Media>,
     ),
     DeleteMedia(String, CatalogReply<()>),
@@ -180,6 +190,7 @@ enum Job {
         Box<MediaInput>,
         ProfileContext,
         Option<(CoverScope, PreparedCover)>,
+        WorkSagaChanges,
         CatalogReply<LibraryAddResult>,
     ),
     RemoveFromLibrary(String, ProfileContext, CatalogReply<()>),
@@ -226,6 +237,22 @@ impl Job {
                     None,
                     TransactionBehavior::Immediate,
                     |transaction, _| foundation::apply_saga(transaction, change),
+                );
+                let _ = reply.send(result);
+            }
+            Self::ListSagas(work, search, reply) => {
+                let result = store.with_profile_context(
+                    None,
+                    TransactionBehavior::Deferred,
+                    |transaction, _| foundation::list_sagas(transaction, work, search.as_deref()),
+                );
+                let _ = reply.send(result);
+            }
+            Self::ReadSaga(saga, reply) => {
+                let result = store.with_profile_context(
+                    None,
+                    TransactionBehavior::Deferred,
+                    |transaction, _| foundation::read_saga(transaction, saga),
                 );
                 let _ = reply.send(result);
             }
@@ -347,12 +374,12 @@ impl Job {
                         Ok(ExternalConfirmationResult::Reconfirm { preview, .. }) => {
                             lease.renew(preview.revision.clone());
                         }
-                        Err(_) => drop(lease),
+                        Ok(ExternalConfirmationResult::ChooseSaga { .. }) | Err(_) => drop(lease),
                     }
                 }
                 let _ = reply.send(result);
             }
-            Self::SaveMedia(id, input, cover, expected, reply) => {
+            Self::SaveMedia(id, input, cover, expected, sagas, reply) => {
                 let validate_context = store.cover_context_validator(expected);
                 let result = (|| {
                     let transaction = store
@@ -371,6 +398,7 @@ impl Job {
                         *input,
                         cover,
                     )?;
+                    foundation::apply_work_sagas(&transaction, &media.id, sagas)?;
                     transaction.commit()?;
                     Ok(media)
                 })();
@@ -390,7 +418,16 @@ impl Job {
                 );
                 let _ = reply.send(result);
             }
-            Self::ConfirmIdentity(action, input, expected, token, decision, cover, reply) => {
+            Self::ConfirmIdentity(
+                action,
+                input,
+                expected,
+                token,
+                decision,
+                cover,
+                sagas,
+                reply,
+            ) => {
                 let result = store.with_profile_context(
                     Some(expected.as_ref()),
                     TransactionBehavior::Immediate,
@@ -404,7 +441,7 @@ impl Job {
                             &facts,
                             &decision,
                         )?;
-                        match (action, decision, cover) {
+                        let media = match (action, decision, cover) {
                             (
                                 IdentityAction::CreateCatalog,
                                 IdentityDecision::Reuse { id },
@@ -479,7 +516,9 @@ impl Job {
                                 Err(CatalogError::InvalidField("cover"))
                             }
                             _ => Err(CatalogError::InvalidField("decision")),
-                        }
+                        }?;
+                        foundation::apply_work_sagas(transaction, &media.id, sagas)?;
+                        Ok(media)
                     },
                 );
                 if result.is_ok() {
@@ -514,7 +553,7 @@ impl Job {
                     |transaction, profile| catalog::add_to_library(transaction, profile, &id),
                 ));
             }
-            Self::CreateAndAddToLibrary(input, expected, cover, reply) => {
+            Self::CreateAndAddToLibrary(input, expected, cover, sagas, reply) => {
                 let _ = reply.send(store.with_library_context(
                     &expected,
                     TransactionBehavior::Immediate,
@@ -529,7 +568,14 @@ impl Job {
                         {
                             return Err(CatalogError::ReviewRequired);
                         }
-                        catalog::create_and_add_to_library(transaction, profile, *input, cover)
+                        let result = catalog::create_and_add_to_library(
+                            transaction,
+                            profile,
+                            *input,
+                            cover,
+                        )?;
+                        foundation::apply_work_sagas(transaction, &result.media.id, sagas)?;
+                        Ok(result)
                     },
                 ));
             }
@@ -643,6 +689,23 @@ impl Profiles {
 
     pub async fn change_saga(&self, change: SagaChange) -> Result<(), FoundationError> {
         self.catalog_request(|reply| Job::ChangeSaga(change, reply))
+            .await
+    }
+
+    pub async fn list_sagas(
+        &self,
+        work: Option<uuid::Uuid>,
+        search: Option<String>,
+    ) -> Result<Vec<foundation::SagaSummary>, FoundationError> {
+        self.catalog_request(|reply| Job::ListSagas(work, search, reply))
+            .await
+    }
+
+    pub async fn read_saga(
+        &self,
+        saga: uuid::Uuid,
+    ) -> Result<foundation::SagaDetail, CatalogError> {
+        self.catalog_request(|reply| Job::ReadSaga(saga, reply))
             .await
     }
 
@@ -860,7 +923,14 @@ impl Profiles {
     pub async fn create_media(&self, input: MediaInput) -> Result<Media, CatalogError> {
         identity::check_input_size(&input)?;
         self.catalog_request(|reply| {
-            Job::SaveMedia(None, Box::new(input), CoverChange::Keep, None, reply)
+            Job::SaveMedia(
+                None,
+                Box::new(input),
+                CoverChange::Keep,
+                None,
+                WorkSagaChanges::default(),
+                reply,
+            )
         })
         .await
     }
@@ -868,7 +938,14 @@ impl Profiles {
     pub async fn update_media(&self, id: String, input: MediaInput) -> Result<Media, CatalogError> {
         identity::check_input_size(&input)?;
         self.catalog_request(|reply| {
-            Job::SaveMedia(Some(id), Box::new(input), CoverChange::Keep, None, reply)
+            Job::SaveMedia(
+                Some(id),
+                Box::new(input),
+                CoverChange::Keep,
+                None,
+                WorkSagaChanges::default(),
+                reply,
+            )
         })
         .await
     }
@@ -880,9 +957,21 @@ impl Profiles {
         cover: CoverChange,
         expected: Option<ProfileContext>,
     ) -> Result<Media, CatalogError> {
+        self.save_media_with_sagas(id, input, cover, Some(expected), WorkSagaChanges::default())
+            .await
+    }
+
+    pub async fn save_media_with_sagas(
+        &self,
+        id: Option<String>,
+        input: MediaInput,
+        cover: CoverChange,
+        expected: Option<Option<ProfileContext>>,
+        sagas: WorkSagaChanges,
+    ) -> Result<Media, CatalogError> {
         identity::check_input_size(&input)?;
         self.catalog_request(|reply| {
-            Job::SaveMedia(id, Box::new(input), cover, Some(expected), reply)
+            Job::SaveMedia(id, Box::new(input), cover, expected, sagas, reply)
         })
         .await
     }
@@ -907,6 +996,26 @@ impl Profiles {
         decision: IdentityDecision,
         cover: Option<IdentityCover>,
     ) -> Result<Media, CatalogError> {
+        self.confirm_identity_with_sagas(
+            action,
+            input,
+            expected,
+            token,
+            decision,
+            (cover, WorkSagaChanges::default()),
+        )
+        .await
+    }
+
+    pub async fn confirm_identity_with_sagas(
+        &self,
+        action: IdentityAction,
+        input: MediaInput,
+        expected: Option<ProfileContext>,
+        token: String,
+        decision: IdentityDecision,
+        (cover, sagas): (Option<IdentityCover>, WorkSagaChanges),
+    ) -> Result<Media, CatalogError> {
         identity::check_input_size(&input)?;
         self.catalog_request(|reply| {
             Job::ConfirmIdentity(
@@ -916,6 +1025,7 @@ impl Profiles {
                 token,
                 decision,
                 cover,
+                sagas,
                 reply,
             )
         })
@@ -972,9 +1082,20 @@ impl Profiles {
         expected: ProfileContext,
         cover: Option<(CoverScope, PreparedCover)>,
     ) -> Result<LibraryAddResult, CatalogError> {
+        self.create_and_add_with_sagas(input, expected, cover, WorkSagaChanges::default())
+            .await
+    }
+
+    pub async fn create_and_add_with_sagas(
+        &self,
+        input: MediaInput,
+        expected: ProfileContext,
+        cover: Option<(CoverScope, PreparedCover)>,
+        sagas: WorkSagaChanges,
+    ) -> Result<LibraryAddResult, CatalogError> {
         identity::check_input_size(&input)?;
         self.catalog_request(|reply| {
-            Job::CreateAndAddToLibrary(Box::new(input), expected, cover, reply)
+            Job::CreateAndAddToLibrary(Box::new(input), expected, cover, sagas, reply)
         })
         .await
     }

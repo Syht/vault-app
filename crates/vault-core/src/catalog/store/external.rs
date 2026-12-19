@@ -13,9 +13,23 @@ use crate::catalog::{
 use crate::discovery::{
     ExternalAttribution, ExternalConfirmation, ExternalConfirmationResult, ExternalError,
     ExternalFieldCode, ExternalGranularity, ExternalLocalTarget, ExternalNamespace,
-    ExternalOfferedFields, ExternalPreview, ExternalProvider, ExternalReconfirmationReason,
-    ExternalReference, ExternalResolution, ExternalSource, VerifiedPreview,
+    ExternalOfferedDetails, ExternalOfferedFields, ExternalPreview, ExternalProvider,
+    ExternalReconfirmationReason, ExternalReference, ExternalResolution, ExternalSource,
+    VerifiedPreview,
 };
+use crate::profiles::foundation::{
+    FoundationError, SagaChange, apply_saga, matching_sagas, normalized_name,
+};
+
+fn saga_error(error: FoundationError) -> ExternalError {
+    match error {
+        FoundationError::Invalid | FoundationError::Missing => {
+            ExternalError::InvalidInput("saga_id")
+        }
+        FoundationError::Profile(error) => error.into(),
+        FoundationError::Sqlite(error) => error.into(),
+    }
+}
 
 pub(crate) fn preview(
     connection: &Transaction<'_>,
@@ -115,6 +129,52 @@ pub(crate) fn confirm(
         return Err(ExternalError::RightsUnavailable);
     }
 
+    let mut work_sagas = request.sagas;
+    let saga = match &preview.offered.details {
+        ExternalOfferedDetails::Film {
+            suggested_saga: Some(name),
+            ..
+        } => {
+            let candidates = matching_sagas(connection, name).map_err(saga_error)?;
+            match candidates.as_slice() {
+                [] if request.saga_id.is_some() => {
+                    return Err(ExternalError::InvalidInput("saga_id"));
+                }
+                [] => {
+                    let pending = work_sagas.create.take();
+                    let name = match pending {
+                        Some(pending) if normalized_name(&pending) == normalized_name(name) => {
+                            pending
+                        }
+                        other => {
+                            work_sagas.create = other;
+                            name.clone()
+                        }
+                    };
+                    Some((Uuid::new_v4(), Some(name)))
+                }
+                [one]
+                    if request
+                        .saga_id
+                        .as_ref()
+                        .is_none_or(|selected| selected == &one.id) =>
+                {
+                    Some((media_id(&one.id)?, None))
+                }
+                many => {
+                    let Some(chosen) = many
+                        .iter()
+                        .find(|candidate| Some(&candidate.id) == request.saga_id.as_ref())
+                    else {
+                        return Ok(ExternalConfirmationResult::ChooseSaga { candidates });
+                    };
+                    Some((media_id(&chosen.id)?, None))
+                }
+            }
+        }
+        _ => None,
+    };
+
     let (id, outcome) = if let Some(id) = existing {
         (id, LibraryAddOutcome::Reused)
     } else {
@@ -123,6 +183,20 @@ pub(crate) fn confirm(
         (media_id(&saved.id)?, LibraryAddOutcome::Created)
     };
     save_sources(connection, id, &preview, &input, existing.is_none())?;
+    crate::profiles::foundation::apply_work_sagas(connection, &id.to_string(), work_sagas)?;
+    if let Some((saga, new_name)) = saga {
+        if let Some(name) = new_name {
+            apply_saga(connection, SagaChange::Create { id: saga, name }).map_err(saga_error)?;
+        }
+        apply_saga(
+            connection,
+            SagaChange::AppendMembers {
+                saga,
+                works: vec![id],
+            },
+        )
+        .map_err(saga_error)?;
+    }
 
     if let Some(profile) = profile {
         let result = attach_work(connection, profile, id, outcome, cover)?;

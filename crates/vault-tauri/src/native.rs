@@ -184,7 +184,7 @@ mod ipc_tests {
             "title": "A", "original_title": "A original", "description": null,
             "release_date": {"precision": "month", "year": 2026, "month": 12},
             "end_date": null, "release_state": null, "genres": [],
-            "details": {"media_type": "FILM", "directors": ["First", "Second"], "duration": 90, "saga": null}
+            "details": {"media_type": "FILM", "directors": ["First", "Second"], "duration": 90}
         }});
         let parsed: CreateMediaRequest =
             parse_request(input.clone()).unwrap_or_else(|_| panic!("valid request"));
@@ -409,6 +409,142 @@ fn map_sort_error(error: vault_core::profiles::foundation::FoundationError) -> I
 }
 
 #[tauri::command]
+async fn list_sagas(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Vec<crate::contracts::SagaSummary>, IpcError> {
+    let request: crate::contracts::ListSagasRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let work = request
+        .work_id
+        .as_deref()
+        .map(parse_saga_entity_id)
+        .transpose()?;
+    convert(
+        profiles
+            .list_sagas(work, request.search)
+            .await
+            .map_err(map_sort_error)?,
+    )
+}
+
+fn parse_saga_entity_id(id: &str) -> Result<uuid::Uuid, IpcError> {
+    uuid::Uuid::parse_str(id)
+        .ok()
+        .filter(|value| {
+            value.get_version_num() == 4
+                && value.get_variant() == uuid::Variant::RFC4122
+                && value.to_string() == id
+        })
+        .ok_or(IpcError::InvalidRequest)
+}
+
+fn parse_work_sagas(
+    changes: Option<crate::contracts::WorkSagaChanges>,
+) -> Result<vault_core::profiles::foundation::WorkSagaChanges, IpcError> {
+    use vault_core::profiles::foundation::WorkSagaChanges;
+    let Some(changes) = changes else {
+        return Ok(WorkSagaChanges::default());
+    };
+    let parse = |ids: Vec<String>| {
+        ids.iter()
+            .map(|id| parse_saga_entity_id(id))
+            .collect::<Result<Vec<_>, _>>()
+    };
+    Ok(WorkSagaChanges {
+        add: parse(changes.add)?,
+        remove: parse(changes.remove)?,
+        create: changes.create,
+    })
+}
+
+#[tauri::command]
+async fn read_saga(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<crate::contracts::SagaDetail, IpcError> {
+    let request: crate::contracts::ReadSagaRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .read_saga(parse_saga_entity_id(&request.saga_id)?)
+            .await
+            .map_err(map_catalog_error)?,
+    )
+}
+
+#[tauri::command]
+async fn change_saga(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<String, IpcError> {
+    use crate::contracts::ChangeSagaRequest;
+    use vault_core::profiles::foundation::SagaChange;
+    let request: ChangeSagaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let parse_works = |ids: Vec<String>| {
+        ids.iter()
+            .map(|id| parse_saga_entity_id(id))
+            .collect::<Result<Vec<_>, _>>()
+    };
+    let (id, change) = match request {
+        ChangeSagaRequest::Create { name, work_ids } => {
+            let id = uuid::Uuid::new_v4();
+            (
+                id,
+                SagaChange::Save {
+                    saga: id,
+                    name,
+                    works: parse_works(work_ids)?,
+                    create: true,
+                },
+            )
+        }
+        ChangeSagaRequest::Edit {
+            saga_id,
+            name,
+            work_ids,
+        } => {
+            let id = parse_saga_entity_id(&saga_id)?;
+            (
+                id,
+                SagaChange::Save {
+                    saga: id,
+                    name,
+                    works: parse_works(work_ids)?,
+                    create: false,
+                },
+            )
+        }
+        ChangeSagaRequest::Append { saga_id, work_ids } => {
+            let id = parse_saga_entity_id(&saga_id)?;
+            (
+                id,
+                SagaChange::AppendMembers {
+                    saga: id,
+                    works: parse_works(work_ids)?,
+                },
+            )
+        }
+        ChangeSagaRequest::Delete { saga_id } => {
+            let id = parse_saga_entity_id(&saga_id)?;
+            (id, SagaChange::Delete { saga: id })
+        }
+        ChangeSagaRequest::Remove { saga_id, work_id } => {
+            let id = parse_saga_entity_id(&saga_id)?;
+            (
+                id,
+                SagaChange::RemoveMember {
+                    saga: id,
+                    work: parse_saga_entity_id(&work_id)?,
+                },
+            )
+        }
+    };
+    profiles.change_saga(change).await.map_err(map_sort_error)?;
+    Ok(id.to_string())
+}
+
+#[tauri::command]
 async fn read_sort(
     profiles: tauri::State<'_, Arc<Profiles>>,
     request: Option<serde_json::Value>,
@@ -477,16 +613,18 @@ async fn create_media(
 ) -> Result<Media, IpcError> {
     let request: CreateMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
     let input = convert(request.input)?;
+    let sagas = parse_work_sagas(request.sagas)?;
     let media = match request.cover {
         Some(CoverReplacement::Replace { token }) => {
             let context = active_context(&profiles).await?;
             let lease = covers.lease(&token, &CoverTarget::CreateCatalog, &context)?;
             let media = profiles
-                .save_media_with_cover(
+                .save_media_with_sagas(
                     None,
                     input,
                     CoverChange::Replace(lease.image.clone()),
-                    context.map(Into::into),
+                    Some(context.map(Into::into)),
+                    sagas,
                 )
                 .await
                 .map_err(map_catalog_error)?;
@@ -494,7 +632,7 @@ async fn create_media(
             media
         }
         None => profiles
-            .create_media(input)
+            .save_media_with_sagas(None, input, CoverChange::Keep, None, sagas)
             .await
             .map_err(map_catalog_error)?,
     };
@@ -508,10 +646,11 @@ async fn update_media(
 ) -> Result<Media, IpcError> {
     let request: UpdateMediaRequest = parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
     let input = convert(request.input)?;
+    let sagas = parse_work_sagas(request.sagas)?;
     let Some(cover) = request.cover else {
         return convert(
             profiles
-                .update_media(request.id, input)
+                .save_media_with_sagas(Some(request.id), input, CoverChange::Keep, None, sagas)
                 .await
                 .map_err(map_catalog_error)?,
         );
@@ -522,7 +661,13 @@ async fn update_media(
     let context = active_context(&profiles).await?;
     let (change, lease) = resolve_edit(&covers, target, &context, cover)?;
     let media = profiles
-        .save_media_with_cover(Some(request.id), input, change, context.map(Into::into))
+        .save_media_with_sagas(
+            Some(request.id),
+            input,
+            change,
+            Some(context.map(Into::into)),
+            sagas,
+        )
         .await
         .map_err(map_catalog_error)?;
     consume(&lease);
@@ -584,13 +729,13 @@ async fn confirm_identity(
         None => (None, None),
     };
     let result = profiles
-        .confirm_identity(
+        .confirm_identity_with_sagas(
             convert(request.action)?,
             convert(request.input)?,
             request.expected.map(Into::into),
             request.token,
             convert(request.decision)?,
-            cover,
+            (cover, parse_work_sagas(request.sagas)?),
         )
         .await
         .map_err(map_catalog_error)?;
@@ -690,7 +835,12 @@ async fn create_and_add_to_library(
         None => (None, None),
     };
     let result = profiles
-        .create_and_add_with_cover(convert(request.input)?, request.expected.into(), cover)
+        .create_and_add_with_sagas(
+            convert(request.input)?,
+            request.expected.into(),
+            cover,
+            parse_work_sagas(request.sagas)?,
+        )
         .await
         .map_err(map_catalog_error)?;
     consume(&lease);
@@ -943,6 +1093,9 @@ pub fn run() {
             select_profile,
             delete_profile,
             list_catalog,
+            list_sagas,
+            read_saga,
+            change_saga,
             read_sort,
             replace_sort,
             get_media,

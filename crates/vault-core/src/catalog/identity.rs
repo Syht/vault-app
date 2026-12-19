@@ -293,7 +293,7 @@ fn rank_dates(left: Option<&PartialDate>, right: Option<&PartialDate>) -> u8 {
 }
 
 fn removed_fields(before: &MediaInput, after: &MediaInput) -> Vec<String> {
-    use super::{ComicsFormat, MediaDetails};
+    use super::MediaDetails;
     let mut removed = Vec::new();
     let end_allowed = after.details.is_serialized()
         && matches!(
@@ -329,17 +329,6 @@ fn removed_fields(before: &MediaInput, after: &MediaInput) -> Vec<String> {
             removed.push("volume_count".to_owned());
         }
         removed.push("progress_dormant".to_owned());
-    }
-    if matches!(&before.details, MediaDetails::Comics { cycle: Some(_), .. })
-        && matches!(
-            &after.details,
-            MediaDetails::Comics {
-                format: ComicsFormat::Series,
-                ..
-            }
-        )
-    {
-        removed.push("cycle".to_owned());
     }
     removed
 }

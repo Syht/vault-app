@@ -170,7 +170,7 @@ pub enum ExternalOfferedDetails {
     Film {
         directors: Vec<String>,
         duration: Option<i32>,
-        saga: Option<String>,
+        suggested_saga: Option<String>,
     },
     Anime {
         studios: Vec<String>,
@@ -212,7 +212,6 @@ pub enum ExternalFieldCode {
     EpisodesCount,
     Director,
     Duration,
-    Saga,
     Studio,
     SourceMaterial,
     Mangaka,
@@ -325,6 +324,10 @@ pub struct ConfirmExternalRequest {
     #[ts(optional)]
     pub decision: Option<IdentityDecision>,
     #[ts(optional)]
+    pub saga_id: Option<String>,
+    #[ts(optional)]
+    pub sagas: Option<super::WorkSagaChanges>,
+    #[ts(optional)]
     pub cover: Option<LibraryCreationCover>,
 }
 
@@ -346,6 +349,9 @@ pub enum ExternalConfirmationResult {
     Reconfirm {
         preview: Box<ExternalPreview>,
         reason: ExternalReconfirmationReason,
+    },
+    ChooseSaga {
+        candidates: Vec<super::SagaSummary>,
     },
 }
 

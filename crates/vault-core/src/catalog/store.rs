@@ -42,6 +42,8 @@ const FILTER: &str = "WHERE (:title IS NULL OR instr(m.normalized_title, :title)
       AND (:release_state IS NULL OR m.release_state = :release_state)
       AND (NOT :missing_release_state OR m.release_state IS NULL)
       AND (:genre IS NULL OR EXISTS (SELECT 1 FROM media_genre g WHERE g.media_id = m.id AND g.genre_code = :genre))
+      AND (:saga_id IS NULL OR EXISTS (SELECT 1 FROM saga_member sm WHERE sm.media_id = m.id AND sm.saga_id = :saga_id))
+      AND (:exclude_saga_id IS NULL OR NOT EXISTS (SELECT 1 FROM saga_member sm WHERE sm.media_id = m.id AND sm.saga_id = :exclude_saga_id))
       AND (:library_profile IS NULL OR mine.profile_id = :library_profile)
       AND (:status IS NULL OR mine.status = :status)";
 
@@ -144,6 +146,8 @@ pub(crate) fn dashboard(
             release_state: None,
             missing_release_state: false,
             genre: None,
+            saga_id: None,
+            exclude_saga_id: None,
             page: 0,
             size: limit,
         },
@@ -185,6 +189,18 @@ fn list_filtered(
         .as_deref()
         .map(normalize_title)
         .filter(|title| !title.is_empty());
+    let saga = query
+        .saga_id
+        .as_deref()
+        .map(|id| entity_id(id, "saga_id"))
+        .transpose()?;
+    let saga_id = saga.as_ref().map(|id| id.as_bytes().as_slice());
+    let excluded_saga = query
+        .exclude_saga_id
+        .as_deref()
+        .map(|id| entity_id(id, "exclude_saga_id"))
+        .transpose()?;
+    let exclude_saga_id = excluded_saga.as_ref().map(|id| id.as_bytes().as_slice());
     let media_type = query.media_type.map(MediaType::code);
     let release_state = query.release_state.map(ReleaseState::code);
     let library_profile = library_profile.as_ref().map(|id| id.as_bytes().as_slice());
@@ -193,7 +209,7 @@ fn list_filtered(
         Some(total) => total,
         None => u64::try_from(connection.query_row(
             &format!("SELECT count(*) {MEDIA_SOURCE} {FILTER}"),
-            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":missing_release_state": query.missing_release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status},
+            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":missing_release_state": query.missing_release_state, ":genre": query.genre, ":saga_id": saga_id, ":exclude_saga_id": exclude_saga_id, ":library_profile": library_profile, ":status": status},
             |row| row.get::<_, i64>(0),
         )?).map_err(|_| ProfileError::Internal)?,
     };
@@ -203,7 +219,7 @@ fn list_filtered(
             "SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} {FILTER} ORDER BY {order} LIMIT :size OFFSET :offset"
         ))?;
         let rows = statement.query_map(
-            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":missing_release_state": query.missing_release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status, ":size": query.size, ":offset": offset},
+            named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":missing_release_state": query.missing_release_state, ":genre": query.genre, ":saga_id": saga_id, ":exclude_saga_id": exclude_saga_id, ":library_profile": library_profile, ":status": status, ":size": query.size, ":offset": offset},
             read_row,
         )?;
         rows.collect::<Result<Vec<_>, _>>()?
@@ -767,12 +783,10 @@ fn read_details(row: &Row<'_>) -> rusqlite::Result<MediaDetails> {
             authors: Vec::new(),
             edition: row.get("edition")?,
             page_count: row.get("page_count")?,
-            series: row.get("series")?,
         },
         MediaType::Film => MediaDetails::Film {
             directors: Vec::new(),
             duration: row.get("duration")?,
-            saga: row.get("saga")?,
         },
         MediaType::Series => MediaDetails::Series {
             seasons_count: row.get("seasons_count")?,
@@ -802,7 +816,6 @@ fn read_details(row: &Row<'_>) -> rusqlite::Result<MediaDetails> {
             illustrators: Vec::new(),
             colorists: Vec::new(),
             publisher: row.get("publisher")?,
-            cycle: row.get("series")?,
         },
     })
 }
@@ -867,9 +880,7 @@ struct Columns<'a> {
     publication_format: Option<&'static str>,
     edition: Option<&'a str>,
     page_count: Option<i32>,
-    series: Option<&'a str>,
     duration: Option<i32>,
-    saga: Option<&'a str>,
     seasons_count: Option<i32>,
     episodes_count: Option<i32>,
     episode_duration: Option<EpisodeDuration>,
@@ -886,17 +897,14 @@ impl<'a> Columns<'a> {
             MediaDetails::Book {
                 edition,
                 page_count,
-                series,
                 ..
             } => Self {
                 edition: edition.as_deref(),
                 page_count: *page_count,
-                series: series.as_deref(),
                 ..Self::default()
             },
-            MediaDetails::Film { duration, saga, .. } => Self {
+            MediaDetails::Film { duration, .. } => Self {
                 duration: *duration,
-                saga: saga.as_deref(),
                 ..Self::default()
             },
             MediaDetails::Series {
@@ -940,13 +948,11 @@ impl<'a> Columns<'a> {
                 format,
                 volume_count,
                 publisher,
-                cycle,
                 ..
             } => Self {
                 publication_format: Some(format.code()),
                 volume_count: *volume_count,
                 publisher: publisher.as_deref(),
-                series: cycle.as_deref(),
                 ..Self::default()
             },
         }
@@ -969,11 +975,11 @@ fn write_media(
     let changed = connection.execute(
         "INSERT INTO media (id, media_type, title, normalized_title, original_title, normalized_original_title,
          description, release_date, end_date, release_state, publication_format, edition, page_count,
-         series, duration, saga, seasons_count, episodes_count, episode_duration_minutes,
+         duration, seasons_count, episodes_count, episode_duration_minutes,
          episode_duration_variable, source_material, chapters_count, volume_count, demographic, publisher)
          VALUES (:id, :media_type, :title, :normalized_title, :original_title, :normalized_original_title,
          :description, :release_date, :end_date, :release_state, :publication_format, :edition, :page_count,
-         :series, :duration, :saga, :seasons_count, :episodes_count, :episode_duration_minutes,
+         :duration, :seasons_count, :episodes_count, :episode_duration_minutes,
          :episode_duration_variable, :source_material, :chapters_count, :volume_count, :demographic, :publisher)
          ON CONFLICT(id) DO UPDATE SET
          title = excluded.title, normalized_title = excluded.normalized_title,
@@ -981,8 +987,8 @@ fn write_media(
          description = excluded.description, release_date = excluded.release_date,
          end_date = excluded.end_date, release_state = excluded.release_state,
          publication_format = excluded.publication_format, edition = excluded.edition,
-         page_count = excluded.page_count, series = excluded.series, duration = excluded.duration,
-         saga = excluded.saga, seasons_count = excluded.seasons_count, episodes_count = excluded.episodes_count,
+         page_count = excluded.page_count, duration = excluded.duration,
+         seasons_count = excluded.seasons_count, episodes_count = excluded.episodes_count,
          episode_duration_minutes = excluded.episode_duration_minutes,
          episode_duration_variable = excluded.episode_duration_variable, source_material = excluded.source_material,
          chapters_count = excluded.chapters_count, volume_count = excluded.volume_count,
@@ -1003,9 +1009,7 @@ fn write_media(
             ":publication_format": details.publication_format,
             ":edition": details.edition,
             ":page_count": details.page_count,
-            ":series": details.series,
             ":duration": details.duration,
-            ":saga": details.saga,
             ":seasons_count": details.seasons_count,
             ":episodes_count": details.episodes_count,
             ":episode_duration_minutes": minutes,

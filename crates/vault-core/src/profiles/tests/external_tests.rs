@@ -313,7 +313,6 @@ fn request(preview: &ExternalPreview, destination: ExternalDestination) -> Exter
             page_count,
         } => MediaDetails::Book {
             authors: authors.clone(),
-            series: None,
             edition: edition.clone(),
             page_count: *page_count,
         },
@@ -329,11 +328,10 @@ fn request(preview: &ExternalPreview, destination: ExternalDestination) -> Exter
         ExternalOfferedDetails::Film {
             directors,
             duration,
-            saga,
+            ..
         } => MediaDetails::Film {
             directors: directors.clone(),
             duration: *duration,
-            saga: saga.clone(),
         },
         _ => panic!("Unexpected media type in transaction fixture"),
     };
@@ -351,6 +349,8 @@ fn request(preview: &ExternalPreview, destination: ExternalDestination) -> Exter
             .as_ref()
             .map(|target| target.id.clone()),
         decision: None,
+        saga_id: None,
+        sagas: Default::default(),
         cover_context: None,
     }
 }
@@ -372,7 +372,7 @@ fn wikidata_film(duration: i32) -> VerifiedPreview {
         details: ExternalOfferedDetails::Film {
             directors: vec!["Park Chan-wook".into()],
             duration: Some(duration),
-            saga: None,
+            suggested_saga: None,
         },
     };
     let attributions = offered
@@ -448,6 +448,105 @@ async fn wikidata_import_reconfirms_changes_and_tracks_retained_film_fields() {
     assert_eq!(sources[0].reference, updated.reference);
     assert!(fields(&sources).contains(&(ExternalFieldCode::Director, false)));
     assert!(fields(&sources).contains(&(ExternalFieldCode::Duration, true)));
+}
+
+#[tokio::test]
+async fn provider_saga_matching_creates_reuses_and_rechecks_ambiguity_without_writes() {
+    use crate::profiles::foundation::SagaChange;
+    use uuid::Uuid;
+
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let mut verified = wikidata_film(120);
+    let ExternalOfferedDetails::Film { suggested_saga, .. } = &mut verified.offered.details else {
+        unreachable!();
+    };
+    *suggested_saga = Some("  Les Marées ".into());
+    let destination = ExternalDestination::Catalog;
+    let preview = profiles
+        .resolve_external(verified.clone(), destination.clone())
+        .await
+        .unwrap();
+    assert!(profiles.list_sagas(None, None).await.unwrap().is_empty());
+    let mut initial = request(&preview, destination.clone());
+    initial.sagas.create = Some("Les Marées".into());
+    let work = saved(
+        profiles
+            .confirm_external(initial, verified.clone(), None)
+            .await
+            .unwrap(),
+        LibraryAddOutcome::Created,
+        false,
+    );
+    let work_id = Uuid::parse_str(&work.id).unwrap();
+    let first = &profiles.list_sagas(Some(work_id), None).await.unwrap()[0];
+    assert_eq!(first.name, "Les Marées");
+    assert_eq!(count(&database, "SELECT count(*) FROM saga"), 1);
+    let preview = profiles
+        .resolve_external(verified.clone(), destination.clone())
+        .await
+        .unwrap();
+    let _ = profiles
+        .confirm_external(
+            request(&preview, destination.clone()),
+            verified.clone(),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(count(&database, "SELECT count(*) FROM saga_member"), 1);
+
+    let homonym = Uuid::new_v4();
+    profiles
+        .change_saga(SagaChange::Create {
+            id: homonym,
+            name: "LES  MARE\u{301}ES".into(),
+        })
+        .await
+        .unwrap();
+    let preview = profiles
+        .resolve_external(verified.clone(), destination.clone())
+        .await
+        .unwrap();
+    let mut confirmation = request(&preview, destination);
+    let result = profiles
+        .confirm_external(confirmation.clone(), verified.clone(), None)
+        .await
+        .unwrap();
+    let ExternalConfirmationResult::ChooseSaga { candidates } = result else {
+        panic!("Expected two normalized matches");
+    };
+    assert_eq!(candidates.len(), 2);
+    assert_eq!(count(&database, "SELECT count(*) FROM saga_member"), 1);
+    confirmation.saga_id = Some(homonym.to_string());
+    let _ = profiles
+        .confirm_external(confirmation.clone(), verified.clone(), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        profiles
+            .list_sagas(Some(work_id), None)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+    profiles
+        .change_saga(SagaChange::Rename {
+            saga: homonym,
+            name: "Renamed".into(),
+        })
+        .await
+        .unwrap();
+    let refreshed = profiles
+        .confirm_external(confirmation, verified, None)
+        .await
+        .unwrap();
+    let ExternalConfirmationResult::ChooseSaga { candidates } = refreshed else {
+        panic!("A stale explicit choice must not attach a different saga");
+    };
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0].id, first.id);
 }
 
 #[tokio::test]
@@ -1101,7 +1200,8 @@ async fn late_transaction_failure_rolls_back_the_work_sources_cover_and_entry() 
         )
         .await
         .unwrap();
-    let confirmation = request(&preview, destination);
+    let mut confirmation = request(&preview, destination);
+    confirmation.sagas.create = Some("A saga created within the transaction".into());
     let failed = profiles
         .confirm_external(
             confirmation.clone(),
@@ -1122,6 +1222,8 @@ async fn late_transaction_failure_rolls_back_the_work_sources_cover_and_entry() 
         "SELECT count(*) FROM field_attribution",
         "SELECT count(*) FROM library_entry",
         "SELECT count(*) FROM personal_cover",
+        "SELECT count(*) FROM saga",
+        "SELECT count(*) FROM saga_member",
     ] {
         assert_eq!(count(&database, query), 0, "{query}");
     }

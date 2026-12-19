@@ -118,12 +118,10 @@ pub enum MediaDetails {
         authors: Vec<String>,
         edition: Option<String>,
         page_count: Option<i32>,
-        series: Option<String>,
     },
     Film {
         directors: Vec<String>,
         duration: Option<i32>,
-        saga: Option<String>,
     },
     Series {
         seasons_count: Option<i32>,
@@ -153,7 +151,6 @@ pub enum MediaDetails {
         illustrators: Vec<String>,
         colorists: Vec<String>,
         publisher: Option<String>,
-        cycle: Option<String>,
     },
 }
 
@@ -178,6 +175,10 @@ pub struct CatalogQuery {
     #[serde(default)]
     pub missing_release_state: bool,
     pub genre: Option<String>,
+    #[ts(optional)]
+    pub saga_id: Option<String>,
+    #[ts(optional)]
+    pub exclude_saga_id: Option<String>,
     pub page: u32,
     pub size: u32,
 }
@@ -422,6 +423,8 @@ pub struct MediaIdRequest {
 pub struct CreateMediaRequest {
     pub input: MediaInput,
     #[ts(optional)]
+    pub sagas: Option<WorkSagaChanges>,
+    #[ts(optional)]
     pub cover: Option<CoverReplacement>,
 }
 #[derive(Deserialize, TS)]
@@ -430,17 +433,74 @@ pub struct UpdateMediaRequest {
     pub id: String,
     pub input: MediaInput,
     #[ts(optional)]
+    pub sagas: Option<WorkSagaChanges>,
+    #[ts(optional)]
     pub cover: Option<CoverEdit>,
 }
 #[derive(Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryQuery {
     pub genre: Option<String>,
+    #[ts(optional)]
+    pub saga_id: Option<String>,
     pub title: Option<String>,
     pub media_type: Option<MediaType>,
     pub status: Option<ConsumptionStatus>,
     pub page: u32,
     pub size: u32,
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct SagaSummary {
+    pub id: String,
+    pub name: String,
+    pub work_count: u32,
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct SagaDetail {
+    pub saga: SagaSummary,
+    pub works: Vec<Media>,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ListSagasRequest {
+    pub work_id: Option<String>,
+    pub search: Option<String>,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ReadSagaRequest {
+    pub saga_id: String,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct WorkSagaChanges {
+    pub add: Vec<String>,
+    pub remove: Vec<String>,
+    pub create: Option<String>,
+}
+#[derive(Deserialize, TS)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ChangeSagaRequest {
+    Create {
+        name: String,
+        work_ids: Vec<String>,
+    },
+    Edit {
+        saga_id: String,
+        name: String,
+        work_ids: Vec<String>,
+    },
+    Append {
+        saga_id: String,
+        work_ids: Vec<String>,
+    },
+    Remove {
+        saga_id: String,
+        work_id: String,
+    },
+    Delete {
+        saga_id: String,
+    },
 }
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
@@ -458,6 +518,8 @@ pub struct LibraryMediaRequest {
 #[serde(deny_unknown_fields)]
 pub struct CreateLibraryMediaRequest {
     pub input: MediaInput,
+    #[ts(optional)]
+    pub sagas: Option<WorkSagaChanges>,
     pub expected: ProfileContext,
     #[ts(optional)]
     pub cover: Option<LibraryCreationCover>,
@@ -544,6 +606,8 @@ pub enum ConfirmIdentityCover {
 pub struct ConfirmIdentityRequest {
     pub action: IdentityAction,
     pub input: MediaInput,
+    #[ts(optional)]
+    pub sagas: Option<WorkSagaChanges>,
     pub expected: Option<ProfileContext>,
     pub token: String,
     pub decision: IdentityDecision,
@@ -769,6 +833,12 @@ pub fn typescript_contract() -> String {
         CreateMediaRequest::decl(&c),
         UpdateMediaRequest::decl(&c),
         LibraryQuery::decl(&c),
+        SagaSummary::decl(&c),
+        SagaDetail::decl(&c),
+        ListSagasRequest::decl(&c),
+        ReadSagaRequest::decl(&c),
+        ChangeSagaRequest::decl(&c),
+        WorkSagaChanges::decl(&c),
         ListLibraryRequest::decl(&c),
         LibraryMediaRequest::decl(&c),
         CreateLibraryMediaRequest::decl(&c),
