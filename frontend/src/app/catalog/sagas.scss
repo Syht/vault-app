@@ -157,6 +157,21 @@ app-media-portrait {
   border-radius: 50%;
 }
 
+@media (max-width: 48rem) {
+  .saga-detail-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .saga-detail-heading > :first-child {
+    display: contents;
+  }
+
+  .saga-detail-heading h1 {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 36rem) {
   .saga-page {
     padding-inline: 1rem;

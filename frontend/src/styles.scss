@@ -697,3 +697,29 @@ button:disabled {
   max-height: calc(100dvh - 2rem);
   padding: clamp(0.85rem, 3vw, 1.5rem);
 }
+
+.compact-chip a {
+  align-content: center;
+  min-block-size: 1.65rem;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-chip .icon-button {
+  inline-size: 1.65rem;
+  block-size: 1.65rem;
+  min-block-size: 1.65rem;
+}
+
+@media (pointer: coarse) {
+  .compact-chip a,
+  .compact-chip .icon-button {
+    min-block-size: 2rem;
+  }
+
+  .compact-chip .icon-button {
+    inline-size: 2rem;
+  }
+}

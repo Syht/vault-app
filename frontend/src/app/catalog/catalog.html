@@ -574,7 +574,7 @@
           </dl>
           <div class="work-sagas" [attr.aria-label]="i18n.t('saga.title')">
             <div class="work-saga-heading">
-              <h3>{{ i18n.t('saga.title') }}</h3>
+              <h2>{{ i18n.t('saga.title') }}</h2>
               <button
                 type="button"
                 class="secondary icon-button"
@@ -598,7 +598,7 @@
             @if (workSagas().length) {
               <ul class="work-saga-list">
                 @for (saga of workSagas(); track saga.id) {
-                  <li class="work-saga-chip">
+                  <li class="work-saga-chip compact-chip">
                     <a [routerLink]="['/catalog/sagas', saga.id]" [title]="saga.name">{{
                       saga.name
                     }}</a>

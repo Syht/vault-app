@@ -3,7 +3,7 @@ import type { TranslationOf } from './message-types';
 export const catalogEn = {
   'saga.searchPlaceholder': 'Search sagas…',
   'saga.searchWorksPlaceholder': 'Search works…',
-  'saga.searchOrCreate': 'Search or enter a name…',
+  'saga.searchOrCreate': 'Search or create a saga…',
   'saga.createNamed': 'Create “{name}”',
   'saga.addSelected': 'Add ({count})',
   'saga.page': 'Page {page}',
@@ -346,7 +346,7 @@ export const catalogEn = {
 export const catalogFr = {
   'saga.searchPlaceholder': 'Rechercher des sagas…',
   'saga.searchWorksPlaceholder': 'Rechercher des œuvres…',
-  'saga.searchOrCreate': 'Rechercher ou saisir un nom…',
+  'saga.searchOrCreate': 'Rechercher ou créer une saga…',
   'saga.createNamed': 'Créer « {name} »',
   'saga.addSelected': 'Ajouter ({count})',
   'saga.page': 'Page {page}',
