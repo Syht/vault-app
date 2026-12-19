@@ -1,15 +1,15 @@
 @use 'sass:color';
 
 $palettes: (
-  'ocean': #348bc0,
-  'forest': #40866a,
-  'amber': #c88d36,
+  'ocean': #268fc8,
+  'forest': #369773,
+  'amber': #d69b28,
   'graphite': #868c99,
-  'lagoon': #23989a,
-  'terracotta': #bf6d4e,
-  'garnet': #ad5067,
-  'dusty-rose': #c47da3,
-  'plum': #9568b5,
+  'lagoon': #199fa0,
+  'terracotta': #ce7751,
+  'garnet': #ba4e6c,
+  'dusty-rose': #ce7eac,
+  'plum': #a06bc8,
 );
 
 @mixin light($swatch) {

@@ -206,6 +206,8 @@ export type ExternalConfirmationResult = { "kind": "saved", media: Media, outcom
 
 export type ExternalNetworkCategory = "busy" | "connection_failed" | "timed_out" | "rate_limited" | "unavailable" | "invalid_response";
 
+export type ProjectLink = "repository" | "issues";
+
 export type ExternalLinkKind = "source" | "license";
 
 export type OpenExternalLinkRequest = { reference: ExternalReference, kind: ExternalLinkKind, };

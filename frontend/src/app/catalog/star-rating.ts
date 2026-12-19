@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, model, output } from '@angular/core';
 import { formatPersonalRating } from '../i18n/formats';
 import { I18n } from '../i18n/i18n';
 
@@ -13,7 +13,7 @@ import { I18n } from '../i18n/i18n';
       [attr.aria-label]="i18n.t('tracking.myRating')"
       aria-valuemin="1"
       aria-valuemax="10"
-      [attr.aria-valuenow]="(rating() ?? 2) / 2"
+      [attr.aria-valuenow]="(shown() || 2) / 2"
       [attr.aria-valuetext]="ratingText()"
       (pointerdown)="start($event)"
       (pointermove)="move($event)"
@@ -22,6 +22,7 @@ import { I18n } from '../i18n/i18n';
       (pointercancel)="cancel($event)"
       (lostpointercapture)="cancel($event)"
       (keydown)="key($event)"
+      (blur)="leave()"
     >
       @for (star of stars; track star) {
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -33,7 +34,14 @@ import { I18n } from '../i18n/i18n';
             stroke-linejoin="round"
           />
           @if (shown() > star) {
-            <path [attr.d]="shape" fill="currentColor" [class.half]="shown() === star + 1" />
+            <path [attr.d]="shape" fill="var(--rating-fill)" [class.half]="shown() === star + 1" />
+            <path
+              [attr.d]="shape"
+              fill="none"
+              stroke="var(--rating-fill-outline)"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+            />
           }
         </svg>
       }
@@ -75,11 +83,11 @@ export class StarRating {
   protected readonly stars = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18];
   protected readonly shape =
     'm12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9z';
-  private readonly preview = signal<number | null>(null);
+  readonly preview = model<number | null>(null);
   protected readonly shown = computed(() => this.preview() ?? this.rating() ?? 0);
   protected readonly ratingText = computed(() => {
-    const value = this.rating();
-    return value === null
+    const value = this.shown();
+    return value === 0
       ? this.i18n.t('tracking.noRating')
       : this.i18n.t('tracking.accessibleRating', {
           rating: formatPersonalRating(value, this.i18n.language()),

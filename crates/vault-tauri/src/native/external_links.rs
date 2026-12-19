@@ -1,4 +1,4 @@
-use crate::contracts::{ExternalLinkKind, IpcError, OpenExternalLinkRequest};
+use crate::contracts::{ExternalLinkKind, IpcError, OpenExternalLinkRequest, ProjectLink};
 use vault_core::discovery::{ExternalProvider, ExternalReference};
 
 use super::{convert, parse_request};
@@ -38,6 +38,22 @@ pub(super) async fn open_external_link(
     request: Option<serde_json::Value>,
 ) -> Result<(), IpcError> {
     let url = destination(parse_request(request.ok_or(IpcError::InvalidRequest)?)?)?;
+    open_destination(app, url).await
+}
+
+#[tauri::command]
+pub(super) async fn open_project_link(
+    app: tauri::AppHandle,
+    link: ProjectLink,
+) -> Result<(), IpcError> {
+    let url = match link {
+        ProjectLink::Repository => "https://github.com/Syht/vault-app",
+        ProjectLink::Issues => "https://github.com/Syht/vault-app/issues/new/choose",
+    };
+    open_destination(app, url.into()).await
+}
+
+async fn open_destination(app: tauri::AppHandle, url: String) -> Result<(), IpcError> {
     tauri::async_runtime::spawn_blocking(move || open(&app, &url))
         .await
         .map_err(|_| IpcError::ExternalLinkUnavailable)?

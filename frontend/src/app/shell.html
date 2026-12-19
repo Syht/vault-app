@@ -92,7 +92,10 @@
           (click)="leaveSettingsForNavigation($event)"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-            <path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z" />
+            <path d="M9 21v-7a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v7" />
+            <path
+              d="M3 10a2 2 0 0 1 .71-1.53l7-6a2 2 0 0 1 2.58 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+            />
           </svg>
           <span>{{ i18n.t('navigation.dashboard') }}</span></a
         >
@@ -113,7 +116,12 @@
           ariaCurrentWhenActive="page"
           (click)="leaveSettingsForNavigation($event)"
           ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-            <path d="M4 5h16v14H4zM8 5v14m4-14v14" /></svg
+            <path
+              d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.57 3.91a2 2 0 0 0 1.66 0l8.57-3.9a1 1 0 0 0 0-1.83z"
+            />
+            <path
+              d="m2 12 9.17 4.18a2 2 0 0 0 1.66 0L22 12M2 17l9.17 4.18a2 2 0 0 0 1.66 0L22 17"
+            /></svg
           ><span>{{ i18n.t('navigation.catalog') }}</span></a
         >
       </nav>
@@ -239,15 +247,7 @@
             } @else if (selected === 'portability') {
               <app-portable-import mode="settings" [dailyFailure]="dailyBackupFailure()" />
             } @else {
-              <div class="about-vault">
-                <img src="vault-logo.svg" alt="" width="40" height="40" /><strong>Vault</strong>
-                <span>{{ version() }}</span>
-              </div>
-              <h3>{{ i18n.t('settings.dataCredits') }}</h3>
-              <img src="tmdb-approved-logo.svg" alt="TMDB" width="104" height="14" />
-              <p lang="en">
-                This product uses the TMDB API but is not endorsed or certified by TMDB.
-              </p>
+              <app-about [version]="version()" />
             }
           </section>
         }

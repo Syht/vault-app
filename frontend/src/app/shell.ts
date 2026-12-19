@@ -26,6 +26,7 @@ import { ipcErrorCode } from './i18n/ipc-error';
 import { LanguageSelector } from './language-selector';
 import { AppearanceSettings } from './appearance-settings';
 import { DiscoverySettings } from './discovery-settings';
+import { About } from './about';
 import { PortableImport } from './portable-import';
 
 const settingsCategories = ['general', 'discovery', 'portability', 'about'] as const;
@@ -34,6 +35,7 @@ type SettingsCategory = (typeof settingsCategories)[number];
 @Component({
   selector: 'app-root',
   imports: [
+    About,
     AppearanceSettings,
     DiscoverySettings,
     LanguageSelector,

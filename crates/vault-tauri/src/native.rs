@@ -922,6 +922,7 @@ pub fn run() {
             external::confirm_external,
             external::list_external_sources,
             external_links::open_external_link,
+            external_links::open_project_link,
             add_to_library,
             create_and_add_to_library,
             remove_from_library,

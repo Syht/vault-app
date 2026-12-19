@@ -10,6 +10,9 @@
   --muted: #bebbd0;
   --accent: #ad9ffc;
   --rating-gold: #f0bf64;
+  --rating-fill: var(--rating-gold);
+  --rating-fill-outline: transparent;
+  --rating-value: var(--rating-gold);
   --warning-text: #f0bf64;
   --border: #343648;
   --active-surface: #26243d;
@@ -28,7 +31,10 @@
   --text: #17172a;
   --muted: #55536b;
   --accent: #5542bf;
-  --rating-gold: #785200;
+  --rating-gold: #976600;
+  --rating-fill: #f6cb36;
+  --rating-fill-outline: var(--rating-gold);
+  --rating-value: var(--text);
   --warning-text: #785200;
   --border: #d6d2e8;
   --active-surface: #e4dffb;
