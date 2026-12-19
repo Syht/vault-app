@@ -418,10 +418,66 @@ fn shared_saga_filter_respects_profile_libraries_sort_and_tracking() {
     })
     .unwrap();
     assert_eq!(next.items[0].id, ids[0]);
-    let second = create(&profiles, "Second profile", Some(first))
+    let filtered = LibraryQuery {
+        media_type: Some(MediaType::Book),
+        status: Some(ConsumptionStatus::ToConsume),
+        page: 2,
+        ..query.clone()
+    };
+    for direction in [SortDirection::Ascending, SortDirection::Descending] {
+        run(&profiles, |reply| {
+            Job::ChangePersonal(
+                first.clone(),
+                PersonalChange::ReplaceSort {
+                    scope: SortScope::Library,
+                    keys: vec![SortKey {
+                        criterion: SortCriterion::Title,
+                        direction,
+                    }],
+                },
+                reply,
+            )
+        })
+        .unwrap();
+        assert_eq!(
+            catalog_job(&profiles, |reply| Job::PickLibrary(
+                filtered.clone(),
+                first.clone(),
+                reply
+            ))
+            .unwrap(),
+            Some(ids[0].clone())
+        );
+    }
+    let second = create(&profiles, "Second profile", Some(first.clone()))
         .unwrap()
         .active
         .unwrap();
+    assert!(matches!(
+        catalog_job(&profiles, |reply| Job::PickLibrary(
+            filtered.clone(),
+            first,
+            reply
+        )),
+        Err(CatalogError::Storage(ProfileError::StaleContext))
+    ));
+    assert_eq!(
+        catalog_job(&profiles, |reply| Job::PickLibrary(
+            filtered.clone(),
+            second.clone(),
+            reply
+        ))
+        .unwrap(),
+        None
+    );
+    assert_eq!(
+        catalog_job(&profiles, |reply| Job::PickCatalog(
+            filtered.clone().into(),
+            reply
+        ))
+        .unwrap(),
+        Some(ids[0].clone())
+    );
     let _ = catalog_job(&profiles, |reply| {
         Job::AddToLibrary(ids[0].clone(), second.clone(), reply)
     })

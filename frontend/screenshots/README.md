@@ -35,3 +35,5 @@ The `ergonomics` suite creates labeled desktop and mobile comparison boards plus
 The fixtures deliberately simulate Tauri IPC and supply demonstration data. These browser screenshots do not validate native runtime, SQLite, or actual IPC serialization. No browser binaries or screenshots belong in version control. Vitest remains the frontend unit and component test runner.
 
 Run `npm run screenshots -- appearance` to qualify the twenty palette and luminosity combinations and capture representative English and French desktop and mobile layouts in `.agent/screenshots/l73/`. The suite uses simulated IPC.
+
+Run `npm run screenshots -- random` for the L8.4 scenarios with simulated IPC. The suite checks draw navigation and list restoration, empty results and duplicate activation, and toolbar geometry at 1440, 390 and 320 CSS pixels. It writes the three French dark Indigo captures to `.agent/screenshots/l84/`.

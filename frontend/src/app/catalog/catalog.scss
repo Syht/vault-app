@@ -99,7 +99,8 @@
 .sort-button {
   -webkit-tap-highlight-color: transparent;
 }
-.sort-button svg {
+.sort-button svg,
+.random-button svg {
   width: 1.1rem;
   height: 1.1rem;
 }

@@ -26,7 +26,7 @@ Remove book literary series, film saga and comics cycle from work metadata. Publ
 
 ## Random selection
 
-Offer random selection in both catalog and library. Draw from all works matching the active criteria, independent of page, scroll position, grid/list mode and sort order. All statuses can participate. Honor every supported filter, including media type, genre, saga when available and future personal collections. Open the selected work without writing any data. Return to the originating list with its criteria intact. Design the action for empty results as well.
+L8.4 implements [random selection in Catalog and My library](functional-overview.md#works-and-catalog). The action includes every available filter, regardless of sorting or pagination. Lot 9 collection filters will be part of the same eligibility rules when delivered.
 
 ## Personal comments
 

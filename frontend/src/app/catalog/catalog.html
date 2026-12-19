@@ -207,6 +207,29 @@
       </span>
       <div class="catalog-presentation">
         <button
+          #randomButton
+          type="button"
+          class="secondary icon-button random-button"
+          [disabled]="!canPickRandom"
+          [attr.aria-label]="i18n.t('catalog.randomWork')"
+          [title]="i18n.t('catalog.randomWork')"
+          (click)="pickRandom()"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect width="12" height="12" x="2" y="10" rx="2" ry="2" />
+            <path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-5a2.24 2.24 0 0 0-3 0L10 6" />
+            <path d="M6 18h.01M10 14h.01M15 6h.01M18 9h.01" />
+          </svg>
+        </button>
+        <button
           type="button"
           class="secondary sort-button"
           [disabled]="!ordering.canOpen()"
@@ -411,6 +434,7 @@
       <a
         [routerLink]="fromSaga ? ['/catalog/sagas', fromSaga] : listPath"
         queryParamsHandling="preserve"
+        [state]="randomReturnState"
         [info]="media() ? 'detail:return:' + media()!.id : undefined"
         class="back-link"
       >

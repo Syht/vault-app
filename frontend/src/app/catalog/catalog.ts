@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { I18n } from '../i18n/i18n';
 import {
   formatCalendarDate,
@@ -38,6 +39,7 @@ import type {
   LibraryCreationCover,
   LibraryAddResult,
   CatalogQuery,
+  LibraryQuery,
   ConsumptionStatus,
   TrackingChange,
   Media,
@@ -248,6 +250,7 @@ export class Catalog implements OnInit, OnDestroy {
   private readonly injector = inject(Injector);
   private readonly discovery = viewChild(WorkDiscovery);
   private readonly detailHeading = viewChild<ElementRef<HTMLElement>>('detailHeading');
+  private readonly randomButton = viewChild<ElementRef<HTMLButtonElement>>('randomButton');
   private readonly listHeading = viewChild<ElementRef<HTMLElement>>('listHeading');
   private readonly formHeading = viewChild<ElementRef<HTMLElement>>('formHeading');
   private readonly discardDialog = viewChild<ElementRef<HTMLDialogElement>>('discardDialog');
@@ -258,10 +261,13 @@ export class Catalog implements OnInit, OnDestroy {
   private resizeTimer?: ReturnType<typeof setTimeout>;
   protected readonly mobileDevice = /Android/i.test(navigator.userAgent);
   protected readonly compactSearch = signal(this.mobileDevice || window.innerWidth <= 768);
+  private readonly location = inject(Location);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly types = types;
   protected readonly states = states;
+  protected readonly picking = signal(false);
+  protected randomReturnState: { randomListScroll?: number } = {};
   protected readonly loading = signal(false);
   private readonly errorMessage = signal<(() => string) | null>(null);
   protected error(): string {
@@ -718,6 +724,64 @@ export class Catalog implements OnInit, OnDestroy {
     this.query = { ...this.query, [key]: filter, missing_release_state: missingStatus, page: 0 };
     void this.navigateQuery(replaceUrl);
   }
+  protected get canPickRandom(): boolean {
+    return (
+      !this.loading() &&
+      !this.picking() &&
+      this.searchText() === (this.query.title ?? '') &&
+      (this.results()?.total ?? 0) > 0
+    );
+  }
+
+  private libraryQuery(
+    { title, media_type, genre, saga_id, page, size }: CatalogQuery,
+    status: ConsumptionStatus | null,
+  ): LibraryQuery {
+    return { title, media_type, genre, page, size, status, ...(saga_id ? { saga_id } : {}) };
+  }
+
+  protected async pickRandom(): Promise<void> {
+    if (!this.canPickRandom || this.router.currentNavigation()) return;
+    const seq = this.sequence;
+    const queryAtStart = this.query;
+    const expected = this.native.activeContext();
+    const context = this.currentContextKey();
+    const current = () =>
+      seq === this.sequence &&
+      this.query === queryAtStart &&
+      this.searchText() === (this.query.title ?? '') &&
+      context === this.currentContextKey() &&
+      !this.router.currentNavigation();
+    this.picking.set(true);
+    this.errorMessage.set(null);
+    try {
+      const { status, ...query } = queryAtStart;
+      const id = this.library
+        ? expected &&
+          (await this.client.pickLibrary({ query: this.libraryQuery(query, status), expected }))
+        : await this.client.pickCatalog({ query });
+      if (!current()) return;
+      if (!id) {
+        await this.loadRoute(false);
+        return;
+      }
+      const document = this.host.nativeElement.ownerDocument;
+      const state = { randomListScroll: document.scrollingElement?.scrollTop ?? 0 };
+      this.location.replaceState(this.router.url, '', {
+        ...(this.location.getState() as object),
+        ...state,
+      });
+      await this.router.navigate([this.listPath, id], {
+        queryParamsHandling: 'preserve',
+        state,
+      });
+    } catch (error: unknown) {
+      if (current()) this.fail(error);
+    } finally {
+      this.picking.set(false);
+    }
+  }
+
   protected get pageCount(): number {
     return Math.max(1, Math.ceil((this.results()?.total ?? 0) / this.query.size));
   }
@@ -823,6 +887,12 @@ export class Catalog implements OnInit, OnDestroy {
           : path === 'catalog/:id' || path === 'library/:id'
             ? 'detail'
             : 'list';
+    const scroller = this.host.nativeElement.ownerDocument.scrollingElement;
+    const { randomListScroll } = (this.location.getState() ?? {}) as {
+      randomListScroll?: number;
+    };
+    this.randomReturnState =
+      this.view === 'detail' && typeof randomListScroll === 'number' ? { randomListScroll } : {};
     this.errorMessage.set(null);
     this.media.set(null);
     this.workSagas.set([]);
@@ -858,14 +928,9 @@ export class Catalog implements OnInit, OnDestroy {
         this.results.set(null);
         this.readQuery();
         const { status, ...query } = this.query;
-        const { title, media_type, genre, saga_id, page, size } = query;
         const expected = this.native.activeContext();
         const result = this.library
-          ? expected &&
-            (await this.client.listLibrary(
-              { title, media_type, genre, page, size, status, ...(saga_id ? { saga_id } : {}) },
-              expected,
-            ))
+          ? expected && (await this.client.listLibrary(this.libraryQuery(query, status), expected))
           : await this.client.list(query);
         if (!result) return;
         if (current()) {
@@ -876,7 +941,16 @@ export class Catalog implements OnInit, OnDestroy {
           } else {
             this.results.set(result);
             this.scheduleResize();
-            if (
+            if (showFeedback && typeof randomListScroll === 'number' && scroller) {
+              afterNextRender(
+                () => {
+                  if (!current()) return;
+                  this.randomButton()?.nativeElement.focus({ preventScroll: true });
+                  scroller.scrollTop = randomListScroll;
+                },
+                { injector: this.injector },
+              );
+            } else if (
               showFeedback &&
               typeof navigationInfo === 'string' &&
               navigationInfo.startsWith('detail:return:')
