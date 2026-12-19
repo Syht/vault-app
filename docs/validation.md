@@ -534,11 +534,11 @@ The kit under `.agent/artifacts/lot8/` includes the genuine 0.1.0 v1 archive alr
 
 The targeted fixture verification used the integrated Core. It rejected the SQLite 9 file as incompatible, recovered the v1 archive into a new SQLite 11 file and compared the previous database byte for byte. It restored the generated v2 archive into a fresh store and opened Catalog and My library under both profiles. Both profiles retained their film status and rating with no progress on the film. The v2 check covered two sagas, five memberships, five saved sort criteria, episode progress on two serialized works, and both covers.
 
-### Candidate checks
+### Technical native checks
 
 - The final Windows EXE launched with empty isolated storage. Native local restore recovered v1 from an incompatible SQLite 9 installation and preserved the original database SHA-256. A separate empty installation restored v2. After restart, both profiles could list all six catalog works and their own library entries. Native draws verified a Saga and media-type match, a singleton in each library and an empty catalog result. Read-only SQLite integrity and foreign-key checks passed for the empty, recovered and v2-restored installations.
 - The final Android APK passed APK Signature Scheme v2 verification with the local acceptance debug certificate. Its only native ABI is `arm64-v8a`. The 21 loadable file-backed sections of the stripped library matched the compiled ARM64 library. The APK installed and started with empty isolated data on the Android 17 emulator. Native local restore of v2 succeeded. After relaunch, both profiles browsed their libraries and drew eligible works, with the expected two sagas, order, filters and sort preferences.
-- Both packaged WebViews served the same frontend entry from the integrated build. Its SHA-256 was `182f82ae0d135549a446e7c8d82b6b6a40e1c4b504826d41b60d161be5f503dc`. Intermediate packaging configuration issues with embedded assets and Android plugin namespaces were corrected in the isolated copy. The Windows file-picker automation did not complete on the test desktop, so the automated native restoration checks used the existing local-backup commands. The file-picker workflow and bidirectional transfers on physical Android remain in the owner recipe.
+- Both packaged WebViews served the same frontend entry from the integrated build. Its SHA-256 was `182f82ae0d135549a446e7c8d82b6b6a40e1c4b504826d41b60d161be5f503dc`. Intermediate packaging configuration issues with embedded assets and Android plugin namespaces were corrected in the isolated copy. The Windows file-picker automation did not complete on the test desktop, so the automated native restoration checks used the existing local-backup commands. The owner subsequently qualified archive recovery and bidirectional transfers as recorded below.
 
 | Kit file | SHA-256 |
 | --- | --- |
@@ -560,4 +560,18 @@ The kit's `RECETTE.md` provides file names, expected values, isolation instructi
 4. Draw from Catalog on Windows and from My library on physical Android, with active Saga and other filters. Check direct navigation, list restoration and the empty state.
 5. Transfer Windows → physical Android → Windows. Check profiles, tracking, ratings, covers, sort preferences, and the altered saga order and memberships.
 
-Owner results are pending. Production packaging, native Linux and Lot 9 remain outside the scope of this candidate. The owner result is required before closing the lot or preparing the tag.
+### Final Lot 8 owner acceptance
+
+The owner definitively accepted Vault `0.2.0` on Windows and physical Android with **5/5** scenarios and no defects or remarks. This result applies to the standalone EXE and signed ARM64 APK built at `d62dff5`, identified by the hashes above.
+
+| Scenario | Owner result |
+| --- | --- |
+| Data recovery | Recovered the v1 archive from a SQLite 9 installation and preserved the old database and expected historical data. |
+| Advanced ordering | Verified combined criteria, reordering, persistence and independence by profile and view. |
+| Shared sagas | Verified creation, multiple memberships, manual order, filtering and removal with tracking preserved. |
+| Random selection | Verified Windows and physical Android with eligible filtered draws, direct detail navigation, list restoration and empty results. |
+| Portability | Transferred Windows → physical Android → Windows and verified sagas, ordering, profiles, ratings, progress and covers. |
+
+The increment-level automated evidence and targeted SQLite fixture verification, the technical native checks on Windows and the Android 17 emulator, and the owner recipe on Windows and physical Android constitute separate evidence. The closure changes only documentation. The existing suites and native builds were reused for this record.
+
+SQLite 11 and portable format v2 apply to the accepted candidate. Milestone closure follows integration of the documentation PR. The owner will create the tag manually on the final integrated commit.
