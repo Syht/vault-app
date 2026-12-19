@@ -39,10 +39,11 @@ legend {
   min-height: 2.75rem;
   width: 100%;
   min-width: 0;
-  padding: 0.5rem 0.65rem;
+  padding-block: 0.5rem;
+  padding-inline: 0.65rem var(--select-padding-end, 0.65rem);
   border: 1px solid var(--border);
   border-radius: 0.48rem;
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--text);
   font: inherit;
 }
@@ -51,29 +52,6 @@ fieldset {
   border: 0;
   margin: 0;
   padding: 0;
-}
-select {
-  appearance: none;
-  cursor: pointer;
-  padding-inline-end: 2rem;
-  background-image: url('/select-chevron-light.svg');
-  background-repeat: no-repeat;
-  background-position: right 0.5rem center;
-  background-size: 1rem;
-}
-:host-context([data-theme='dark']) select {
-  background-image: url('/select-chevron-dark.svg');
-}
-@media (prefers-color-scheme: dark) {
-  :host-context(:root:not([data-theme])) select {
-    background-image: url('/select-chevron-dark.svg');
-  }
-}
-@media (forced-colors: active) {
-  select {
-    appearance: auto;
-    background-image: none;
-  }
 }
 legend {
   margin-bottom: 0.5rem;
@@ -119,7 +97,7 @@ legend {
   gap: 0.5rem;
 }
 .rating-heading span {
-  color: var(--rating-gold);
+  color: var(--rating-value);
 }
 [role='alert'] {
   color: var(--danger-text);

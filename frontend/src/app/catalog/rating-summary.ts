@@ -28,11 +28,11 @@ import { I18n } from '../i18n/i18n';
       stroke-width: 1.7;
       stroke-linejoin: round;
     }
-    svg,
-    strong {
+    svg {
       color: var(--rating-gold);
     }
     strong {
+      color: var(--rating-value);
       font-variant-numeric: tabular-nums;
     }
   `,

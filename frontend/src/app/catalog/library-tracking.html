@@ -102,6 +102,7 @@
         <span>{{ ratingLabel() }}</span>
       </div>
       <app-star-rating
+        [(preview)]="ratingPreview"
         [rating]="displayedRating"
         [disabled]="unavailable()"
         (rated)="changeRating($event)"

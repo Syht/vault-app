@@ -374,6 +374,13 @@ pub struct OpenExternalLinkRequest {
     pub kind: ExternalLinkKind,
 }
 
+#[derive(Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectLink {
+    Repository,
+    Issues,
+}
+
 pub(super) fn declarations(config: &Config) -> Vec<String> {
     vec![
         ProviderPreference::decl(config),
@@ -407,6 +414,7 @@ pub(super) fn declarations(config: &Config) -> Vec<String> {
         ExternalReconfirmationReason::decl(config),
         ExternalConfirmationResult::decl(config),
         ExternalNetworkCategory::decl(config),
+        ProjectLink::decl(config),
         ExternalLinkKind::decl(config),
         OpenExternalLinkRequest::decl(config),
     ]

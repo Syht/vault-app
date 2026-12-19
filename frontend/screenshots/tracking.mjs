@@ -103,6 +103,19 @@ export async function captureTracking(browser, base, output) {
         assert.equal(await status.inputValue(), 'IN_PROGRESS');
         await capture('my-tracking');
 
+        await rating.scrollIntoViewIfNeeded();
+        const bounds = await rating.boundingBox();
+        const y = bounds.y + bounds.height / 2;
+        await page.mouse.move(bounds.x + bounds.width * 0.32, y);
+        await page.mouse.down();
+        await page.mouse.move(bounds.x + bounds.width * 0.42, y);
+        await tracking.getByText('4.5 / 10', { exact: true }).waitFor();
+        assert.equal(await rating.getAttribute('aria-valuenow'), '4.5');
+        assert.equal(await rating.locator('.half').count(), 1);
+        await rating.press('Escape');
+        await page.mouse.up();
+        await tracking.getByText('8.5 / 10', { exact: true }).waitFor();
+
         await rating.press('ArrowRight');
         const displayedMessage = async (message) => {
           const announcement = tracking.getByRole('status').filter({ hasText: message });

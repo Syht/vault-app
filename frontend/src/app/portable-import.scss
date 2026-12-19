@@ -41,11 +41,12 @@ small {
 .preference select,
 .confirmation input {
   color: var(--text);
-  background: var(--surface);
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   min-height: 2.75rem;
-  padding: 0.55rem 0.7rem;
+  padding-block: 0.55rem;
+  padding-inline: 0.7rem var(--select-padding-end, 0.7rem);
 }
 .preference select {
   width: auto;

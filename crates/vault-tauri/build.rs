@@ -41,6 +41,7 @@ fn main() {
         "confirm_external",
         "list_external_sources",
         "open_external_link",
+        "open_project_link",
         "add_to_library",
         "create_and_add_to_library",
         "remove_from_library",

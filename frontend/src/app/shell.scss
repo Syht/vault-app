@@ -342,15 +342,3 @@ button:focus-visible {
     transition: none;
   }
 }
-
-.about-vault {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  margin-block-end: 1rem;
-}
-
-.about-vault span {
-  align-self: center;
-  color: var(--muted);
-}

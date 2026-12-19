@@ -57,39 +57,17 @@
   width: 100%;
   min-width: 0;
   min-height: 2.75rem;
-  padding: 0.6rem 0.65rem;
+  padding-block: 0.6rem;
+  padding-inline: 0.65rem var(--select-padding-end, 0.65rem);
   border: 1px solid var(--border);
   border-radius: 0.48rem;
-  background: var(--background);
+  background-color: var(--background);
   color: var(--text);
   font: inherit;
   font-weight: 400;
 }
 .catalog-page input::placeholder {
   color: var(--muted);
-}
-.catalog-page select {
-  appearance: none;
-  cursor: pointer;
-  padding-inline-end: 2rem;
-  background-image: url('/select-chevron-light.svg');
-  background-repeat: no-repeat;
-  background-position: right 0.5rem center;
-  background-size: 1rem;
-}
-:host-context([data-theme='dark']) .catalog-page select {
-  background-image: url('/select-chevron-dark.svg');
-}
-@media (prefers-color-scheme: dark) {
-  :host-context(:root:not([data-theme])) .catalog-page select {
-    background-image: url('/select-chevron-dark.svg');
-  }
-}
-@media (forced-colors: active) {
-  .catalog-page select {
-    appearance: auto;
-    background-image: none;
-  }
 }
 .catalog-page select:hover {
   border-color: var(--accent);

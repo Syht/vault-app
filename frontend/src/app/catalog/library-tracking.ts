@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { formatPersonalRating } from '../i18n/formats';
 import { I18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/messages';
@@ -50,14 +50,15 @@ export class LibraryTracking {
   protected readonly statuses = consumptionStatuses;
   protected readonly i18n = inject(I18n);
   protected readonly consumptionLabel = consumptionLabel;
-  protected readonly ratingLabel = computed(() => {
-    const rating = this.displayedRating;
+  protected readonly ratingPreview = signal<number | null>(null);
+  protected ratingLabel(): string {
+    const rating = this.ratingPreview() ?? this.displayedRating;
     return rating === null
       ? this.i18n.t('tracking.notRated')
       : this.i18n.t('tracking.ratingScale', {
           rating: formatPersonalRating(rating, this.i18n.language()),
         });
-  });
+  }
   protected readonly maxPosition = maxPosition;
   protected readonly draft = signal(emptyDraft());
   protected readonly pendingProgress = signal(0);

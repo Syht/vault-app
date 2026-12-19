@@ -323,11 +323,63 @@ The targeted boards are `.agent/screenshots/l79/finitions/gestion.png` and `.age
 
 ### L7.9 final owner acceptance
 
-The owner accepted the final Windows standalone executable and signed ARM64 APK after passing all five initial scenarios and all three final scenarios on both Windows and physical Android (8/8 per platform). The final recipe covered form layout across creation, editing and import review, cover presentation and shared/personal scope, and the three title-management states. The owner reported no functional or ergonomic defects and no remaining feedback.
+The owner accepted the final Windows standalone executable and signed ARM64 APK after passing all five initial scenarios and all three final scenarios across Windows and physical Android (eight scenarios total). The final recipe covered form layout across creation, editing and import review, cover presentation and shared/personal scope, and the three title-management states. The owner reported no functional or ergonomic defects and no remaining feedback.
 
 | Accepted artifact | SHA-256 |
 | --- | --- |
 | `Vault-L7.9-Windows.exe` | `F3DE7E2E270356ED59774327F1859CA9D9A458A862DE40D5654B8E0E81FC3738` |
 | `Vault-L7.9-Android-arm64.apk` | `E45EBD923DC745BEBF05C67575AEBC8E7F967BDE55512CCFB86CD064D384F3B2` |
 
-The accepted application diff is on `feature/ux-refinement`, based on `9e1ff85`. GitHub Actions and integration into `main` remain pending. The initial bundle budget warning, the opt-in credential store smoke test, and the previously recorded platform limits remain documented above. Full native Linux qualification, including minimized-window activation and position restoration, remains due before first public distribution. L7.10 starts after the owner confirms the merge and the local `main` update.
+The accepted application diff is on `feature/ux-refinement`, based on `9e1ff85`. The accepted candidate was integrated through [PR #74](https://github.com/Syht/vault-app/pull/74) at `d8cdedd`. The initial bundle budget warning, the opt-in credential store smoke test, and the previously recorded platform limits remain documented above. Full native Linux qualification, including minimized-window activation and position restoration, remains due before first public distribution. L7.10 implementation and qualification were subsequently authorized.
+
+## L7.10 integrated qualification
+
+Candidate baseline: `8da4420` plus the L7.10 finishing diff on `feature/lot7-final-qualification`. The [final owner acceptance](#l710-final-owner-acceptance) records the disposition of the integrated candidate and subsequent visual refinements.
+
+Windows development checks passed on the candidate: 155 Angular tests, ESLint, Prettier, and the production frontend build. The existing initial bundle warning remains (637.98 kB against the 500 kB threshold). Rustfmt, strict Clippy, generated IPC drift and workspace tests passed for the same Rust sources (138 Core and 26 Tauri tests, two ignored). The Tauri contract build retains known ts-rs serde-attribute warnings. The ignored tests remain the subprocess fixture and opt-in native credential store test.
+
+Browser checks with simulated IPC covered catalog and profiles, layout and filters, repeated creation, personal library and tracking, covers, Dashboard, external discovery, language switching, portable import and recovery. Final reruns covered the affected rating, appearance, discovery and library workflows. The rating check holds and moves the pointer through a half-step, verifies that the numeric value and slider ARIA value follow the stars, and cancels without saving. The appearance suite checks all twenty palette and brightness combinations. French desktop and mobile captures of About and the rating preview are under `.agent/screenshots/l710/`. Targeted independent reviews found no actionable issue in the finishing diff or in the preview and notice-loading corrections.
+
+The native Linux target passed a locked Tauri backend check under Ubuntu WSL. This is compilation evidence. Native desktop Linux lifecycle and manual acceptance remain due before the first public distribution.
+
+Earlier native evidence remains applicable to unchanged paths, including the complete provider matrix and credential behavior in L7.6, offline exchange in L7.7, native lifecycle in L7.8, and Windows and physical Android owner acceptance in L7.9 (eight scenarios total). The final manual recipe targets remaining integration risks and the finishing work. No public release is part of Lot 7.
+
+The final Windows standalone loaded `main-PVTLMKW3.js` on WebView2 with isolated storage. Native checks passed first launch, successive creation, editing, all six media types with tracking, profile isolation, keyboard return to the originating list, mouse rating preview and commit, About diagnostic copy and bundled notice access, manual backup preview and cancellation, and persistence after a cold launch. A recovery test restored a local archive and preserved the deliberately damaged SQLite file byte-for-byte. A second launch preserved the original window and exited successfully. Live TVmaze search, verified preview, import and Sources passed in the same Windows candidate.
+
+The signed ARM64 debug APK loaded the same bundle on the Android 17 emulator. Native checks passed first launch, all six types with tracking and profile isolation, edit, successive creation, return navigation, touch rating preview and commit, About diagnostic copying and notice access, manual backup inspection, Home/resume and cold restart. Live TVmaze search, preview, confirmation and Sources passed after retrying the reported preview-in-use condition while the cover was prepared. An earlier fixed ADB port was unavailable; the qualification used a dynamic loopback forward. These are emulator results. Native cover picker and cross-platform transfer on the final acceptance artifacts remain part of the manual recipe; prior provider and exchange regressions are retained as evidence for unchanged behavior. GitHub Actions remains part of integration.
+
+| Candidate artifact | SHA-256 |
+| --- | --- |
+| `Vault-L7.10-Windows.exe` | `A699293280C784CC69D2A811AF2BE34902D16C07BA624EBE4BE0BBE1A70F38F4` |
+| `Vault-L7.10-Android-arm64.apk` | `1CDC39A793AED4919C98233C1327322A1747DDE3BED4279C293AEDF79F621CCF` |
+
+The Windows candidate uses `vault-l710-data` beside the executable and the APK uses `com.syht.vault.acceptance.l710`. APK Signature Scheme v2 and the ARM64 ABI were verified. The artifacts and owner recipe are in `.agent/artifacts/l710/`.
+
+### L7.10 integrated owner recipe
+
+The owner passed 9/9 on Windows and physical Android, including data exchange between the platforms. TVmaze import and cover retrieval passed. The Welcome illustration displayed in real use; the issue seen in an automated capture was not reproducible. These results apply to the integrated artifacts above.
+
+### L7.10 targeted follow-up
+
+Native selects use the same light/dark chevron across catalog filters and forms, tracking, discovery, provider settings and backup retention. The native control and its forced-colors appearance remain available. In the packaged follow-up, About placed the existing Welcome asset below the credits and licence notices. Android's adaptive launcher resource insets the existing foreground 20% per side; the Windows icon is unchanged.
+
+Targeted verification passed 155 Angular tests, ESLint, Prettier, the production build and the catalog/profile, tracking, discovery, portability and appearance browser suites. The French Chromium probe verified chevron, padding and no horizontal overflow in representative catalog, library, discovery and Settings views in both themes. It also checked forced-colors fallback, keyboard retention and the decoded About illustration. Windows WebView2 verified the packaged version, provider and retention selects and the actual About image. The initial bundle warning remains at 637.54 kB. Earlier integrated evidence remains applicable to the unchanged workflows.
+
+The updated Android 17 emulator install passed the same packaged select and About checks. The signed ARM64 APK contains the adaptive inset, with all 15 launcher bitmaps byte-identical to the integrated APK. The system App Info capture shows the full logo inside the circular mask. The French Chromium boards and native Android before/after evidence are in `.agent/screenshots/l710-final/`.
+
+| Updated 0.1.0 artifact | SHA-256 |
+| --- | --- |
+| `Vault-L7.10-Windows.exe` | `6A0154745D42D37D868392F2E47E5177DE7A73B0873F59A1C80A56E04584815B` |
+| `Vault-L7.10-Android-arm64.apk` | `3BB6C0B108C4D5827D7F9E3980D4F5BDE6852253E322B7CD15A1C8455AFFCB80` |
+
+Both corrected artifacts load `main-65NBRA7H.js`. The updated APK keeps the acceptance ID and v2 signature. The artifacts and targeted owner recipe are in `.agent/artifacts/l710-final/`.
+
+The final About layout places the existing illustration beside the heading and Vault identity, with the description spanning the section below. On desktop, the illustration grows to 416 px at a 1440 px viewport, aligns with the bottom of the identity block, and sits outside the header flow. The desktop layout was checked at seven widths from 721 to 1440 px without unintended overlap or horizontal overflow.
+
+The final mobile-only adjustment enlarges the illustration to 245 px at a 390 px viewport and 164 px at 320 px. Chromium with simulated IPC confirmed unchanged header and content positions, with no overlap or horizontal overflow at eight widths from 320 to 720 px. The desktop geometry at 1440 px matched the preceding check. The mobile French dark-mode capture at 390 × 844 is in `.agent/screenshots/l710-about-position/`, alongside the existing desktop capture. The native artifacts above predate these layout adjustments.
+
+### L7.10 final owner acceptance
+
+The owner accepted Vault `0.1.0` for [L7.10 (#62)](https://github.com/Syht/vault-app/issues/62) with no outstanding feedback. The integrated recipe passed 9/9 on Windows and physical Android, including cross-platform data exchange. The owner also accepted the unified select chevrons, the corrected Android launcher icon and the final About illustration on desktop and mobile. The final graphical changes were accepted from captures with simulated IPC, with native launcher evidence from the packaged follow-up described above. No native artifacts were rebuilt for the final About layouts. Each set of binaries and fingerprints retains the qualification scope recorded above.
+
+Existing warnings, ignored tests and platform limits remain applicable. Full native Linux desktop qualification, including manual acceptance, remains due before the first public distribution. Integration through the final pull request and Lot 7 closure remain pending. The owner will create the `v0.1.0` tag manually after the merge into `main`.

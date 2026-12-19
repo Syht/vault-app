@@ -10,6 +10,9 @@
   --muted: #bebbd0;
   --accent: #ad9ffc;
   --rating-gold: #f0bf64;
+  --rating-fill: var(--rating-gold);
+  --rating-fill-outline: transparent;
+  --rating-value: var(--rating-gold);
   --warning-text: #f0bf64;
   --border: #343648;
   --active-surface: #26243d;
@@ -28,7 +31,10 @@
   --text: #17172a;
   --muted: #55536b;
   --accent: #5542bf;
-  --rating-gold: #785200;
+  --rating-gold: #976600;
+  --rating-fill: #f6cb36;
+  --rating-fill-outline: var(--rating-gold);
+  --rating-value: var(--text);
   --warning-text: #785200;
   --border: #d6d2e8;
   --active-surface: #e4dffb;
@@ -59,6 +65,38 @@
 }
 
 @include appearance-palettes.styles;
+
+select:not([multiple]) {
+  --select-padding-end: 2rem;
+  --select-chevron: url('/select-chevron-light.svg');
+  appearance: none;
+  padding-inline-end: var(--select-padding-end);
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 1rem;
+
+  &:enabled {
+    cursor: pointer;
+  }
+}
+
+:root[data-theme='dark'] select {
+  --select-chevron: url('/select-chevron-dark.svg');
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) select {
+    --select-chevron: url('/select-chevron-dark.svg');
+  }
+}
+
+@media (forced-colors: active) {
+  select:not([multiple]) {
+    appearance: auto;
+    background-image: none;
+  }
+}
 
 * {
   box-sizing: border-box;
