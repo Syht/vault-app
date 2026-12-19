@@ -43,11 +43,28 @@ fn fixture(db: &TestDatabase) -> (PortableDataset, Vec<u8>, Vec<u8>) {
     }
     let film = ids[1];
     let entry = Uuid::new_v4();
-    transaction.execute(
-        "INSERT INTO library_entry (id, profile_id, media_id, status, rating_half_points, volume)
-         VALUES (?1, ?2, ?3, 'FINISHED', 15, 3)",
-        [entry.as_bytes().as_slice(), beta.as_bytes().as_slice(), film.as_bytes().as_slice()],
-    ).unwrap();
+    transaction
+        .execute(
+            "INSERT INTO library_entry (id, profile_id, media_id, status, rating_half_points)
+         VALUES (?1, ?2, ?3, 'FINISHED', 15)",
+            [
+                entry.as_bytes().as_slice(),
+                beta.as_bytes().as_slice(),
+                film.as_bytes().as_slice(),
+            ],
+        )
+        .unwrap();
+    // A standalone album may retain volume progress from its previous series format.
+    transaction
+        .execute(
+            "INSERT INTO library_entry (id, profile_id, media_id, volume) VALUES (?1, ?2, ?3, 3)",
+            [
+                Uuid::new_v4().as_bytes().as_slice(),
+                beta.as_bytes().as_slice(),
+                ids[5].as_bytes().as_slice(),
+            ],
+        )
+        .unwrap();
     let jpeg = {
         let mut bytes = Vec::new();
         image::codecs::jpeg::JpegEncoder::new(&mut bytes)
@@ -478,13 +495,42 @@ fn restores_genuine_v010_archive_into_schema_10() {
         },
     )
     .unwrap();
+    let beta = store
+        .get()
+        .unwrap()
+        .profiles
+        .into_iter()
+        .find(|profile| profile.name == "Beta")
+        .unwrap();
+    let active = store
+        .mutate(None, Mutation::Select(beta.id))
+        .unwrap()
+        .active
+        .unwrap();
+    let page = catalog::list(&mut store.connection, library_query().into()).unwrap();
+    assert_eq!(page.items.len(), 6);
+    let library = store
+        .with_library_context(
+            &active,
+            TransactionBehavior::Deferred,
+            |transaction, profile| catalog::list_library(transaction, library_query(), profile),
+        )
+        .unwrap();
+    assert_eq!(library.items.len(), 1);
+    let tracking = library.items[0].my_tracking.as_ref().unwrap();
+    assert_eq!(tracking.status, ConsumptionStatus::Finished);
+    assert_eq!(tracking.rating_half_points, Some(15));
+    assert_eq!(tracking.progress, None);
     let connection = &store.connection;
     for (sql, expected) in [
         ("PRAGMA user_version", 10),
         ("SELECT count(*) FROM profile", 2),
         ("SELECT count(*) FROM media", 6),
         ("SELECT count(*) FROM library_entry", 2),
-        ("SELECT count(*) FROM library_entry WHERE volume = 3", 1),
+        (
+            "SELECT count(*) FROM library_entry WHERE volume IS NOT NULL",
+            0,
+        ),
         (
             "SELECT count(*) FROM library_entry WHERE personal_comment IS NOT NULL",
             0,
@@ -511,4 +557,17 @@ fn restores_genuine_v010_archive_into_schema_10() {
             "{sql}"
         );
     }
+}
+
+#[test]
+fn rejects_film_with_volume_progress_before_restore() {
+    let source = include_bytes!("fixtures/invalid-film-progress-v1.vault");
+    let destination = TestDatabase::new();
+    let archive = PreparedArchive::prepare(source.as_slice(), &destination.directory);
+    assert!(matches!(
+        archive,
+        Err(ArchiveError::Dataset(
+            crate::portability::DatasetError::Catalog(CatalogError::InvalidField("progress"))
+        ))
+    ));
 }

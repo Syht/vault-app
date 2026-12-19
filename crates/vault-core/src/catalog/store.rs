@@ -828,25 +828,14 @@ fn read_tracking(row: &Row<'_>, details: &MediaDetails) -> rusqlite::Result<Opti
     let Some(entry_id) = row.get::<_, Option<[u8; 16]>>("entry_id")? else {
         return Ok(None);
     };
-    let progress = match (
+    let progress = TrackingProgress::from_columns(
+        details.media_type(),
         row.get("volume")?,
         row.get("chapter")?,
         row.get("season")?,
         row.get("episode")?,
-    ) {
-        (None, None, None, None) => None,
-        (Some(volume), None, None, None) => Some(TrackingProgress::Volume { volume }),
-        (None, Some(chapter), None, None) => Some(TrackingProgress::Chapter { chapter }),
-        (None, None, Some(season), Some(episode)) => {
-            Some(TrackingProgress::Episode { season, episode })
-        }
-        _ => return Err(rusqlite::Error::InvalidQuery),
-    };
-    if let Some(position) = progress {
-        position
-            .validate(details.media_type())
-            .map_err(|_| rusqlite::Error::InvalidQuery)?;
-    }
+    )
+    .map_err(|_| rusqlite::Error::InvalidQuery)?;
     Ok(Some(Tracking {
         entry_id: Uuid::from_bytes(entry_id).to_string(),
         status: read_code(row, "status", ConsumptionStatus::from_code)?,

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod foundation;
 use foundation::PortableFoundation;
@@ -9,7 +9,10 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::{Uuid, Variant};
 
 use crate::{
-    catalog::{CatalogError, ConsumptionStatus, MediaInput, store, validation::normalize_input},
+    catalog::{
+        CatalogError, ConsumptionStatus, MediaInput, TrackingProgress, store,
+        validation::normalize_input,
+    },
     covers::{CoverProvenance, validate_stored_jpeg},
     discovery::ExternalSource,
 };
@@ -86,10 +89,10 @@ struct PortableEntry {
     work: String,
     status: ConsumptionStatus,
     rating_half_points: Option<u8>,
-    volume: Option<u32>,
-    chapter: Option<u32>,
-    season: Option<u32>,
-    episode: Option<u32>,
+    volume: Option<i32>,
+    chapter: Option<i32>,
+    season: Option<i32>,
+    episode: Option<i32>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -316,6 +319,7 @@ impl PortableDataset {
                 (id.as_bytes().as_slice(), &profile.name, &profile.created_at),
             )?;
         }
+        let mut media_types = BTreeMap::new();
         for work in &self.works {
             let id = parse_uuid(&work.id)?;
             validate_timestamp(&work.created_at)?;
@@ -324,6 +328,7 @@ impl PortableDataset {
             if normalized != work.metadata {
                 return Err(DatasetError::Invalid);
             }
+            media_types.insert(id, normalized.details.media_type());
             store::save_work(transaction, id, normalized, false)?;
             transaction.execute(
                 "UPDATE media SET created_at = ?2 WHERE id = ?1",
@@ -337,6 +342,14 @@ impl PortableDataset {
             let id = parse_uuid(&entry.id)?;
             let profile = parse_uuid(&entry.profile)?;
             let work = parse_uuid(&entry.work)?;
+            let media_type = *media_types.get(&work).ok_or(DatasetError::Invalid)?;
+            TrackingProgress::from_columns(
+                media_type,
+                entry.volume,
+                entry.chapter,
+                entry.season,
+                entry.episode,
+            )?;
             transaction.execute(
                 "INSERT INTO library_entry (id, profile_id, media_id, status, rating_half_points,
                                             volume, chapter, season, episode)

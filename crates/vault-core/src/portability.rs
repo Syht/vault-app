@@ -337,6 +337,26 @@ mod tests {
         });
         let mut v2 = serde_json::json!({ "data": data, "foundation": empty });
         assert!(prepare(VERSION, &v2).is_ok());
+        let film_entry = v2["data"]["library"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|row| row["status"] == "FINISHED")
+            .unwrap();
+        film_entry["volume"] = serde_json::json!(3);
+        assert!(matches!(
+            prepare(VERSION, &v2),
+            Err(ArchiveError::Dataset(DatasetError::Catalog(
+                crate::catalog::CatalogError::InvalidField("progress")
+            )))
+        ));
+        let film_entry = v2["data"]["library"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|row| row["status"] == "FINISHED")
+            .unwrap();
+        film_entry["volume"] = serde_json::Value::Null;
 
         v2["foundation"]["collections"] =
             serde_json::json!([{ "id": collection, "profile": owner, "name": "Mine" }]);
