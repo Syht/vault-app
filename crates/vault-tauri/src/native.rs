@@ -398,6 +398,51 @@ fn convert<T: serde::de::DeserializeOwned>(value: impl serde::Serialize) -> Resu
         .and_then(serde_json::from_value)
         .map_err(|_| IpcError::Internal)
 }
+fn map_sort_error(error: vault_core::profiles::foundation::FoundationError) -> IpcError {
+    use vault_core::profiles::foundation::FoundationError;
+    match error {
+        FoundationError::Invalid => IpcError::InvalidRequest,
+        FoundationError::Profile(error) => error.into(),
+        FoundationError::Sqlite(error) => vault_core::profiles::ProfileError::from(error).into(),
+        FoundationError::Missing => IpcError::Internal,
+    }
+}
+
+#[tauri::command]
+async fn read_sort(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Vec<crate::contracts::SortKey>, IpcError> {
+    let request: crate::contracts::ReadSortRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    convert(
+        profiles
+            .read_sort(request.expected.into(), convert(request.scope)?)
+            .await
+            .map_err(map_sort_error)?,
+    )
+}
+
+#[tauri::command]
+async fn replace_sort(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<(), IpcError> {
+    use vault_core::profiles::foundation::PersonalChange;
+    let request: crate::contracts::ReplaceSortRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    profiles
+        .change_personal(
+            request.expected.into(),
+            PersonalChange::ReplaceSort {
+                scope: convert(request.scope)?,
+                keys: convert(request.keys)?,
+            },
+        )
+        .await
+        .map_err(map_sort_error)
+}
+
 #[tauri::command]
 async fn list_catalog(
     profiles: tauri::State<'_, Arc<Profiles>>,
@@ -898,6 +943,8 @@ pub fn run() {
             select_profile,
             delete_profile,
             list_catalog,
+            read_sort,
+            replace_sort,
             get_media,
             create_media,
             update_media,

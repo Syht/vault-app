@@ -39,7 +39,7 @@ erDiagram
 
 ## Tris et index
 
-En L8.2, traduire les critères typés en expressions SQL autorisées. Appliquer les filtres à la même population que le tri et paginer après le tri complet. Pour chaque expression, ordonner d'abord les valeurs renseignées, puis la valeur dans la direction demandée, puis départager par titre normalisé croissant et enfin par UUID d'œuvre croissant. Les chaînes de critères enregistrées sont remplacées atomiquement. Conserver les critères propres à un média et de les ignorer temporairement quand le filtre de type ne permet pas de les comparer. Réactiver ces critères à la sélection du type approprié.
+En L8.2, traduire les critères typés en expressions SQL autorisées. Appliquer les filtres à la même population que le tri et paginer après le tri complet. Pour chaque expression, ordonner d'abord les valeurs renseignées, puis la valeur dans la direction demandée, puis départager par titre normalisé croissant et enfin par UUID d'œuvre croissant. Les chaînes de critères enregistrées sont remplacées atomiquement. Conserver les critères propres à un média et les ignorer temporairement quand le filtre de type ne permet pas de les comparer. Réactiver ces critères à la sélection du type approprié.
 
 Les critères stables sont les suivants. Catalogue et bibliothèque partagent `title`, `release_date`, `shared_mean_rating`, `media_type` et `release_state`. `personal_rating` et `consumption_status` sont réservés à la bibliothèque.
 
@@ -53,6 +53,8 @@ Les critères stables sont les suivants. Catalogue et bibliothèque partagent `t
 | BD et comics | `comics_volume_count`, `comics_author` | `volume_count` pour les séries, premier contributeur `writers`. |
 
 L8.2 compare les dates partielles chronologiquement à leur précision d'origine. Pour une même période, la précision supérieure précède la précision inférieure dans les deux directions. L8.2 distingue zéro connu et valeur absente, traite la durée variable comme absente, utilise la moyenne à la précision affichée et applique un ordre de types et statuts indépendant de la langue. Les champs inapplicables au format courant sont exclus. Aucune date d'ajout, d'activité personnelle ou de modification ne sert aux tris.
+
+Les séquences croissantes de L8.2 suivent l'ordre des types Livre, Film, Série TV, Anime, Manga, BD et comics. Le statut de publication suit À paraître, En cours, En pause, Terminé et Annulé. Le statut de consommation suit À consommer, En cours, Terminé et Abandonné. Ces séquences sont indépendantes des traductions. Le titre normalisé croissant départage les égalités lorsqu'aucun tri de titre explicite n'est configuré. L'UUID départage les dernières égalités.
 
 Conserver l'index existant `media_catalog_order(normalized_title, id)` et les index de filtrage actuels. Ajouter les index nécessaires aux nouvelles clés étrangères et aux parcours saga/collection. Mesurer en L8.2 avec `EXPLAIN QUERY PLAN` et un jeu représentatif de plusieurs profils, types et filtres avant d'ajouter un index de tri. Les permutations multicritères, les directions mixtes et l'expression de gestion des valeurs absentes limitent la couverture par index. La sélection aléatoire L8.4 utilise l'ensemble filtré indépendamment de l'ordre et de la pagination.
 

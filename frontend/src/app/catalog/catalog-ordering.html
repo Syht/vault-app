@@ -1,0 +1,144 @@
+<div class="ordering-bar">
+  @if (active().length) {
+    <div class="sort-summary" role="group" [attr.aria-label]="i18n.t('sort.active')">
+      @for (key of active(); track key.criterion) {
+        <span class="sort-chip">
+          <button
+            type="button"
+            [disabled]="pending()"
+            [attr.aria-label]="label(key.criterion) + ' · ' + direction(key)"
+            (click)="flip(key.criterion, true)"
+          >
+            {{ label(key.criterion) }}
+            <span aria-hidden="true">{{ key.direction === 'ascending' ? '↑' : '↓' }}</span>
+          </button>
+          <button
+            type="button"
+            [disabled]="pending()"
+            [attr.aria-label]="i18n.t('sort.remove') + ' · ' + label(key.criterion)"
+            (click)="remove(key.criterion, true)"
+          >
+            ×
+          </button>
+        </span>
+      }
+      <button type="button" class="secondary" [disabled]="pending()" (click)="persist([])">
+        {{ i18n.t('sort.reset') }}
+      </button>
+    </div>
+  }
+  <button
+    type="button"
+    class="secondary sort-button"
+    [disabled]="!ready() || pending()"
+    aria-haspopup="dialog"
+    (click)="open()"
+  >
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m3 16 4 4 4-4M7 20V4m14 4-4-4-4 4m4-4v16" />
+    </svg>
+    {{ i18n.t('sort.open') }}
+  </button>
+</div>
+@if (failed() && !dialog.open) {
+  <p role="alert">
+    {{ i18n.t('sort.failed') }}
+    @if (!ready()) {
+      <button type="button" class="secondary" (click)="retry()">{{ i18n.t('sort.retry') }}</button>
+    }
+  </p>
+}
+<dialog #dialog aria-labelledby="sort-dialog-title" (cancel)="pending() && $event.preventDefault()">
+  <h2 id="sort-dialog-title">{{ i18n.t('sort.open') }}</h2>
+  @if (draft().length) {
+    <ol class="sort-criteria">
+      @for (key of draft(); track key.criterion; let index = $index; let last = $last) {
+        <li>
+          <span class="criterion-label"
+            >{{ label(key.criterion) }}
+            @if (!applicable(key.criterion)) {
+              <small>{{ i18n.t('sort.inactive') }}</small>
+            }
+          </span>
+          <div class="criterion-actions">
+            <button
+              type="button"
+              class="secondary direction"
+              [disabled]="pending()"
+              (click)="flip(key.criterion)"
+              [attr.aria-label]="label(key.criterion) + ' · ' + direction(key)"
+            >
+              {{ direction(key) }}
+            </button>
+            <button
+              type="button"
+              class="secondary"
+              [attr.aria-label]="i18n.t('sort.up') + ' · ' + label(key.criterion)"
+              [disabled]="pending() || index === 0"
+              (click)="move(index, -1)"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              class="secondary"
+              [attr.aria-label]="i18n.t('sort.down') + ' · ' + label(key.criterion)"
+              [disabled]="pending() || last"
+              (click)="move(index, 1)"
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="pending()"
+              [attr.aria-label]="i18n.t('sort.remove') + ' · ' + label(key.criterion)"
+              (click)="remove(key.criterion)"
+            >
+              ×
+            </button>
+          </div>
+        </li>
+      }
+    </ol>
+  }
+  <label class="criterion-picker">
+    {{ i18n.t('sort.add') }}
+    <select
+      [disabled]="pending() || !available().length"
+      (change)="add($any($event.target).value); $any($event.target).value = ''"
+    >
+      <option value="">{{ i18n.t('sort.choose') }}</option>
+      @for (criterion of available(); track criterion) {
+        <option [value]="criterion">{{ label(criterion) }}</option>
+      }
+    </select>
+  </label>
+  @if (failed()) {
+    <p role="alert">{{ i18n.t('sort.failed') }}</p>
+  }
+  <div class="dialog-actions">
+    <button
+      type="button"
+      class="secondary reset"
+      [disabled]="pending() || !draft().length"
+      (click)="draft.set([])"
+    >
+      {{ i18n.t('sort.reset') }}
+    </button>
+    <button type="button" class="secondary" [disabled]="pending()" (click)="close()">
+      {{ i18n.t('sort.cancel') }}
+    </button>
+    <button type="button" class="primary" [disabled]="pending()" (click)="persist(draft())">
+      {{ i18n.t('sort.apply') }}
+    </button>
+  </div>
+</dialog>

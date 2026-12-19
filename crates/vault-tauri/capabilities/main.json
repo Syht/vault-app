@@ -23,6 +23,8 @@
     "allow-select-profile",
     "allow-delete-profile",
     "allow-list-catalog",
+    "allow-read-sort",
+    "allow-replace-sort",
     "allow-get-media",
     "allow-create-media",
     "allow-update-media",

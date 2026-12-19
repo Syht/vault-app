@@ -133,6 +133,12 @@
         </button>
       </div>
     </section>
+    <app-catalog-ordering
+      [context]="orderingContext()"
+      [scope]="library ? 'library' : 'catalog'"
+      [mediaType]="query.media_type"
+      (applied)="refreshOrdering()"
+    />
     <div class="catalog-toolbar">
       <span class="catalog-count">
         @if (results(); as page) {

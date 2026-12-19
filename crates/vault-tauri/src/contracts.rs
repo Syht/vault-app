@@ -344,6 +344,69 @@ pub struct GetDashboardRequest {
     pub expected: ProfileContext,
     pub limit: u32,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SortScope {
+    Catalog,
+    Library,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SortDirection {
+    Ascending,
+    Descending,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SortCriterion {
+    Title,
+    ReleaseDate,
+    SharedMeanRating,
+    PersonalRating,
+    MediaType,
+    ReleaseState,
+    ConsumptionStatus,
+    BookPageCount,
+    BookAuthor,
+    FilmDuration,
+    FilmDirector,
+    SeriesSeasonsCount,
+    SeriesEpisodesCount,
+    SeriesEpisodeDuration,
+    AnimeSeasonsCount,
+    AnimeEpisodesCount,
+    AnimeEpisodeDuration,
+    MangaChaptersCount,
+    MangaVolumeCount,
+    MangaAuthor,
+    ComicsVolumeCount,
+    ComicsAuthor,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct SortKey {
+    pub criterion: SortCriterion,
+    pub direction: SortDirection,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ReadSortRequest {
+    pub expected: ProfileContext,
+    pub scope: SortScope,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ReplaceSortRequest {
+    pub expected: ProfileContext,
+    pub scope: SortScope,
+    pub keys: Vec<SortKey>,
+}
+
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct ListCatalogRequest {
@@ -672,6 +735,12 @@ pub fn typescript_contract() -> String {
         MediaDetails::decl(&c),
         MediaInput::decl(&c),
         CatalogQuery::decl(&c),
+        SortScope::decl(&c),
+        SortDirection::decl(&c),
+        SortCriterion::decl(&c),
+        SortKey::decl(&c),
+        ReadSortRequest::decl(&c),
+        ReplaceSortRequest::decl(&c),
         ConsumptionStatus::decl(&c),
         TrackingProgress::decl(&c),
         Tracking::decl(&c),

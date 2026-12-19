@@ -61,6 +61,7 @@ import { PendingIndicator } from '../pending-indicator';
 import { CoverEditor } from './cover-editor';
 import { ContributorInput } from './contributor-input';
 import { MediaPortrait } from './media-portrait';
+import { CatalogOrdering } from './catalog-ordering';
 import { CatalogClient } from './catalog-client';
 import { LibraryTracking } from './library-tracking';
 import { RatingSummary } from './rating-summary';
@@ -179,12 +180,22 @@ const fields: Record<MediaType, Field[]> = {
     ContributorInput,
     WorkDiscovery,
     WorkSources,
+    CatalogOrdering,
   ],
   templateUrl: './catalog.html',
   styleUrls: ['./catalog.scss', './catalog-form.scss'],
 })
 export class Catalog implements OnInit, OnDestroy {
   private readonly native = inject(NativeClient);
+  protected readonly orderingContext = this.native.activeContext;
+  protected refreshOrdering(): void {
+    this.sequence++;
+    if (this.query.page === 0) void this.loadRoute(false);
+    else {
+      this.query = { ...this.query, page: 0 };
+      void this.navigateQuery(true);
+    }
+  }
   private contextKey = '';
   private readonly layout = inject(CatalogLayoutPreference);
   protected readonly i18n = inject(I18n);
