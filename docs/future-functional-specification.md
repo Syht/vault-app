@@ -30,7 +30,7 @@ L8.4 implements [random selection in Catalog and My library](functional-overview
 
 ## Personal comments
 
-Allow an optional free-form comment on a personal library entry. Keep it scoped to the owning profile and independent of shared catalog metadata. Other profiles have their own comments. Keep empty comments out of the detail view. Store one optional plain-text multiline comment with a 4,000 Unicode scalar limit, treat whitespace-only input as absent and reject NUL. Removing a work from the library deletes its comment. Re-adding the work starts with an empty comment. Include comments in portable backups and exports.
+L9.1 implements [personal comments](functional-overview.md#personal-comments) using the existing library tracking foundation. Input is plain text with a limit of 4,000 Unicode scalars and excludes NUL.
 
 ## Personal collections
 

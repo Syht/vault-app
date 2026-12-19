@@ -85,7 +85,8 @@ mod ipc_tests {
                 "entry_id": "entry",
                 "status": "IN_PROGRESS",
                 "progress": {"kind":"chapter","chapter":245},
-                "rating_half_points": 17
+                "rating_half_points": 17,
+                "personal_comment": "A line\nAnother 🍿"
             }
         }))
         .unwrap();
@@ -111,7 +112,8 @@ mod ipc_tests {
                     "entry_id": "entry",
                     "status": "IN_PROGRESS",
                     "progress": {"kind":"chapter","chapter":245},
-                    "rating_half_points": 17
+                    "rating_half_points": 17,
+                "personal_comment": "A line\nAnother 🍿"
                 })
             );
         }
@@ -166,6 +168,19 @@ mod ipc_tests {
         );
         assert!(parse(json!({ "kind": "rating", "rating_half_points": null })).is_ok());
         assert!(parse(json!({ "kind": "progress", "progress": null })).is_ok());
+        let comment = "A line\nAnother 🍿";
+        let valid = parse(json!({ "kind": "comment", "personal_comment": comment }))
+            .unwrap_or_else(|_| panic!("valid multiline comment"));
+        let change: CoreChange =
+            convert(valid.change).unwrap_or_else(|_| panic!("valid core comment"));
+        assert_eq!(
+            change,
+            CoreChange::Comment {
+                personal_comment: Some(comment.into())
+            }
+        );
+        assert!(parse(json!({ "kind": "comment", "personal_comment": null })).is_ok());
+        assert!(parse(json!({ "kind": "comment" })).is_err());
         for invalid in [
             json!({ "kind": "rating" }),
             json!({ "kind": "progress" }),

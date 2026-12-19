@@ -64,7 +64,7 @@ export type ConsumptionStatus = "TO_CONSUME" | "IN_PROGRESS" | "FINISHED" | "DRO
 
 export type TrackingProgress = { "kind": "volume", volume: number, } | { "kind": "chapter", chapter: number, } | { "kind": "episode", season: number, episode: number, };
 
-export type Tracking = { entry_id: string, status: ConsumptionStatus, progress: TrackingProgress | null, rating_half_points: number | null, };
+export type Tracking = { entry_id: string, status: ConsumptionStatus, progress: TrackingProgress | null, rating_half_points: number | null, personal_comment: string | null, };
 
 export type CoverProvenance = { reference: ExternalReference, source_url: string, credit: string, rights_policy: string, verified_at: string, };
 
@@ -138,7 +138,7 @@ export type LibraryAddOutcome = "created" | "reused" | "already_present";
 
 export type LibraryAddResult = { media: Media, outcome: LibraryAddOutcome, cover_applied: boolean, };
 
-export type TrackingChange = { "kind": "status", status: ConsumptionStatus, } | { "kind": "progress", progress: TrackingProgress | null, } | { "kind": "rating", rating_half_points: number | null, };
+export type TrackingChange = { "kind": "status", status: ConsumptionStatus, } | { "kind": "progress", progress: TrackingProgress | null, } | { "kind": "rating", rating_half_points: number | null, } | { "kind": "comment", personal_comment: string | null, };
 
 export type IdentityAction = { "kind": "create_catalog" } | { "kind": "edit", id: string, } | { "kind": "create_library" };
 

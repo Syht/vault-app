@@ -1,5 +1,32 @@
 <section class="tracking" aria-labelledby="tracking-title">
-  <h2 id="tracking-title">{{ i18n.t('tracking.title') }}</h2>
+  <div class="comment-heading">
+    <h2 id="tracking-title">{{ i18n.t('tracking.title') }}</h2>
+    @if (!tracking().personal_comment) {
+      <button
+        #commentTrigger
+        type="button"
+        class="secondary icon-button comment-icon"
+        [disabled]="unavailable()"
+        [attr.aria-label]="i18n.t('tracking.addComment')"
+        [title]="i18n.t('tracking.addComment')"
+        (click)="openComment()"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM12 8v6m-3-3h6"
+          />
+        </svg>
+      </button>
+    }
+  </div>
   <div class="tracking-columns">
     <div class="tracking-position">
       <div class="tracking-field">
@@ -120,6 +147,143 @@
       }
     </div>
   </div>
+  @if (tracking().personal_comment; as comment) {
+    <section class="personal-comment" aria-labelledby="personal-comment-title">
+      <div class="comment-heading">
+        <h3 id="personal-comment-title">{{ i18n.t('tracking.commentTitle') }}</h3>
+        <button
+          #commentTrigger
+          type="button"
+          class="secondary icon-button comment-icon"
+          [disabled]="unavailable()"
+          [attr.aria-label]="i18n.t('tracking.editComment')"
+          [title]="i18n.t('tracking.editComment')"
+          (click)="openComment()"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="m15 5 4 4M21.174 6.812a2.828 2.828 0 0 0-4-4L3.842 16.173a2 2 0 0 0-.5.878l-1.32 4.491a.5.5 0 0 0 .62.62l4.49-1.32a2 2 0 0 0 .878-.5z"
+            />
+          </svg>
+        </button>
+      </div>
+      <p
+        #commentText
+        id="personal-comment-text"
+        class="comment-text"
+        [class.comment-collapsed]="!commentExpanded()"
+        [textContent]="comment"
+      ></p>
+      @if (commentOverflows()) {
+        <button
+          type="button"
+          class="secondary comment-toggle"
+          aria-controls="personal-comment-text"
+          [attr.aria-expanded]="commentExpanded()"
+          (click)="commentExpanded.set(!commentExpanded())"
+        >
+          {{ i18n.t(commentExpanded() ? 'tracking.showLessComment' : 'tracking.showMoreComment') }}
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path [attr.d]="commentExpanded() ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'" />
+          </svg>
+        </button>
+      }
+    </section>
+  }
+  <dialog
+    #commentDialog
+    class="dialog comment-dialog"
+    aria-labelledby="comment-editor-title"
+    (cancel)="cancelComment($event)"
+  >
+    <form (submit)="saveComment($event)" [attr.aria-busy]="commentPending()">
+      <h2 id="comment-editor-title" class="dialog-heading">
+        {{ i18n.t('tracking.commentTitle') }}
+      </h2>
+      <textarea
+        #commentInput
+        rows="6"
+        autofocus
+        [value]="commentDraft()"
+        [disabled]="commentPending()"
+        [attr.aria-label]="i18n.t('tracking.commentTitle')"
+        [attr.aria-invalid]="commentInvalid()"
+        [attr.aria-describedby]="
+          commentInvalid() ? 'comment-count comment-invalid' : 'comment-count'
+        "
+        (input)="commentDraft.set(commentInput.value)"
+      ></textarea>
+      <div class="comment-editor-tools">
+        <button
+          type="button"
+          class="secondary comment-clear"
+          [disabled]="!commentDraft() || commentPending()"
+          (click)="commentDraft.set(''); commentInput.focus()"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6m5 4v7m4-7v7"
+            />
+          </svg>
+          {{ i18n.t('tracking.clearComment') }}
+        </button>
+        <p id="comment-count">
+          {{
+            i18n.t('tracking.commentCount', { count: commentLength(), limit: commentLimitLabel() })
+          }}
+        </p>
+      </div>
+      @if (commentInvalid()) {
+        <p id="comment-invalid" role="alert">
+          {{ i18n.t('tracking.invalidComment', { limit: commentLimitLabel() }) }}
+        </p>
+      }
+      @if (errors().comment; as error) {
+        <p role="alert">{{ i18n.t(error) }}</p>
+      }
+      <div class="dialog-actions">
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="commentPending()"
+          (click)="cancelComment()"
+        >
+          {{ i18n.t('catalog.cancel') }}
+        </button>
+        <button
+          type="submit"
+          class="primary"
+          [disabled]="commentInvalid() || commentPending() || unavailable()"
+        >
+          {{ i18n.t('catalog.saveAction') }}
+        </button>
+      </div>
+    </form>
+  </dialog>
   <p class="visually-hidden" role="status">
     @if (message(); as key) {
       {{ i18n.t(key) }}

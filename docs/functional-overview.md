@@ -18,6 +18,12 @@ In Catalog and My library, the dice button before Sort opens a uniformly selecte
 
 Catalog creation rejects a duplicate identity. Library creation creates or reuses the work and adds the personal association atomically, preserving existing shared data on reuse. Repeating an addition preserves the existing association and tracking. Removing a work from a library removes that personal association and its data. A work remains in the catalog even if no library follows it. Explicit catalog deletion is available only when no library references the work.
 
+## Personal comments
+
+A work in the active profile's library can have one optional, plain-text multiline comment in My tracking. Add and edit open the same dialog with a live count of up to 4,000 Unicode scalars. Saving a blank or whitespace-only draft clears the comment. Cancel discards the draft, including edits that clear the field. Longer comments start at four lines and can be expanded or collapsed.
+
+Comments belong to their library entries. Removing a work clears the comment with its entry, and adding the work again starts a fresh entry. Portable exports and backups keep the comments. The shared catalog and work cards display no comment content.
+
 ## Profiles and Dashboard
 
 Local profiles organize libraries within the same installation. They have no passwords or email confirmation. People using the installation can switch profiles and access shared data. Profile scopes protect the integrity of native operations and personal library associations.

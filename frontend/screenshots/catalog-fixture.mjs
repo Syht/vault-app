@@ -192,6 +192,7 @@ export function initializeFixture({
       status: 'TO_CONSUME',
       progress: null,
       rating_half_points: null,
+      personal_comment: null,
       ...values,
     });
   };
@@ -540,7 +541,7 @@ export function initializeFixture({
         case 'check_daily_backup':
           return null;
         case 'get_app_version':
-          return { version: '0.2.0' };
+          return { version: '0.3.0' };
         case 'read_cover': {
           const { media_id, scope, revision, expected } = args.request;
           if (scope === 'personal') checkProfile(expected);
@@ -888,6 +889,11 @@ export function initializeFixture({
               break;
             case 'rating':
               entry.rating_half_points = change.rating_half_points;
+              break;
+            case 'comment':
+              entry.personal_comment = change.personal_comment?.trim()
+                ? change.personal_comment
+                : null;
               break;
             default:
               throw new Error('Unexpected tracking change: ' + change.kind);

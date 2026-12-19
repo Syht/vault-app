@@ -463,7 +463,7 @@ fn queued_updates_keep_distinct_fields_and_status_filtered_pages_project_related
     let status_change = TrackingChange::Status {
         status: ConsumptionStatus::InProgress,
     };
-    track(&profiles, &context, &second, status_change).unwrap();
+    track(&profiles, &context, &second, status_change.clone()).unwrap();
 
     let (entered, entered_rx) = mpsc::channel();
     let (resume, resume_rx) = mpsc::channel();

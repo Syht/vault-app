@@ -102,3 +102,87 @@ legend {
 [role='alert'] {
   color: var(--danger-text);
 }
+
+.comment-heading,
+.comment-editor-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.tracking > .comment-heading {
+  min-block-size: 2.75rem;
+}
+
+.personal-comment {
+  min-width: 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.comment-icon svg,
+.comment-toggle svg,
+.comment-clear svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.comment-text {
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-collapsed {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.comment-toggle,
+.comment-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-inline: 0.15rem;
+}
+
+.comment-clear {
+  color: var(--danger-text);
+}
+
+.comment-dialog {
+  width: min(calc(100% - 2rem), 30rem);
+}
+
+.comment-dialog form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.comment-dialog textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 6rem;
+  max-height: 45vh;
+  resize: vertical;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.48rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.comment-dialog textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+#comment-count {
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}

@@ -4,6 +4,16 @@ import type { Tracking } from '../native/generated/contracts';
 import { LibraryTracking } from './library-tracking';
 import { StarRating } from './star-rating';
 
+function deferredSave() {
+  let resolve!: (value: boolean) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<boolean>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
 describe('personal tracking controls', () => {
   let savedLanguage: string | null;
 
@@ -21,6 +31,7 @@ describe('personal tracking controls', () => {
     status: 'IN_PROGRESS',
     progress: { kind: 'episode', season: 2, episode: 12 },
     rating_half_points: 17,
+    personal_comment: null,
   };
 
   it('commits a drag once and discards a canceled gesture', () => {
@@ -261,5 +272,91 @@ describe('personal tracking controls', () => {
     expect(view.querySelector('[role=status]')?.textContent?.trim()).toBe('');
     expect(view.querySelector('[role=alert]')?.textContent).toContain('Could not save');
     expect(view.querySelector<HTMLInputElement>('#tracking-episode')?.value).toBe('14');
+  });
+
+  it.each(['success', 'failure'])(
+    'keeps a reopened comment editor after an earlier %s',
+    async (outcome) => {
+      const fixture = TestBed.createComponent(LibraryTracking);
+      const saved = deferredSave();
+      const save = vi.fn(() => saved.promise);
+      fixture.componentRef.setInput('tracking', { ...entry, personal_comment: 'Original' });
+      fixture.componentRef.setInput('mediaType', 'SERIES');
+      fixture.componentRef.setInput('save', save);
+      fixture.detectChanges();
+
+      const root = fixture.nativeElement as HTMLElement;
+      const dialog = root.querySelector('dialog')!;
+      dialog.showModal = () => dialog.setAttribute('open', '');
+      dialog.close = () => dialog.removeAttribute('open');
+      const edit = () =>
+        root.querySelector<HTMLButtonElement>('[aria-label="Edit comment"]')!.click();
+      const field = dialog.querySelector('textarea')!;
+      const type = (value: string) => {
+        field.value = value;
+        field.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+
+      edit();
+      type('First draft');
+      dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      await Promise.resolve();
+      expect(save).toHaveBeenCalledExactlyOnceWith('entry', {
+        kind: 'comment',
+        personal_comment: 'First draft',
+      });
+
+      fixture.componentRef.setInput('tracking', { ...entry, entry_id: 'other' });
+      fixture.detectChanges();
+      expect(dialog.open).toBe(false);
+      fixture.componentRef.setInput('tracking', { ...entry, personal_comment: 'Original' });
+      fixture.detectChanges();
+      edit();
+      type('New draft');
+      if (outcome === 'success') saved.resolve(true);
+      else saved.reject(new Error('Earlier save failed'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(dialog.open).toBe(true);
+      expect(field.value).toBe('New draft');
+      expect(dialog.querySelector('[role=alert]')).toBeNull();
+      expect(root.querySelector('[role=status]')?.textContent?.trim()).toBe('');
+    },
+  );
+
+  it('discards a queued comment when its editor is replaced', async () => {
+    const fixture = TestBed.createComponent(LibraryTracking);
+    const status = deferredSave();
+    const save = vi.fn(() => status.promise);
+    fixture.componentRef.setInput('tracking', entry);
+    fixture.componentRef.setInput('mediaType', 'SERIES');
+    fixture.componentRef.setInput('save', save);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const select = root.querySelector('select')!;
+    select.value = 'FINISHED';
+    select.dispatchEvent(new Event('change'));
+    await Promise.resolve();
+    expect(save).toHaveBeenCalledTimes(1);
+
+    const dialog = root.querySelector('dialog')!;
+    dialog.showModal = () => dialog.setAttribute('open', '');
+    dialog.close = () => dialog.removeAttribute('open');
+    root.querySelector<HTMLButtonElement>('[aria-label="Add a comment"]')!.click();
+    const field = dialog.querySelector('textarea')!;
+    field.value = 'Queued draft';
+    field.dispatchEvent(new Event('input'));
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.componentRef.setInput('tracking', { ...entry, entry_id: 'other' });
+    fixture.detectChanges();
+    fixture.componentRef.setInput('tracking', entry);
+    fixture.detectChanges();
+
+    status.resolve(true);
+    await fixture.whenStable();
+    expect(save).toHaveBeenCalledTimes(1);
   });
 });

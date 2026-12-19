@@ -37,3 +37,5 @@ The fixtures deliberately simulate Tauri IPC and supply demonstration data. Thes
 Run `npm run screenshots -- appearance` to qualify the twenty palette and luminosity combinations and capture representative English and French desktop and mobile layouts in `.agent/screenshots/l73/`. The suite uses simulated IPC.
 
 Run `npm run screenshots -- random` for the L8.4 scenarios with simulated IPC. The suite checks draw navigation and list restoration, empty results and duplicate activation, and toolbar geometry at 1440, 390 and 320 CSS pixels. It writes the three French dark Indigo captures to `.agent/screenshots/l84/`.
+
+The `comments` suite captures the empty, saved, editing and long-comment states in French dark Indigo at 1440 and 390 CSS pixels under `.agent/screenshots/l91/`. It also checks 320 px and light Indigo with simulated IPC.

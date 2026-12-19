@@ -14,7 +14,9 @@ use crate::{
     covers::{CoverChange, CoverRef, CoverScope, PreparedCover},
     profiles::{
         ProfileError,
-        foundation::{SortKey, SortScope, read_sort},
+        foundation::{
+            FoundationError, PersonalChange, SortKey, SortScope, apply_personal, read_sort,
+        },
     },
 };
 
@@ -48,7 +50,7 @@ const FILTER: &str = "WHERE (:title IS NULL OR instr(m.normalized_title, :title)
       AND (:status IS NULL OR mine.status = :status)";
 
 const MEDIA_FIELDS: &str = "m.*,
-    mine.id AS entry_id, mine.status, mine.rating_half_points,
+    mine.id AS entry_id, mine.status, mine.rating_half_points, mine.personal_comment,
     mine.volume, mine.chapter, mine.season, mine.episode,
     shared.revision AS shared_revision, shared.width AS shared_width, shared.height AS shared_height,
     shared.provenance AS shared_provenance,
@@ -650,30 +652,48 @@ pub(crate) fn update_library_tracking(
     entry_id: &str,
     change: TrackingChange,
 ) -> Result<Media, CatalogError> {
-    let id = entity_id(entry_id, "entry_id")?;
-    let id = id.as_bytes().as_slice();
-    let profile = profile.as_bytes().as_slice();
+    let entry = entity_id(entry_id, "entry_id")?;
+    let id = entry.as_bytes().as_slice();
+    let owner = profile.as_bytes().as_slice();
     let (media_id, details) = connection
         .query_row(
             "SELECT m.* FROM library_entry l JOIN media m ON m.id = l.media_id
              WHERE l.id = ?1 AND l.profile_id = ?2",
-            (id, profile),
+            (id, owner),
             |row| Ok((Uuid::from_bytes(row.get("id")?), read_details(row)?)),
         )
         .optional()?
         .ok_or(CatalogError::MissingLibraryEntry)?;
 
     match change {
-        TrackingChange::Status { status } => connection.execute(
-            "UPDATE library_entry SET status = ?3 WHERE id = ?1 AND profile_id = ?2",
-            (id, profile, status.code()),
-        )?,
+        TrackingChange::Comment { personal_comment } => {
+            apply_personal(
+                connection,
+                profile,
+                PersonalChange::SetComment {
+                    entry,
+                    comment: personal_comment,
+                },
+            )
+            .map_err(|error| match error {
+                FoundationError::Invalid => CatalogError::InvalidField("personal_comment"),
+                FoundationError::Missing => CatalogError::MissingLibraryEntry,
+                FoundationError::Profile(error) => error.into(),
+                FoundationError::Sqlite(error) => error.into(),
+            })?;
+        }
+        TrackingChange::Status { status } => {
+            connection.execute(
+                "UPDATE library_entry SET status = ?3 WHERE id = ?1 AND profile_id = ?2",
+                (id, owner, status.code()),
+            )?;
+        }
         TrackingChange::Rating { rating_half_points } => {
             validate_rating(rating_half_points)?;
             connection.execute(
                 "UPDATE library_entry SET rating_half_points = ?3 WHERE id = ?1 AND profile_id = ?2",
-                (id, profile, rating_half_points),
-            )?
+                (id, owner, rating_half_points),
+            )?;
         }
         TrackingChange::Progress { progress } => {
             if !details.is_serialized() {
@@ -696,13 +716,13 @@ pub(crate) fn update_library_tracking(
                  episode = ?6 WHERE id = ?1 AND profile_id = ?2",
                 (
                     id,
-                    profile,
+                    owner,
                     fields.volume,
                     fields.chapter,
                     fields.season,
                     fields.episode,
                 ),
-            )?
+            )?;
         }
     };
     read_media(connection, media_id)
@@ -960,6 +980,7 @@ fn read_tracking(row: &Row<'_>, details: &MediaDetails) -> rusqlite::Result<Opti
         status: read_code(row, "status", ConsumptionStatus::from_code)?,
         progress: progress.filter(|_| details.is_serialized()),
         rating_half_points: row.get("rating_half_points")?,
+        personal_comment: row.get("personal_comment")?,
     }))
 }
 
