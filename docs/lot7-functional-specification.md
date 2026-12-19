@@ -178,7 +178,7 @@ The owner passed 12 of 12 checks for the common L7.4 and L7.5 candidate on Windo
 
 ## L7.10 approved finishing work
 
-L7.10 consists of these refinements, integrated qualification, documentation reconciliation and Lot 7 closure. The capabilities in the [future functional specification](future-functional-specification.md) are outside this increment.
+L7.10 consists of these refinements, integrated qualification, documentation reconciliation and Lot 7 closure. See the [final owner acceptance record](validation.md#l710-final-owner-acceptance) for the scope of native and visual validation. The capabilities in the [future functional specification](future-functional-specification.md) are outside this increment.
 
 ### About
 
