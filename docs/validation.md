@@ -523,3 +523,41 @@ Chromium with simulated IPC verifies direct detail navigation, an off-page selec
 The screenshot fixture supplies the descending Title preference through `read_sort` and returns paginated works in fixture insertion order. This accounts for the apparent mismatch between the active sort chip and the captured cards. Real SQLite lists apply the saved sort before pagination. The accepted Rust suite includes a descending Title regression with Saga, search and pagination.
 
 The owner definitively accepted the functional and graphical results (7/7) without further corrections. The acceptance update changes documentation only, so the existing automated and review evidence applies to the implementation. The independent PR targets `main`. Successful CI and owner merge authorization remain integration gates. Windows and Android native IPC and manual qualification are scheduled for integrated Lot 8 after L8.4. Vault stays at 0.2.0.
+
+## Integrated Lot 8 native acceptance
+
+The Windows standalone candidate and Android ARM64 acceptance package are built from the integrated application at `d62dff5`. Vault remains at 0.2.0 with SQLite 11 and portable format v2. The acceptance builds use `com.syht.vault.acceptance.lot8`. The Windows build uses `vault-lot8-data` beside the executable. The Android package stores data in its own application sandbox. These isolation settings are applied in a temporary build copy.
+
+The four increments retain the evidence recorded above. The integrated revision includes [#83](https://github.com/Syht/vault-app/pull/83), [#85](https://github.com/Syht/vault-app/pull/85), [#86](https://github.com/Syht/vault-app/pull/86) and [#87](https://github.com/Syht/vault-app/pull/87). The integrated frontend build completed at 676.86 kB against the existing 500 kB initial bundle warning. The existing suites were not repeated.
+
+The kit under `.agent/artifacts/lot8/` includes the genuine 0.1.0 v1 archive already used by the automated recovery tests, a matching disposable SQLite 9 database reconstructed from its rows and the historical DDL, and an enriched v2 archive. The v2 archive uses the current writer and adds two shared sagas, one work with overlapping membership, and profile- and view-specific ordering. Both archives retain the six media types, Alpha and Beta with different film ratings and statuses, and the original shared and personal JPEG blocks. The v2 archive adds series and anime progress through the current tracking API.
+
+The targeted fixture verification used the integrated Core. It rejected the SQLite 9 file as incompatible, recovered the v1 archive into a new SQLite 11 file and compared the previous database byte for byte. It restored the generated v2 archive into a fresh store and opened Catalog and My library under both profiles. Both profiles retained their film status and rating with no progress on the film. The v2 check covered two sagas, five memberships, five saved sort criteria, episode progress on two serialized works, and both covers.
+
+### Candidate checks
+
+- The final Windows EXE launched with empty isolated storage. Native local restore recovered v1 from an incompatible SQLite 9 installation and preserved the original database SHA-256. A separate empty installation restored v2. After restart, both profiles could list all six catalog works and their own library entries. Native draws verified a Saga and media-type match, a singleton in each library and an empty catalog result. Read-only SQLite integrity and foreign-key checks passed for the empty, recovered and v2-restored installations.
+- The final Android APK passed APK Signature Scheme v2 verification with the local acceptance debug certificate. Its only native ABI is `arm64-v8a`. The 21 loadable file-backed sections of the stripped library matched the compiled ARM64 library. The APK installed and started with empty isolated data on the Android 17 emulator. Native local restore of v2 succeeded. After relaunch, both profiles browsed their libraries and drew eligible works, with the expected two sagas, order, filters and sort preferences.
+- Both packaged WebViews served the same frontend entry from the integrated build. Its SHA-256 was `182f82ae0d135549a446e7c8d82b6b6a40e1c4b504826d41b60d161be5f503dc`. Intermediate packaging configuration issues with embedded assets and Android plugin namespaces were corrected in the isolated copy. The Windows file-picker automation did not complete on the test desktop, so the automated native restoration checks used the existing local-backup commands. The file-picker workflow and bidirectional transfers on physical Android remain in the owner recipe.
+
+| Kit file | SHA-256 |
+| --- | --- |
+| `Vault-Lot8-Windows.exe` | `a9d9cb7d2aa7be5a6ad7cdbec56a02f0d017d2ecad02b7bf756d0250a99aa677` |
+| `Vault-Lot8-Android-ARM64.apk` | `aea0b2af79903f842b33c01a225ad6a720fdb837625f751576e2565e0c98ff91` |
+| `fixtures/historique-schema9.sqlite3` | `4c3e6f823b13947c0a47dbb8c4b00cb32f552fe3c4acf31ee0b05cc29d230f20` |
+| `fixtures/historique-v1.vault` | `02af47b87156a40ddcedf9de35bec6255ab9bb51da4c83067d1da9167a3caad2` |
+| `fixtures/recette-lot8-v2.vault` | `abd2579ce2d462aadc80f4c45552b2f47b5ea51e3a93953e20972d74c00bec26` |
+
+The kit's `SHA256SUMS.txt` also records the recipe checksum.
+
+### Owner recipe
+
+The kit's `RECETTE.md` provides file names, expected values, isolation instructions and the five scenarios below.
+
+1. On Windows, recover the genuine v1 archive over a disposable incompatible SQLite 9 installation. Compare the old database hash before and after, then check preserved historical data and the absence of the three retired grouping fields and any automatically created sagas.
+2. On Windows, use the v2 fixture to check combined criteria, directions, reordering, removal and filtering. Verify persistence after restart and independence by profile and view.
+3. On Windows, check shared sagas across media types, membership from both entry points, multiple memberships, manual order and Saga filtering. Removing a membership or a saga preserves works and tracking.
+4. Draw from Catalog on Windows and from My library on physical Android, with active Saga and other filters. Check direct navigation, list restoration and the empty state.
+5. Transfer Windows → physical Android → Windows. Check profiles, tracking, ratings, covers, sort preferences, and the altered saga order and memberships.
+
+Owner results are pending. Production packaging, native Linux and Lot 9 remain outside the scope of this candidate. The owner result is required before closing the lot or preparing the tag.
