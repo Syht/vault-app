@@ -1,10 +1,12 @@
 # Approved future capabilities
 
-These product decisions are approved for future design. The [roadmap](roadmap.md) proposes delivery groups for owner arbitration. Architecture, numbering and release order remain open. None of these capabilities belongs to L7.10.
+The [roadmap](roadmap.md) records the approved sequence and release targets. The [L8.1 data foundation proposal](lot8-data-foundation.md) awaits design approval.
 
 ## Advanced ordering
 
-Extend catalog and library ordering where meaningful: title, date added, latest meaningful activity where available, publication date, personal rating, and shared mean. Audit existing query and data capabilities first. The delivered title ordering already uses normalized title and an identifier tie-break. Determine the meaning of date added in the shared catalog and in a personal library, and handle missing values, partial dates and ties across pagination. Define meaningful activity only from suitable available data. Detailed consumption history is outside scope.
+Catalog and library support shared criteria and additional media-specific criteria from existing metadata. Users can combine filters with an ordered list of sort criteria, reorder the criteria, and choose ascending or descending direction independently for each. Persist catalog and library preferences independently for each profile. Place missing values last in both directions. Use a deterministic identifier tie-break across pages. The existing normalized title order is the default.
+
+Exclude catalog and library addition dates, personal activity dates and metadata modification dates. The exact criterion list, partial release-date semantics and behavior across media filters are refined in the design.
 
 ## Cross-media sagas
 

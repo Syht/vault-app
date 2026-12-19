@@ -224,6 +224,10 @@ Once an independent increment is confirmed integrated into `main`, empty `.agent
 
 Routine cleanup of these three directories is authorized without prior approval. Base cleanup on each directory's purpose and the lifecycle of the files created there. Skip recursive inventories and systematic content reviews. Preserve files needed for active resumption, reusable build caches, real Vault data, and signing keys. Keep cleanup manual and simple, without a dedicated maintenance script or a complex retention mechanism.
 
+Cleanup is a mandatory end-of-intervention step for the coordinator. Before delivering the final report, remove obsolete temporary files, artifacts and screenshots in accordance with the rules above. Briefly report whether cleanup was performed and identify any files deliberately retained for resumption or validation.
+
+Because the owner performs Git integration outside the agent session, check at the start of the next intervention whether the previous delivery group has been integrated into main. If confirmed, perform the required post-integration cleanup before starting new work. Do not monitor or wait for GitHub Actions for this purpose.
+
 ### Reporting and integration
 
 - Keep internal handoffs and specialist reports concise and actionable. Report findings, actual validation, blockers, and relevant changes, with file references when useful. Do not duplicate already available reports or transcribe routine command output.
