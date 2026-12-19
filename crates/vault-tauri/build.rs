@@ -17,6 +17,8 @@ fn main() {
         "select_profile",
         "delete_profile",
         "list_catalog",
+        "read_sort",
+        "replace_sort",
         "get_media",
         "create_media",
         "update_media",

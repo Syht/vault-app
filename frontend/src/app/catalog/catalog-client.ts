@@ -2,6 +2,9 @@ import { Injectable } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CatalogPage,
+  ReadSortRequest,
+  ReplaceSortRequest,
+  SortKey,
   ConfirmIdentityRequest,
   IdentityReview,
   ReviewIdentityRequest,
@@ -28,6 +31,12 @@ export class CatalogClient {
   }
   validateDraft(request: ValidateCatalogDraftRequest): Promise<FieldWarning[]> {
     return invoke('validate_catalog_draft', { request });
+  }
+  readSort(request: ReadSortRequest): Promise<SortKey[]> {
+    return invoke('read_sort', { request });
+  }
+  replaceSort(request: ReplaceSortRequest): Promise<void> {
+    return invoke('replace_sort', { request });
   }
   list(query: CatalogQuery): Promise<CatalogPage> {
     return invoke('list_catalog', { request: { query } });

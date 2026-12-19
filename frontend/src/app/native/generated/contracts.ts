@@ -48,6 +48,18 @@ export type MediaInput = { title: string, original_title: string | null, descrip
 
 export type CatalogQuery = { title: string | null, media_type: MediaType | null, release_state: ReleaseState | null, missing_release_state: boolean, genre: string | null, page: number, size: number, };
 
+export type SortScope = "catalog" | "library";
+
+export type SortDirection = "ascending" | "descending";
+
+export type SortCriterion = "title" | "release_date" | "shared_mean_rating" | "personal_rating" | "media_type" | "release_state" | "consumption_status" | "book_page_count" | "book_author" | "film_duration" | "film_director" | "series_seasons_count" | "series_episodes_count" | "series_episode_duration" | "anime_seasons_count" | "anime_episodes_count" | "anime_episode_duration" | "manga_chapters_count" | "manga_volume_count" | "manga_author" | "comics_volume_count" | "comics_author";
+
+export type SortKey = { criterion: SortCriterion, direction: SortDirection, };
+
+export type ReadSortRequest = { expected: ProfileContext, scope: SortScope, };
+
+export type ReplaceSortRequest = { expected: ProfileContext, scope: SortScope, keys: Array<SortKey>, };
+
 export type ConsumptionStatus = "TO_CONSUME" | "IN_PROGRESS" | "FINISHED" | "DROPPED";
 
 export type TrackingProgress = { "kind": "volume", volume: number, } | { "kind": "chapter", chapter: number, } | { "kind": "episode", season: number, episode: number, };

@@ -231,6 +231,47 @@ fn restored_dataset_keeps_all_types_dormant_tracking_covers_and_attributions() {
         assert_eq!(actual.read_cover(&transaction, index).unwrap(), jpeg);
     }
     drop(transaction);
+    let beta = state
+        .profiles
+        .iter()
+        .find(|profile| profile.name == "Beta")
+        .unwrap();
+    let active = store
+        .mutate(None, Mutation::Select(beta.id.clone()))
+        .unwrap()
+        .active
+        .unwrap();
+    let catalog = catalog::list(&mut store.connection, library_query().into()).unwrap();
+    assert!(
+        catalog
+            .items
+            .windows(2)
+            .all(|pair| pair[0].input.title > pair[1].input.title)
+    );
+    let library = store
+        .with_library_context(
+            &active,
+            TransactionBehavior::Deferred,
+            |transaction, profile| catalog::list_library(transaction, library_query(), profile),
+        )
+        .unwrap();
+    assert_eq!(library.items.len(), 2);
+    assert_eq!(
+        library.items[0]
+            .my_tracking
+            .as_ref()
+            .unwrap()
+            .rating_half_points,
+        Some(15)
+    );
+    assert_eq!(
+        library.items[1]
+            .my_tracking
+            .as_ref()
+            .unwrap()
+            .rating_half_points,
+        None
+    );
     let safety = fs::read_dir(&destination.directory)
         .unwrap()
         .map(|entry| entry.unwrap().path())

@@ -1,0 +1,177 @@
+@if (active().length) {
+  <div class="sort-summary" role="group" [attr.aria-label]="i18n.t('sort.active')">
+    @for (key of active(); track key.criterion) {
+      <span class="sort-chip">
+        <button
+          type="button"
+          class="chip-direction"
+          [disabled]="pending()"
+          [attr.aria-label]="directionAction(key)"
+          [title]="directionAction(key)"
+          (click)="flip(key.criterion, true)"
+        >
+          <span class="chip-label">{{ summaryLabel(key.criterion) }}</span>
+          <ng-container
+            [ngTemplateOutlet]="directionIcon"
+            [ngTemplateOutletContext]="{ $implicit: key }"
+          />
+        </button>
+        <button
+          type="button"
+          class="chip-remove"
+          [disabled]="pending()"
+          [attr.aria-label]="i18n.t('sort.remove') + ' · ' + label(key.criterion)"
+          (click)="remove(key.criterion, true)"
+        >
+          ×
+        </button>
+      </span>
+    }
+  </div>
+}
+<ng-template #directionIcon let-key>
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    @if (key.direction === 'ascending') {
+      <path d="m5 12 7-7 7 7M12 19V5" />
+    } @else {
+      <path d="M12 5v14m7-7-7 7-7-7" />
+    }
+  </svg>
+</ng-template>
+@if (failed() && !dialog.open) {
+  <p role="alert">
+    {{ i18n.t('sort.failed') }}
+    @if (!ready()) {
+      <button type="button" class="secondary" (click)="retry()">{{ i18n.t('sort.retry') }}</button>
+    }
+  </p>
+}
+<dialog
+  #dialog
+  class="dialog ordering-dialog"
+  aria-labelledby="sort-dialog-title"
+  (cancel)="pending() && $event.preventDefault()"
+>
+  <h2 id="sort-dialog-title">{{ i18n.t('sort.open') }}</h2>
+  @if (draft().length) {
+    <ol class="sort-criteria" role="list">
+      @for (key of draft(); track key.criterion; let index = $index; let last = $last) {
+        <li>
+          <div class="criterion-row">
+            <div class="criterion-start">
+              <button
+                type="button"
+                class="secondary direction"
+                [disabled]="pending()"
+                (click)="flip(key.criterion)"
+                [attr.aria-label]="directionAction(key)"
+                [title]="directionAction(key)"
+              >
+                <ng-container
+                  [ngTemplateOutlet]="directionIcon"
+                  [ngTemplateOutletContext]="{ $implicit: key }"
+                />
+              </button>
+              <span class="criterion-label"
+                ><span aria-hidden="true">{{ index + 1 }}.</span> {{ label(key.criterion) }}
+                @if (!applicable(key.criterion)) {
+                  <small>{{ i18n.t('sort.inactive') }}</small>
+                }
+              </span>
+            </div>
+            <div class="criterion-actions">
+              <button
+                type="button"
+                class="secondary"
+                [attr.aria-label]="i18n.t('sort.up') + ' · ' + label(key.criterion)"
+                [title]="i18n.t('sort.up') + ' · ' + label(key.criterion)"
+                [disabled]="pending() || index === 0"
+                (click)="move(index, -1)"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m18 15-6-6-6 6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="secondary"
+                [attr.aria-label]="i18n.t('sort.down') + ' · ' + label(key.criterion)"
+                [title]="i18n.t('sort.down') + ' · ' + label(key.criterion)"
+                [disabled]="pending() || last"
+                (click)="move(index, 1)"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="secondary"
+                [disabled]="pending()"
+                [attr.aria-label]="i18n.t('sort.remove') + ' · ' + label(key.criterion)"
+                (click)="remove(key.criterion)"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        </li>
+      }
+    </ol>
+  }
+  <label class="criterion-picker">
+    {{ i18n.t('sort.add') }}
+    <select
+      [disabled]="pending() || !available().length"
+      (change)="add($any($event.target).value); $any($event.target).value = ''"
+    >
+      <option value="">{{ i18n.t('sort.choose') }}</option>
+      @for (criterion of available(); track criterion) {
+        <option [value]="criterion">{{ label(criterion) }}</option>
+      }
+    </select>
+  </label>
+  @if (failed()) {
+    <p role="alert">{{ i18n.t('sort.failed') }}</p>
+  }
+  <div class="dialog-actions">
+    <button
+      type="button"
+      class="secondary reset"
+      [disabled]="pending() || !draft().length"
+      (click)="draft.set([])"
+    >
+      {{ i18n.t('sort.reset') }}
+    </button>
+    <button type="button" class="secondary" [disabled]="pending()" (click)="close()">
+      {{ i18n.t('sort.cancel') }}
+    </button>
+    <button type="button" class="primary" [disabled]="pending()" (click)="persist(draft())">
+      {{ i18n.t('sort.apply') }}
+    </button>
+  </div>
+</dialog>

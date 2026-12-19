@@ -449,3 +449,31 @@ Use the corrected acceptance builds and `fixtures/vault-0.1.0.sqlite3` and `fixt
 The owner completed the complementary recipe with the corrected kit and confirmed that Windows recovery and post-restore browsing now work. The initial result was 2/3. Both directional transfers on the initial candidate with the owner's valid 0.1.0 data remain accepted. The successful follow-up on the corrected candidate resolves the remaining check, bringing final owner acceptance to **3/3**.
 
 The documentation closeout reuses the initial platform and frontend evidence and the targeted validation of the corrected candidate. No application changes, rebuilds or test reruns were required for this closeout. L8.1 is ready for its independent integration PR and the required CI checks.
+
+## L8.2 — Advanced catalog and library ordering
+
+The initial browser review candidate used the [approved ordering rules](lot8-data-foundation.md#tris-et-index). Angular edited a temporary draft in a native HTML dialog with Apply and Cancel, and exposed quick inversion, removal and reset. Reordering used explicit Up and Down buttons. Saved criteria unavailable under the current media-type filter stay in the dialog and disappear from the active summary until the filter is compatible.
+
+On Windows, the workspace run passed 149 core and 26 Tauri tests, with two Tauri tests ignored by design. The final core run passed 150 tests after adding the all-media criterion and status sequence check. Core integration tests query returned items in both views and cover mixed directions, filter and search composition, pagination, partial-date precision, zero and missing counts, variable duration, contributor order, rating precision, and separate profile and view preferences. The portable v2 regression verifies that restored preferences govern the actual catalog and library results. Angular passed 155 tests. Strict Clippy, rustfmt, generated contract drift, ESLint and Prettier passed. The frontend build retains the existing initial-bundle budget warning at 653.10 kB against 500 kB.
+
+An in-memory SQLite plan check used 2,400 works across six media types and 5,400 tracking rows across three profiles. Default ordering used the catalog title index. The sampled advanced plans used the existing tracking and contributor indexes and a temporary B-tree for ordering, with select timings of about 6.3 ms for the date/rating search and 1.1 ms for the filtered library sort across ten warm executions. These are local samples with synthetic data. No schema or index change was needed.
+
+The independent reviewer found no concrete defects in the inspected diff and conditioned the recommendation on qualification and visual acceptance. The versioned Chromium ordering suite exercises keyboard reordering, touch, cancellation without writes, quick actions, restored simulated preferences, independent views and criteria that become inactive after filtering. Chromium uses simulated IPC. The revised capture set is described below.
+
+### L8.2 graphical follow-up
+
+The owner approved moving Sort into the result toolbar, compacting and shortening the active chips, and keeping global reset in the modal. The revised modal uses directional arrows, reorder chevrons and the shared select styles. At narrow widths the heading keeps its words intact, the add action can wrap and search uses a shorter placeholder.
+
+The rectangular mobile overlay reproduced immediately after a Chromium touch interaction on the original button and cleared after 500 ms. Moving the mouse away alone did not clear it. The revised controls suppress Chromium's transient tap highlight while keeping keyboard focus and pressed feedback.
+
+The corrected frontend build and 54 targeted Catalog tests passed for the changes in `e8d8dfd`. The Chromium suite with simulated IPC verified keyboard focus, touch activation, toolbar stability, chip and dialog commands, cancellation without writes, modal-only reset, the shared select chevron and horizontal fit at all three viewport sizes. The eight French Indigo captures in `.agent/screenshots/l82/` replace the initial review set. The frontend build reports 656.51 kB against the existing 500 kB initial bundle warning.
+
+The second owner review accepted 11/12 checks. The final adjustment in `05dbbab` places the direction arrow before each criterion number and keeps the number next to the label. Reorder and removal controls remain grouped on the right and wrap below at narrow widths. The frontend build and Chromium ordering suite passed with simulated IPC. The suite checked the relative control positions and horizontal fit at 320 px, plus keyboard and touch interactions. Only the two dark Indigo modal captures at 1440 × 960 and 390 × 844 were refreshed.
+
+### L8.2 integration acceptance
+
+The owner accepted the final graphical candidate at **12/12** and accepted the earlier automated qualification within its recorded scope. On application revision `05dbbab`, the Rust, SQLite and IPC evidence from the initial implementation in `6890452` remains applicable. Both follow-up commits leave those paths and the generated contracts untouched. The initial Angular suite covers the implementation baseline, the targeted Catalog run covers the toolbar and dialog changes in `e8d8dfd`, and the final build and Chromium run cover the last template and layout change. Chromium uses simulated IPC throughout.
+
+The independent review found no concrete defects in the initial implementation diff. Its findings remain applicable to the unchanged core and IPC paths. The subsequent frontend changes are covered by the targeted checks and owner visual acceptance above. Closeout reused this evidence and checked the Git diff for whitespace errors.
+
+L8.2 is accepted for an independent integration PR into `main`. Integration still requires successful GitHub Actions checks and owner merge authorization. The individual L8.2 native qualification was canceled. Native Windows and Android qualification, including the owner's manual recipe for L8.2, is due at integrated Lot 8 acceptance after L8.3 and L8.4.

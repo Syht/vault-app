@@ -635,6 +635,17 @@ export function initializeFixture({
               .map(withLibrary),
           });
         }
+        case 'read_sort':
+        case 'replace_sort': {
+          const { expected, scope, keys } = args.request;
+          checkProfile(expected);
+          const storageKey = `vault.fixture.ordering.${expected.profile_id}.${scope}`;
+          if (command === 'replace_sort') {
+            localStorage.setItem(storageKey, JSON.stringify(keys));
+            return null;
+          }
+          return JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+        }
         case 'list_library':
         case 'list_catalog': {
           if (command === 'list_library') checkProfile(args.request.expected);

@@ -32,7 +32,7 @@ The main branch is named `main`.
 
 Use a dedicated branch for an independent feature, bugfix or refactoring. An explicitly approved delivery group may share one branch across closely related increments, with a defined scope and a planned integration point in the roadmap. Keep unrelated work outside that branch. Revisit the grouping with the owner if dependencies, risk or review size change.
 
-Each delivery group goes through one integration Pull Request into `main`. The next group's branch starts from the updated `main`. The coordinator explicitly reports when the planned merge point is reached, including the accepted scope, outstanding issues, independent review and CI status for the candidate revision. Reaching that point does not authorize Git operations.
+Each delivery group goes through one integration Pull Request into `main`. The next group's branch starts from the updated `main`. A feature may be integrated after its applicable automated checks, visual acceptance when relevant, required independent review, and successful CI, without waiting for the lot's native manual acceptance (section 9). The coordinator explicitly reports the planned merge point, accepted scope, outstanding issues, applicable review results, CI status when already known, and any qualification deferred to the lot milestone. Do not monitor or wait for CI. Reaching that point does not authorize Git operations.
 
 Branch naming:
 
@@ -49,7 +49,7 @@ All changes must be associated with a GitHub Issue and reach `main` through a Pu
 
 - GitHub Issues provide operational tracking. The roadmap and reference documents remain the functional and technical sources of truth.
 - Codex may consult, create, and update issues for validated work. Associate issues with the relevant Pull Requests.
-- Close an issue as completed only when its completion has actually been validated. With human approval, an obsolete or superseded issue may be closed with a clear explanation without claiming implementation. Do not delete issues without explicit user authorization.
+- Close a feature issue as completed through its authorized integration only when its scope and feature-level validation have been accepted. Record any deferred native qualification under the relevant lot, without claiming it has passed. With human approval, an obsolete or superseded issue may be closed with a clear explanation without claiming implementation. Do not delete issues without explicit user authorization.
 - Creating branches or Pull Requests, staging, committing, pushing, and merging require explicit user authorization.
 - Write GitHub issue and Pull Request titles and descriptions in English.
 
@@ -98,7 +98,7 @@ scope do not require a separate architecture proposal or intermediate human appr
 - Keep components focused.
 - Use reactive forms where appropriate.
 - Add tests for relevant behavior.
-- For significant interface changes, capture representative screenshots of the implemented UI in both themes and relevant screen sizes. Prefer the versioned Playwright capture tooling when direct native validation is unnecessary or unavailable. Keep captures in the ignored `.agent/screenshots/` directory and report their paths. Explicitly identify simulated IPC; browser simulations do not validate native runtime or SQLite.
+- For interface changes requiring visual acceptance, capture representative screenshots at relevant desktop and mobile sizes. Check both themes when affected; use a representative theme for routine follow-up captures unless the owner requests otherwise or a theme-specific risk warrants more. Prefer the versioned Playwright capture tooling; do not build native packages solely for graphical review. Capture only the affected views and states after a localized correction. Keep captures in the ignored `.agent/screenshots/` directory and report their paths. Explicitly identify simulated IPC; browser simulations do not validate native runtime or SQLite.
 - When the owner supplies approved visual references, compare the implemented interface against them at the relevant sizes and states. Preserve Vault's existing visual identity and avoid unrelated redesign.
 - Prefer labeled comparison boards with four desktop captures or four to six mobile captures. Keep individual captures for long forms and details that need a larger view. Prepare sets for ChatGPT sharing within its 20-file limit per upload.
 
@@ -109,7 +109,7 @@ scope do not require a separate architecture proposal or intermediate human appr
 - On Windows, provide one standalone `.exe` that runs by double-click without installation or prior setup. Use initially empty acceptance storage isolated from personal data and persist its contents between launches.
 - On Android, provide one signed, directly installable APK when mobile acceptance is relevant.
 - Provide prefilled data or additional owner acceptance variants only on explicit request. Automated validation may use any fixtures, data and environments needed for its checks.
-- Build complete owner acceptance artifacts at actual acceptance milestones or when necessary for native qualification, as specified in section 9; do not rebuild them after each intermediate edit.
+- Build complete owner acceptance artifacts at the integrated lot or version acceptance milestone, not for individual feature PRs by default. An intermediate native artifact requires a concrete qualification need or an explicit owner request under section 9. Do not rebuild after intermediate edits or for graphical review.
 
 Use the scripts and tools that actually exist in the current revision. Use the current Rust/Tauri/Angular workspace and its documented commands; do not present future commands as currently available. Do not replace tooling or introduce dependencies without approval.
 
@@ -125,19 +125,24 @@ Use the scripts and tools that actually exist in the current revision. Use the c
 
 ### Validation stages and evidence
 
-- **Development:** run targeted checks for the current change, especially affected behavior, regression risks, and relevant static analysis. Run integrated builds or native smoke tests when required to investigate or establish runtime behavior, not by default after each edit.
-- **Stabilized candidate:** run the complete set of applicable quality, functional, integration and platform checks for the delivery scope. Before presenting the definitive owner acceptance candidate, execute locally the applicable CI checks using the current workflow and actual commands (including lint, formatting, static analysis, tests, contract and boundary checks, and builds as relevant). Follow the platform strategy below for platform-specific jobs, and explicitly report checks that cannot be reproduced locally; CI itself remains required.
-- **Corrections to a candidate:** assess the affected behavior, shared code, dependencies and risk; rerun the affected checks and necessary regressions. Reuse earlier verified evidence only when its revision and continued applicability can be established. Repeat broader qualification when the impact warrants it.
-- Rebuild full acceptance artifacts only for genuine owner acceptance candidates or concrete native qualification needs. Ensure the delivered artifacts correspond to the accepted candidate revision; when a correction affects the delivered binaries, rebuild and verify the affected artifacts before delivery.
-- Keep owner manual acceptance short and focused on new functionality, significant risks, and behavior affected by corrections. This does not reduce required technical qualification, ergonomic assessment, or independent review.
+From L8.2 onward, use feature-level integration followed by grouped native acceptance at the end of the lot or version. Vault is a personal project; validation must remain proportionate to its actual risk. Do not treat every feature as a standalone release.
 
-### Platform strategy from L7.3 onward
+- **Development:** run targeted automated checks for the current change, especially affected behavior, regression risks, and relevant static analysis. Run integrated builds or native smoke tests only when needed to investigate or establish runtime behavior.
+- **Feature integration candidate:** run the applicable local automated checks for the changed scope and relevant regressions, including formatting, lint, static analysis, tests, contract and boundary checks, and frontend builds as appropriate. Reuse earlier verified evidence when its continued applicability can be established. Do not duplicate every CI job locally merely because a feature is ready for integration. Obtain visual acceptance for UI changes and independent review when required by section 12. The owner may approve integration before native acceptance; successful GitHub Actions checks and human merge authorization remain mandatory. No Windows standalone executable, Android APK, native functional recipe or owner manual acceptance is required for every feature.
+- **Integrated lot or version acceptance:** when the planned features are integrated, prepare one integrated candidate for Windows and Android. Use relevant accumulated automated evidence and the applicable checks for the integrated scope; investigate any new failures or unresolved risks. Build and verify the corresponding native acceptance artifacts. Keep the agent's native checks targeted to important platform-specific behavior; leave the integrated manual recipe to the owner rather than duplicating it exhaustively through native UI automation. Record the owner's result, outstanding issues and candidate revision. A failing check must be investigated and corrected or explicitly tracked with the owner's decision before declaring the affected scope accepted.
+- **Intermediate native qualification exception:** a concrete risk such as changes to persistence, backup/restore, native IPC, platform-specific behavior, security, or an observed runtime defect can justify earlier native checks or artifacts. Explain the specific risk, scope and expected benefit before incurring a full intermediate build or manual qualification. Obtain owner approval before adding a full intermediate native acceptance cycle unless already authorized. Prefer the smallest native check that resolves the risk; do not repeat broad qualification for a routine feature or a graphical correction.
+- **Corrections to a candidate:** assess affected behavior, shared code, dependencies and risk; rerun the affected checks and necessary regressions. Reuse earlier verified evidence only when its revision and continued applicability can be established. Repeat broader qualification only when the impact warrants it. Rebuild an acceptance artifact only when needed for a requested or planned native acceptance and when it no longer corresponds to the candidate.
+- **Production readiness:** before Vault 1.0.0, perform full integrated qualification and regression checks, including Windows, native Linux and physical Android, with owner manual acceptance. Production packaging, schema stabilization and release requirements remain governed by the approved roadmap.
+- Keep owner manual recipes short and focused on the lot's new functionality, significant risks, and behavior affected by corrections. Group verification across features and platforms without systematically repeating identical checks.
+- Track feature implementation/visual acceptance, integration, and native/manual acceptance separately in the roadmap and validation record. Record deferred qualification and its planned lot or version milestone; do not claim a deferred or simulated check passed natively. Closing an integrated feature issue does not imply final lot acceptance. Keep any known defect visible and actionable.
+
+### Platform strategy
 
 - Use Windows as the primary platform for local development and validation.
 - Run local Linux or WSL checks when changes introduce a compatibility risk specific to Linux or when investigating an observed Linux issue. Reuse Windows results for equivalent tests, static analysis and builds when no such risk exists.
 - Keep the existing Windows and Linux coverage in GitHub Actions.
-- Qualify Android locally when the changed functionality affects Android behavior.
-- Before the first production release of Vault, perform full qualification on native Linux, including manual acceptance.
+- Qualify Android natively at the grouped acceptance milestone, or earlier when a specific Android or cross-platform risk requires it. Ordinary responsive UI changes can be reviewed using browser captures and targeted frontend tests.
+- Before Vault 1.0.0, perform full qualification on native Linux, including manual acceptance.
 
 ## 10. Security and permissions
 
@@ -174,10 +179,13 @@ Direct execution by the Engineering Coordinator is the default.
 
 ### Independent review
 
-Obtain independent review of significant implementations and when explicitly
-requested, including Pull Requests requiring independent examination. Prefer one
-consolidated review of a stabilized candidate, using its actual diff and approved
-scope. Intermediate reviews are justified only by significant risk or an explicit
+Obtain independent review for changes with significant complexity or concrete risk
+(for example persistence integrity, data loss, security, concurrency, or complex
+correctness), and when explicitly requested. An independent review is not a
+mandatory stage for every feature PR, routine correction, or lot closeout. The
+coordinator remains responsible for checking the diff and relevant validation.
+Prefer one consolidated review of a stabilized candidate, using its actual diff
+and approved scope. Intermediate reviews are justified only by significant risk or an explicit
 request, for example data-loss, security, or complex correctness risks that are
 best identified before further integration. After a correction, review the
 affected behavior and relevant regressions when warranted; repeat a wider review
@@ -197,7 +205,7 @@ step, before lengthy operations or known interruptions, and at the end. Record:
 - Objective, branch, revision, issues, approved decisions, authorizations and restrictions.
 - Completed work, relevant files and current ownership of any delegated scope.
 - Actual validation outcomes, reviewed revision or diff, artifact identity and useful log paths; distinguish executed, reused, failed and pending checks.
-- Active or interrupted operations, outstanding risks or blockers, and the next concrete action.
+- Active or interrupted operations, outstanding risks or blockers, deferred native qualification and its planned acceptance milestone, and the next concrete action.
 
 On resumption, recover the existing results and continue from the first
 unresolved action. Do not restart completed investigations, tests, reviews or
@@ -220,7 +228,7 @@ Use the following locations for all new local work files:
 
 At the end of each technical task, remove temporary files that are no longer needed. If work is interrupted or fails, keep the files needed to resume it. Once a replacement deliverable or capture has been produced and verified, remove the obsolete files it replaces.
 
-Once an independent increment is confirmed integrated into `main`, empty `.agent/tmp/`, `.agent/artifacts/`, and `.agent/screenshots/` unless a specific retention need has been explicitly identified.
+Once an independent increment is confirmed integrated into `main`, empty `.agent/tmp/`, `.agent/artifacts/`, and `.agent/screenshots/` unless a specific retention need has been explicitly identified, including evidence or fixtures genuinely needed for the planned grouped lot acceptance. Record the reason and milestone for retained files. Do not retain obsolete native artifacts solely because an individual feature has been integrated.
 
 Routine cleanup of these three directories is authorized without prior approval. Base cleanup on each directory's purpose and the lifecycle of the files created there. Skip recursive inventories and systematic content reviews. Preserve files needed for active resumption, reusable build caches, real Vault data, and signing keys. Keep cleanup manual and simple, without a dedicated maintenance script or a complex retention mechanism.
 

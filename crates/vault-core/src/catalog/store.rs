@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 pub(crate) mod external;
+mod ordering;
 pub(crate) use super::validation::media_id;
 
 use rusqlite::{
@@ -11,7 +12,10 @@ use uuid::Uuid;
 
 use crate::{
     covers::{CoverChange, CoverRef, CoverScope, PreparedCover},
-    profiles::ProfileError,
+    profiles::{
+        ProfileError,
+        foundation::{SortKey, SortScope, read_sort},
+    },
 };
 
 use super::{
@@ -53,7 +57,17 @@ pub(crate) fn list(
     query: CatalogQuery,
 ) -> Result<CatalogPage, CatalogError> {
     let transaction = connection.transaction()?;
-    let result = list_filtered(&transaction, query, None, None, None)?;
+    let profile = transaction
+        .query_row("SELECT profile_id FROM active_profile", [], |row| {
+            row.get(0)
+        })
+        .optional()?
+        .map(Uuid::from_bytes);
+    let keys = profile
+        .map(|profile| read_sort(&transaction, profile, SortScope::Catalog))
+        .transpose()?
+        .unwrap_or_default();
+    let result = list_filtered(&transaction, query, None, None, None, &keys)?;
     transaction.commit()?;
     Ok(result)
 }
@@ -64,7 +78,8 @@ pub(crate) fn list_library(
     profile: Uuid,
 ) -> Result<CatalogPage, CatalogError> {
     let status = query.status;
-    list_filtered(connection, query.into(), Some(profile), status, None)
+    let keys = read_sort(connection, profile, SortScope::Library)?;
+    list_filtered(connection, query.into(), Some(profile), status, None, &keys)
 }
 
 pub(crate) fn dashboard(
@@ -135,6 +150,7 @@ pub(crate) fn dashboard(
         Some(profile),
         Some(ConsumptionStatus::InProgress),
         Some(in_progress_count),
+        &[],
     )?
     .items;
     Ok(DashboardSummary {
@@ -151,6 +167,7 @@ fn list_filtered(
     library_profile: Option<Uuid>,
     status: Option<ConsumptionStatus>,
     known_total: Option<u64>,
+    keys: &[SortKey],
 ) -> Result<CatalogPage, CatalogError> {
     let offset = u64::from(query.page) * u64::from(query.size);
     if !(1..=100).contains(&query.size) || offset > i32::MAX as u64 {
@@ -180,9 +197,10 @@ fn list_filtered(
             |row| row.get::<_, i64>(0),
         )?).map_err(|_| ProfileError::Internal)?,
     };
+    let order = ordering::order_by(keys, query.media_type);
     let mut items = {
         let mut statement = connection.prepare(&format!(
-            "SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} {FILTER} ORDER BY m.normalized_title COLLATE BINARY, m.id LIMIT :size OFFSET :offset"
+            "SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} {FILTER} ORDER BY {order} LIMIT :size OFFSET :offset"
         ))?;
         let rows = statement.query_map(
             named_params! {":title": title, ":media_type": media_type, ":release_state": release_state, ":missing_release_state": query.missing_release_state, ":genre": query.genre, ":library_profile": library_profile, ":status": status, ":size": query.size, ":offset": offset},

@@ -36,7 +36,11 @@
         <input
           type="search"
           [placeholder]="
-            library ? i18n.t('catalog.searchMyLibrary') : i18n.t('catalog.searchWorksShort')
+            compactSearch()
+              ? i18n.t('catalog.searchCompact')
+              : library
+                ? i18n.t('catalog.searchMyLibrary')
+                : i18n.t('catalog.searchWorksShort')
           "
           [value]="searchText()"
           (input)="searchTitle($any($event.target).value)"
@@ -139,37 +143,66 @@
           {{ i18n.t('catalog.count', { count: page.total }) }}
         }
       </span>
-      <div class="view-picker" role="group" [attr.aria-label]="i18n.t('catalog.catalogLayout')">
+      <div class="catalog-presentation">
         <button
           type="button"
-          class="icon-button"
-          (click)="setGrid(true)"
-          [attr.aria-pressed]="grid"
-          [attr.aria-label]="i18n.t('catalog.gridView')"
-          [title]="i18n.t('catalog.gridView')"
+          class="secondary sort-button"
+          [disabled]="!ordering.canOpen()"
+          aria-haspopup="dialog"
+          (click)="ordering.open()"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-            <rect x="3" y="3" width="7" height="7" rx="1" />
-            <rect x="14" y="3" width="7" height="7" rx="1" />
-            <rect x="3" y="14" width="7" height="7" rx="1" />
-            <rect x="14" y="14" width="7" height="7" rx="1" />
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m3 16 4 4 4-4M7 20V4m14 4-4-4-4 4m4-4v16" />
           </svg>
+          {{ i18n.t('sort.open') }}
         </button>
-        <button
-          type="button"
-          class="icon-button"
-          (click)="setGrid(false)"
-          [attr.aria-pressed]="!grid"
-          [attr.aria-label]="i18n.t('catalog.listView')"
-          [title]="i18n.t('catalog.listView')"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-            <path d="M8 5h13M8 12h13M8 19h13" />
-            <path stroke-width="2.6" d="M3 5h.01M3 12h.01M3 19h.01" />
-          </svg>
-        </button>
+        <div class="view-picker" role="group" [attr.aria-label]="i18n.t('catalog.catalogLayout')">
+          <button
+            type="button"
+            class="icon-button"
+            (click)="setGrid(true)"
+            [attr.aria-pressed]="grid"
+            [attr.aria-label]="i18n.t('catalog.gridView')"
+            [title]="i18n.t('catalog.gridView')"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1" />
+              <rect x="14" y="3" width="7" height="7" rx="1" />
+              <rect x="3" y="14" width="7" height="7" rx="1" />
+              <rect x="14" y="14" width="7" height="7" rx="1" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="icon-button"
+            (click)="setGrid(false)"
+            [attr.aria-pressed]="!grid"
+            [attr.aria-label]="i18n.t('catalog.listView')"
+            [title]="i18n.t('catalog.listView')"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <path d="M8 5h13M8 12h13M8 19h13" />
+              <path stroke-width="2.6" d="M3 5h.01M3 12h.01M3 19h.01" />
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
+    <app-catalog-ordering
+      #ordering
+      [context]="orderingContext()"
+      [scope]="library ? 'library' : 'catalog'"
+      [mediaType]="query.media_type"
+      (applied)="refreshOrdering()"
+    />
     @if (results(); as page) {
       @if (page.items.length === 0 && !loading()) {
         @if (library && !query.title?.trim() && !query.media_type && !query.status) {

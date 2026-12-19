@@ -392,3 +392,470 @@ fn sort_replacement_is_scoped_validated_and_persistent() {
         [title]
     );
 }
+
+#[test]
+fn advanced_ordering_filters_before_pagination_and_keeps_scope_and_profile_preferences() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let a = create(&profiles, "A", None).unwrap().active.unwrap();
+    for (title, date, pages, author) in [
+        (
+            "Match A",
+            serde_json::json!({"precision":"year","year":2024}),
+            Some(300),
+            "Zulu",
+        ),
+        (
+            "Match B",
+            serde_json::json!({"precision":"day","year":2024,"month":2,"day":3}),
+            Some(100),
+            "Bravo",
+        ),
+        (
+            "Match C",
+            serde_json::json!({"precision":"month","year":2024,"month":2}),
+            Some(100),
+            "Alpha",
+        ),
+        ("Match D", serde_json::Value::Null, None, "Bravo"),
+        (
+            "Unrelated",
+            serde_json::json!({"precision":"year","year":2022}),
+            Some(1),
+            "Alpha",
+        ),
+    ] {
+        let input: MediaInput = serde_json::from_value(serde_json::json!({
+            "title": title, "release_date": date,
+            "details": { "media_type": "BOOK", "page_count": pages, "authors": [author, "Second"] },
+        }))
+        .unwrap();
+        catalog_job(&profiles, |reply| {
+            Job::CreateAndAddToLibrary(Box::new(input), a.clone(), None, reply)
+        })
+        .unwrap();
+    }
+    let choice = |criterion, direction| SortKey {
+        criterion,
+        direction,
+    };
+    let ascending = SortDirection::Ascending;
+    let descending = SortDirection::Descending;
+    let replace = |scope, keys| {
+        run(&profiles, |reply| {
+            Job::ChangePersonal(
+                a.clone(),
+                PersonalChange::ReplaceSort { scope, keys },
+                reply,
+            )
+        })
+        .unwrap();
+    };
+    let mut query: CatalogQuery = library_query().into();
+    query.title = Some("match".into());
+    query.media_type = Some(MediaType::Book);
+    query.size = 2;
+    let catalog_titles = |query| {
+        let page = catalog_job(&profiles, |reply| Job::ListCatalog(query, reply)).unwrap();
+        assert_eq!(page.total, 4);
+        page.items
+            .into_iter()
+            .map(|work| work.input.title)
+            .collect::<Vec<_>>()
+    };
+    replace(
+        SortScope::Catalog,
+        vec![
+            choice(SortCriterion::BookPageCount, ascending),
+            choice(SortCriterion::BookAuthor, descending),
+        ],
+    );
+    assert_eq!(catalog_titles(query.clone()), ["Match B", "Match C"]);
+    assert_eq!(
+        catalog_titles(CatalogQuery {
+            page: 1,
+            ..query.clone()
+        }),
+        ["Match A", "Match D"]
+    );
+    assert_eq!(
+        catalog_titles(CatalogQuery {
+            media_type: None,
+            ..query.clone()
+        }),
+        ["Match A", "Match B"]
+    );
+    for direction in [ascending, descending] {
+        replace(
+            SortScope::Catalog,
+            vec![choice(SortCriterion::ReleaseDate, direction)],
+        );
+        assert_eq!(catalog_titles(query.clone()), ["Match B", "Match C"]);
+        assert_eq!(
+            catalog_titles(CatalogQuery {
+                page: 1,
+                ..query.clone()
+            }),
+            ["Match A", "Match D"]
+        );
+    }
+    replace(
+        SortScope::Library,
+        vec![choice(SortCriterion::Title, descending)],
+    );
+    let page = catalog_job(&profiles, |reply| {
+        Job::ListLibrary(
+            LibraryQuery {
+                title: Some("match".into()),
+                size: 2,
+                ..library_query()
+            },
+            a.clone(),
+            reply,
+        )
+    })
+    .unwrap();
+    assert_eq!(
+        page.items
+            .into_iter()
+            .map(|work| work.input.title)
+            .collect::<Vec<_>>(),
+        ["Match D", "Match C"]
+    );
+    let b = create(&profiles, "B", Some(a.clone()))
+        .unwrap()
+        .active
+        .unwrap();
+    assert_eq!(catalog_titles(query.clone()), ["Match A", "Match B"]);
+    select(&profiles, &a, Some(b)).unwrap();
+    assert_eq!(catalog_titles(query), ["Match B", "Match C"]);
+}
+
+#[test]
+fn advanced_ordering_distinguishes_zero_unknown_and_variable_duration() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let profile = create(&profiles, "Viewer", None).unwrap().active.unwrap();
+    for (title, episodes, duration) in [
+        (
+            "A unknown",
+            serde_json::Value::Null,
+            serde_json::Value::Null,
+        ),
+        (
+            "B variable",
+            serde_json::Value::Null,
+            serde_json::json!({"kind":"variable"}),
+        ),
+        (
+            "C known",
+            serde_json::json!(4),
+            serde_json::json!({"kind":"minutes","minutes":24}),
+        ),
+        (
+            "D zero",
+            serde_json::json!(0),
+            serde_json::json!({"kind":"minutes","minutes":20}),
+        ),
+    ] {
+        let input = serde_json::from_value(serde_json::json!({
+            "title": title,
+            "details": { "media_type": "ANIME", "episodes_count": episodes, "episode_duration": duration },
+        })).unwrap();
+        catalog_job(&profiles, |reply| {
+            Job::CreateAndAddToLibrary(Box::new(input), profile.clone(), None, reply)
+        })
+        .unwrap();
+    }
+    for (criterion, direction, expected) in [
+        (
+            SortCriterion::AnimeEpisodesCount,
+            SortDirection::Ascending,
+            ["D zero", "C known", "A unknown", "B variable"],
+        ),
+        (
+            SortCriterion::AnimeEpisodesCount,
+            SortDirection::Descending,
+            ["C known", "D zero", "A unknown", "B variable"],
+        ),
+        (
+            SortCriterion::AnimeEpisodeDuration,
+            SortDirection::Descending,
+            ["C known", "D zero", "A unknown", "B variable"],
+        ),
+    ] {
+        run(&profiles, |reply| {
+            Job::ChangePersonal(
+                profile.clone(),
+                PersonalChange::ReplaceSort {
+                    scope: SortScope::Library,
+                    keys: vec![SortKey {
+                        criterion,
+                        direction,
+                    }],
+                },
+                reply,
+            )
+        })
+        .unwrap();
+        let page = catalog_job(&profiles, |reply| {
+            Job::ListLibrary(
+                LibraryQuery {
+                    media_type: Some(MediaType::Anime),
+                    ..library_query()
+                },
+                profile.clone(),
+                reply,
+            )
+        })
+        .unwrap();
+        assert_eq!(
+            page.items
+                .into_iter()
+                .map(|m| m.input.title)
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn advanced_ordering_uses_personal_and_shared_ratings_at_their_display_precision() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let a = create(&profiles, "A", None).unwrap().active.unwrap();
+    let mut ids = Vec::new();
+    for (title, rating) in [("A", Some(10)), ("B", Some(15)), ("C", None)] {
+        let media = create_entry(&profiles, &a, work(title, "FILM"));
+        let entry = media.my_tracking.unwrap().entry_id;
+        catalog_job(&profiles, |reply| {
+            Job::UpdateLibraryTracking(
+                entry,
+                a.clone(),
+                TrackingChange::Rating {
+                    rating_half_points: rating,
+                },
+                reply,
+            )
+        })
+        .unwrap();
+        ids.push(media.id);
+    }
+    let b = create(&profiles, "B", Some(a.clone()))
+        .unwrap()
+        .active
+        .unwrap();
+    let c = create(&profiles, "C", Some(b.clone()))
+        .unwrap()
+        .active
+        .unwrap();
+    for (profile, ratings) in [(&b, [20, 12]), (&c, [15, 14])] {
+        let active = request(&profiles, Request::Get).unwrap().active.unwrap();
+        let active = select(&profiles, profile, Some(active))
+            .unwrap()
+            .active
+            .unwrap();
+        for (id, rating) in ids.iter().zip(ratings) {
+            let item = catalog_job(&profiles, |reply| {
+                Job::AddToLibrary(id.clone(), active.clone(), reply)
+            })
+            .unwrap();
+            let entry = item.media.my_tracking.unwrap().entry_id;
+            catalog_job(&profiles, |reply| {
+                Job::UpdateLibraryTracking(
+                    entry,
+                    active.clone(),
+                    TrackingChange::Rating {
+                        rating_half_points: Some(rating),
+                    },
+                    reply,
+                )
+            })
+            .unwrap();
+        }
+    }
+    let last = request(&profiles, Request::Get).unwrap().active.unwrap();
+    let a = select(&profiles, &a, Some(last)).unwrap().active.unwrap();
+    for (criterion, order) in [
+        (SortCriterion::PersonalRating, ["B", "A", "C"]),
+        (SortCriterion::SharedMeanRating, ["A", "B", "C"]),
+    ] {
+        run(&profiles, |reply| {
+            Job::ChangePersonal(
+                a.clone(),
+                PersonalChange::ReplaceSort {
+                    scope: SortScope::Library,
+                    keys: vec![SortKey {
+                        criterion,
+                        direction: SortDirection::Descending,
+                    }],
+                },
+                reply,
+            )
+        })
+        .unwrap();
+        let page = catalog_job(&profiles, |reply| {
+            Job::ListLibrary(library_query(), a.clone(), reply)
+        })
+        .unwrap();
+        assert_eq!(
+            page.items
+                .iter()
+                .map(|m| m.input.title.as_str())
+                .collect::<Vec<_>>(),
+            order
+        );
+        if criterion == SortCriterion::SharedMeanRating {
+            assert_eq!(page.items[0].average_rating_hundredths, Some(750));
+            assert_eq!(page.items[1].average_rating_hundredths, Some(683));
+        }
+    }
+}
+
+#[test]
+fn advanced_ordering_media_keys_and_status_sequences_are_available_to_sqlite_queries() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let profile = create(&profiles, "Viewer", None).unwrap().active.unwrap();
+    let groups = [
+        (
+            MediaType::Book,
+            "BOOK",
+            serde_json::json!({"page_count":10,"authors":["First"]}),
+            serde_json::json!({}),
+            vec![SortCriterion::BookPageCount, SortCriterion::BookAuthor],
+        ),
+        (
+            MediaType::Film,
+            "FILM",
+            serde_json::json!({"duration":60,"directors":["First"]}),
+            serde_json::json!({}),
+            vec![SortCriterion::FilmDuration, SortCriterion::FilmDirector],
+        ),
+        (
+            MediaType::Series,
+            "SERIES",
+            serde_json::json!({"seasons_count":1,"episodes_count":2,"episode_duration":{"kind":"minutes","minutes":30}}),
+            serde_json::json!({}),
+            vec![
+                SortCriterion::SeriesSeasonsCount,
+                SortCriterion::SeriesEpisodesCount,
+                SortCriterion::SeriesEpisodeDuration,
+            ],
+        ),
+        (
+            MediaType::Anime,
+            "ANIME",
+            serde_json::json!({"seasons_count":1,"episodes_count":2,"episode_duration":{"kind":"minutes","minutes":30}}),
+            serde_json::json!({}),
+            vec![
+                SortCriterion::AnimeSeasonsCount,
+                SortCriterion::AnimeEpisodesCount,
+                SortCriterion::AnimeEpisodeDuration,
+            ],
+        ),
+        (
+            MediaType::Manga,
+            "MANGA",
+            serde_json::json!({"format":"SERIES","chapters_count":2,"volume_count":1,"authors":["First"]}),
+            serde_json::json!({"format":"ONE_SHOT"}),
+            vec![
+                SortCriterion::MangaChaptersCount,
+                SortCriterion::MangaVolumeCount,
+                SortCriterion::MangaAuthor,
+            ],
+        ),
+        (
+            MediaType::Comics,
+            "COMICS",
+            serde_json::json!({"format":"SERIES","volume_count":1,"writers":["First"]}),
+            serde_json::json!({"format":"STANDALONE_ALBUM"}),
+            vec![
+                SortCriterion::ComicsVolumeCount,
+                SortCriterion::ComicsAuthor,
+            ],
+        ),
+    ];
+    let order = |scope, criterion| {
+        run(&profiles, |reply| {
+            Job::ChangePersonal(
+                profile.clone(),
+                PersonalChange::ReplaceSort {
+                    scope,
+                    keys: vec![SortKey {
+                        criterion,
+                        direction: SortDirection::Descending,
+                    }],
+                },
+                reply,
+            )
+        })
+        .unwrap()
+    };
+    for (media_type, code, known, unknown, criteria) in groups {
+        for (prefix, mut details) in [("A", unknown), ("Z", known)] {
+            details["media_type"] = serde_json::json!(code);
+            let input = serde_json::from_value(serde_json::json!({
+                "title": format!("{prefix} {code}"),
+                "release_state": if prefix == "Z" { Some("COMPLETE") } else { None },
+                "details": details,
+            }))
+            .unwrap();
+            let media = create_entry(&profiles, &profile, input);
+            if prefix == "Z" {
+                catalog_job(&profiles, |reply| {
+                    Job::UpdateLibraryTracking(
+                        media.my_tracking.unwrap().entry_id,
+                        profile.clone(),
+                        TrackingChange::Status {
+                            status: ConsumptionStatus::Finished,
+                        },
+                        reply,
+                    )
+                })
+                .unwrap();
+            }
+        }
+        let query = LibraryQuery {
+            media_type: Some(media_type),
+            ..library_query()
+        };
+        for criterion in criteria.into_iter().chain([
+            SortCriterion::ReleaseState,
+            SortCriterion::ConsumptionStatus,
+        ]) {
+            order(SortScope::Library, criterion);
+            let page = catalog_job(&profiles, |reply| {
+                Job::ListLibrary(query.clone(), profile.clone(), reply)
+            })
+            .unwrap();
+            assert_eq!(
+                page.items[0].input.title,
+                format!("Z {code}"),
+                "{criterion:?}"
+            );
+        }
+    }
+    order(SortScope::Catalog, SortCriterion::MediaType);
+    let query = CatalogQuery {
+        size: 20,
+        ..library_query().into()
+    };
+    let page = catalog_job(&profiles, |reply| Job::ListCatalog(query, reply)).unwrap();
+    assert_eq!(
+        page.items
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|works| works[0].input.details.media_type())
+            .collect::<Vec<_>>(),
+        [
+            MediaType::Comics,
+            MediaType::Manga,
+            MediaType::Anime,
+            MediaType::Series,
+            MediaType::Film,
+            MediaType::Book
+        ],
+    );
+}

@@ -1,0 +1,168 @@
+:host {
+  display: block;
+}
+
+.sort-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.35rem;
+  margin-block: 0.25rem 0.65rem;
+}
+
+.sort-chip {
+  display: inline-flex;
+  min-width: 0;
+  max-width: min(100%, 19rem);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--active-surface);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.sort-chip button {
+  min-height: 1.65rem;
+}
+
+.chip-direction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  padding-inline: 0.45rem 0.1rem;
+}
+
+.chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip-direction svg {
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.chip-remove {
+  flex: none;
+  min-width: 1.55rem;
+  padding: 0;
+  font-size: 0.95rem;
+}
+
+@media (pointer: coarse) {
+  .sort-chip button {
+    min-height: 2rem;
+  }
+  .chip-remove {
+    min-width: 2rem;
+  }
+}
+
+.ordering-dialog {
+  box-sizing: border-box;
+  width: min(36rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(0.85rem, 3vw, 1.5rem);
+}
+
+h2 {
+  margin: 0 0 1rem;
+}
+
+.sort-criteria {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.sort-criteria li {
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.criterion-row,
+.criterion-start,
+.criterion-actions,
+.dialog-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.criterion-row {
+  justify-content: space-between;
+}
+
+.criterion-start {
+  flex: 1 1 15rem;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.criterion-start .direction {
+  flex: none;
+}
+
+.criterion-label {
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+
+.criterion-label small {
+  color: var(--muted);
+  margin-inline-start: 0.45rem;
+}
+
+.criterion-actions {
+  margin-inline-start: auto;
+  flex-wrap: nowrap;
+}
+
+.criterion-start .direction,
+.criterion-actions button {
+  width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  font-size: 1rem;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.criterion-start svg,
+.criterion-actions svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.criterion-start .direction {
+  background-color: var(--active-surface);
+}
+
+.criterion-start .direction:active:enabled,
+.criterion-actions button:active:enabled {
+  background-color: var(--hover-surface);
+}
+
+.criterion-picker {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.criterion-picker select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding-inline: 0.65rem var(--select-padding-end, 0.65rem);
+  border: 1px solid var(--border);
+  border-radius: 0.48rem;
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+.dialog-actions {
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.reset {
+  margin-inline-end: auto;
+}
