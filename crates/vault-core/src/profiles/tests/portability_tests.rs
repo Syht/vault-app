@@ -261,6 +261,23 @@ fn restored_dataset_keeps_all_types_dormant_tracking_covers_and_attributions() {
             .my_tracking
             .as_ref()
             .unwrap()
+            .personal_comment
+            .as_deref(),
+        Some("First line\nSecond line")
+    );
+    assert_eq!(
+        library.items[1]
+            .my_tracking
+            .as_ref()
+            .unwrap()
+            .personal_comment,
+        None
+    );
+    assert_eq!(
+        library.items[0]
+            .my_tracking
+            .as_ref()
+            .unwrap()
             .rating_half_points,
         Some(15)
     );

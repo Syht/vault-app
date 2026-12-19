@@ -1,5 +1,18 @@
-import { Component, DestroyRef, effect, inject, input, signal } from '@angular/core';
-import { formatPersonalRating } from '../i18n/formats';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  afterRenderEffect,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { formatNumber, formatPersonalRating } from '../i18n/formats';
 import { I18n } from '../i18n/i18n';
 import type { MessageKey } from '../i18n/messages';
 import type {
@@ -68,6 +81,26 @@ export class LibraryTracking {
     {},
   );
   protected readonly message = signal<TrackingSuccess | null>(null);
+  protected readonly commentLimit = 4000;
+  protected readonly commentDraft = signal('');
+  protected readonly commentLimitLabel = computed(() =>
+    formatNumber(this.commentLimit, this.i18n.language()),
+  );
+  protected readonly commentLength = computed(() => Array.from(this.commentDraft()).length);
+  protected readonly commentInvalid = computed(
+    () =>
+      this.commentLength() > this.commentLimit ||
+      this.commentDraft().includes('\0') ||
+      /[\uD800-\uDFFF]/u.test(this.commentDraft()),
+  );
+  protected readonly commentPending = signal(false);
+  protected readonly commentExpanded = signal(false);
+  protected readonly commentOverflows = signal(false);
+  private readonly commentText = viewChild<ElementRef<HTMLElement>>('commentText');
+  private readonly commentDialog = viewChild<ElementRef<HTMLDialogElement>>('commentDialog');
+  private readonly commentTrigger = viewChild<ElementRef<HTMLButtonElement>>('commentTrigger');
+  private readonly injector = inject(Injector);
+  private commentSession: { entryId: string } | null = null;
   protected readonly clearFailed = signal(false);
   protected readonly invalidField = signal<Unit | null>(null);
   protected get units(): readonly Unit[] {
@@ -98,11 +131,36 @@ export class LibraryTracking {
       const entry = this.tracking();
       if (entry.entry_id !== this.draftEntryId) {
         this.cancelTimer();
+        const dialog = this.commentDialog()?.nativeElement;
+        if (dialog?.open) dialog.close();
+        this.commentSession = null;
+        this.commentPending.set(false);
+        this.commentExpanded.set(false);
         this.latestProgress = undefined;
         this.savedProgress = entry.progress;
         this.draftEntryId = entry.entry_id;
         this.syncDraft(entry.progress);
       }
+    });
+    afterRenderEffect({
+      read: (onCleanup) => {
+        const element = this.commentText()?.nativeElement;
+        const comment = this.tracking().personal_comment;
+        if (!element || !comment) {
+          this.commentOverflows.set(false);
+          return;
+        }
+        const measure = () => {
+          const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
+          this.commentOverflows.set(element.scrollHeight > 4 * lineHeight + 1);
+        };
+        measure();
+        if (typeof ResizeObserver !== 'undefined') {
+          const observer = new ResizeObserver(measure);
+          observer.observe(element);
+          onCleanup(() => observer.disconnect());
+        }
+      },
     });
     effect((onCleanup) => {
       const check = this.checkWarnings();
@@ -122,6 +180,55 @@ export class LibraryTracking {
         clearTimeout(timer);
       });
     });
+  }
+
+  protected openComment(): void {
+    if (this.unavailable()) return;
+    this.commentSession = { entryId: this.tracking().entry_id };
+    this.commentDraft.set(this.tracking().personal_comment ?? '');
+    this.errors.update((errors) => ({ ...errors, comment: undefined }));
+    this.commentDialog()?.nativeElement.showModal();
+  }
+
+  protected cancelComment(event?: Event): void {
+    event?.preventDefault();
+    if (this.commentPending()) return;
+    this.commentSession = null;
+    this.commentDialog()?.nativeElement.close();
+  }
+
+  protected saveComment(event: Event): void {
+    event.preventDefault();
+    const session = this.commentSession;
+    const current = () => session === this.commentSession;
+    if (
+      session?.entryId !== this.tracking().entry_id ||
+      this.unavailable() ||
+      this.commentInvalid() ||
+      this.commentPending()
+    ) {
+      return;
+    }
+
+    const text = this.commentDraft();
+    this.commentPending.set(true);
+    this.enqueue(
+      { kind: 'comment', personal_comment: text || null },
+      'tracking.saved.comment',
+      (ok) => {
+        this.commentPending.set(false);
+        if (!ok) {
+          this.errors.update((errors) => ({ ...errors, comment: 'tracking.saveError' }));
+          return;
+        }
+        this.commentExpanded.set(false);
+        this.cancelComment();
+        afterNextRender(() => this.commentTrigger()?.nativeElement.focus({ preventScroll: true }), {
+          injector: this.injector,
+        });
+      },
+      current,
+    );
   }
 
   protected unitLabel(unit: Unit): string {
@@ -310,21 +417,23 @@ export class LibraryTracking {
     change: TrackingChange,
     success: TrackingSuccess,
     settled: (ok: boolean) => void,
+    current = () => true,
   ): Promise<boolean> {
     const entryId = this.tracking().entry_id;
     this.errors.update((errors) => ({ ...errors, [change.kind]: undefined }));
     this.message.set(null);
     const done = this.queue.then(async () => {
-      if (this.lifetime.destroyed || this.tracking().entry_id !== entryId) return false;
+      if (this.lifetime.destroyed || this.tracking().entry_id !== entryId || !current())
+        return false;
       let ok = false;
       try {
         ok = await this.save()(entryId, change);
-        if (!this.lifetime.destroyed && ok) {
+        if (!this.lifetime.destroyed && current() && ok) {
           this.errors.update((errors) => ({ ...errors, [change.kind]: undefined }));
           this.message.set(success);
         }
       } catch {
-        if (!this.lifetime.destroyed) {
+        if (!this.lifetime.destroyed && current()) {
           this.message.set(null);
           this.errors.update((errors) => ({
             ...errors,
@@ -332,7 +441,7 @@ export class LibraryTracking {
           }));
         }
       } finally {
-        if (!this.lifetime.destroyed) settled(ok);
+        if (!this.lifetime.destroyed && current()) settled(ok);
       }
       return ok;
     });

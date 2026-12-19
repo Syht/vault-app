@@ -40,13 +40,23 @@ The [approved functional requirements](future-functional-specification.md) and [
 
 All four Lot 8 increments are integrated at `d62dff5`. The owner definitively accepted Vault `0.2.0` on Windows and physical Android with **5/5** integrated scenarios and no outstanding defects or remarks. The [final validation record](validation.md#final-lot-8-owner-acceptance) identifies the tested candidates and platform results. This acceptance covers SQLite 11 and portable format v2.
 
-The documentation closure is ready for integration. After it merges into `main`, close the [Lot 8 GitHub milestone](https://github.com/Syht/vault-app/milestone/10). The owner will manually create `v0.2.0` on the final integrated commit.
+The documentation closure integrated in [PR #88](https://github.com/Syht/vault-app/pull/88) at `6795edd`. The owner tagged that commit `v0.2.0` and the [Lot 8 GitHub milestone](https://github.com/Syht/vault-app/milestone/10) is closed.
+
+## Lot 9 — Personalization
+
+Vault `0.3.0` opens Lot 9 on `feature/lot9-personal-comments`. The two increments integrate independently under the [Lot 9 milestone](https://github.com/Syht/vault-app/milestone/11).
+
+| Increment | Scope | Issue |
+| --- | --- | --- |
+| L9.1 | Personal comments in work details. Implemented with owner graphical and functional acceptance pending before an independent integration PR into `main`. | [#78](https://github.com/Syht/vault-app/issues/78) · [Validation](validation.md#l91-personal-comments) |
+| L9.2 | Personal collections and collection filters, including random selection. | [#79](https://github.com/Syht/vault-app/issues/79) |
+
+Integrated native Windows and Android qualification follows L9.2.
 
 ## Later delivery
 
 | Delivery | Version target | Scope |
 | --- | --- | --- |
-| [Lot 9 — Personalization](https://github.com/Syht/vault-app/milestone/11) | Indicative `0.3.0` | [Personal comments #78](https://github.com/Syht/vault-app/issues/78), [personal collections #79](https://github.com/Syht/vault-app/issues/79) and collection filters for random selection. |
 | [Lot 10 — Work enrichment](https://github.com/Syht/vault-app/milestone/12) | Indicative `0.4.0` | [Selective enrichment of existing works #65](https://github.com/Syht/vault-app/issues/65). |
 | [Lot 11 — CSV import](https://github.com/Syht/vault-app/milestone/13) | Indicative `0.5.0` | [Bulk CSV catalog import #80](https://github.com/Syht/vault-app/issues/80). |
 | [Production readiness](https://github.com/Syht/vault-app/milestone/7) | `1.0.0` | [Residual Android production work #20](https://github.com/Syht/vault-app/issues/20), production packaging, [final SQLite baseline #64](https://github.com/Syht/vault-app/issues/64) and final qualification including manual acceptance on native Linux. |

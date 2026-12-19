@@ -575,3 +575,13 @@ The owner definitively accepted Vault `0.2.0` on Windows and physical Android wi
 The increment-level automated evidence and targeted SQLite fixture verification, the technical native checks on Windows and the Android 17 emulator, and the owner recipe on Windows and physical Android constitute separate evidence. The closure changes only documentation. The existing suites and native builds were reused for this record.
 
 SQLite 11 and portable format v2 apply to the accepted candidate. Milestone closure follows integration of the documentation PR. The owner will create the tag manually on the final integrated commit.
+
+## L9.1 personal comments
+
+The Vault 0.3.0 candidate is based on `6795edd` on `feature/lot9-personal-comments`. The app uses SQLite 11 and portable format v2. The scoped tracking IPC reuses the L8.1 comment writer. The targeted Core and IPC checks cover multiline text, the 4,000-scalar boundary, NUL rejection, profile switching and library entry ownership, clearing, and removal and re-add. The portable v2 test also reads the restored comment through library tracking. On Windows, 155 Core tests passed. The Tauri suite passed 26 tests on the final wire fixture, with two ignored by design. Rustfmt, strict Clippy and the generated IPC contract drift check passed. The existing ts-rs exporter warnings remain.
+
+Angular passed 158 tests, including the queued-save and stale response regressions after the editor context changes. ESLint, Prettier and the production frontend build passed. The bundle reports the existing initial size warning at 687.86 kB against the 500 kB threshold. Independent review identified a stale editor response race. A follow-up review confirmed the correction and found no further actionable issue.
+
+Chromium with simulated IPC checked creation, editing and cancellation, clearing, plain-text multiline rendering, the Unicode counter and the 4,001-scalar save guard, expansion and collapse, and the absence of controls outside the library. It checked the layouts at 1440, 390 and 320 CSS pixels and in dark and light Indigo, with mobile touch and an Android user agent for the narrow layouts. The eight French dark Indigo captures are in `.agent/screenshots/l91/`.
+
+Owner graphical and functional acceptance is pending before an independent integration PR into `main`. Native Windows and Android qualification is scheduled for integrated Lot 9 after L9.2.

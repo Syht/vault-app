@@ -1107,3 +1107,110 @@ fn advanced_ordering_media_keys_and_status_sequences_are_available_to_sqlite_que
         ],
     );
 }
+
+#[test]
+fn tracking_comments_belong_to_the_active_library_entry() {
+    use crate::catalog::TrackingChange;
+
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let first = create(&profiles, "First profile", None)
+        .unwrap()
+        .active
+        .unwrap();
+    let work = catalog_job(&profiles, |reply| {
+        Job::CreateAndAddToLibrary(
+            Box::new(work("Personal comments", "BOOK")),
+            first.clone(),
+            None,
+            WorkSagaChanges::default(),
+            reply,
+        )
+    })
+    .unwrap()
+    .media;
+    let first_entry = work.my_tracking.unwrap().entry_id;
+    let update = |entry: &str, profile: &ProfileContext, comment: Option<&str>| {
+        catalog_job(&profiles, |reply| {
+            Job::UpdateLibraryTracking(
+                entry.into(),
+                profile.clone(),
+                TrackingChange::Comment {
+                    personal_comment: comment.map(str::to_owned),
+                },
+                reply,
+            )
+        })
+    };
+    let read = || {
+        catalog_job(&profiles, |reply| Job::GetMedia(work.id.clone(), reply))
+            .unwrap()
+            .my_tracking
+            .unwrap()
+            .personal_comment
+    };
+    let note = format!("{}\nZ", "😀".repeat(3998));
+    assert_eq!(
+        update(&first_entry, &first, Some(&note))
+            .unwrap()
+            .my_tracking
+            .unwrap()
+            .personal_comment
+            .as_deref(),
+        Some(note.as_str()),
+    );
+    for invalid in [format!("{note}😀"), String::from("Bad\0text")] {
+        assert!(matches!(
+            update(&first_entry, &first, Some(&invalid)),
+            Err(CatalogError::InvalidField("personal_comment"))
+        ));
+    }
+    assert_eq!(read().as_deref(), Some(note.as_str()));
+    let second = create(&profiles, "Second profile", Some(first.clone()))
+        .unwrap()
+        .active
+        .unwrap();
+    let second_entry = catalog_job(&profiles, |reply| {
+        Job::AddToLibrary(work.id.clone(), second.clone(), reply)
+    })
+    .unwrap()
+    .media
+    .my_tracking
+    .unwrap()
+    .entry_id;
+    assert_eq!(read(), None);
+    assert!(matches!(
+        update(&first_entry, &second, Some("Foreign")),
+        Err(CatalogError::MissingLibraryEntry)
+    ));
+    assert!(matches!(
+        update(&first_entry, &first, Some("Stale")),
+        Err(CatalogError::Storage(ProfileError::StaleContext))
+    ));
+    update(&second_entry, &second, Some("Second note")).unwrap();
+    assert_eq!(read().as_deref(), Some("Second note"));
+    let first = select(&profiles, &first, Some(second))
+        .unwrap()
+        .active
+        .unwrap();
+    assert_eq!(read().as_deref(), Some(note.as_str()));
+    update(&first_entry, &first, Some(" \n\t ")).unwrap();
+    assert_eq!(read(), None);
+    update(&first_entry, &first, Some("Edited")).unwrap();
+    update(&first_entry, &first, None).unwrap();
+    assert_eq!(read(), None);
+    update(&first_entry, &first, Some("Removed with the entry")).unwrap();
+    catalog_job(&profiles, |reply| {
+        Job::RemoveFromLibrary(work.id.clone(), first.clone(), reply)
+    })
+    .unwrap();
+    let new_tracking = catalog_job(&profiles, |reply| {
+        Job::AddToLibrary(work.id.clone(), first.clone(), reply)
+    })
+    .unwrap()
+    .media
+    .my_tracking
+    .unwrap();
+    assert_ne!(new_tracking.entry_id, first_entry);
+    assert_eq!(new_tracking.personal_comment, None);
+}

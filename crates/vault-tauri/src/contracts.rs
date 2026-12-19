@@ -203,6 +203,7 @@ pub struct Tracking {
     pub status: ConsumptionStatus,
     pub progress: Option<TrackingProgress>,
     pub rating_half_points: Option<u8>,
+    pub personal_comment: Option<String>,
 }
 #[derive(Serialize, Deserialize, TS)]
 pub struct CoverProvenance {
@@ -550,6 +551,10 @@ pub enum TrackingChange {
     Rating {
         #[serde(deserialize_with = "Deserialize::deserialize")]
         rating_half_points: Option<u8>,
+    },
+    Comment {
+        #[serde(deserialize_with = "Deserialize::deserialize")]
+        personal_comment: Option<String>,
     },
 }
 #[derive(Deserialize, TS)]
