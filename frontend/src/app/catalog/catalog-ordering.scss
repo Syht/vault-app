@@ -59,13 +59,6 @@
   }
 }
 
-.ordering-dialog {
-  box-sizing: border-box;
-  width: min(36rem, calc(100vw - 1.5rem));
-  max-height: calc(100dvh - 2rem);
-  padding: clamp(0.85rem, 3vw, 1.5rem);
-}
-
 h2 {
   margin: 0 0 1rem;
 }

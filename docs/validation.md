@@ -489,3 +489,11 @@ Angular passed 155 tests. The production frontend build passed with the existing
 Independent review of persistence and portability identified three issues corrected within the feature candidate. A matching draft and provider suggestion share one new saga. Older grouping values and their obsolete attribution retain their historical validations before removal. An explicitly chosen provider match is revalidated even if only one candidate remains. The targeted follow-up found no remaining mismatch in these changes.
 
 Owner graphical acceptance is pending before integration preparation. Windows and Android native owner acceptance is scheduled with the integrated Lot 8 after L8.4.
+
+### L8.3 graphical follow-up
+
+The owner accepted the functional scope and requested adjustments to match the supplied layouts and existing Vault controls. The revised Catalog header pairs the bordered Sagas action with work creation. Saga views use the shared search, form, dialog and icon button styles. The work selector shows portraits, selection counts and chevron pagination when needed. The work detail places Sagas inside Details after the media metadata and before Genres, preserving the position of personal tracking. The association dialog uses one field for search and explicit creation, with a non-blocking homonym warning.
+
+Angular passed 155 tests. The production frontend build, ESLint, Prettier and Git whitespace checks passed. The existing initial bundle warning remains at 674.16 kB against the 500 kB budget. The Chromium suite renewed fourteen French dark Indigo captures at 1440 and 390 px, checked the same flows at 320 px and verified a light Indigo pass at 390 px. It covers the placement of saga chips, edition controls, selection persistence across searches, the single association field and cancellation. The L8.2 ordering suite passed with the extracted shared dialog styling. Browser validation uses simulated IPC. This follow-up changed the frontend only and reuses the earlier Rust and Tauri evidence.
+
+Final owner graphical acceptance is pending. Native qualification remains scheduled with the integrated Lot 8 after L8.4.

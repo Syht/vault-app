@@ -179,6 +179,43 @@ button:disabled {
 .secondary {
   color: var(--accent);
 }
+.bordered-control {
+  border: 1px solid var(--border);
+}
+.vault-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: start;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.vault-checkbox {
+  appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0;
+  border: 1px solid var(--muted);
+  border-radius: 0.3rem;
+  background: var(--background);
+}
+.vault-checkbox:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.vault-checkbox:checked::after {
+  content: '';
+  width: 0.3rem;
+  height: 0.55rem;
+  border: solid var(--primary-text);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.06rem) rotate(45deg);
+}
 :is(.secondary, .danger):where(:hover, :active):not(:disabled, [aria-disabled='true']) {
   background: var(--hover-surface);
 }
@@ -602,4 +639,61 @@ button:disabled {
   color: var(--warning-text);
   font-size: 0.84rem;
   font-weight: 450;
+}
+
+.vault-input,
+.catalog-page input:not([type='checkbox']),
+.catalog-page select,
+.catalog-page textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding-block: 0.6rem;
+  padding-inline: 0.65rem var(--select-padding-end, 0.65rem);
+  border: 1px solid var(--border);
+  border-radius: 0.48rem;
+  background-color: var(--background);
+  color: var(--text);
+  font: inherit;
+  font-weight: 400;
+}
+:is(.vault-input, .catalog-page input)::placeholder {
+  color: var(--muted);
+}
+.search-field {
+  display: block;
+  position: relative;
+}
+.search-field svg {
+  position: absolute;
+  left: 0.65rem;
+  top: 50%;
+  width: 1rem;
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.search-field input[type='search'] {
+  padding-inline-start: 2rem;
+}
+
+.back-link {
+  color: var(--accent);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: 0.45rem;
+  border-radius: var(--radius);
+}
+.back-link:hover {
+  background: var(--hover-surface);
+}
+
+.dialog-wide {
+  box-sizing: border-box;
+  width: min(36rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(0.85rem, 3vw, 1.5rem);
 }

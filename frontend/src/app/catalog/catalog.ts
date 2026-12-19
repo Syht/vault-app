@@ -270,8 +270,12 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly genres = signal<string[]>([]);
   protected readonly sagas = signal<SagaSummary[]>([]);
   protected readonly workSagas = signal<SagaSummary[]>([]);
-  protected readonly sagaName = signal('');
   protected readonly sagaSearch = signal('');
+  protected selectedSagaName(): string {
+    return (
+      this.sagas().find(({ id }) => id === this.query.saga_id)?.name ?? this.i18n.t('saga.all')
+    );
+  }
   protected readonly sagaBusy = signal(false);
   protected readonly sagaFailed = signal(false);
   protected readonly draftNewSaga = signal('');
@@ -299,7 +303,7 @@ export class Catalog implements OnInit, OnDestroy {
     );
   });
   protected readonly homonymousSagas = computed(() => {
-    const name = this.normalizedSagaName(this.sagaName());
+    const name = this.normalizedSagaName(this.sagaSearch());
     return name ? this.sagas().filter((saga) => this.normalizedSagaName(saga.name) === name) : [];
   });
   protected get fromSaga(): string | null {
@@ -331,14 +335,13 @@ export class Catalog implements OnInit, OnDestroy {
   }
 
   protected openSagaAssociation(dialog: HTMLDialogElement): void {
-    this.sagaName.set('');
     this.sagaSearch.set('');
     this.sagaFailed.set(false);
     dialog.showModal();
   }
 
   protected createWorkSaga(dialog: HTMLDialogElement, work: Media): void {
-    const name = this.sagaName().trim();
+    const name = this.sagaSearch().trim();
     if (name)
       void this.changeWorkSaga(work, { action: 'create', name, work_ids: [work.id] }, dialog);
   }

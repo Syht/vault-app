@@ -91,6 +91,11 @@ scope do not require a separate architecture proposal or intermediate human appr
 
 ## 7. Frontend quality
 
+- Before adding or changing an interface, identify and reuse the relevant existing components, shared styles and visual conventions.
+- Use harmonized controls and shared styles. Local styles should follow Vault's established semantic colors, dimensions, spacing, interactive states and responsive layouts.
+- Prefer icon buttons when the action is clear. Provide accessible names, tooltips, visible focus and suitable touch targets. Use text labels where they improve comprehension.
+- Compare new and revised interfaces with accepted Vault views in both light and dark themes.
+
 - Follow Angular and TypeScript conventions.
 - Use strict typing.
 - Avoid unnecessary subscriptions.

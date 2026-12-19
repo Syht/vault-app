@@ -55,25 +55,6 @@
   font-size: 0.88rem;
   font-weight: 600;
 }
-.catalog-page input:not([type='checkbox']),
-.catalog-page select,
-.catalog-page textarea {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  min-height: 2.75rem;
-  padding-block: 0.6rem;
-  padding-inline: 0.65rem var(--select-padding-end, 0.65rem);
-  border: 1px solid var(--border);
-  border-radius: 0.48rem;
-  background-color: var(--background);
-  color: var(--text);
-  font: inherit;
-  font-weight: 400;
-}
-.catalog-page input::placeholder {
-  color: var(--muted);
-}
 .catalog-page select:hover {
   border-color: var(--accent);
 }
@@ -89,21 +70,6 @@
 .catalog-form-grid :where(input, select, textarea),
 .readonly-field p {
   margin-top: 0.28rem;
-}
-.search-field {
-  position: relative;
-}
-.search-field svg {
-  position: absolute;
-  left: 0.65rem;
-  top: 50%;
-  width: 1rem;
-  color: var(--muted);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-.search-field input[type='search'] {
-  padding-inline-start: 2rem;
 }
 .filter-toggle {
   display: none;
@@ -296,17 +262,6 @@
 .catalog-empty {
   padding: 1.25rem 0;
   color: var(--muted);
-}
-.back-link {
-  color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  padding-inline: 0.45rem;
-  border-radius: var(--radius);
-}
-.back-link:hover {
-  background: var(--hover-surface);
 }
 .catalog-detail,
 .form-section {
@@ -540,51 +495,120 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
-.saga-entry {
-  margin-inline-start: auto;
-  white-space: nowrap;
-}
-
-.saga-entry + .catalog-button {
-  margin-inline-start: 0;
-}
-
-.work-sagas,
+.catalog-heading-actions,
+.work-saga-heading,
+.work-saga-list,
 .work-saga-chip {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 0.4rem;
 }
 
+.catalog-heading-actions {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.catalog-heading-actions .catalog-button {
+  margin-inline-start: 0;
+}
+
+.saga-entry {
+  white-space: nowrap;
+}
+
+:is(.saga-entry, .work-saga-heading, .work-saga-chip, .saga-result) svg {
+  inline-size: 1rem;
+  flex: none;
+}
+
+.saga-filter-select {
+  text-overflow: ellipsis;
+}
+
 .work-sagas {
-  margin-block: 0.6rem;
+  margin-block-start: 0.65rem;
+}
+
+.work-saga-heading h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.work-saga-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  flex-wrap: wrap;
 }
 
 .work-saga-chip {
+  gap: 0;
+  max-inline-size: 100%;
+  min-inline-size: 0;
   padding-inline-start: 0.55rem;
   border: 1px solid var(--border);
-  border-radius: 1rem;
-  overflow-wrap: anywhere;
+  border-radius: 999px;
+  background: var(--hover-surface);
+  font-size: 0.86rem;
+}
+
+.work-saga-chip a {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-saga-chip .icon-button {
+  min-width: 2.75rem;
 }
 
 .saga-options {
   display: grid;
-  gap: 0.35rem;
-  max-block-size: 13rem;
+  gap: 0.4rem;
+  max-block-size: min(15rem, 32dvh);
   overflow: auto;
   padding: 0;
   list-style: none;
+  margin: 0;
 }
 
 .saga-association form {
   display: grid;
-  gap: 0.55rem;
+  gap: 0.65rem;
 }
 
-.saga-option {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.saga-result {
+  width: 100%;
+}
+
+.saga-result-copy {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--text);
   overflow-wrap: anywhere;
+}
+
+.saga-result-copy span {
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 400;
+}
+
+.saga-create-named {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.catalog-form .saga-option {
+  display: flex;
+  padding: 0.5rem;
+  cursor: pointer;
+}
+
+.saga-option:has(:checked) {
+  background: var(--hover-surface);
 }

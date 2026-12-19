@@ -1,6 +1,12 @@
 import type { TranslationOf } from './message-types';
 
 export const catalogEn = {
+  'saga.searchPlaceholder': 'Search sagas…',
+  'saga.searchWorksPlaceholder': 'Search works…',
+  'saga.searchOrCreate': 'Search or enter a name…',
+  'saga.createNamed': 'Create “{name}”',
+  'saga.addSelected': 'Add ({count})',
+  'saga.page': 'Page {page}',
   'saga.title': 'Sagas',
   'saga.filter': 'Saga',
   'saga.all': 'All sagas',
@@ -338,13 +344,19 @@ export const catalogEn = {
 } as const;
 
 export const catalogFr = {
+  'saga.searchPlaceholder': 'Rechercher des sagas…',
+  'saga.searchWorksPlaceholder': 'Rechercher des œuvres…',
+  'saga.searchOrCreate': 'Rechercher ou saisir un nom…',
+  'saga.createNamed': 'Créer « {name} »',
+  'saga.addSelected': 'Ajouter ({count})',
+  'saga.page': 'Page {page}',
   'saga.title': 'Sagas',
   'saga.filter': 'Saga',
   'saga.all': 'Toutes les sagas',
   'saga.search': 'Rechercher des sagas',
   'saga.create': 'Créer une saga',
   'saga.name': 'Nom',
-  'saga.addWorks': 'Ajouter les œuvres',
+  'saga.addWorks': 'Ajouter des œuvres',
   'saga.addWork': 'Ajouter une œuvre',
   'saga.back': 'Retour',
   'saga.edit': 'Modifier la saga',

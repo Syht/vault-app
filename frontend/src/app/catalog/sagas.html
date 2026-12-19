@@ -1,86 +1,106 @@
 <main class="page saga-page" [attr.aria-busy]="busy()">
-  <a class="secondary back" [routerLink]="sagaId() ? '/catalog/sagas' : '/catalog'">
-    {{ i18n.t('saga.back') }}
-  </a>
+  <a class="back-link" [routerLink]="sagaId() ? '/catalog/sagas' : '/catalog'"
+    ><svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m12 19-7-7 7-7m-7 7h14" />
+    </svg>
+    {{ i18n.t('saga.back') }}</a
+  >
   @if (failed()) {
     <p class="notice" role="alert">{{ i18n.t('saga.failed') }}</p>
   }
   @if (detail(); as current) {
-    <header>
-      <div>
-        <h1>{{ current.saga.name }}</h1>
-        <span>{{ i18n.t('catalog.count', { count: current.saga.work_count }) }}</span>
-      </div>
-      @if (!editor()) {
-        <div class="actions">
-          <button type="button" class="primary" (click)="openPicker(picker, workSearch)">
-            {{ i18n.t('saga.addWork') }}
+    @if (editor() === 'edit') {
+      <form class="editor" (submit)="$event.preventDefault(); save()">
+        <ng-container [ngTemplateOutlet]="nameField" />
+        <header class="saga-heading">
+          <span class="muted">{{ i18n.t('catalog.count', { count: works().length }) }}</span>
+          <div class="dialog-actions">
+            <button
+              type="button"
+              class="danger bordered-control icon-button"
+              [attr.aria-label]="i18n.t('saga.delete')"
+              [title]="i18n.t('saga.delete')"
+              (click)="deletion.showModal()"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6" />
+              </svg>
+            </button>
+            <button type="button" class="secondary" [disabled]="busy()" (click)="editor.set(null)">
+              {{ i18n.t('catalog.cancel') }}
+            </button>
+            <button type="submit" class="primary" [disabled]="busy() || !name().trim()">
+              {{ i18n.t('sort.apply') }}
+            </button>
+          </div>
+        </header>
+      </form>
+    } @else {
+      <header class="saga-heading">
+        <div>
+          <h1>{{ current.saga.name }}</h1>
+          <span class="muted">{{
+            i18n.t('catalog.count', { count: current.saga.work_count })
+          }}</span>
+        </div>
+        <div class="dialog-actions">
+          <button
+            type="button"
+            class="secondary bordered-control icon-button"
+            [attr.aria-label]="i18n.t('saga.edit')"
+            [title]="i18n.t('saga.edit')"
+            (click)="beginEdit()"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m15 5 4 4M4 20l4-.8L20 7a2.8 2.8 0 0 0-4-4L4.8 15.9z" />
+            </svg>
           </button>
           <button
             type="button"
-            class="secondary icon"
-            [attr.aria-label]="i18n.t('saga.edit')"
-            (click)="beginEdit()"
+            class="primary icon-button"
+            [attr.aria-label]="i18n.t('saga.addWork')"
+            [title]="i18n.t('saga.addWork')"
+            (click)="openPicker(picker, workSearch)"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-              <path d="m15 4 5 5M3 21l5-1 13-13a2 2 0 0 0-5-5L3 15z" />
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
             </svg>
           </button>
         </div>
-      }
-    </header>
-  } @else if (!sagaId()) {
-    <header>
-      <h1>{{ i18n.t('saga.title') }}</h1>
-      <button type="button" class="primary" (click)="beginEdit()">
-        {{ i18n.t('saga.create') }}
-      </button>
-    </header>
-  }
-  @if (editor()) {
-    <form class="editor" (submit)="$event.preventDefault(); save()">
-      <label
-        >{{ i18n.t('saga.name') }}
-        <input
-          required
-          maxlength="255"
-          [value]="name()"
-          (input)="name.set($any($event.target).value)"
-        />
-      </label>
-      @if (duplicateNames().length) {
-        <p>{{ i18n.t('saga.duplicate') }}</p>
-        <ul class="matches">
-          @for (saga of duplicateNames(); track saga.id) {
-            <li>
-              <a [routerLink]="['/catalog/sagas', saga.id]"
-                >{{ saga.name }} · {{ i18n.t('catalog.count', { count: saga.work_count }) }}</a
-              >
-            </li>
-          }
-        </ul>
-      }
-      <div class="actions">
-        <button type="submit" class="primary" [disabled]="busy() || !name().trim()">
-          {{ i18n.t('sort.apply') }}
-        </button>
-        <button type="button" class="secondary" [disabled]="busy()" (click)="editor.set(null)">
-          {{ i18n.t('catalog.cancel') }}
-        </button>
-        @if (sagaId()) {
-          <button
-            type="button"
-            class="secondary"
-            [disabled]="busy()"
-            (click)="deletion.showModal()"
-          >
-            {{ i18n.t('saga.delete') }}
-          </button>
-        }
-      </div>
-    </form>
-  }
-  @if (detail(); as current) {
+      </header>
+    }
     <ol class="saga-rows">
       @for (
         work of editor() ? works() : current.works;
@@ -88,59 +108,92 @@
         let index = $index;
         let last = $last
       ) {
-        <li class="saga-row">
+        <li class="saga-row" [class.editing]="editor()">
           <a
             class="work-link"
             [routerLink]="['/catalog', work.id]"
             [queryParams]="{ from_saga: current.saga.id }"
           >
-            <span class="position">{{ index + 1 }}.</span>
-            <app-media-portrait
-              [mediaId]="work.id"
-              [type]="work.input.details.media_type"
-              [shared]="work.shared_cover"
+            <span class="position muted">{{ index + 1 }}</span>
+            <ng-container
+              [ngTemplateOutlet]="workIdentity"
+              [ngTemplateOutletContext]="{ $implicit: work }"
             />
-            <span class="work-copy">
-              <strong>{{ work.input.title }}</strong>
-              <span
-                >{{ label(work) }}
-                @if (work.input.release_date; as date) {
-                  · {{ date.year }}
-                }
-              </span>
-            </span>
+            @if (!editor()) {
+              <span class="row-arrow"
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m9 18 6-6-6-6" /></svg
+              ></span>
+            }
           </a>
           @if (editor()) {
-            <div class="actions">
+            <div class="row-actions">
               <button
                 type="button"
-                class="secondary icon"
+                class="secondary icon-button"
                 [disabled]="index === 0"
                 [attr.aria-label]="i18n.t('sort.up') + ' · ' + work.input.title"
+                [title]="i18n.t('sort.up')"
                 (click)="move(index, -1)"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
                   <path d="m6 15 6-6 6 6" />
                 </svg>
               </button>
               <button
                 type="button"
-                class="secondary icon"
+                class="secondary icon-button"
                 [disabled]="last"
                 [attr.aria-label]="i18n.t('sort.down') + ' · ' + work.input.title"
+                [title]="i18n.t('sort.down')"
                 (click)="move(index, 1)"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
                   <path d="m6 9 6 6 6-6" />
                 </svg>
               </button>
               <button
                 type="button"
-                class="secondary icon"
+                class="secondary icon-button"
                 [attr.aria-label]="i18n.t('saga.remove') + ' · ' + work.input.title"
+                [title]="i18n.t('saga.remove') + ' · ' + work.input.title"
                 (click)="remove(work)"
               >
-                ×
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m18 6-12 12M6 6l12 12" />
+                </svg>
               </button>
             </div>
           }
@@ -148,17 +201,65 @@
       }
     </ol>
   } @else if (!sagaId()) {
-    <label class="saga-search"
-      >{{ i18n.t('saga.search') }}
-      <input type="search" [value]="search()" (input)="search.set($any($event.target).value)" />
-    </label>
+    <header class="saga-heading">
+      <h1>{{ i18n.t('saga.title') }}</h1>
+      <button
+        type="button"
+        class="primary icon-button"
+        [attr.aria-label]="i18n.t('saga.create')"
+        [title]="i18n.t('saga.create')"
+        (click)="beginEdit(); creation.showModal()"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </button>
+    </header>
+    <label class="search-field"
+      ><svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m21 21-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0" /></svg
+      ><input
+        class="vault-input"
+        type="search"
+        [attr.aria-label]="i18n.t('saga.search')"
+        [placeholder]="i18n.t('saga.searchPlaceholder')"
+        [value]="search()"
+        (input)="search.set($any($event.target).value)"
+    /></label>
     <ul class="saga-rows">
       @for (saga of visibleSagas(); track saga.id) {
         <li class="saga-row">
-          <a class="summary-link" [routerLink]="['/catalog/sagas', saga.id]">
-            <strong>{{ saga.name }}</strong>
-            <span>{{ i18n.t('catalog.count', { count: saga.work_count }) }}</span>
-          </a>
+          <a class="summary-link" [routerLink]="['/catalog/sagas', saga.id]"
+            ><strong>{{ saga.name }}</strong
+            ><span class="muted">{{ i18n.t('catalog.count', { count: saga.work_count }) }}</span
+            ><span class="row-arrow"
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m9 18 6-6-6-6" /></svg></span
+          ></a>
         </li>
       } @empty {
         @if (!busy()) {
@@ -167,30 +268,120 @@
       }
     </ul>
   }
+
+  <ng-template #nameField>
+    <label class="saga-name-label"
+      >{{ i18n.t('saga.name')
+      }}<input
+        class="vault-input"
+        required
+        maxlength="255"
+        [value]="name()"
+        (input)="name.set($any($event.target).value)"
+    /></label>
+    @if (duplicateNames().length) {
+      <p>{{ i18n.t('saga.duplicate') }}</p>
+      <ul class="saga-rows">
+        @for (saga of duplicateNames(); track saga.id) {
+          <li class="saga-row">
+            <a class="summary-link" [routerLink]="['/catalog/sagas', saga.id]"
+              >{{ saga.name }}
+              <span class="muted">{{
+                i18n.t('catalog.count', { count: saga.work_count })
+              }}</span></a
+            >
+          </li>
+        }
+      </ul>
+    }
+  </ng-template>
+  <ng-template #workIdentity let-work>
+    <app-media-portrait
+      [mediaId]="work.id"
+      [type]="work.input.details.media_type"
+      [shared]="work.shared_cover"
+    />
+    <span class="work-copy"
+      ><strong>{{ work.input.title }}</strong
+      ><span class="muted"
+        >{{ label(work) }}
+        @if (work.input.release_date; as date) {
+          · {{ date.year }}
+        }
+      </span></span
+    >
+  </ng-template>
+
+  <dialog
+    #creation
+    class="dialog"
+    aria-labelledby="saga-create-title"
+    (cancel)="busy() && $event.preventDefault()"
+  >
+    <h2 id="saga-create-title">{{ i18n.t('saga.create') }}</h2>
+    <form class="editor" (submit)="$event.preventDefault(); save()">
+      <ng-container [ngTemplateOutlet]="nameField" />
+      @if (failed()) {
+        <p role="alert">{{ i18n.t('saga.failed') }}</p>
+      }
+      <div class="dialog-actions">
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="busy()"
+          (click)="creation.close(); editor.set(null)"
+        >
+          {{ i18n.t('catalog.cancel') }}
+        </button>
+        <button type="submit" class="primary" [disabled]="busy() || !name().trim()">
+          {{ i18n.t('saga.create') }}
+        </button>
+      </div>
+    </form>
+  </dialog>
   <dialog
     #picker
-    class="dialog"
+    class="dialog dialog-wide saga-picker"
     aria-labelledby="saga-work-picker"
     (cancel)="busy() && $event.preventDefault()"
   >
-    <h2 id="saga-work-picker">{{ i18n.t('saga.addWork') }}</h2>
-    <label
-      >{{ i18n.t('catalog.searchWorks') }}
-      <input #workSearch type="search" (input)="lookup(workSearch.value, 0)" />
-    </label>
+    <h2 id="saga-work-picker">{{ i18n.t('saga.addWorks') }}</h2>
+    <label class="search-field"
+      ><svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m21 21-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0" /></svg
+      ><input
+        #workSearch
+        class="vault-input"
+        type="search"
+        [attr.aria-label]="i18n.t('catalog.searchWorks')"
+        [placeholder]="i18n.t('saga.searchWorksPlaceholder')"
+        (input)="lookup(workSearch.value, 0)"
+    /></label>
     @if (failed()) {
       <p role="alert">{{ i18n.t('saga.failed') }}</p>
     }
-    <ul class="saga-rows" [attr.aria-busy]="pickerBusy()">
+    <ul class="saga-rows picker-results" [attr.aria-busy]="pickerBusy()">
       @for (work of pickerItems(); track work.id) {
-        <li>
-          <label class="pick-row">
+        <li class="saga-row">
+          <label class="pick-row" [class.selected]="picked().has(work.id)">
+            <ng-container
+              [ngTemplateOutlet]="workIdentity"
+              [ngTemplateOutletContext]="{ $implicit: work }"
+            />
             <input
+              class="vault-checkbox"
               type="checkbox"
               [checked]="picked().has(work.id)"
               (change)="toggle(work.id, $any($event.target).checked)"
             />
-            <span>{{ work.input.title }} · {{ label(work) }}</span>
           </label>
         </li>
       } @empty {
@@ -199,35 +390,62 @@
         }
       }
     </ul>
-    <div class="actions">
-      <button
-        type="button"
-        class="secondary"
-        [disabled]="pickerBusy() || !pickerPage()"
-        (click)="lookup(workSearch.value, pickerPage() - 1)"
-      >
-        {{ i18n.t('catalog.previous') }}
+    @if (pickerPage() || pickerHasNext()) {
+      <div class="dialog-actions">
+        <button
+          type="button"
+          class="secondary icon-button"
+          [disabled]="pickerBusy() || !pickerPage()"
+          [attr.aria-label]="i18n.t('catalog.previous')"
+          [title]="i18n.t('catalog.previous')"
+          (click)="lookup(workSearch.value, pickerPage() - 1)"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </button>
+        <span>{{ pageLabel() }}</span>
+        <button
+          type="button"
+          class="secondary icon-button"
+          [disabled]="pickerBusy() || !pickerHasNext()"
+          [attr.aria-label]="i18n.t('catalog.next')"
+          [title]="i18n.t('catalog.next')"
+          (click)="lookup(workSearch.value, pickerPage() + 1)"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
+      </div>
+    }
+    <div class="dialog-actions">
+      <button type="button" class="secondary" [disabled]="busy()" (click)="picker.close()">
+        {{ i18n.t('catalog.cancel') }}
       </button>
-      <button
-        type="button"
-        class="secondary"
-        [disabled]="pickerBusy() || !pickerHasNext()"
-        (click)="lookup(workSearch.value, pickerPage() + 1)"
-      >
-        {{ i18n.t('catalog.next') }}
-      </button>
-    </div>
-    <div class="actions">
       <button
         type="button"
         class="primary"
         [disabled]="busy() || !picked().size"
         (click)="append(picker)"
       >
-        {{ i18n.t('saga.addWorks') }}
-      </button>
-      <button type="button" class="secondary" [disabled]="busy()" (click)="picker.close()">
-        {{ i18n.t('catalog.cancel') }}
+        {{ i18n.t('saga.addSelected', { count: picked().size }) }}
       </button>
     </div>
   </dialog>
@@ -242,7 +460,7 @@
     @if (failed()) {
       <p role="alert">{{ i18n.t('saga.failed') }}</p>
     }
-    <div class="actions">
+    <div class="dialog-actions">
       <button
         type="button"
         class="secondary"
@@ -252,7 +470,7 @@
       >
         {{ i18n.t('catalog.cancel') }}
       </button>
-      <button type="button" class="primary" [disabled]="busy()" (click)="delete(deletion)">
+      <button type="button" class="destructive" [disabled]="busy()" (click)="delete(deletion)">
         {{ i18n.t('saga.delete') }}
       </button>
     </div>

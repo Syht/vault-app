@@ -1,7 +1,9 @@
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { I18n } from '../i18n/i18n';
+import { formatNumber } from '../i18n/formats';
 import type {
   ChangeSagaRequest,
   Media,
@@ -17,7 +19,7 @@ function normalizedName(name: string): string {
 }
 
 @Component({
-  imports: [RouterLink, MediaPortrait],
+  imports: [RouterLink, MediaPortrait, NgTemplateOutlet],
   templateUrl: './sagas.html',
   styleUrl: './sagas.scss',
 })
@@ -101,6 +103,12 @@ export class Sagas {
 
   protected label(work: Media): string {
     return mediaLabel(work.input.details.media_type, this.i18n);
+  }
+
+  protected pageLabel(): string {
+    return this.i18n.t('saga.page', {
+      page: formatNumber(this.pickerPage() + 1, this.i18n.language()),
+    });
   }
 
   protected move(index: number, step: number): void {
