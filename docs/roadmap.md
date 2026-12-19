@@ -17,11 +17,15 @@ The [functional overview](functional-overview.md), [technical architecture](tech
 | L7.7 | Offline backup, restoration and portable exchange | Integrated in [PR #72](https://github.com/Syht/vault-app/pull/72). | [#16](https://github.com/Syht/vault-app/issues/16) |
 | L7.8 | Native desktop configuration | Owner accepted all nine manual checks on Windows and physical Android. Integrated in [PR #73](https://github.com/Syht/vault-app/pull/73). Native Linux desktop qualification remains due before the first public distribution. | [#61](https://github.com/Syht/vault-app/issues/61) · [Validation](validation.md#l78-owner-acceptance) |
 | L7.9 | Remaining cross-cutting ergonomics | Final candidate accepted on Windows and physical Android (eight scenarios total, no remaining feedback). Integrated in [PR #74](https://github.com/Syht/vault-app/pull/74). | [#29](https://github.com/Syht/vault-app/issues/29) · [Validation](validation.md#l79-final-owner-acceptance) |
-| L7.10 | [Approved About, icons, palette and rating refinements](lot7-functional-specification.md#l710-approved-finishing-work), integrated qualification, documentation and Lot 7 closure | Final candidate preparation authorized. Owner acceptance and integration remain pending. Qualify Windows and Android, keep Windows and Linux CI coverage, and run targeted local Linux checks for Linux-specific risks. Public beta and public distribution are outside Lot 7. | [#62](https://github.com/Syht/vault-app/issues/62) |
+| L7.10 | [Approved About, icons, palette and rating refinements](lot7-functional-specification.md#l710-approved-finishing-work), integrated qualification, documentation and Lot 7 closure | Integrated owner recipe passed 9/9. Final select, Android launcher icon and About refinements await targeted owner acceptance before integration. Qualify Windows and Android, keep Windows and Linux CI coverage, and run targeted local Linux checks for Linux-specific risks. Public beta and public distribution are outside Lot 7. | [#62](https://github.com/Syht/vault-app/issues/62) |
 
 Full native Linux qualification, including manual acceptance, is required before the first production release.
 
 L7.4 and L7.5 have two distinct development and validation stages and one approved integration PR. Before integrating, validate generated IPC and serialization, SQLite identity/concurrency and profile isolation, and complete native catalog, library, Dashboard and import journeys. The existing Open Library, TVmaze and Wikidata paths must still work, including requesting a publication format if unknown. Each independent delivery starts from updated main after the preceding integration. Branches and PRs require explicit authorization.
+
+## Version milestones
+
+Vault `0.1.0` is the first complete functional milestone. Keep that version on the Lot 7 candidate. After acceptance and merge into `main`, the owner will create the `v0.1.0` Git tag manually. The next development branch will use `0.2.0`. Public distribution is outside this milestone.
 
 ## Later delivery
 

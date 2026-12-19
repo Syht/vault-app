@@ -354,3 +354,26 @@ The signed ARM64 debug APK loaded the same bundle on the Android 17 emulator. Na
 | `Vault-L7.10-Android-arm64.apk` | `1CDC39A793AED4919C98233C1327322A1747DDE3BED4279C293AEDF79F621CCF` |
 
 The Windows candidate uses `vault-l710-data` beside the executable and the APK uses `com.syht.vault.acceptance.l710`. APK Signature Scheme v2 and the ARM64 ABI were verified. The artifacts and owner recipe are in `.agent/artifacts/l710/`.
+
+### L7.10 integrated owner recipe
+
+The owner passed 9/9 on Windows and physical Android, including data exchange between the platforms. TVmaze import and cover retrieval passed. The Welcome illustration displayed in real use; the issue seen in an automated capture was not reproducible. These results apply to the integrated artifacts above. The later select chevrons, Android launcher foreground sizing and About illustration require a targeted follow-up. Integration and Lot 7 closure remain pending.
+
+### L7.10 targeted follow-up
+
+Native selects now use the same light/dark chevron across catalog filters and forms, tracking, discovery, provider settings and backup retention. The native control and its forced-colors appearance remain available. About uses the existing Welcome asset below the credits and licence notices. Android's adaptive launcher resource insets the existing foreground 20% per side; the Windows icon is unchanged.
+
+Targeted verification passed 155 Angular tests, ESLint, Prettier, the production build and the catalog/profile, tracking, discovery, portability and appearance browser suites. The French Chromium probe verified chevron, padding and no horizontal overflow in representative catalog, library, discovery and Settings views in both themes. It also checked forced-colors fallback, keyboard retention and the decoded About illustration. Windows WebView2 verified the packaged version, provider and retention selects and the actual About image. The initial bundle warning remains at 637.54 kB. Earlier integrated evidence remains applicable to the unchanged workflows.
+
+The updated Android 17 emulator install passed the same packaged select and About checks. The signed ARM64 APK contains the adaptive inset, with all 15 launcher bitmaps byte-identical to the integrated APK. The system App Info capture shows the full logo inside the circular mask. The French Chromium boards and native Android before/after evidence are in `.agent/screenshots/l710-final/`. Targeted physical owner acceptance and integration remain pending.
+
+| Updated 0.1.0 artifact | SHA-256 |
+| --- | --- |
+| `Vault-L7.10-Windows.exe` | `6A0154745D42D37D868392F2E47E5177DE7A73B0873F59A1C80A56E04584815B` |
+| `Vault-L7.10-Android-arm64.apk` | `3BB6C0B108C4D5827D7F9E3980D4F5BDE6852253E322B7CD15A1C8455AFFCB80` |
+
+Both corrected artifacts load `main-65NBRA7H.js`. The updated APK keeps the acceptance ID and v2 signature. The artifacts and targeted owner recipe are in `.agent/artifacts/l710-final/`.
+
+The final About layout places the existing illustration beside the heading and Vault identity, with the description spanning the section below. On desktop, the illustration grows to 416 px at a 1440 px viewport, aligns with the bottom of the identity block, and sits outside the header flow. The desktop layout was checked at seven widths from 721 to 1440 px without unintended overlap or horizontal overflow.
+
+The final mobile-only adjustment enlarges the illustration to 245 px at a 390 px viewport and 164 px at 320 px. Chromium with simulated IPC confirmed unchanged header and content positions, with no overlap or horizontal overflow at eight widths from 320 to 720 px. The desktop geometry at 1440 px matched the preceding check. The mobile French dark-mode capture at 390 × 844 is in `.agent/screenshots/l710-about-position/`, alongside the existing desktop capture. The native artifacts above predate these layout adjustments.

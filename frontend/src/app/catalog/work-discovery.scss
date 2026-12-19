@@ -6,10 +6,11 @@
 }
 select {
   color: var(--text);
-  background: var(--surface);
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0.55rem 0.7rem;
+  padding-block: 0.55rem;
+  padding-inline: 0.7rem var(--select-padding-end, 0.7rem);
   max-width: 100%;
 }
 .discovery {
@@ -112,11 +113,12 @@ select:focus-visible {
 .edition-input :where(input, select) {
   width: 100%;
   min-height: 2.75rem;
-  padding: 0.55rem 0.65rem;
+  padding-block: 0.55rem;
+  padding-inline: 0.65rem var(--select-padding-end, 0.65rem);
   border: 1px solid var(--border);
   border-radius: 0.48rem;
   color: var(--text);
-  background: var(--background);
+  background-color: var(--background);
   font: inherit;
 }
 .title-field input {

@@ -7,10 +7,16 @@ import type { ProjectLink } from './native/generated/contracts';
 @Component({
   selector: 'app-about',
   template: `
-    <div class="identity">
-      <img src="vault-logo.svg" alt="" width="40" height="40" />
-      <strong>Vault</strong>
-      <span>{{ version() }}</span>
+    <div class="intro">
+      <div>
+        <ng-content select="[about-heading]" />
+        <div class="identity">
+          <img src="vault-logo.svg" alt="" width="40" height="40" />
+          <strong>Vault</strong>
+          <span>{{ version() }}</span>
+        </div>
+      </div>
+      <img class="about-illustration" src="vault-welcome-final.png" alt="" />
     </div>
     <p>{{ i18n.t('settings.aboutSummary') }}</p>
     <div class="actions">
@@ -57,6 +63,12 @@ import type { ProjectLink } from './native/generated/contracts';
       display: grid;
       gap: 0.75rem;
     }
+    .intro {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) min(54%, 20rem);
+      align-items: start;
+      gap: clamp(0.75rem, 2vw, 1.25rem);
+    }
     .identity,
     .actions {
       display: flex;
@@ -83,6 +95,47 @@ import type { ProjectLink } from './native/generated/contracts';
     }
     .tmdb-credit img {
       margin-block: 0.65rem 0.35rem;
+    }
+    .about-illustration {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    @media (max-width: 720px) {
+      .intro {
+        position: relative;
+      }
+      .intro::after {
+        /* Reserve the original illustration footprint while the overlay grows. */
+        content: '';
+        grid-area: 1 / 2;
+        aspect-ratio: 1973 / 797;
+      }
+      .about-illustration {
+        position: absolute;
+        grid-column: 2;
+        inset-block-start: 0;
+        inset-inline-end: 0;
+        width: auto;
+        max-width: min(127%, calc(100% + max(0.5rem, 75vw - 15rem)));
+        max-height: calc(100% + 1.125rem);
+        pointer-events: none;
+      }
+    }
+    @media (width > 720px) and (hover: hover) {
+      .intro {
+        position: relative;
+        grid-template-columns: minmax(min(10rem, 55%), 1fr) minmax(0, 2fr);
+      }
+      .about-illustration {
+        position: absolute;
+        grid-column: 2;
+        inset-inline: 0;
+        inset-block-end: -0.75rem;
+        width: min(100%, 26rem);
+        margin-inline: auto;
+        pointer-events: none;
+      }
     }
     pre {
       max-height: 20rem;

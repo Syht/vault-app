@@ -190,10 +190,11 @@ import { NativeClient } from './native/native-client';
     select,
     input[type='password'] {
       color: var(--text);
-      background: var(--surface);
+      background-color: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 0.55rem 0.7rem;
+      padding-block: 0.55rem;
+      padding-inline: 0.7rem var(--select-padding-end, 0.7rem);
       max-width: 24rem;
       width: 100%;
     }

@@ -225,9 +225,11 @@
             [class.settings-general]="selected === 'general'"
             aria-labelledby="settings-category-heading"
           >
-            <h2 #categoryHeading id="settings-category-heading" tabindex="-1">
-              {{ categoryLabel(selected) }}
-            </h2>
+            @if (selected !== 'about') {
+              <h2 #categoryHeading id="settings-category-heading" tabindex="-1">
+                {{ categoryLabel(selected) }}
+              </h2>
+            }
             @if (selected === 'general') {
               <section class="general-section" aria-labelledby="general-language">
                 <h3 id="general-language">{{ i18n.t('settings.language') }}</h3>
@@ -247,7 +249,11 @@
             } @else if (selected === 'portability') {
               <app-portable-import mode="settings" [dailyFailure]="dailyBackupFailure()" />
             } @else {
-              <app-about [version]="version()" />
+              <app-about [version]="version()">
+                <h2 #categoryHeading id="settings-category-heading" tabindex="-1" about-heading>
+                  {{ categoryLabel(selected) }}
+                </h2>
+              </app-about>
             }
           </section>
         }

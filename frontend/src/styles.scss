@@ -66,6 +66,38 @@
 
 @include appearance-palettes.styles;
 
+select:not([multiple]) {
+  --select-padding-end: 2rem;
+  --select-chevron: url('/select-chevron-light.svg');
+  appearance: none;
+  padding-inline-end: var(--select-padding-end);
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 1rem;
+
+  &:enabled {
+    cursor: pointer;
+  }
+}
+
+:root[data-theme='dark'] select {
+  --select-chevron: url('/select-chevron-dark.svg');
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) select {
+    --select-chevron: url('/select-chevron-dark.svg');
+  }
+}
+
+@media (forced-colors: active) {
+  select:not([multiple]) {
+    appearance: auto;
+    background-image: none;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
