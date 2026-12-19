@@ -34,7 +34,6 @@ fn book() -> MediaDetails {
         authors: names(&["Octavia Butler", "Ursula K. Le Guin"]),
         edition: Some("Second".into()),
         page_count: Some(i32::MAX),
-        series: Some("Literary cycle".into()),
     }
 }
 
@@ -76,7 +75,6 @@ fn comics() -> MediaDetails {
         illustrators: names(&["Illustrator"]),
         colorists: names(&["Colorist"]),
         publisher: Some("Publisher".into()),
-        cycle: None,
     }
 }
 
@@ -100,6 +98,8 @@ fn query() -> CatalogQuery {
         release_state: None,
         missing_release_state: false,
         genre: None,
+        saga_id: None,
+        exclude_saga_id: None,
         page: 0,
         size: 10,
     }
@@ -119,7 +119,6 @@ fn round_trips_full_metadata_for_all_six_types_after_reopening() {
         MediaDetails::Film {
             directors: names(&["Director"]),
             duration: Some(i32::MAX),
-            saga: Some("Saga".into()),
         },
         series(),
         anime(),
@@ -234,7 +233,6 @@ fn validates_each_numeric_field_without_removing_published_zero_counts() {
     let film = |duration| MediaDetails::Film {
         directors: Vec::new(),
         duration,
-        saga: None,
     };
     let mut invalid_book = book();
     let MediaDetails::Book { page_count, .. } = &mut invalid_book else {
@@ -262,7 +260,6 @@ fn validates_each_numeric_field_without_removing_published_zero_counts() {
         colorists: Vec::new(),
         volume_count,
         publisher: None,
-        cycle: None,
     };
     for (field, valid, invalid) in [
         ("page_count", book(), invalid_book),
@@ -313,7 +310,6 @@ fn rejects_blank_and_duplicate_contributors_and_accepts_one_hundred_per_role() {
         authors,
         edition: Some("\u{00a0}".into()),
         page_count: None,
-        series: None,
     };
     for authors in [
         names(&["A", " \u{00a0}"]),
@@ -345,7 +341,6 @@ fn rejects_blank_and_duplicate_contributors_and_accepts_one_hundred_per_role() {
             authors,
             edition: None,
             page_count: None,
-            series: None
         }
     );
 }
@@ -410,6 +405,8 @@ fn filters_both_literal_titles_type_status_genre_and_pages_in_primary_title_orde
                 media_type: Some(MediaType::Book),
                 release_state: Some(ReleaseState::Complete),
                 genre: Some("SCI-FI".into()),
+                saga_id: None,
+                exclude_saga_id: None,
                 page: u32::try_from(index).unwrap(),
                 size: 1,
                 ..query()

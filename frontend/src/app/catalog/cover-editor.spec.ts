@@ -31,7 +31,7 @@ describe('personal cover editor', () => {
       end_date: null,
       release_state: 'COMPLETE',
       genres: [],
-      details: { media_type: 'BOOK', authors: [], edition: null, page_count: null, series: null },
+      details: { media_type: 'BOOK', authors: [], edition: null, page_count: null },
     },
   };
   const replacement: Media = {

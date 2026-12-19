@@ -20,6 +20,10 @@ import type {
   MediaInput,
   ProfileContext,
   LibraryAddResult,
+  ChangeSagaRequest,
+  SagaDetail,
+  SagaSummary,
+  WorkSagaChanges,
 } from '../native/generated/contracts';
 @Injectable({ providedIn: 'root' })
 export class CatalogClient {
@@ -38,17 +42,35 @@ export class CatalogClient {
   replaceSort(request: ReplaceSortRequest): Promise<void> {
     return invoke('replace_sort', { request });
   }
+  listSagas(work_id: string | null = null, search: string | null = null): Promise<SagaSummary[]> {
+    return invoke('list_sagas', { request: { work_id, search } });
+  }
+  readSaga(saga_id: string): Promise<SagaDetail> {
+    return invoke('read_saga', { request: { saga_id } });
+  }
+  changeSaga(request: ChangeSagaRequest): Promise<string> {
+    return invoke('change_saga', { request });
+  }
   list(query: CatalogQuery): Promise<CatalogPage> {
     return invoke('list_catalog', { request: { query } });
   }
   get(id: string): Promise<Media> {
     return invoke('get_media', { request: { id } });
   }
-  create(input: MediaInput, cover?: CoverReplacement): Promise<Media> {
-    return invoke('create_media', { request: { input, ...(cover ? { cover } : {}) } });
+  create(input: MediaInput, cover?: CoverReplacement, sagas?: WorkSagaChanges): Promise<Media> {
+    return invoke('create_media', {
+      request: { input, ...(cover ? { cover } : {}), ...(sagas ? { sagas } : {}) },
+    });
   }
-  update(id: string, input: MediaInput, cover?: CoverEdit): Promise<Media> {
-    return invoke('update_media', { request: { id, input, ...(cover ? { cover } : {}) } });
+  update(
+    id: string,
+    input: MediaInput,
+    cover?: CoverEdit,
+    sagas?: WorkSagaChanges,
+  ): Promise<Media> {
+    return invoke('update_media', {
+      request: { id, input, ...(cover ? { cover } : {}), ...(sagas ? { sagas } : {}) },
+    });
   }
   delete(id: string): Promise<void> {
     return invoke('delete_media', { request: { id } });
@@ -63,9 +85,10 @@ export class CatalogClient {
     input: MediaInput,
     expected: ProfileContext,
     cover?: LibraryCreationCover,
+    sagas?: WorkSagaChanges,
   ): Promise<LibraryAddResult> {
     return invoke('create_and_add_to_library', {
-      request: { input, expected, ...(cover ? { cover } : {}) },
+      request: { input, expected, ...(cover ? { cover } : {}), ...(sagas ? { sagas } : {}) },
     });
   }
   removeFromLibrary(id: string, expected: ProfileContext): Promise<void> {

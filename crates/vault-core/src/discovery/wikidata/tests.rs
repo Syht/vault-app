@@ -167,7 +167,7 @@ fn film_keeps_the_original_title_and_the_verified_month_precision() {
         ExternalOfferedDetails::Film {
             directors: vec!["Director".to_owned()],
             duration: Some(90),
-            saga: None,
+            suggested_saga: None,
         }
     );
     entity["claims"]["P2047"][0]["mainsnak"]["datavalue"]["value"]["amount"] = json!("+5401");
@@ -181,7 +181,7 @@ fn film_keeps_the_original_title_and_the_verified_month_precision() {
         ExternalOfferedDetails::Film {
             directors: Vec::new(),
             duration: None,
-            saga: None,
+            suggested_saga: None,
         }
     );
 }

@@ -245,6 +245,8 @@ pub(super) async fn confirm_external(
         destination: request.destination.clone().into(),
         expected_media_id: request.expected_media_id,
         decision: convert(request.decision)?,
+        saga_id: request.saga_id,
+        sagas: super::parse_work_sagas(request.sagas)?,
         cover_context: None,
     };
     let (cover, lease, cover_context) = if let Some(cover) = request.cover {

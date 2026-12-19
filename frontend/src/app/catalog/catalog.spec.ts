@@ -44,7 +44,7 @@ describe('catalog', () => {
       end_date: null,
       release_state: 'COMPLETE',
       genres: [],
-      details: { media_type: 'BOOK', authors: [], edition: null, page_count: null, series: null },
+      details: { media_type: 'BOOK', authors: [], edition: null, page_count: null },
     },
   };
   const addedWork: LibraryAddResult = {
@@ -64,6 +64,7 @@ describe('catalog', () => {
     },
   };
   const client = {
+    listSagas: vi.fn().mockResolvedValue([]),
     genres: vi.fn(),
     list: vi.fn(),
     get: vi.fn(),
@@ -127,7 +128,7 @@ describe('catalog', () => {
     title: work.input.title,
     in_my_library: false,
     release_date: { precision: 'day', year: 1965, month: 8, day: 1 },
-    details: { ...bookDetails, series: null },
+    details: { ...bookDetails },
     shared_cover: null,
   } satisfies NonNullable<ExternalPreview['resolution']['target']>;
   const externalPreview: ExternalPreview = {
@@ -230,6 +231,7 @@ describe('catalog', () => {
       this.open = false;
     });
     client.genres.mockResolvedValue(['ACTION']);
+    client.listSagas.mockResolvedValue([]);
     client.list.mockResolvedValue({ items: [], total: 0 });
     native.searchExternal.mockResolvedValue({ candidates: [candidate], partial: false });
     native.previewExternal.mockResolvedValue(externalPreview);
@@ -655,7 +657,6 @@ describe('catalog', () => {
           media_type: 'FILM',
           directors: [],
           duration: 100,
-          saga: null,
         },
       },
     };
@@ -773,7 +774,6 @@ describe('catalog', () => {
           media_type: 'FILM',
           directors: [],
           duration: 120,
-          saga: null,
         },
       },
     });

@@ -20,6 +20,7 @@ fn personal_changes_enforce_active_profile_and_library_lifecycle() {
             Box::new(work("Shared work", "BOOK")),
             a.clone(),
             None,
+            WorkSagaChanges::default(),
             reply,
         )
     })
@@ -221,6 +222,7 @@ fn saga_reordering_rolls_back_and_deletions_only_cascade_memberships() {
                 Box::new(work(name, kind)),
                 CoverChange::Keep,
                 None,
+                WorkSagaChanges::default(),
                 reply,
             )
         })
@@ -238,9 +240,9 @@ fn saga_reordering_rolls_back_and_deletions_only_cascade_memberships() {
             name: "Saga".into(),
         })
         .unwrap();
-        change(SagaChange::ReplaceMembers {
+        change(SagaChange::AppendMembers {
             saga: id,
-            works: vec![book, film],
+            works: vec![book, film, book],
         })
         .unwrap();
     }
@@ -272,6 +274,41 @@ fn saga_reordering_rolls_back_and_deletions_only_cascade_memberships() {
             expected
         );
     }
+    let matching = run(&profiles, |reply| {
+        Job::ListSagas(Some(book), Some(" SAGA ".into()), reply)
+    })
+    .unwrap();
+    assert_eq!(matching.len(), 2);
+    assert!(matching.iter().all(|saga| saga.work_count == 2));
+    change(SagaChange::Rename {
+        saga: first,
+        name: " Renamed ".into(),
+    })
+    .unwrap();
+    let detail = catalog_job(&profiles, |reply| Job::ReadSaga(first, reply)).unwrap();
+    assert_eq!(detail.saga.name, "Renamed");
+    assert_eq!(
+        detail
+            .works
+            .iter()
+            .map(|work| work.id.as_str())
+            .collect::<Vec<_>>(),
+        [film.to_string(), book.to_string()],
+    );
+    let page = catalog_job(&profiles, |reply| {
+        Job::ListCatalog(
+            CatalogQuery {
+                saga_id: Some(first.to_string()),
+                page: 1,
+                size: 1,
+                ..library_query().into()
+            },
+            reply,
+        )
+    })
+    .unwrap();
+    assert_eq!(page.total, 2);
+    assert_eq!(page.items[0].id, film.to_string());
     change(SagaChange::Delete { saga: first }).unwrap();
     assert_eq!(
         connection
@@ -294,6 +331,149 @@ fn saga_reordering_rolls_back_and_deletions_only_cascade_memberships() {
             .query_row("SELECT count(*) FROM saga", [], |r| r.get::<_, i64>(0))
             .unwrap(),
         1
+    );
+}
+
+#[test]
+fn shared_saga_filter_respects_profile_libraries_sort_and_tracking() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let first = create(&profiles, "First profile", None)
+        .unwrap()
+        .active
+        .unwrap();
+    let saga = Uuid::new_v4();
+    run(&profiles, |reply| {
+        Job::ChangeSaga(
+            SagaChange::Create {
+                id: saga,
+                name: "Shared".into(),
+            },
+            reply,
+        )
+    })
+    .unwrap();
+    let mut ids = Vec::new();
+    for (title, kind) in [("A Chronicle", "BOOK"), ("Z Chronicle", "FILM")] {
+        let result = catalog_job(&profiles, |reply| {
+            Job::CreateAndAddToLibrary(
+                Box::new(work(title, kind)),
+                first.clone(),
+                None,
+                WorkSagaChanges {
+                    add: vec![saga],
+                    ..WorkSagaChanges::default()
+                },
+                reply,
+            )
+        })
+        .unwrap();
+        ids.push(result.media.id);
+    }
+    let _ = catalog_job(&profiles, |reply| {
+        Job::CreateAndAddToLibrary(
+            Box::new(work("ZZ Chronicle", "FILM")),
+            first.clone(),
+            None,
+            WorkSagaChanges::default(),
+            reply,
+        )
+    })
+    .unwrap();
+    run(&profiles, |reply| {
+        Job::ChangePersonal(
+            first.clone(),
+            PersonalChange::ReplaceSort {
+                scope: SortScope::Library,
+                keys: vec![SortKey {
+                    criterion: SortCriterion::Title,
+                    direction: SortDirection::Descending,
+                }],
+            },
+            reply,
+        )
+    })
+    .unwrap();
+    let query = LibraryQuery {
+        title: Some("Chronicle".into()),
+        saga_id: Some(saga.to_string()),
+        size: 1,
+        ..library_query()
+    };
+    let page = catalog_job(&profiles, |reply| {
+        Job::ListLibrary(query.clone(), first.clone(), reply)
+    })
+    .unwrap();
+    assert_eq!(page.total, 2);
+    assert_eq!(page.items[0].id, ids[1]);
+    let next = catalog_job(&profiles, |reply| {
+        Job::ListLibrary(
+            LibraryQuery {
+                page: 1,
+                ..query.clone()
+            },
+            first.clone(),
+            reply,
+        )
+    })
+    .unwrap();
+    assert_eq!(next.items[0].id, ids[0]);
+    let second = create(&profiles, "Second profile", Some(first))
+        .unwrap()
+        .active
+        .unwrap();
+    let _ = catalog_job(&profiles, |reply| {
+        Job::AddToLibrary(ids[0].clone(), second.clone(), reply)
+    })
+    .unwrap();
+    let page = catalog_job(&profiles, |reply| {
+        Job::ListLibrary(query, second.clone(), reply)
+    })
+    .unwrap();
+    assert_eq!(page.total, 1);
+    assert_eq!(page.items[0].id, ids[0]);
+    let catalog = catalog_job(&profiles, |reply| {
+        Job::ListCatalog(
+            CatalogQuery {
+                saga_id: Some(saga.to_string()),
+                ..library_query().into()
+            },
+            reply,
+        )
+    })
+    .unwrap();
+    assert_eq!(catalog.total, 2);
+
+    run(&profiles, |reply| {
+        Job::ChangeSaga(
+            SagaChange::RemoveMember {
+                saga,
+                work: Uuid::parse_str(&ids[0]).unwrap(),
+            },
+            reply,
+        )
+    })
+    .unwrap();
+    run(&profiles, |reply| {
+        Job::ChangeSaga(SagaChange::Delete { saga }, reply)
+    })
+    .unwrap();
+    let page = catalog_job(&profiles, |reply| {
+        Job::ListLibrary(library_query(), second, reply)
+    })
+    .unwrap();
+    assert_eq!(page.total, 1);
+    assert_eq!(
+        page.items[0].my_tracking.as_ref().unwrap().status,
+        ConsumptionStatus::ToConsume
+    );
+    assert_eq!(
+        database
+            .inspect()
+            .query_row("SELECT count(*) FROM library_entry", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        4
     );
 }
 
@@ -431,7 +611,13 @@ fn advanced_ordering_filters_before_pagination_and_keeps_scope_and_profile_prefe
         }))
         .unwrap();
         catalog_job(&profiles, |reply| {
-            Job::CreateAndAddToLibrary(Box::new(input), a.clone(), None, reply)
+            Job::CreateAndAddToLibrary(
+                Box::new(input),
+                a.clone(),
+                None,
+                WorkSagaChanges::default(),
+                reply,
+            )
         })
         .unwrap();
     }
@@ -563,7 +749,13 @@ fn advanced_ordering_distinguishes_zero_unknown_and_variable_duration() {
             "details": { "media_type": "ANIME", "episodes_count": episodes, "episode_duration": duration },
         })).unwrap();
         catalog_job(&profiles, |reply| {
-            Job::CreateAndAddToLibrary(Box::new(input), profile.clone(), None, reply)
+            Job::CreateAndAddToLibrary(
+                Box::new(input),
+                profile.clone(),
+                None,
+                WorkSagaChanges::default(),
+                reply,
+            )
         })
         .unwrap();
     }

@@ -95,13 +95,11 @@ pub enum MediaDetails {
         authors: Vec<String>,
         edition: Option<String>,
         page_count: Option<i32>,
-        series: Option<String>,
     },
     Film {
         #[serde(default)]
         directors: Vec<String>,
         duration: Option<i32>,
-        saga: Option<String>,
     },
     Series {
         seasons_count: Option<i32>,
@@ -138,7 +136,6 @@ pub enum MediaDetails {
         #[serde(default)]
         colorists: Vec<String>,
         publisher: Option<String>,
-        cycle: Option<String>,
     },
 }
 
@@ -235,6 +232,8 @@ pub struct CatalogQuery {
     #[serde(default)]
     pub missing_release_state: bool,
     pub genre: Option<String>,
+    pub saga_id: Option<String>,
+    pub exclude_saga_id: Option<String>,
     pub page: u32,
     pub size: u32,
 }
@@ -271,6 +270,7 @@ pub struct DashboardMediaTypeCount {
 #[serde(deny_unknown_fields)]
 pub struct LibraryQuery {
     pub genre: Option<String>,
+    pub saga_id: Option<String>,
     pub title: Option<String>,
     pub media_type: Option<MediaType>,
     pub status: Option<ConsumptionStatus>,
@@ -286,6 +286,8 @@ impl From<LibraryQuery> for CatalogQuery {
             release_state: None,
             missing_release_state: false,
             genre: query.genre,
+            saga_id: query.saga_id,
+            exclude_saga_id: None,
             page: query.page,
             size: query.size,
         }

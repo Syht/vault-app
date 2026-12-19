@@ -297,7 +297,7 @@ fn normalize(
         ExternalOfferedDetails::Film {
             directors: Vec::new(),
             duration: positive_count(&data["runtime"]),
-            saga: text(&data["belongs_to_collection"]["name"], 255).map(str::to_owned),
+            suggested_saga: text(&data["belongs_to_collection"]["name"], 255).map(str::to_owned),
         }
     } else {
         ExternalOfferedDetails::Series {

@@ -27,6 +27,7 @@ fn create_and_add(
             Box::new(input),
             expected.clone(),
             Some((scope, cover)),
+            WorkSagaChanges::default(),
             reply,
         )
     })
@@ -79,6 +80,7 @@ fn shared_cover_follows_work_and_replacement_invalidates_previous_revision() {
             Box::new(input.clone()),
             CoverChange::Replace(original.clone()),
             Some(None),
+            WorkSagaChanges::default(),
             reply,
         )
     })
@@ -96,6 +98,8 @@ fn shared_cover_follows_work_and_replacement_invalidates_previous_revision() {
                 release_state: None,
                 missing_release_state: false,
                 genre: None,
+                saga_id: None,
+                exclude_saga_id: None,
                 page: 0,
                 size: 10,
             },
@@ -110,6 +114,7 @@ fn shared_cover_follows_work_and_replacement_invalidates_previous_revision() {
             Box::new(input.clone()),
             CoverChange::Keep,
             None,
+            WorkSagaChanges::default(),
             reply,
         )
     })
@@ -121,6 +126,7 @@ fn shared_cover_follows_work_and_replacement_invalidates_previous_revision() {
             Box::new(input.clone()),
             CoverChange::Replace(replacement.clone()),
             Some(None),
+            WorkSagaChanges::default(),
             reply,
         )
     })
@@ -141,6 +147,7 @@ fn shared_cover_follows_work_and_replacement_invalidates_previous_revision() {
             Box::new(input),
             CoverChange::Remove,
             Some(None),
+            WorkSagaChanges::default(),
             reply,
         )
     })
@@ -358,6 +365,7 @@ fn newly_created_personal_cover_and_delayed_shared_save_use_the_expected_context
                 Box::new(input.clone()),
                 CoverChange::Replace(shared.clone()),
                 Some(Some(expected)),
+                WorkSagaChanges::default(),
                 reply,
             )
         })
@@ -401,6 +409,7 @@ fn cover_write_errors_roll_back_catalog_and_library_mutations() {
             Box::new(edited),
             CoverChange::Replace(replacement.clone()),
             Some(Some(a.clone())),
+            WorkSagaChanges::default(),
             reply,
         ))
         .is_err()

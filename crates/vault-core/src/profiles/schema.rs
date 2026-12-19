@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use super::ProfileError;
 use crate::catalog::GENRES;
 
-const SCHEMA_VERSION: i64 = 10;
+const SCHEMA_VERSION: i64 = 11;
 const INITIAL_SCHEMA: &str = include_str!("schema.sql");
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 

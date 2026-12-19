@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use rusqlite::{Connection, Transaction};
+use rusqlite::{Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
@@ -119,9 +119,158 @@ impl From<super::ProfileError> for FoundationError {
 }
 
 pub enum SagaChange {
-    Create { id: Uuid, name: String },
-    ReplaceMembers { saga: Uuid, works: Vec<Uuid> },
-    Delete { saga: Uuid },
+    Create {
+        id: Uuid,
+        name: String,
+    },
+    Rename {
+        saga: Uuid,
+        name: String,
+    },
+    AppendMembers {
+        saga: Uuid,
+        works: Vec<Uuid>,
+    },
+    RemoveMember {
+        saga: Uuid,
+        work: Uuid,
+    },
+    ReplaceMembers {
+        saga: Uuid,
+        works: Vec<Uuid>,
+    },
+    Save {
+        saga: Uuid,
+        name: String,
+        works: Vec<Uuid>,
+        create: bool,
+    },
+    Delete {
+        saga: Uuid,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SagaSummary {
+    pub id: String,
+    pub name: String,
+    pub work_count: u32,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SagaDetail {
+    pub saga: SagaSummary,
+    pub works: Vec<crate::catalog::Media>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkSagaChanges {
+    pub add: Vec<Uuid>,
+    pub remove: Vec<Uuid>,
+    pub create: Option<String>,
+}
+
+pub(crate) fn apply_work_sagas(
+    transaction: &Transaction<'_>,
+    work_id: &str,
+    changes: WorkSagaChanges,
+) -> Result<(), crate::catalog::CatalogError> {
+    use crate::catalog::{CatalogError, store::media_id};
+    let work = media_id(work_id)?;
+    let WorkSagaChanges {
+        mut add,
+        remove,
+        create,
+    } = changes;
+    let map_error = |error| match error {
+        FoundationError::Invalid | FoundationError::Missing => {
+            CatalogError::InvalidField("saga_id")
+        }
+        FoundationError::Profile(error) => error.into(),
+        FoundationError::Sqlite(error) => error.into(),
+    };
+    if let Some(name) = create {
+        let id = Uuid::new_v4();
+        apply_saga(transaction, SagaChange::Create { id, name }).map_err(map_error)?;
+        add.push(id);
+    }
+    for saga in remove {
+        apply_saga(transaction, SagaChange::RemoveMember { saga, work }).map_err(map_error)?;
+    }
+    for saga in add {
+        apply_saga(
+            transaction,
+            SagaChange::AppendMembers {
+                saga,
+                works: vec![work],
+            },
+        )
+        .map_err(map_error)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn list_sagas(
+    connection: &Connection,
+    work: Option<Uuid>,
+    search: Option<&str>,
+) -> Result<Vec<SagaSummary>, FoundationError> {
+    let mut statement = connection.prepare(
+        "SELECT s.id, s.name, count(m.media_id)
+         FROM saga s LEFT JOIN saga_member m ON m.saga_id = s.id
+         WHERE (?1 IS NULL OR EXISTS (
+             SELECT 1 FROM saga_member link WHERE link.saga_id = s.id AND link.media_id = ?1
+         ))
+         GROUP BY s.id",
+    )?;
+    let search = search.map(normalized_name);
+    let mut entries = Vec::new();
+    for row in statement.query_map([work.as_ref().map(id_bytes)], |row| {
+        Ok(SagaSummary {
+            id: Uuid::from_bytes(row.get(0)?).to_string(),
+            name: row.get(1)?,
+            work_count: row.get(2)?,
+        })
+    })? {
+        let summary = row?;
+        let name = normalized_name(&summary.name);
+        if search.as_ref().is_none_or(|search| name.contains(search)) {
+            entries.push((name, summary));
+        }
+    }
+    entries.sort_unstable_by(|(left_name, left), (right_name, right)| {
+        (left_name, &left.name, &left.id).cmp(&(right_name, &right.name, &right.id))
+    });
+    Ok(entries.into_iter().map(|(_, summary)| summary).collect())
+}
+
+pub(crate) fn read_saga(
+    connection: &Connection,
+    saga: Uuid,
+) -> Result<SagaDetail, crate::catalog::CatalogError> {
+    let name = connection
+        .query_row(
+            "SELECT name FROM saga WHERE id = ?1",
+            [id_bytes(&saga)],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or(crate::catalog::CatalogError::MissingMedia)?;
+    let mut statement = connection
+        .prepare("SELECT media_id FROM saga_member WHERE saga_id = ?1 ORDER BY position")?;
+    let mut works = Vec::new();
+    for row in statement.query_map([id_bytes(&saga)], |row| Ok(Uuid::from_bytes(row.get(0)?)))? {
+        works.push(crate::catalog::store::read_media(connection, row?)?);
+    }
+    let work_count = u32::try_from(works.len()).map_err(|_| super::ProfileError::Internal)?;
+    Ok(SagaDetail {
+        saga: SagaSummary {
+            id: saga.to_string(),
+            name,
+            work_count,
+        },
+        works,
+    })
 }
 
 pub enum PersonalChange {
@@ -163,16 +312,28 @@ fn valid_name(name: &str) -> Result<&str, FoundationError> {
     Ok(name)
 }
 
-fn collection_name(name: &str) -> Result<(&str, String), FoundationError> {
-    let name = valid_name(name)?;
-    let normalized = name
-        .split_whitespace()
+pub(crate) fn normalized_name(name: &str) -> String {
+    name.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
         .nfc()
-        .collect();
-    Ok((name, normalized))
+        .collect()
+}
+
+pub(crate) fn matching_sagas(
+    connection: &Connection,
+    name: &str,
+) -> Result<Vec<SagaSummary>, FoundationError> {
+    let normalized = normalized_name(valid_name(name)?);
+    let mut candidates = list_sagas(connection, None, Some(&normalized))?;
+    candidates.retain(|candidate| normalized_name(&candidate.name) == normalized);
+    Ok(candidates)
+}
+
+fn collection_name(name: &str) -> Result<(&str, String), FoundationError> {
+    let name = valid_name(name)?;
+    Ok((name, normalized_name(name)))
 }
 
 fn changed(count: usize) -> Result<(), FoundationError> {
@@ -193,15 +354,33 @@ pub(crate) fn apply_saga(
                 (id_bytes(&id), valid_name(&name)?),
             )?;
         }
-        SagaChange::ReplaceMembers { saga, works } => {
-            let exists: bool = transaction.query_row(
-                "SELECT EXISTS(SELECT 1 FROM saga WHERE id = ?1)",
-                [id_bytes(&saga)],
-                |row| row.get(0),
+        SagaChange::Rename { saga, name } => {
+            changed(transaction.execute(
+                "UPDATE saga SET name = ?2 WHERE id = ?1",
+                (id_bytes(&saga), valid_name(&name)?),
+            )?)?;
+        }
+        SagaChange::AppendMembers { saga, works } => {
+            require_saga(transaction, saga)?;
+            let mut append = transaction.prepare_cached(
+                "INSERT INTO saga_member (saga_id, media_id, position)
+                 SELECT ?1, ?2, COALESCE(MAX(position), 0) + 1
+                 FROM saga_member WHERE saga_id = ?1
+                 ON CONFLICT(saga_id, media_id) DO NOTHING",
             )?;
-            if !exists {
-                return Err(FoundationError::Missing);
+            for work in &works {
+                append.execute((id_bytes(&saga), id_bytes(work)))?;
             }
+        }
+        SagaChange::RemoveMember { saga, work } => {
+            require_saga(transaction, saga)?;
+            transaction.execute(
+                "DELETE FROM saga_member WHERE saga_id = ?1 AND media_id = ?2",
+                (id_bytes(&saga), id_bytes(&work)),
+            )?;
+        }
+        SagaChange::ReplaceMembers { saga, works } => {
+            require_saga(transaction, saga)?;
             transaction.execute(
                 "DELETE FROM saga_member WHERE saga_id = ?1",
                 [id_bytes(&saga)],
@@ -220,8 +399,35 @@ pub(crate) fn apply_saga(
         SagaChange::Delete { saga } => {
             changed(transaction.execute("DELETE FROM saga WHERE id = ?1", [id_bytes(&saga)])?)?
         }
+        SagaChange::Save {
+            saga,
+            name,
+            works,
+            create,
+        } => {
+            let name_change = if create {
+                SagaChange::Create { id: saga, name }
+            } else {
+                SagaChange::Rename { saga, name }
+            };
+            apply_saga(transaction, name_change)?;
+            apply_saga(transaction, SagaChange::ReplaceMembers { saga, works })?;
+        }
     }
     Ok(())
+}
+
+fn require_saga(connection: &Connection, saga: Uuid) -> Result<(), FoundationError> {
+    let exists: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM saga WHERE id = ?1)",
+        [id_bytes(&saga)],
+        |row| row.get(0),
+    )?;
+    if exists {
+        Ok(())
+    } else {
+        Err(FoundationError::Missing)
+    }
 }
 
 pub(crate) fn apply_personal(

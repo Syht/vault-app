@@ -477,3 +477,15 @@ The owner accepted the final graphical candidate at **12/12** and accepted the e
 The independent review found no concrete defects in the initial implementation diff. Its findings remain applicable to the unchanged core and IPC paths. The subsequent frontend changes are covered by the targeted checks and owner visual acceptance above. Closeout reused this evidence and checked the Git diff for whitespace errors.
 
 L8.2 is accepted for an independent integration PR into `main`. Integration still requires successful GitHub Actions checks and owner merge authorization. The individual L8.2 native qualification was canceled. Native Windows and Android qualification, including the owner's manual recipe for L8.2, is due at integrated Lot 8 acceptance after L8.3 and L8.4.
+
+## L8.3 — Cross-media sagas
+
+The feature candidate on `feature/lot8-cross-media-sagas`, based on `27b4dc0`, exposes the Catalog entry point, saga management and ordered detail, multi-work selection, work-detail and draft association, and the shared filter across views. SQLite schema 11 removes book literary series, film saga and comics cycle. The archive compatibility adapter abandons those values and the obsolete film-saga attribution without conversion. It preserves portable v2 and restores actual v2 sagas and their manual order. The genuine v0.1.0 v1 archive and the v2 round trip both exercise restored reads through the Catalog and My Library.
+
+The final core run passed 153 tests. The workspace run before the last core-only corrections passed 152 core tests and 26 Tauri tests, with two Tauri tests ignored by design. Targeted coverage includes multiple cross-media memberships, normalization and homonyms, ordered append and removal, profile libraries, shared filtering with sorting and pagination, tracking preservation, automatic provider matching, stale choices and transaction rollback. Strict historical validation tests reject malformed obsolete values.
+
+Angular passed 155 tests. The production frontend build passed with the existing 500 kB initial bundle budget warning (671.05 kB). ESLint, Prettier, rustfmt, strict workspace Clippy and generated contract drift checks passed. The versioned Chromium saga suite verified French dark Indigo layouts at 1440, 390 and 320 px and produced fourteen captures at 1440 and 390 px in `.agent/screenshots/l83/`. It verified filtering, the ordered list, chevrons, selection exclusion and detail association controls. The L8.2 ordering suite also passed. Both browser suites use simulated IPC.
+
+Independent review of persistence and portability identified three issues corrected within the feature candidate. A matching draft and provider suggestion share one new saga. Older grouping values and their obsolete attribution retain their historical validations before removal. An explicitly chosen provider match is revalidated even if only one candidate remains. The targeted follow-up found no remaining mismatch in these changes.
+
+Owner graphical acceptance is pending before integration preparation. Windows and Android native owner acceptance is scheduled with the integrated Lot 8 after L8.4.

@@ -227,12 +227,13 @@ mod tests {
                     authors: Vec::new(),
                     edition: None,
                     page_count: None,
-                    series: None,
                 },
             },
             destination: ExternalDestination::Catalog,
             expected_media_id: None,
             decision: None,
+            saga_id: None,
+            sagas: Default::default(),
             cover_context: None,
         };
         (snapshot, request)

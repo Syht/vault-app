@@ -299,20 +299,12 @@ async fn unrelated_edit_does_not_prompt_while_identity_change_does() {
 }
 
 #[tokio::test]
-async fn standalone_comics_persist_their_cycle_and_confirm_its_removal() {
+async fn standalone_comics_can_change_to_series() {
     use crate::catalog::{ComicsFormat, MediaDetails};
 
     let database = TestDatabase::new();
     let profiles = database.start().unwrap();
     let mut draft = work("Album", "COMICS");
-    let MediaDetails::Comics { cycle, .. } = &mut draft.details else {
-        unreachable!();
-    };
-    *cycle = Some("A comics cycle".into());
-    assert_eq!(
-        profiles.create_media(draft.clone()).await,
-        Err(CatalogError::InvalidField("cycle"))
-    );
     let MediaDetails::Comics { format, .. } = &mut draft.details else {
         unreachable!();
     };
@@ -323,30 +315,12 @@ async fn standalone_comics_persist_their_cycle_and_confirm_its_removal() {
     let profiles = database.start().unwrap();
     assert_eq!(profiles.get_media(album.id.clone()).await.unwrap(), album);
     let mut draft = album.input;
-    let MediaDetails::Comics { format, cycle, .. } = &mut draft.details else {
+    let MediaDetails::Comics { format, .. } = &mut draft.details else {
         unreachable!();
     };
     *format = ComicsFormat::Series;
-    *cycle = None;
-    assert_eq!(
-        profiles.update_media(album.id.clone(), draft.clone()).await,
-        Err(CatalogError::ReviewRequired)
-    );
-    let action = IdentityAction::Edit { id: album.id };
-    let review = profiles
-        .review_identity(action.clone(), draft.clone(), None)
-        .await
-        .unwrap();
-    assert_eq!(review.removed_fields, ["cycle"]);
     let updated = profiles
-        .confirm_identity(
-            action,
-            draft.clone(),
-            None,
-            review.token,
-            IdentityDecision::SaveDistinct,
-            None,
-        )
+        .update_media(album.id, draft.clone())
         .await
         .unwrap();
     assert_eq!(updated.input, draft);

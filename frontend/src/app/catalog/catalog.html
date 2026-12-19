@@ -2,6 +2,33 @@
   @if (error()) {
     <p role="alert" class="notice" [class.list-message]="view === 'list'">{{ error() }}</p>
   }
+  @if (externalSagaChoice(); as choice) {
+    <section class="notice" role="group" [attr.aria-label]="i18n.t('saga.choose')">
+      <strong>{{ i18n.t('saga.choose') }}</strong>
+      <ul class="saga-options">
+        @for (saga of choice.candidates; track saga.id) {
+          <li>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="loading()"
+              (click)="chooseExternalSaga(saga.id)"
+            >
+              {{ saga.name }} · {{ i18n.t('catalog.count', { count: saga.work_count }) }}
+            </button>
+          </li>
+        }
+      </ul>
+      <button
+        type="button"
+        class="secondary"
+        [disabled]="loading()"
+        (click)="externalSagaChoice.set(null)"
+      >
+        {{ i18n.t('catalog.cancel') }}
+      </button>
+    </section>
+  }
   @if (view === 'list') {
     <p role="status" class="visually-hidden">
       @if (quickFeedback(); as message) {
@@ -12,6 +39,9 @@
       <h1 #listHeading tabindex="-1">
         {{ library ? i18n.t('catalog.myLibrary') : i18n.t('catalog.catalog') }}
       </h1>
+      @if (!library) {
+        <a class="secondary saga-entry" routerLink="/catalog/sagas">{{ i18n.t('saga.title') }}</a>
+      }
       <a
         class="primary catalog-button"
         [routerLink]="library ? '/library/new' : '/catalog/new'"
@@ -124,6 +154,21 @@
             <option value="" [selected]="!query.genre">{{ i18n.t('catalog.allGenres') }}</option>
             @for (g of genres(); track g) {
               <option [value]="g" [selected]="query.genre === g">{{ label(g) }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          {{ i18n.t('saga.filter') }}
+          <select
+            [attr.aria-label]="i18n.t('saga.filter')"
+            [value]="query.saga_id ?? ''"
+            (change)="setQuery('saga_id', $any($event.target).value)"
+          >
+            <option value="" [selected]="!query.saga_id">{{ i18n.t('saga.all') }}</option>
+            @for (saga of sagas(); track saga.id) {
+              <option [value]="saga.id" [selected]="query.saga_id === saga.id">
+                {{ saga.name }}
+              </option>
             }
           </select>
         </label>
@@ -347,12 +392,17 @@
   } @else if (view === 'detail') {
     <nav class="detail-navigation">
       <a
-        [routerLink]="listPath"
+        [routerLink]="fromSaga ? ['/catalog/sagas', fromSaga] : listPath"
         queryParamsHandling="preserve"
         [info]="media() ? 'detail:return:' + media()!.id : undefined"
         class="back-link"
       >
-        ← {{ library ? i18n.t('catalog.backToMyLibrary') : i18n.t('catalog.backToCatalog') }}
+        ←
+        {{
+          i18n.t(
+            fromSaga ? 'saga.back' : library ? 'catalog.backToMyLibrary' : 'catalog.backToCatalog'
+          )
+        }}
       </a>
       @if (media(); as item) {
         @let editLabel = i18n.t('catalog.editWork');
@@ -395,6 +445,120 @@
         </div>
       }
     </nav>
+    @if (media(); as work) {
+      <section class="work-sagas" [attr.aria-label]="i18n.t('saga.title')">
+        <strong>{{ i18n.t('saga.title') }}</strong>
+        @for (saga of workSagas(); track saga.id) {
+          <span class="work-saga-chip">
+            <a [routerLink]="['/catalog/sagas', saga.id]">{{ saga.name }}</a>
+            <button
+              type="button"
+              class="secondary"
+              [attr.aria-label]="i18n.t('saga.remove') + ' · ' + saga.name"
+              [disabled]="sagaBusy()"
+              (click)="
+                changeWorkSaga(work, { action: 'remove', saga_id: saga.id, work_id: work.id })
+              "
+            >
+              ×
+            </button>
+          </span>
+        }
+        <button
+          type="button"
+          class="secondary"
+          [attr.aria-label]="i18n.t('saga.associate')"
+          (click)="openSagaAssociation(associateSaga)"
+        >
+          +
+        </button>
+        @if (sagaFailed() && !associateSaga.open) {
+          <p role="alert">{{ i18n.t('saga.failed') }}</p>
+        }
+        <dialog
+          #associateSaga
+          class="dialog saga-association"
+          aria-labelledby="associate-saga-title"
+          (cancel)="sagaBusy() && $event.preventDefault()"
+        >
+          <h2 id="associate-saga-title">{{ i18n.t('saga.associate') }}</h2>
+          @if (sagaFailed()) {
+            <p role="alert">{{ i18n.t('saga.failed') }}</p>
+          }
+          <label
+            >{{ i18n.t('saga.search') }}
+            <input
+              type="search"
+              [value]="sagaSearch()"
+              (input)="sagaSearch.set($any($event.target).value)"
+            />
+          </label>
+          <ul class="saga-options">
+            @for (saga of matchingWorkSagas(); track saga.id) {
+              <li>
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="sagaBusy()"
+                  (click)="
+                    changeWorkSaga(
+                      work,
+                      { action: 'append', saga_id: saga.id, work_ids: [work.id] },
+                      associateSaga
+                    )
+                  "
+                >
+                  {{ saga.name }} · {{ i18n.t('catalog.count', { count: saga.work_count }) }}
+                </button>
+              </li>
+            } @empty {
+              <li>{{ i18n.t('saga.empty') }}</li>
+            }
+          </ul>
+          <form (submit)="$event.preventDefault(); createWorkSaga(associateSaga, work)">
+            <label
+              >{{ i18n.t('saga.name') }}
+              <input
+                required
+                maxlength="255"
+                [value]="sagaName()"
+                (input)="sagaName.set($any($event.target).value)"
+              />
+            </label>
+            @if (homonymousSagas().length) {
+              <p>{{ i18n.t('saga.duplicate') }}</p>
+              @for (saga of homonymousSagas(); track saga.id) {
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="sagaBusy() || workSagas().includes(saga)"
+                  (click)="
+                    changeWorkSaga(
+                      work,
+                      { action: 'append', saga_id: saga.id, work_ids: [work.id] },
+                      associateSaga
+                    )
+                  "
+                >
+                  {{ saga.name }}
+                </button>
+              }
+            }
+            <button type="submit" class="primary" [disabled]="sagaBusy() || !sagaName().trim()">
+              {{ i18n.t('saga.create') }}
+            </button>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="sagaBusy()"
+              (click)="associateSaga.close()"
+            >
+              {{ i18n.t('catalog.cancel') }}
+            </button>
+          </form>
+        </dialog>
+      </section>
+    }
     @if (media(); as item) {
       @let info = item.input;
       @let details = detailFields(info.details);
@@ -1197,6 +1361,54 @@
               </div>
             </section>
           }
+          <section class="form-section" aria-labelledby="draft-saga-heading">
+            <h2 id="draft-saga-heading">{{ i18n.t('saga.title') }}</h2>
+            <label
+              >{{ i18n.t('saga.search') }}
+              <input
+                type="search"
+                [value]="draftSagaSearch()"
+                (input)="draftSagaSearch.set($any($event.target).value)"
+              />
+            </label>
+            <ul class="saga-options">
+              @for (saga of filteredDraftSagas(); track saga.id) {
+                <li>
+                  <label class="saga-option">
+                    <input
+                      type="checkbox"
+                      [checked]="draftSagaSelected(saga.id)"
+                      (change)="selectDraftSaga(saga.id, $any($event.target).checked)"
+                    />
+                    <span
+                      >{{ saga.name }} ·
+                      {{ i18n.t('catalog.count', { count: saga.work_count }) }}</span
+                    >
+                  </label>
+                </li>
+              }
+            </ul>
+            <label
+              >{{ i18n.t('saga.create') }}
+              <input
+                maxlength="255"
+                [value]="draftNewSaga()"
+                (input)="draftNewSaga.set($any($event.target).value)"
+              />
+            </label>
+            @if (draftSagaHomonyms().length) {
+              <p>{{ i18n.t('saga.duplicate') }}</p>
+              @for (saga of draftSagaHomonyms(); track saga.id) {
+                <button
+                  type="button"
+                  class="secondary"
+                  (click)="selectDraftSaga(saga.id, true); draftNewSaga.set('')"
+                >
+                  {{ saga.name }} · {{ i18n.t('catalog.count', { count: saga.work_count }) }}
+                </button>
+              }
+            }
+          </section>
           @if (!target) {
             <section class="form-section" aria-labelledby="genre-heading">
               <h2 id="genre-heading">{{ i18n.t('catalog.genres') }}</h2>

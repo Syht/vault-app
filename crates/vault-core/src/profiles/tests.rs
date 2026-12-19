@@ -131,15 +131,12 @@ fn work(title: &str, media_type: &str) -> MediaInput {
         details: match media_type {
             "BOOK" => MediaDetails::Book {
                 authors: Vec::new(),
-                series: None,
                 edition: None,
                 page_count: None,
             },
             "FILM" => MediaDetails::Film {
                 directors: Vec::new(),
                 duration: None,
-
-                saga: None,
             },
             "SERIES" => MediaDetails::Series {
                 seasons_count: None,
@@ -170,7 +167,6 @@ fn work(title: &str, media_type: &str) -> MediaInput {
                 illustrators: Vec::new(),
                 colorists: Vec::new(),
                 publisher: None,
-                cycle: None,
             },
             _ => panic!("unexpected fixture type"),
         },
@@ -180,6 +176,7 @@ fn work(title: &str, media_type: &str) -> MediaInput {
 fn library_query() -> LibraryQuery {
     LibraryQuery {
         genre: None,
+        saga_id: None,
         title: None,
         media_type: None,
         status: None,
@@ -190,7 +187,13 @@ fn library_query() -> LibraryQuery {
 
 fn create_entry(profiles: &Profiles, context: &ProfileContext, input: MediaInput) -> Media {
     catalog_job(profiles, |reply| {
-        Job::CreateAndAddToLibrary(Box::new(input), context.clone(), None, reply)
+        Job::CreateAndAddToLibrary(
+            Box::new(input),
+            context.clone(),
+            None,
+            WorkSagaChanges::default(),
+            reply,
+        )
     })
     .unwrap()
     .media
@@ -502,6 +505,7 @@ fn queued_updates_keep_distinct_fields_and_status_filtered_pages_project_related
             Job::ListLibrary(
                 LibraryQuery {
                     genre: None,
+                    saga_id: None,
                     title: Some("%_".into()),
                     media_type: Some(MediaType::Manga),
                     status: Some(ConsumptionStatus::InProgress),
@@ -535,6 +539,7 @@ fn queued_updates_keep_distinct_fields_and_status_filtered_pages_project_related
         Job::ListLibrary(
             LibraryQuery {
                 genre: Some("ACTION".into()),
+                saga_id: None,
                 size: 1,
                 ..library_query()
             },
@@ -555,7 +560,13 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
     let a = create(&profiles, "A", None).unwrap().active.unwrap();
     let add = |input: MediaInput, context: &ProfileContext| {
         catalog_job(&profiles, |reply| {
-            Job::CreateAndAddToLibrary(Box::new(input), context.clone(), None, reply)
+            Job::CreateAndAddToLibrary(
+                Box::new(input),
+                context.clone(),
+                None,
+                WorkSagaChanges::default(),
+                reply,
+            )
         })
         .unwrap()
     };
@@ -622,6 +633,7 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
             review.token,
             IdentityDecision::SaveDistinct,
             None,
+            WorkSagaChanges::default(),
             reply,
         )
     })
@@ -632,6 +644,7 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
     for page in [0, 1, 2] {
         let query = LibraryQuery {
             genre: None,
+            saga_id: None,
             title: Some("%_".into()),
             media_type: Some(MediaType::Film),
             status: None,
@@ -674,6 +687,7 @@ fn library_context_and_catalog_protection_follow_profile_changes() {
             Box::new(work("Dune", "BOOK")),
             CoverChange::Keep,
             None,
+            WorkSagaChanges::default(),
             reply,
         )
     })
@@ -697,7 +711,13 @@ fn library_context_and_catalog_protection_follow_profile_changes() {
     assert_eq!(add(&a).unwrap().outcome, LibraryAddOutcome::Reused);
     assert_eq!(add(&a).unwrap().outcome, LibraryAddOutcome::AlreadyPresent);
     let a_only = catalog_job(&profiles, |reply| {
-        Job::CreateAndAddToLibrary(Box::new(work("Kindred", "BOOK")), a.clone(), None, reply)
+        Job::CreateAndAddToLibrary(
+            Box::new(work("Kindred", "BOOK")),
+            a.clone(),
+            None,
+            WorkSagaChanges::default(),
+            reply,
+        )
     })
     .unwrap()
     .media;
@@ -728,6 +748,7 @@ fn library_context_and_catalog_protection_follow_profile_changes() {
             Box::new(work("Should not be created", "BOOK")),
             a.clone(),
             None,
+            WorkSagaChanges::default(),
             reply
         )),
         Err(ProfileError::StaleContext.into()),
@@ -776,6 +797,7 @@ fn rejected_association_rolls_back_new_catalog_metadata() {
             Box::new(work("Dune", "BOOK")),
             active,
             None,
+            WorkSagaChanges::default(),
             reply
         )),
         Err(ProfileError::Internal.into()),
@@ -1020,7 +1042,13 @@ fn a_failed_delete_rolls_back_selection_and_generation() {
     let a = create(&profiles, "A", None).unwrap().active.unwrap();
     let b = create(&profiles, "B", Some(a)).unwrap().active.unwrap();
     let media = catalog_job(&profiles, |reply| {
-        Job::CreateAndAddToLibrary(Box::new(work("Dune", "BOOK")), b.clone(), None, reply)
+        Job::CreateAndAddToLibrary(
+            Box::new(work("Dune", "BOOK")),
+            b.clone(),
+            None,
+            WorkSagaChanges::default(),
+            reply,
+        )
     })
     .unwrap()
     .media;
@@ -1346,7 +1374,6 @@ fn resolves_competing_catalog_creates_on_the_profile_connection() {
         genres: vec![],
         details: MediaDetails::Book {
             authors: Vec::new(),
-            series: None,
             edition: None,
             page_count: None,
         },
@@ -1359,6 +1386,7 @@ fn resolves_competing_catalog_creates_on_the_profile_connection() {
                 Box::new(input(title)),
                 CoverChange::Keep,
                 None,
+                WorkSagaChanges::default(),
                 reply,
             ))
             .unwrap();

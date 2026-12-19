@@ -424,7 +424,7 @@ pub(super) fn offered(
         Kind::Film => ExternalOfferedDetails::Film {
             directors: names("P57"),
             duration: unique(unqualified(entity, "P2047"), duration),
-            saga: unique_id(entity, "P179")
+            suggested_saga: unique_id(entity, "P179")
                 .and_then(|id| related.get(id))
                 .filter(|series| item_ids(unqualified(series, "P31")).contains("Q24856"))
                 .and_then(|entity| label(entity, language))

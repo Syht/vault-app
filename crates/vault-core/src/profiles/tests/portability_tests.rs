@@ -32,7 +32,7 @@ fn fixture(db: &TestDatabase) -> (PortableDataset, Vec<u8>, Vec<u8>) {
         serde_json::json!({"media_type":"SERIES", "episodes_count":0}),
         serde_json::json!({"media_type":"ANIME", "seasons_count":0}),
         serde_json::json!({"media_type":"MANGA", "format":"ONE_SHOT"}),
-        serde_json::json!({"media_type":"COMICS", "format":"STANDALONE_ALBUM", "cycle":"Cycle"}),
+        serde_json::json!({"media_type":"COMICS", "format":"STANDALONE_ALBUM"}),
     ] {
         let id = Uuid::new_v4();
         let input: MediaInput = serde_json::from_value(serde_json::json!({
@@ -272,6 +272,38 @@ fn restored_dataset_keeps_all_types_dormant_tracking_covers_and_attributions() {
             .rating_half_points,
         None
     );
+    let restored_sagas =
+        crate::profiles::foundation::list_sagas(&store.connection, None, None).unwrap();
+    let populated = restored_sagas
+        .iter()
+        .find(|saga| saga.work_count == 3)
+        .unwrap();
+    let saga = crate::profiles::foundation::read_saga(
+        &store.connection,
+        Uuid::parse_str(&populated.id).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        saga.works
+            .iter()
+            .map(|work| work.input.details.media_type())
+            .collect::<Vec<_>>(),
+        [MediaType::Comics, MediaType::Book, MediaType::Film],
+    );
+    let filtered = LibraryQuery {
+        saga_id: Some(populated.id.clone()),
+        ..library_query()
+    };
+    let catalog_page = catalog::list(&mut store.connection, filtered.clone().into()).unwrap();
+    assert_eq!(catalog_page.total, 3);
+    let filtered_library = store
+        .with_library_context(
+            &active,
+            TransactionBehavior::Deferred,
+            |transaction, profile| catalog::list_library(transaction, filtered, profile),
+        )
+        .unwrap();
+    assert_eq!(filtered_library.total, 2);
     let safety = fs::read_dir(&destination.directory)
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -509,7 +541,7 @@ fn empty_saga_is_backed_up_and_requires_restore_confirmation() {
 }
 
 #[test]
-fn restores_genuine_v010_archive_into_schema_10() {
+fn restores_genuine_v010_archive_into_schema_11_without_legacy_grouping() {
     let source = include_bytes!("fixtures/vault-0.1.0.vault");
     assert_eq!(&source[8..12], &1_u32.to_be_bytes());
     let destination = TestDatabase::new();
@@ -564,7 +596,7 @@ fn restores_genuine_v010_archive_into_schema_10() {
     assert_eq!(tracking.progress, None);
     let connection = &store.connection;
     for (sql, expected) in [
-        ("PRAGMA user_version", 10),
+        ("PRAGMA user_version", 11),
         ("SELECT count(*) FROM profile", 2),
         ("SELECT count(*) FROM media", 6),
         ("SELECT count(*) FROM library_entry", 2),
@@ -577,8 +609,8 @@ fn restores_genuine_v010_archive_into_schema_10() {
             0,
         ),
         (
-            "SELECT count(*) FROM media WHERE series IN ('Literary series', 'Cycle') OR saga = 'Film saga'",
-            3,
+            "SELECT count(*) FROM pragma_table_info('media') WHERE name IN ('series', 'saga')",
+            0,
         ),
         ("SELECT count(*) FROM media_cover", 1),
         ("SELECT count(*) FROM personal_cover", 1),

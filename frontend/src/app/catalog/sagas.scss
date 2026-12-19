@@ -1,0 +1,99 @@
+.saga-page {
+  max-inline-size: 64rem;
+  margin-inline: auto;
+  padding: clamp(0.75rem, 3vw, 2rem);
+}
+
+.back {
+  display: inline-flex;
+  margin-block-end: 1rem;
+}
+
+header,
+.actions,
+.saga-row,
+.work-link,
+.summary-link,
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+header,
+.saga-row,
+.summary-link {
+  justify-content: space-between;
+}
+
+header,
+.actions,
+.saga-row {
+  flex-wrap: wrap;
+}
+
+header h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.editor,
+.saga-search {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.saga-rows,
+.matches {
+  list-style: none;
+  padding: 0;
+}
+
+.saga-rows {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.saga-row {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  padding: 0.5rem;
+}
+
+.work-link,
+.summary-link {
+  min-inline-size: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.work-copy {
+  display: grid;
+  gap: 0.15rem;
+  min-inline-size: 0;
+}
+
+app-media-portrait {
+  inline-size: 2.5rem;
+  flex: none;
+  border-radius: 0.25rem;
+}
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 2.5rem;
+}
+
+.icon svg {
+  inline-size: 1.15rem;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+dialog .actions + .actions {
+  margin-block-start: 0.75rem;
+}

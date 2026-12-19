@@ -55,6 +55,16 @@ export const routes: Routes = [
   },
   { path: 'catalog', component: Catalog, canActivate: [hasProfile] },
   {
+    path: 'catalog/sagas',
+    loadComponent: () => import('./catalog/sagas').then((module) => module.Sagas),
+    canActivate: [hasProfile],
+  },
+  {
+    path: 'catalog/sagas/:id',
+    loadComponent: () => import('./catalog/sagas').then((module) => module.Sagas),
+    canActivate: [hasProfile],
+  },
+  {
     path: 'catalog/new',
     component: Catalog,
     canActivate: [hasProfile],

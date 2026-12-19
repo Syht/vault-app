@@ -59,7 +59,6 @@ export const externalFieldLabels = {
   episodes_count: 'catalog.episodes',
   director: 'catalog.director',
   duration: 'catalog.durationMinutes',
-  saga: 'catalog.saga',
   studio: 'catalog.studio',
   source_material: 'catalog.adaptedFrom',
   mangaka: 'catalog.mangaka',

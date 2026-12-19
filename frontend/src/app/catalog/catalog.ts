@@ -55,6 +55,9 @@ import type {
   ExternalReconfirmationReason,
   ExternalReference,
   ExternalSource,
+  SagaSummary,
+  ChangeSagaRequest,
+  WorkSagaChanges,
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
 import { PendingIndicator } from '../pending-indicator';
@@ -112,12 +115,10 @@ const fields: Record<MediaType, Field[]> = {
     { key: 'authors', label: 'catalog.author', kind: 'contributors' },
     { key: 'edition', label: 'catalog.edition' },
     { key: 'page_count', label: 'catalog.pages', kind: 'integer' },
-    { key: 'series', label: 'catalog.literarySeries' },
   ],
   FILM: [
     { key: 'directors', label: 'catalog.director', kind: 'contributors' },
     { key: 'duration', label: 'catalog.durationMinutes', kind: 'integer' },
-    { key: 'saga', label: 'catalog.saga' },
   ],
   SERIES: [
     { key: 'seasons_count', label: 'catalog.seasons', kind: 'integer' },
@@ -165,7 +166,6 @@ const fields: Record<MediaType, Field[]> = {
     { key: 'illustrators', label: 'catalog.illustrator', kind: 'contributors' },
     { key: 'colorists', label: 'catalog.colorist', kind: 'contributors' },
     { key: 'publisher', label: 'catalog.publisher' },
-    { key: 'cycle', label: 'catalog.comicsCycle' },
   ],
 };
 @Component({
@@ -268,6 +268,107 @@ export class Catalog implements OnInit, OnDestroy {
     return this.errorMessage()?.() ?? '';
   }
   protected readonly genres = signal<string[]>([]);
+  protected readonly sagas = signal<SagaSummary[]>([]);
+  protected readonly workSagas = signal<SagaSummary[]>([]);
+  protected readonly sagaName = signal('');
+  protected readonly sagaSearch = signal('');
+  protected readonly sagaBusy = signal(false);
+  protected readonly sagaFailed = signal(false);
+  protected readonly draftNewSaga = signal('');
+  protected readonly draftSagaSelection = signal<Record<string, boolean>>({});
+  protected readonly draftSagaSearch = signal('');
+  protected readonly filteredDraftSagas = computed(() => {
+    const search = this.normalizedSagaName(this.draftSagaSearch());
+    return this.sagas().filter(({ name }) => this.normalizedSagaName(name).includes(search));
+  });
+  protected readonly draftSagaHomonyms = computed(() => {
+    const name = this.normalizedSagaName(this.draftNewSaga());
+    return name ? this.sagas().filter((saga) => this.normalizedSagaName(saga.name) === name) : [];
+  });
+  protected readonly externalSagaChoice = signal<{
+    review: ExternalReview;
+    input: MediaInput;
+    decision?: IdentityDecision;
+    candidates: SagaSummary[];
+  } | null>(null);
+  protected readonly matchingWorkSagas = computed(() => {
+    const linked = new Set(this.workSagas().map(({ id }) => id));
+    const search = this.normalizedSagaName(this.sagaSearch());
+    return this.sagas().filter(
+      ({ id, name }) => !linked.has(id) && this.normalizedSagaName(name).includes(search),
+    );
+  });
+  protected readonly homonymousSagas = computed(() => {
+    const name = this.normalizedSagaName(this.sagaName());
+    return name ? this.sagas().filter((saga) => this.normalizedSagaName(saga.name) === name) : [];
+  });
+  protected get fromSaga(): string | null {
+    return this.route.snapshot.queryParamMap.get('from_saga');
+  }
+
+  private normalizedSagaName(name: string): string {
+    return name.trim().replace(/\s+/gu, ' ').toLowerCase().normalize('NFC');
+  }
+
+  protected draftSagaSelected(id: string): boolean {
+    return this.draftSagaSelection()[id] ?? this.workSagas().some((saga) => saga.id === id);
+  }
+
+  protected selectDraftSaga(id: string, selected: boolean): void {
+    this.draftSagaSelection.update((selection) => ({ ...selection, [id]: selected }));
+  }
+
+  private draftSagaChanges(): WorkSagaChanges | undefined {
+    const previous = new Set(this.workSagas().map(({ id }) => id));
+    const add: string[] = [];
+    const remove: string[] = [];
+    for (const [id, selected] of Object.entries(this.draftSagaSelection())) {
+      if (selected && !previous.has(id)) add.push(id);
+      if (!selected && previous.has(id)) remove.push(id);
+    }
+    const create = this.draftNewSaga().trim() || null;
+    return add.length || remove.length || create ? { add, remove, create } : undefined;
+  }
+
+  protected openSagaAssociation(dialog: HTMLDialogElement): void {
+    this.sagaName.set('');
+    this.sagaSearch.set('');
+    this.sagaFailed.set(false);
+    dialog.showModal();
+  }
+
+  protected createWorkSaga(dialog: HTMLDialogElement, work: Media): void {
+    const name = this.sagaName().trim();
+    if (name)
+      void this.changeWorkSaga(work, { action: 'create', name, work_ids: [work.id] }, dialog);
+  }
+
+  protected async changeWorkSaga(
+    work: Media,
+    change: ChangeSagaRequest,
+    dialog?: HTMLDialogElement,
+  ): Promise<void> {
+    if (this.sagaBusy()) return;
+    const operation = this.sequence;
+    this.sagaBusy.set(true);
+    this.sagaFailed.set(false);
+    try {
+      await this.client.changeSaga(change);
+      const [all, linked] = await Promise.all([
+        this.client.listSagas(),
+        this.client.listSagas(work.id),
+      ]);
+      if (operation === this.sequence) {
+        this.sagas.set(all);
+        this.workSagas.set(linked);
+        dialog?.close();
+      }
+    } catch {
+      if (operation === this.sequence) this.sagaFailed.set(true);
+    } finally {
+      this.sagaBusy.set(false);
+    }
+  }
   protected readonly results = signal<CatalogPage | null>(null);
   protected readonly media = signal<Media | null>(null);
   protected readonly sources = signal<ExternalSource[]>([]);
@@ -410,6 +511,7 @@ export class Catalog implements OnInit, OnDestroy {
       episodeMode: this.episodeMode,
       episodeMinutes: this.episodeMinutes,
       genres: [...this.selectedGenres].sort(),
+      sagas: this.draftSagaChanges(),
       values: fields[this.type].map(({ key }) => this.values[key] ?? ''),
       pendingContributors: Object.values(this.pendingContributors)
         .map((value) => value.trim())
@@ -445,6 +547,7 @@ export class Catalog implements OnInit, OnDestroy {
       this.query.release_state,
       this.query.missing_release_state,
       this.query.genre,
+      this.query.saga_id,
       this.query.status,
     ].filter(Boolean).length;
   }
@@ -457,6 +560,7 @@ export class Catalog implements OnInit, OnDestroy {
       release_state: null,
       missing_release_state: false,
       genre: null,
+      saga_id: undefined,
       status: null,
       page: 0,
     };
@@ -510,7 +614,6 @@ export class Catalog implements OnInit, OnDestroy {
   protected get formFields() {
     const format = this.publicationFormat;
     return fields[this.type].filter(({ key }) => {
-      if (key === 'cycle') return format === 'STANDALONE_ALBUM';
       if (key === 'chapters_count' || key === 'volume_count') return format === 'SERIES';
       return true;
     });
@@ -521,9 +624,6 @@ export class Catalog implements OnInit, OnDestroy {
     switch (details.media_type) {
       case 'BOOK':
         secondary = details.edition;
-        break;
-      case 'FILM':
-        secondary = details.saga;
         break;
       case 'MANGA':
         secondary = details.illustrators.join(', ');
@@ -593,13 +693,18 @@ export class Catalog implements OnInit, OnDestroy {
     this.titleTimer = undefined;
   }
   protected setQuery(
-    key: 'title' | 'media_type' | 'release_state' | 'genre' | 'status',
+    key: 'title' | 'media_type' | 'release_state' | 'genre' | 'status' | 'saga_id',
     value: string,
     replaceUrl = false,
   ): void {
     const missingStatus =
       key === 'release_state' ? value === 'missing' : this.query.missing_release_state;
-    const filter = key === 'release_state' && missingStatus ? null : value || null;
+    const filter =
+      key === 'saga_id'
+        ? value || undefined
+        : key === 'release_state' && missingStatus
+          ? null
+          : value || null;
     if (
       this.query[key] === filter &&
       this.query.missing_release_state === missingStatus &&
@@ -684,6 +789,7 @@ export class Catalog implements OnInit, OnDestroy {
       missing_release_state:
         !this.library && p.get('missing_release_state') === 'true' && !p.get('release_state'),
       genre: p.get('genre'),
+      ...(p.has('saga_id') ? { saga_id: p.get('saga_id') ?? undefined } : {}),
       page: Math.min(adjustedPage, Math.floor(2147483647 / size)),
       size,
     };
@@ -716,6 +822,11 @@ export class Catalog implements OnInit, OnDestroy {
             : 'list';
     this.errorMessage.set(null);
     this.media.set(null);
+    this.workSagas.set([]);
+    this.draftNewSaga.set('');
+    this.draftSagaSearch.set('');
+    this.draftSagaSelection.set({});
+    this.externalSagaChoice.set(null);
     this.draftBaseline = null;
     this.sources.set([]);
     this.sourcesError.set(false);
@@ -723,6 +834,14 @@ export class Catalog implements OnInit, OnDestroy {
     const seq = ++this.sequence;
     const context = this.currentContextKey();
     const current = () => seq === this.sequence && context === this.currentContextKey();
+    void this.client
+      .listSagas()
+      .then((items) => {
+        if (current()) this.sagas.set(items);
+      })
+      .catch(() => {
+        if (current()) this.sagaFailed.set(true);
+      });
     if (this.view === 'new') {
       this.reset();
       this.newForm.set(false);
@@ -736,12 +855,12 @@ export class Catalog implements OnInit, OnDestroy {
         this.results.set(null);
         this.readQuery();
         const { status, ...query } = this.query;
-        const { title, media_type, genre, page, size } = query;
+        const { title, media_type, genre, saga_id, page, size } = query;
         const expected = this.native.activeContext();
         const result = this.library
           ? expected &&
             (await this.client.listLibrary(
-              { title, media_type, genre, page, size, status },
+              { title, media_type, genre, page, size, status, ...(saga_id ? { saga_id } : {}) },
               expected,
             ))
           : await this.client.list(query);
@@ -777,6 +896,14 @@ export class Catalog implements OnInit, OnDestroy {
         const result = await this.client.get(this.route.snapshot.paramMap.get('id')!);
         if (current()) {
           this.media.set(result);
+          void this.client
+            .listSagas(result.id)
+            .then((items) => {
+              if (current()) this.workSagas.set(items);
+            })
+            .catch(() => {
+              if (current()) this.sagaFailed.set(true);
+            });
           if (this.view === 'edit') {
             this.fromMedia(result);
             this.draftBaseline = this.draftSnapshot(false);
@@ -1260,14 +1387,12 @@ export class Catalog implements OnInit, OnDestroy {
           authors: contributors('authors'),
           edition: text('edition'),
           page_count: number('page_count'),
-          series: text('series'),
         };
       case 'FILM':
         return {
           media_type: 'FILM',
           directors: contributors('directors'),
           duration: number('duration'),
-          saga: text('saga'),
         };
       case 'SERIES':
         return {
@@ -1307,7 +1432,6 @@ export class Catalog implements OnInit, OnDestroy {
           illustrators: contributors('illustrators'),
           colorists: contributors('colorists'),
           publisher: text('publisher'),
-          cycle: format === 'STANDALONE_ALBUM' ? text('cycle') : null,
         };
     }
   }
@@ -1571,6 +1695,7 @@ export class Catalog implements OnInit, OnDestroy {
           token,
           decision,
           ...(cover ? { cover } : {}),
+          ...(this.draftSagaChanges() ? { sagas: this.draftSagaChanges() } : {}),
         });
         if (operation !== this.sequence || context !== this.currentContextKey()) return;
         this.markDraftSaved();
@@ -1592,9 +1717,12 @@ export class Catalog implements OnInit, OnDestroy {
         const expected = this.native.activeContext();
         if (!expected || context !== this.contextKey) return;
         const cover = this.coverEditor()?.libraryCover();
-        const result = await (cover
-          ? this.client.createAndAdd(input, expected, cover)
-          : this.client.createAndAdd(input, expected));
+        const sagas = this.draftSagaChanges();
+        const result = await (sagas
+          ? this.client.createAndAdd(input, expected, cover, sagas)
+          : cover
+            ? this.client.createAndAdd(input, expected, cover)
+            : this.client.createAndAdd(input, expected));
         if (operation === this.sequence && context === this.currentContextKey()) {
           this.markDraftSaved();
           await this.router.navigate(['/library', result.media.id], {
@@ -1605,11 +1733,18 @@ export class Catalog implements OnInit, OnDestroy {
         return;
       }
       const cover = this.coverEditor()?.change();
+      const sagas = this.draftSagaChanges();
       const result = editing
-        ? await (cover ? this.client.update(id!, input, cover) : this.client.update(id!, input))
-        : await (cover?.kind === 'replace'
-            ? this.client.create(input, cover)
-            : this.client.create(input));
+        ? await (sagas
+            ? this.client.update(id!, input, cover, sagas)
+            : cover
+              ? this.client.update(id!, input, cover)
+              : this.client.update(id!, input))
+        : await (sagas
+            ? this.client.create(input, cover?.kind === 'replace' ? cover : undefined, sagas)
+            : cover?.kind === 'replace'
+              ? this.client.create(input, cover)
+              : this.client.create(input));
       if (operation === this.sequence) {
         this.markDraftSaved();
         await this.router.navigate([this.listPath, result.id], {
@@ -1653,6 +1788,7 @@ export class Catalog implements OnInit, OnDestroy {
     review: ExternalReview,
     input: MediaInput,
     decision?: IdentityDecision,
+    sagaId?: string,
   ): Promise<void> {
     if (this.confirmationSuspended()) return;
     const operation = this.sequence;
@@ -1679,9 +1815,16 @@ export class Catalog implements OnInit, OnDestroy {
         destination: review.destination,
         input,
         ...(decision ? { decision } : {}),
+        ...(sagaId ? { saga_id: sagaId } : {}),
+        ...(this.draftSagaChanges() ? { sagas: this.draftSagaChanges() } : {}),
         ...(cover ? { cover } : {}),
       });
       if (!current()) return;
+      if (result.kind === 'choose_saga') {
+        this.externalSagaChoice.set({ review, input, decision, candidates: result.candidates });
+        return;
+      }
+      this.externalSagaChoice.set(null);
       if (result.kind === 'reconfirm') {
         this.externalReview.set({ ...review, preview: result.preview });
         this.externalDeciding.set(
@@ -1739,6 +1882,11 @@ export class Catalog implements OnInit, OnDestroy {
     } finally {
       if (operation === this.sequence) this.loading.set(false);
     }
+  }
+
+  protected chooseExternalSaga(id: string): void {
+    const choice = this.externalSagaChoice();
+    if (choice) void this.saveExternal(choice.review, choice.input, choice.decision, id);
   }
   protected requestDelete(dialog: HTMLDialogElement, restriction: HTMLElement): void {
     if (this.loading()) return;

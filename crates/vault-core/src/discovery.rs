@@ -247,7 +247,7 @@ pub enum ExternalOfferedDetails {
     Film {
         directors: Vec<String>,
         duration: Option<i32>,
-        saga: Option<String>,
+        suggested_saga: Option<String>,
     },
     Anime {
         studios: Vec<String>,
@@ -296,12 +296,11 @@ impl ExternalOfferedFields {
             MediaDetails::Film {
                 directors,
                 duration,
-                saga,
                 ..
             } => ExternalOfferedDetails::Film {
                 directors: directors.clone(),
                 duration: *duration,
-                saga: saga.clone(),
+                suggested_saga: None,
             },
             MediaDetails::Anime {
                 studios,
@@ -378,7 +377,6 @@ impl ExternalOfferedFields {
             }
             (Field::Director, Details::Film { directors, .. }) => names(directors),
             (Field::Duration, Details::Film { duration, .. }) => duration.map(Value::Count),
-            (Field::Saga, Details::Film { saga, .. }) => saga.as_deref().map(Value::Text),
             (Field::Studio, Details::Anime { studios, .. }) => names(studios),
             (
                 Field::EpisodesCount,
@@ -456,7 +454,6 @@ pub enum ExternalFieldCode {
     EpisodesCount,
     Director,
     Duration,
-    Saga,
     Studio,
     SourceMaterial,
     Mangaka,
@@ -470,7 +467,7 @@ pub enum ExternalFieldCode {
 }
 
 impl ExternalFieldCode {
-    const ALL: [Self; 25] = [
+    const ALL: [Self; 24] = [
         Self::Title,
         Self::Author,
         Self::Edition,
@@ -485,7 +482,6 @@ impl ExternalFieldCode {
         Self::EpisodesCount,
         Self::Director,
         Self::Duration,
-        Self::Saga,
         Self::Studio,
         Self::SourceMaterial,
         Self::Mangaka,
@@ -514,7 +510,6 @@ impl ExternalFieldCode {
             Self::EpisodesCount => "episodes_count",
             Self::Director => "director",
             Self::Duration => "duration",
-            Self::Saga => "saga",
             Self::Studio => "studio",
             Self::SourceMaterial => "source_material",
             Self::Mangaka => "mangaka",
@@ -611,6 +606,8 @@ pub struct ExternalConfirmation {
     pub destination: ExternalDestination,
     pub expected_media_id: Option<String>,
     pub decision: Option<IdentityDecision>,
+    pub saga_id: Option<String>,
+    pub sagas: crate::profiles::foundation::WorkSagaChanges,
     pub cover_context: Option<ProfileContext>,
 }
 
@@ -625,6 +622,9 @@ pub enum ExternalConfirmationResult {
     Reconfirm {
         preview: Box<ExternalPreview>,
         reason: ExternalReconfirmationReason,
+    },
+    ChooseSaga {
+        candidates: Vec<crate::profiles::foundation::SagaSummary>,
     },
 }
 

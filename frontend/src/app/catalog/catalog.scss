@@ -44,7 +44,7 @@
 }
 .secondary-filters {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
   align-items: end;
   gap: 0.65rem;
 }
@@ -539,4 +539,52 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+.saga-entry {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+
+.saga-entry + .catalog-button {
+  margin-inline-start: 0;
+}
+
+.work-sagas,
+.work-saga-chip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.work-sagas {
+  margin-block: 0.6rem;
+}
+
+.work-saga-chip {
+  padding-inline-start: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.saga-options {
+  display: grid;
+  gap: 0.35rem;
+  max-block-size: 13rem;
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+}
+
+.saga-association form {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.saga-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
 }
