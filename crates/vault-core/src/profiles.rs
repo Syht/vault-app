@@ -1,5 +1,6 @@
 //! SQLite connection owner for local profiles and the shared catalog.
 
+pub mod foundation;
 pub(crate) mod schema;
 mod store;
 #[cfg(test)]
@@ -33,6 +34,7 @@ use crate::portability::{
     PreparedArchive, confirmation_level,
 };
 
+use foundation::{FoundationError, PersonalChange, SagaChange, SortKey, SortScope};
 use store::{Mutation, Store};
 
 // Keep short bursts useful while bounding wait time and memory under contention.
@@ -116,6 +118,17 @@ enum Job {
         request: Request,
         reply: oneshot::Sender<Reply>,
     },
+    ChangeSaga(SagaChange, oneshot::Sender<Result<(), FoundationError>>),
+    ChangePersonal(
+        ProfileContext,
+        PersonalChange,
+        oneshot::Sender<Result<(), FoundationError>>,
+    ),
+    ReadSort(
+        ProfileContext,
+        SortScope,
+        oneshot::Sender<Result<Vec<SortKey>, FoundationError>>,
+    ),
     CapturePortable(PathBuf, String, ArchiveReply<PortableSnapshot>),
     PreviewRestore(Arc<PreparedArchive>, ArchiveReply<RestorePreview>),
     Restore(Box<RestoreRequest>, ArchiveReply<ProfileState>),
@@ -208,6 +221,42 @@ impl Job {
     fn execute(self, store: &mut Store, reviews: &mut Reviews, epoch: &AtomicU64) {
         use crate::catalog::store as catalog;
         match self {
+            Self::ChangeSaga(change, reply) => {
+                let result = store.with_profile_context(
+                    None,
+                    TransactionBehavior::Immediate,
+                    |transaction, _| foundation::apply_saga(transaction, change),
+                );
+                let _ = reply.send(result);
+            }
+            Self::ChangePersonal(context, change, reply) => {
+                let result = store.with_profile_context(
+                    Some(Some(&context)),
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| {
+                        foundation::apply_personal(
+                            transaction,
+                            profile.ok_or(ProfileError::StaleContext)?,
+                            change,
+                        )
+                    },
+                );
+                let _ = reply.send(result);
+            }
+            Self::ReadSort(context, scope, reply) => {
+                let result = store.with_profile_context(
+                    Some(Some(&context)),
+                    TransactionBehavior::Deferred,
+                    |transaction, profile| {
+                        Ok(foundation::read_sort(
+                            transaction,
+                            profile.ok_or(ProfileError::StaleContext)?,
+                            scope,
+                        )?)
+                    },
+                );
+                let _ = reply.send(result);
+            }
             Self::CapturePortable(directory, exported_at, reply) => {
                 let result =
                     PortableSnapshot::capture(&mut store.connection, &directory, exported_at);
@@ -542,8 +591,11 @@ fn preview_restore(
     let profiles = statement
         .query_map([], |row| Ok(uuid::Uuid::from_bytes(row.get(0)?)))?
         .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
-    let has_catalog =
-        transaction.query_row("SELECT EXISTS(SELECT 1 FROM media)", [], |row| row.get(0))?;
+    let has_catalog = transaction.query_row(
+        "SELECT EXISTS(SELECT 1 FROM media UNION ALL SELECT 1 FROM saga)",
+        [],
+        |row| row.get(0),
+    )?;
     let confirmation =
         confirmation_level(&profiles, has_catalog, &archive.dataset().profile_ids()?);
     drop(statement);
@@ -587,6 +639,29 @@ pub struct Profiles {
 impl Profiles {
     pub fn data_epoch(&self) -> u64 {
         self.epoch.load(Ordering::Acquire)
+    }
+
+    pub async fn change_saga(&self, change: SagaChange) -> Result<(), FoundationError> {
+        self.catalog_request(|reply| Job::ChangeSaga(change, reply))
+            .await
+    }
+
+    pub async fn change_personal(
+        &self,
+        context: ProfileContext,
+        change: PersonalChange,
+    ) -> Result<(), FoundationError> {
+        self.catalog_request(|reply| Job::ChangePersonal(context, change, reply))
+            .await
+    }
+
+    pub async fn read_sort(
+        &self,
+        context: ProfileContext,
+        scope: SortScope,
+    ) -> Result<Vec<SortKey>, FoundationError> {
+        self.catalog_request(|reply| Job::ReadSort(context, scope, reply))
+            .await
     }
 
     pub async fn capture_portable(

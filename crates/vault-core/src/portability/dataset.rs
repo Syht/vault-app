@@ -1,4 +1,7 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+mod foundation;
+use foundation::PortableFoundation;
 
 use rusqlite::{Connection, Transaction};
 use serde::{Deserialize, Serialize};
@@ -6,7 +9,10 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::{Uuid, Variant};
 
 use crate::{
-    catalog::{CatalogError, ConsumptionStatus, MediaInput, store, validation::normalize_input},
+    catalog::{
+        CatalogError, ConsumptionStatus, MediaInput, TrackingProgress, store,
+        validation::normalize_input,
+    },
     covers::{CoverProvenance, validate_stored_jpeg},
     discovery::ExternalSource,
 };
@@ -16,6 +22,7 @@ pub enum DatasetError {
     Invalid,
     Spool(std::io::Error),
     Sqlite(rusqlite::Error),
+    Foundation(crate::profiles::foundation::FoundationError),
     Catalog(CatalogError),
 }
 
@@ -40,6 +47,21 @@ pub struct PortableDataset {
     works: Vec<PortableWork>,
     library: Vec<PortableEntry>,
     covers: Vec<PortableCover>,
+    #[serde(skip)]
+    foundation: PortableFoundation,
+}
+
+#[derive(Serialize)]
+pub(super) struct WireV2<'a> {
+    data: &'a PortableDataset,
+    foundation: &'a PortableFoundation,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReadV2 {
+    data: PortableDataset,
+    foundation: PortableFoundation,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,10 +89,10 @@ struct PortableEntry {
     work: String,
     status: ConsumptionStatus,
     rating_half_points: Option<u8>,
-    volume: Option<u32>,
-    chapter: Option<u32>,
-    season: Option<u32>,
-    episode: Option<u32>,
+    volume: Option<i32>,
+    chapter: Option<i32>,
+    season: Option<i32>,
+    episode: Option<i32>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,6 +143,29 @@ fn validate_text(value: &str) -> Result<(), DatasetError> {
 }
 
 impl PortableDataset {
+    pub(super) fn wire(&self) -> WireV2<'_> {
+        WireV2 {
+            data: self,
+            foundation: &self.foundation,
+        }
+    }
+
+    pub(super) fn decode(version: u32, json: &[u8]) -> serde_json::Result<Self> {
+        if version == super::LEGACY_VERSION {
+            return serde_json::from_slice(json);
+        }
+        let ReadV2 {
+            mut data,
+            foundation,
+        } = serde_json::from_slice(json)?;
+        data.foundation = foundation;
+        Ok(data)
+    }
+
+    pub(super) fn has_sagas(&self) -> bool {
+        !self.foundation.sagas.is_empty()
+    }
+
     /// Capture metadata within the caller's SQLite snapshot.
     pub fn capture(
         connection: &Transaction<'_>,
@@ -205,6 +250,7 @@ impl PortableDataset {
             works,
             library,
             covers,
+            foundation: PortableFoundation::capture(connection)?,
         })
     }
 
@@ -273,6 +319,7 @@ impl PortableDataset {
                 (id.as_bytes().as_slice(), &profile.name, &profile.created_at),
             )?;
         }
+        let mut media_types = BTreeMap::new();
         for work in &self.works {
             let id = parse_uuid(&work.id)?;
             validate_timestamp(&work.created_at)?;
@@ -281,6 +328,7 @@ impl PortableDataset {
             if normalized != work.metadata {
                 return Err(DatasetError::Invalid);
             }
+            media_types.insert(id, normalized.details.media_type());
             store::save_work(transaction, id, normalized, false)?;
             transaction.execute(
                 "UPDATE media SET created_at = ?2 WHERE id = ?1",
@@ -294,6 +342,14 @@ impl PortableDataset {
             let id = parse_uuid(&entry.id)?;
             let profile = parse_uuid(&entry.profile)?;
             let work = parse_uuid(&entry.work)?;
+            let media_type = *media_types.get(&work).ok_or(DatasetError::Invalid)?;
+            TrackingProgress::from_columns(
+                media_type,
+                entry.volume,
+                entry.chapter,
+                entry.season,
+                entry.episode,
+            )?;
             transaction.execute(
                 "INSERT INTO library_entry (id, profile_id, media_id, status, rating_half_points,
                                             volume, chapter, season, episode)
@@ -311,6 +367,7 @@ impl PortableDataset {
                 ),
             )?;
         }
+        self.foundation.populate(transaction)?;
         for (index, cover) in self.covers.iter().enumerate() {
             cover.insert(transaction, jpeg(index)?)?;
         }

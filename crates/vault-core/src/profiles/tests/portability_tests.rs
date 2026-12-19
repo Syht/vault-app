@@ -5,6 +5,11 @@ use crate::portability::{
     ArchiveError, ConfirmationLevel, PortableDataset, PortableSnapshot, PreparedArchive,
 };
 
+use crate::profiles::foundation::{
+    PersonalChange, SagaChange, SortCriterion, SortDirection, SortKey, SortScope, apply_personal,
+    apply_saga,
+};
+
 const DATE: &str = "2026-12-18T12:00:00Z";
 
 fn fixture(db: &TestDatabase) -> (PortableDataset, Vec<u8>, Vec<u8>) {
@@ -38,11 +43,28 @@ fn fixture(db: &TestDatabase) -> (PortableDataset, Vec<u8>, Vec<u8>) {
     }
     let film = ids[1];
     let entry = Uuid::new_v4();
-    transaction.execute(
-        "INSERT INTO library_entry (id, profile_id, media_id, status, rating_half_points, volume)
-         VALUES (?1, ?2, ?3, 'FINISHED', 15, 3)",
-        [entry.as_bytes().as_slice(), beta.as_bytes().as_slice(), film.as_bytes().as_slice()],
-    ).unwrap();
+    transaction
+        .execute(
+            "INSERT INTO library_entry (id, profile_id, media_id, status, rating_half_points)
+         VALUES (?1, ?2, ?3, 'FINISHED', 15)",
+            [
+                entry.as_bytes().as_slice(),
+                beta.as_bytes().as_slice(),
+                film.as_bytes().as_slice(),
+            ],
+        )
+        .unwrap();
+    // A standalone album may retain volume progress from its previous series format.
+    transaction
+        .execute(
+            "INSERT INTO library_entry (id, profile_id, media_id, volume) VALUES (?1, ?2, ?3, 3)",
+            [
+                Uuid::new_v4().as_bytes().as_slice(),
+                beta.as_bytes().as_slice(),
+                ids[5].as_bytes().as_slice(),
+            ],
+        )
+        .unwrap();
     let jpeg = {
         let mut bytes = Vec::new();
         image::codecs::jpeg::JpegEncoder::new(&mut bytes)
@@ -89,6 +111,85 @@ fn fixture(db: &TestDatabase) -> (PortableDataset, Vec<u8>, Vec<u8>) {
          VALUES (42, 'title', 'https://www.themoviedb.org/movie/123', 'test', 'Example', 1)",
         [],
     ).unwrap();
+    let saga = Uuid::new_v4();
+    for id in [saga, Uuid::new_v4()] {
+        apply_saga(
+            &transaction,
+            SagaChange::Create {
+                id,
+                name: "Homonym".into(),
+            },
+        )
+        .unwrap();
+    }
+    apply_saga(
+        &transaction,
+        SagaChange::ReplaceMembers {
+            saga,
+            works: vec![ids[5], ids[0], film],
+        },
+    )
+    .unwrap();
+    let collection = Uuid::new_v4();
+    for (profile, change) in [
+        (
+            beta,
+            PersonalChange::SetComment {
+                entry,
+                comment: Some("First line\nSecond line".into()),
+            },
+        ),
+        (
+            beta,
+            PersonalChange::CreateCollection {
+                id: collection,
+                name: "À revoir".into(),
+            },
+        ),
+        (
+            beta,
+            PersonalChange::SetMembership {
+                collection,
+                entry,
+                included: true,
+            },
+        ),
+        (
+            alpha,
+            PersonalChange::CreateCollection {
+                id: Uuid::new_v4(),
+                name: "À revoir".into(),
+            },
+        ),
+        (
+            beta,
+            PersonalChange::ReplaceSort {
+                scope: SortScope::Library,
+                keys: vec![
+                    SortKey {
+                        criterion: SortCriterion::PersonalRating,
+                        direction: SortDirection::Descending,
+                    },
+                    SortKey {
+                        criterion: SortCriterion::FilmDirector,
+                        direction: SortDirection::Ascending,
+                    },
+                ],
+            },
+        ),
+        (
+            beta,
+            PersonalChange::ReplaceSort {
+                scope: SortScope::Catalog,
+                keys: vec![SortKey {
+                    criterion: SortCriterion::Title,
+                    direction: SortDirection::Descending,
+                }],
+            },
+        ),
+    ] {
+        apply_personal(&transaction, profile, change).unwrap();
+    }
     let original = PortableDataset::capture(&transaction, DATE.into()).unwrap();
     transaction.commit().unwrap();
     let mut archive = Vec::new();
@@ -108,6 +209,7 @@ fn restored_dataset_keeps_all_types_dormant_tracking_covers_and_attributions() {
     let source = TestDatabase::new();
     let destination = TestDatabase::new();
     let (original, bytes, jpeg) = fixture(&source);
+    assert_eq!(&bytes[8..12], &2_u32.to_be_bytes());
     let prepared = prepare(&bytes, &destination.directory);
     let mut store = Store::open(&destination.path).unwrap();
     let preview = preview_restore(&mut store, &prepared).unwrap();
@@ -269,7 +371,7 @@ fn sqlite_failure_mid_replacement_rolls_back_after_safety_publication() {
     store
         .connection
         .execute_batch(
-            "CREATE TEMP TRIGGER fail_restore BEFORE INSERT ON main.media
+            "CREATE TEMP TRIGGER fail_restore BEFORE INSERT ON main.collection_member
              BEGIN SELECT RAISE(ABORT, 'Qualification failure'); END;",
         )
         .unwrap();
@@ -300,4 +402,172 @@ fn sqlite_failure_mid_replacement_rolls_back_after_safety_publication() {
         safety.dataset().profile_names().collect::<Vec<_>>(),
         ["Preserve me"]
     );
+}
+
+#[test]
+fn daily_content_identity_changes_for_each_l81_aggregate() {
+    let source = TestDatabase::new();
+    fixture(&source);
+    let mut connection = schema::open_existing(&source.path).unwrap();
+    let fingerprint = |connection: &mut rusqlite::Connection, date: &str| {
+        PortableSnapshot::capture(connection, &source.directory, date.into())
+            .unwrap()
+            .content_fingerprint()
+            .unwrap()
+    };
+    let mut previous = fingerprint(&mut connection, DATE);
+    assert_eq!(
+        previous,
+        fingerprint(&mut connection, "2026-12-19T12:00:00Z")
+    );
+    for sql in [
+        "UPDATE saga SET name = 'Changed'",
+        "DELETE FROM saga_member",
+        "UPDATE library_entry SET personal_comment = 'Changed'",
+        "DELETE FROM collection_member",
+        "DELETE FROM personal_collection",
+        "DELETE FROM profile_sort_criterion",
+    ] {
+        connection.execute(sql, []).unwrap();
+        let current = fingerprint(&mut connection, DATE);
+        assert_ne!(previous, current, "{sql}");
+        previous = current;
+    }
+}
+
+#[test]
+fn empty_saga_is_backed_up_and_requires_restore_confirmation() {
+    let source = TestDatabase::new();
+    let destination = TestDatabase::new();
+    let mut store = Store::open(&destination.path).unwrap();
+    let transaction = store.connection.transaction().unwrap();
+    apply_saga(
+        &transaction,
+        SagaChange::Create {
+            id: Uuid::new_v4(),
+            name: "Empty".into(),
+        },
+    )
+    .unwrap();
+    transaction.commit().unwrap();
+    let snapshot =
+        PortableSnapshot::capture(&mut store.connection, &destination.directory, DATE.into())
+            .unwrap();
+    assert!(snapshot.has_data());
+    let mut empty = schema::open(&source.path).unwrap();
+    let mut bytes = Vec::new();
+    PortableSnapshot::capture(&mut empty, &source.directory, DATE.into())
+        .unwrap()
+        .write(&mut bytes)
+        .unwrap();
+    let archive = prepare(&bytes, &destination.directory);
+    assert_ne!(
+        preview_restore(&mut store, &archive).unwrap().confirmation,
+        ConfirmationLevel::EmptyInstallation
+    );
+}
+
+#[test]
+fn restores_genuine_v010_archive_into_schema_10() {
+    let source = include_bytes!("fixtures/vault-0.1.0.vault");
+    assert_eq!(&source[8..12], &1_u32.to_be_bytes());
+    let destination = TestDatabase::new();
+    let archive = prepare(source, &destination.directory);
+    let mut reexported = Vec::new();
+    archive
+        .write_current(&mut reexported, &destination.directory)
+        .unwrap();
+    assert_eq!(&reexported[8..12], &2_u32.to_be_bytes());
+    assert_eq!(
+        prepare(&reexported, &destination.directory).dataset(),
+        archive.dataset()
+    );
+    let mut store = Store::open(&destination.path).unwrap();
+    let preview = preview_restore(&mut store, &archive).unwrap();
+    restore(
+        &mut store,
+        RestoreRequest {
+            archive,
+            preview,
+            confirmed: preview.confirmation,
+            backup_directory: destination.directory.clone(),
+            exported_at: DATE.into(),
+        },
+    )
+    .unwrap();
+    let beta = store
+        .get()
+        .unwrap()
+        .profiles
+        .into_iter()
+        .find(|profile| profile.name == "Beta")
+        .unwrap();
+    let active = store
+        .mutate(None, Mutation::Select(beta.id))
+        .unwrap()
+        .active
+        .unwrap();
+    let page = catalog::list(&mut store.connection, library_query().into()).unwrap();
+    assert_eq!(page.items.len(), 6);
+    let library = store
+        .with_library_context(
+            &active,
+            TransactionBehavior::Deferred,
+            |transaction, profile| catalog::list_library(transaction, library_query(), profile),
+        )
+        .unwrap();
+    assert_eq!(library.items.len(), 1);
+    let tracking = library.items[0].my_tracking.as_ref().unwrap();
+    assert_eq!(tracking.status, ConsumptionStatus::Finished);
+    assert_eq!(tracking.rating_half_points, Some(15));
+    assert_eq!(tracking.progress, None);
+    let connection = &store.connection;
+    for (sql, expected) in [
+        ("PRAGMA user_version", 10),
+        ("SELECT count(*) FROM profile", 2),
+        ("SELECT count(*) FROM media", 6),
+        ("SELECT count(*) FROM library_entry", 2),
+        (
+            "SELECT count(*) FROM library_entry WHERE volume IS NOT NULL",
+            0,
+        ),
+        (
+            "SELECT count(*) FROM library_entry WHERE personal_comment IS NOT NULL",
+            0,
+        ),
+        (
+            "SELECT count(*) FROM media WHERE series IN ('Literary series', 'Cycle') OR saga = 'Film saga'",
+            3,
+        ),
+        ("SELECT count(*) FROM media_cover", 1),
+        ("SELECT count(*) FROM personal_cover", 1),
+        (
+            "SELECT count(*) FROM field_attribution WHERE modified = 1",
+            1,
+        ),
+        ("SELECT count(*) FROM saga", 0),
+        ("SELECT count(*) FROM personal_collection", 0),
+        ("SELECT count(*) FROM profile_sort_criterion", 0),
+    ] {
+        assert_eq!(
+            connection
+                .query_row(sql, [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            expected,
+            "{sql}"
+        );
+    }
+}
+
+#[test]
+fn rejects_film_with_volume_progress_before_restore() {
+    let source = include_bytes!("fixtures/invalid-film-progress-v1.vault");
+    let destination = TestDatabase::new();
+    let archive = PreparedArchive::prepare(source.as_slice(), &destination.directory);
+    assert!(matches!(
+        archive,
+        Err(ArchiveError::Dataset(
+            crate::portability::DatasetError::Catalog(CatalogError::InvalidField("progress"))
+        ))
+    ));
 }

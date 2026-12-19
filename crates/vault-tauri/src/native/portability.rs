@@ -501,15 +501,19 @@ pub(super) async fn export_portable(
     if let Some(source) = source {
         let id = Uuid::parse_str(&source.id).map_err(|_| IpcError::InvalidRequest)?;
         tauri::async_runtime::spawn_blocking(move || -> Result<(), IpcError> {
-            let mut input = backups
+            let input = backups
                 .read(source.kind.into(), id)
                 .map_err(|_| IpcError::Unavailable)?;
-            PreparedArchive::prepare(&input, backups.path())?;
-            use std::io::Seek;
-            input.rewind().map_err(|_| IpcError::Unavailable)?;
-            let mut file = File::create_new(path).map_err(|_| IpcError::Unavailable)?;
-            io::copy(&mut input, &mut file).map_err(|_| IpcError::Unavailable)?;
-            file.sync_all().map_err(|_| IpcError::Unavailable)
+            let archive = PreparedArchive::prepare(input, backups.path())?;
+            let mut file = File::create_new(&path).map_err(|_| IpcError::Unavailable)?;
+            archive.write_current(&mut file, backups.path())?;
+            file.sync_all().map_err(|_| IpcError::Unavailable)?;
+            drop(file);
+            PreparedArchive::prepare(
+                File::open(&path).map_err(|_| IpcError::Unavailable)?,
+                backups.path(),
+            )?;
+            Ok(())
         })
         .await
         .map_err(|_| IpcError::Internal)??;

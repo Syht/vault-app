@@ -11,6 +11,24 @@ pub enum TrackingProgress {
 }
 
 impl TrackingProgress {
+    pub(crate) fn from_columns(
+        media_type: MediaType,
+        volume: Option<i32>,
+        chapter: Option<i32>,
+        season: Option<i32>,
+        episode: Option<i32>,
+    ) -> Result<Option<Self>, CatalogError> {
+        let progress = match (volume, chapter, season, episode) {
+            (None, None, None, None) => return Ok(None),
+            (Some(volume), None, None, None) => Self::Volume { volume },
+            (None, Some(chapter), None, None) => Self::Chapter { chapter },
+            (None, None, Some(season), Some(episode)) => Self::Episode { season, episode },
+            _ => return Err(CatalogError::InvalidField("progress")),
+        };
+        progress.validate(media_type)?;
+        Ok(Some(progress))
+    }
+
     pub(super) fn validate(self, media_type: MediaType) -> Result<(), CatalogError> {
         let valid = match (self, media_type) {
             (Self::Volume { volume }, MediaType::Comics) => volume > 0,

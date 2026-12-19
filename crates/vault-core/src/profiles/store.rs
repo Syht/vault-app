@@ -42,6 +42,7 @@ impl Store {
                 "DELETE FROM active_profile;
                  DELETE FROM profile;
                  DELETE FROM media;
+                 DELETE FROM saga;
                  INSERT INTO profile SELECT * FROM prepared.profile;
                  INSERT INTO media SELECT * FROM prepared.media;
                  INSERT INTO media_contributor SELECT * FROM prepared.media_contributor;
@@ -50,7 +51,12 @@ impl Store {
                  INSERT INTO media_cover SELECT * FROM prepared.media_cover;
                  INSERT INTO personal_cover SELECT * FROM prepared.personal_cover;
                  INSERT INTO external_reference SELECT * FROM prepared.external_reference;
-                 INSERT INTO field_attribution SELECT * FROM prepared.field_attribution;",
+                 INSERT INTO field_attribution SELECT * FROM prepared.field_attribution;
+                 INSERT INTO saga SELECT * FROM prepared.saga;
+                 INSERT INTO saga_member SELECT * FROM prepared.saga_member;
+                 INSERT INTO personal_collection SELECT * FROM prepared.personal_collection;
+                 INSERT INTO collection_member SELECT * FROM prepared.collection_member;
+                 INSERT INTO profile_sort_criterion SELECT * FROM prepared.profile_sort_criterion;",
             )?;
             let profiles = archive.dataset().profile_ids()?;
             let active = previous.filter(|id| profiles.contains(id)).or_else(|| {

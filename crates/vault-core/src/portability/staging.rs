@@ -10,7 +10,8 @@ use uuid::Uuid;
 use crate::profiles::{ProfileError, schema};
 
 use super::{
-    BackupKind, DailyStamp, DatasetError, FormatError, PortableDataset, read_v1, write_v1,
+    BackupKind, DailyStamp, DatasetError, FormatError, PortableDataset, VERSION, read_archive,
+    write_archive,
 };
 use sha2::{Digest, Sha256};
 
@@ -90,7 +91,7 @@ impl PreparedArchive {
         let workspace = Workspace::create(private_root)?;
         let mut lengths = Vec::new();
         let mut spool = BufWriter::new(File::create(workspace.covers())?);
-        let metadata = read_v1(BufReader::new(input), |_, bytes| {
+        let (version, metadata) = read_archive(BufReader::new(input), |_, bytes| {
             spool.write_all(bytes)?;
             lengths.push(bytes.len());
             Ok(())
@@ -99,7 +100,7 @@ impl PreparedArchive {
         drop(spool);
 
         let dataset: PortableDataset =
-            serde_json::from_slice(&metadata).map_err(ArchiveError::Metadata)?;
+            PortableDataset::decode(version, &metadata).map_err(ArchiveError::Metadata)?;
         if dataset.cover_count() != lengths.len() {
             return Err(FormatError::Invalid.into());
         }
@@ -123,6 +124,22 @@ impl PreparedArchive {
         &self.dataset
     }
 
+    /// Re-export a verified backup in the current format without altering the source.
+    pub fn write_current(
+        &self,
+        output: impl Write,
+        private_root: &Path,
+    ) -> Result<(), ArchiveError> {
+        let mut connection =
+            schema::open_existing(&self.database_path()).map_err(ArchiveError::Database)?;
+        PortableSnapshot::capture(
+            &mut connection,
+            private_root,
+            self.dataset.exported_at().to_owned(),
+        )?
+        .write(output)
+    }
+
     pub fn database_path(&self) -> PathBuf {
         self.workspace.database()
     }
@@ -137,12 +154,15 @@ pub struct PortableSnapshot {
 
 impl PortableSnapshot {
     pub fn has_data(&self) -> bool {
-        self.dataset.has_catalog() || self.dataset.profile_names().next().is_some()
+        self.dataset.has_catalog()
+            || self.dataset.has_sagas()
+            || self.dataset.profile_names().next().is_some()
     }
 
     pub fn content_fingerprint(&self) -> Result<String, ArchiveError> {
-        let mut metadata = serde_json::to_value(&self.dataset).map_err(ArchiveError::Metadata)?;
-        metadata["exported_at"] = serde_json::Value::Null;
+        let mut metadata =
+            serde_json::to_value(self.dataset.wire()).map_err(ArchiveError::Metadata)?;
+        metadata["data"]["exported_at"] = serde_json::Value::Null;
         let metadata = serde_json::to_vec(&metadata).map_err(ArchiveError::Metadata)?;
         let mut hash = Sha256::new();
         hash.update((metadata.len() as u64).to_be_bytes());
@@ -199,7 +219,7 @@ impl PortableSnapshot {
     }
 
     pub fn write(&self, output: impl Write) -> Result<(), ArchiveError> {
-        let metadata = serde_json::to_vec(&self.dataset).map_err(ArchiveError::Metadata)?;
+        let metadata = serde_json::to_vec(&self.dataset.wire()).map_err(ArchiveError::Metadata)?;
         self.write_framed(output, &metadata)
     }
 
@@ -210,7 +230,7 @@ impl PortableSnapshot {
             spool.read_exact(&mut bytes)?;
             Ok(bytes)
         });
-        write_v1(BufWriter::new(output), metadata, covers)?;
+        write_archive(BufWriter::new(output), VERSION, metadata, covers)?;
         Ok(())
     }
 
