@@ -844,7 +844,9 @@ fn advanced_ordering_media_keys_and_status_sequences_are_available_to_sqlite_que
     let page = catalog_job(&profiles, |reply| Job::ListCatalog(query, reply)).unwrap();
     assert_eq!(
         page.items
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|works| works[0].input.details.media_type())
             .collect::<Vec<_>>(),
         [
