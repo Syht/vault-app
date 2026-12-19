@@ -31,7 +31,7 @@ Vault `0.1.0` is the first complete functional milestone. The `v0.1.0` tag ident
 
 | Increment | Scope | Issue |
 | --- | --- | --- |
-| L8.1 | Shared data foundation for Lots 8 and 9. Design approved. Independent integration PR after owner acceptance. | [#82](https://github.com/Syht/vault-app/issues/82) |
+| L8.1 | Shared data foundation for Lots 8 and 9. Owner accepted 3/3 after the tracking validation fix. Independent PR and integration CI pending. | [#82](https://github.com/Syht/vault-app/issues/82) |
 | L8.2 | Advanced catalog and library ordering. | [#75](https://github.com/Syht/vault-app/issues/75) |
 | L8.3 | Cross-media sagas and saga filtering. | [#76](https://github.com/Syht/vault-app/issues/76) |
 | L8.4 | Random selection over the complete filtered result set, including saga filters. | [#77](https://github.com/Syht/vault-app/issues/77) |

@@ -390,15 +390,15 @@ The [approved L8.1 design](lot8-data-foundation.md) applies from SQLite schema 1
 
 The automated fixture `crates/vault-core/src/profiles/tests/fixtures/vault-0.1.0.vault` was produced by the actual writer at `v0.1.0` (`faec2fa`) using synthetic data. It has two profiles with separate tracking for one film, the six media types, historical literary series, film saga and comics cycle, two covers and provider attribution. The archive is also used to verify re-export to v2 and strict rejection of invalid relationships and metadata. The v2 round trip adds same-name sagas, ordered cross-media membership, comments, collections and independent sort preferences. Transaction and fingerprint tests cover a mid-restore failure, safety backup verification and changes to each new aggregate.
 
-The Windows workspace passed 145 core tests and 26 Tauri tests. The opt-in credential-store test and the lock-owner subprocess fixture were ignored as standalone tests. Strict Clippy, Rust formatting and generated TypeScript contract checks passed. Frontend ESLint, Prettier and all 155 Angular tests passed with the installed Node 24.22.1 and npm 11.19.1. CI uses its workflow-pinned toolchain. The platform build reports the existing Angular initial-bundle budget warning at 639.89 kB against 500 kB. Existing ts-rs attribute warnings remain.
+The initial implementation at `ec0e1ee` passed 145 core tests and 26 Tauri tests on Windows. The opt-in credential-store test and the lock-owner subprocess fixture were ignored as standalone tests. Strict Clippy, Rust formatting and generated TypeScript contract checks passed. Frontend ESLint, Prettier and all 155 Angular tests passed with the installed Node 24.22.1 and npm 11.19.1. CI uses its workflow-pinned toolchain. The platform build reports the existing Angular initial-bundle budget warning at 639.89 kB against 500 kB. Existing ts-rs attribute warnings remain.
 
 The independent reviewer examined the persistence and compatibility diff and the saved-backup re-export. The reviewer found a missing branch for current-installation export in the first re-export diff, then confirmed it was restored.
 
-### Native qualification and acceptance artifacts
+### Initial native qualification and artifacts
 
-The isolated standalone executable opens with an empty profile list via real WebView2 IPC and reports 0.2.0. Against a genuine SQLite schema 9 database created from the tagged 0.1.0 code, startup reports incompatibility and the database SHA-256 is identical before and after the launch. Automated testing already covers restoration into a new database. The native Windows restore and external picker checks are pending because the local WebView2 automation repeatedly lost its debugger endpoint.
+The isolated standalone executable opens with an empty profile list via real WebView2 IPC and reports 0.2.0. Against a genuine SQLite schema 9 database created from the tagged 0.1.0 code, startup reports incompatibility and the database SHA-256 is identical before and after the launch. Automated testing already covers restoration into a new database. The initial local WebView2 automation did not complete the Windows restore and external picker checks. The owner exercised the native paths during the recipes below.
 
-On the Android 17 emulator, the signed ARM64 APK restored the genuine 0.1.0 archive from the recovery screen via native IPC, reopened with two profiles and saved a v2 archive. The original SQLite 9 file retained its SHA-256. A second native backup captured a saga with two ordered works, a multiline comment, a collection and membership, and a library sort preference. Both v2 archives preserve the legacy logical data and JPEG blocks. Transfer through the platform pickers in both directions and acceptance on physical Android remain owner checks.
+On the Android 17 emulator, the signed ARM64 APK restored the genuine 0.1.0 archive from the recovery screen via native IPC, reopened with two profiles and saved a v2 archive. The original SQLite 9 file retained its SHA-256. A second native backup captured a saga with two ordered works, a multiline comment, a collection and membership, and a library sort preference. Both v2 archives preserve the legacy logical data and JPEG blocks. This emulator run did not exercise the bidirectional transfer on physical Android. See the initial owner result below.
 
 The initial artifacts were reused after comparing the build copy with the integration diff. The acceptance builds use a dedicated identifier, with Windows data in `vault-l81-data` beside the executable and Android package `com.syht.vault.acceptance.l81`. The Android APK contains the verified ARM64 library with debug symbols removed. The isolated copy also contains a later test-only fixture producer outside the integration diff. No application behavior changes were made at handoff. No deviations from the approved persistence design were identified.
 
@@ -419,13 +419,13 @@ The original synthetic fixture inserted `volume = 3` directly into Beta's film t
 
 The failing case was reproduced in Rust before the fix. Archive preparation now shares the tracking-position decoder used by live reads and rejects invalid media/position combinations in both v1 and v2 before a destination can be replaced. A dormant position valid for the media type survives a format change and remains portable. The corrected synthetic v1 data was restored and exported by the genuine 0.1.0 code. Tests verify the original v1 rejection, the equivalent v2 rejection, actual Catalog and My Library queries as Beta after valid restoration, and the v2 round trip with valid dormant tracking.
 
-The corrected revision passed all 146 core tests, strict Clippy for the core crate, formatting, and the diff check. The regenerated v2 fixtures were produced and read back with the corrected build. The v1-derived v2 retains the same logical data and JPEG blocks.
+The corrected revision at `296063c` passed all 146 core tests, strict Clippy for the core crate, formatting, and the diff check. The regenerated v2 fixtures were produced and read back with the corrected build. The v1-derived v2 retains the same logical data and JPEG blocks.
 
 The original fixture is retained in the test suite as `invalid-film-progress-v1.vault`; the original kit archives are retained as reproduction evidence under `.agent/tmp/l81-invalid/`. The prior frontend and IPC checks are applicable to their unchanged code. The owner transfer successes are recorded above. The follow-up review found no concrete defect in the corrected tracking validation; qualification remains tied to the corrected build.
 
 ### Corrected native candidates
 
-Both candidates were rebuilt from the corrected sources with isolated acceptance storage. The Windows executable initialized an empty SQLite 10 database and passed its integrity check. APK Signature Scheme v2 and the ARM64 ABI were verified. The corrected package installed on the Android 17 emulator and initialized isolated storage. The native recovery and library browsing of these corrected packages remain part of the complementary owner recipe.
+Both candidates were rebuilt from the corrected sources with isolated acceptance storage. The Windows executable initialized an empty SQLite 10 database and passed its integrity check. APK Signature Scheme v2 and the ARM64 ABI were verified. The corrected package installed on the Android 17 emulator and initialized isolated storage. The owner subsequently verified the affected paths with these packages in the complementary recipe below.
 
 | Corrected artifact in `.agent/artifacts/l81-fix/` | SHA-256 |
 | --- | --- |
@@ -444,4 +444,8 @@ Use the corrected acceptance builds and `fixtures/vault-0.1.0.sqlite3` and `fixt
 2. Select Beta. Verify six works in Catalog, one finished film in My Library with rating 7.5/10, and the shared and personal covers. Select Alpha and verify the same film has an in-progress status and a rating of 4/10. Reopen to check persistence.
 3. Export the corrected Windows installation, import the v2 file on the corrected Android acceptance app and open Beta's library. Use `fixtures/recovered-v2.vault` as a known valid v2 input and `fixtures/foundation-v2.vault` if checking a v2 archive with the new relations. Confirm the original failing archive is rejected if checking the error case.
 
-Owner acceptance and integration CI are pending.
+### Final owner acceptance
+
+The owner completed the complementary recipe with the corrected kit and confirmed that Windows recovery and post-restore browsing now work. The initial result was 2/3. Both directional transfers on the initial candidate with the owner's valid 0.1.0 data remain accepted. The successful follow-up on the corrected candidate resolves the remaining check, bringing final owner acceptance to **3/3**.
+
+The documentation closeout reuses the initial platform and frontend evidence and the targeted validation of the corrected candidate. No application changes, rebuilds or test reruns were required for this closeout. L8.1 is ready for its independent integration PR and the required CI checks.
