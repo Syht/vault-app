@@ -96,7 +96,10 @@ export const catalogEn = {
   'catalog.csvMixed': 'Mixed catalog example',
   'catalog.csvExportAll': 'Export catalog',
   'catalog.csvExportFiltered': 'Export filtered results',
-  'catalog.csvSaved': 'CSV export saved with {count} works.',
+  'catalog.csvSaved': {
+    one: 'CSV export saved with {count} work.',
+    other: 'CSV export saved with {count} works.',
+  },
   'catalog.csvFormulaWarning':
     'Some values may be interpreted as formulas by spreadsheet software.',
   'catalog.csvSagaExportWarning':
@@ -563,7 +566,10 @@ export const catalogFr = {
   'catalog.csvMixed': 'Exemple de catalogue mixte',
   'catalog.csvExportAll': 'Exporter le catalogue',
   'catalog.csvExportFiltered': 'Exporter les résultats filtrés',
-  'catalog.csvSaved': 'Export CSV enregistré, {count} œuvres.',
+  'catalog.csvSaved': {
+    one: 'Export CSV enregistré, {count} œuvre.',
+    other: 'Export CSV enregistré, {count} œuvres.',
+  },
   'catalog.csvFormulaWarning':
     'Certaines valeurs peuvent être interprétées comme des formules par un tableur.',
   'catalog.csvSagaExportWarning':

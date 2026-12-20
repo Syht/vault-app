@@ -106,6 +106,7 @@ function hookCsv() {
   native.invoke = async (command, args) => {
     if (command === 'export_catalog_csv') {
       (globalThis.fixtureCsvExports ??= []).push(args.request.query.title);
+      if (globalThis.fixtureCsvExportFailure) throw { code: 'unavailable' };
       return {
         saved: true,
         count: args.request.query.title ? 1 : 3,
@@ -137,11 +138,19 @@ function hookCsv() {
 }
 
 export async function captureCsvImport(browser, base, output) {
+  const exportOnly = process.argv[3] === 'export';
+  const menuOnly = process.argv[3] === 'menu';
   for (const [width, height, theme] of [
     [1440, 960, 'dark'],
     [390, 844, 'dark'],
     [320, 740, 'dark'],
     [390, 844, 'light'],
+    ...(menuOnly
+      ? [
+          [320, 740, 'light'],
+          [1440, 960, 'light'],
+        ]
+      : []),
   ]) {
     const page = await browser.newPage({
       ...(width < 500 ? devices['Pixel 7'] : {}),
@@ -179,8 +188,58 @@ export async function captureCsvImport(browser, base, output) {
         .waitFor();
       assert.equal(await filtered.isDisabled(), true);
       assert.deepEqual(await filters.boundingBox(), position);
-      await capture('export-vide');
+      if (menuOnly) {
+        const icons = await scope.locator('svg').evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const box = node.getBoundingClientRect();
+            const control = node.parentElement.getBoundingClientRect();
+            return {
+              x: box.x,
+              width: box.width,
+              height: box.height,
+              offset: Math.abs(box.y + box.height / 2 - control.y - control.height / 2),
+              hidden: node.getAttribute('aria-hidden'),
+            };
+          }),
+        );
+        assert.equal(icons.length, 4);
+        assert.ok(
+          icons.every(
+            ({ x, width, height, offset, hidden }) =>
+              x === icons[0].x &&
+              width === icons[0].width &&
+              height === width &&
+              width > 0 &&
+              offset <= 1 &&
+              hidden === 'true',
+          ),
+        );
+        const panel = await scope.boundingBox();
+        assert.ok(panel.x >= 0 && panel.x + panel.width <= width);
+        await capture('menu-csv');
+        assert.deepEqual(errors, []);
+        continue;
+      }
+      if (exportOnly) {
+        const trigger = await menu.boundingBox();
+        const panel = await scope.boundingBox();
+        assert.ok(panel.x >= 0 && panel.x + panel.width <= width);
+        if (width > 576) {
+          assert.ok(Math.abs(panel.x + panel.width - trigger.x - trigger.width) <= 1);
+          assert.ok(Math.abs(panel.y - trigger.y - trigger.height - 6.4) <= 1);
+        } else {
+          const heading = await page.locator('.catalog-heading-actions').boundingBox();
+          assert.ok(Math.abs(panel.x + panel.width - heading.x - heading.width) <= 1);
+        }
+      } else {
+        await capture('export-vide');
+      }
       await full.click();
+      if (exportOnly)
+        await page
+          .locator('.catalog-success')
+          .getByText('Export CSV enregistré, 3 œuvres.', { exact: true })
+          .waitFor();
       await page.getByRole('searchbox').fill('Archive');
       await page.waitForURL(/title=Archive/);
       await menu.click();
@@ -191,6 +250,25 @@ export async function captureCsvImport(browser, base, output) {
       await capture('menu-csv');
       await filtered.click();
       assert.deepEqual(await page.evaluate(() => globalThis.fixtureCsvExports), [null, 'Archive']);
+      if (exportOnly) {
+        await page
+          .locator('.catalog-success')
+          .getByText('Export CSV enregistré, 1 œuvre.', { exact: true })
+          .waitFor();
+        await capture('export-succes');
+        await page.evaluate(() => {
+          globalThis.fixtureCsvExportFailure = true;
+        });
+        if (await scope.isHidden()) await menu.click();
+        await filtered.click();
+        await page
+          .locator('.notice[role="status"]')
+          .getByText('Impossible d’exporter', { exact: false })
+          .waitFor();
+        assert.equal(await page.locator('.catalog-success').count(), 0);
+        assert.deepEqual(errors, []);
+        continue;
+      }
       if (await scope.isHidden()) await menu.click();
       await scope.getByRole('button', { name: 'Modèles CSV' }).click();
       const templates = page.getByRole('dialog', { name: 'Modèles CSV' });

@@ -641,6 +641,16 @@
   flex: none;
 }
 
+@media (width > 36rem) {
+  .csv-menu {
+    position: relative;
+  }
+}
+
+.catalog-success p {
+  margin: 0;
+}
+
 .csv-panel {
   position: absolute;
   inset-inline-end: 0;
@@ -658,6 +668,13 @@
   width: 100%;
   justify-content: flex-start;
   text-align: start;
+  gap: 0.5rem;
+}
+
+.csv-panel svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: none;
 }
 
 .csv-scopes {
