@@ -185,6 +185,205 @@ async fn enrichment_rolls_back_metadata_saga_and_reference_on_late_failure() {
     assert_eq!(count(&database, "SELECT count(*) FROM saga_member"), 1);
 }
 
+#[tokio::test]
+async fn enrichment_binds_a_cover_to_a_new_reference_and_preserves_it_in_portable_v2() {
+    use std::{io::Cursor, sync::Arc};
+
+    use crate::covers::CoverProvenance;
+    use crate::discovery::{
+        EnrichmentResult,
+        enrichment::{EnrichmentMode, EnrichmentSelection},
+    };
+    use crate::portability::{ConfirmationLevel, PreparedArchive};
+
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let discovery = Discovery::default();
+    let expected = create_profile(&profiles, "Alpha", None).await;
+    let movie = profiles.create_media(work("Oldboy", "FILM")).await.unwrap();
+    let other = profiles
+        .create_media(work("Other film", "FILM"))
+        .await
+        .unwrap();
+    let tracked = profiles
+        .add_to_library(movie.id.clone(), expected)
+        .await
+        .unwrap()
+        .media
+        .my_tracking;
+    let verified = wikidata_film(120);
+    let destination = ExternalDestination::Enrichment(movie.id.clone());
+    let preview = discovery
+        .prepare_preview(&profiles, verified.clone(), destination.clone())
+        .await
+        .unwrap();
+    let source = &preview.sources[0];
+    let provenance = CoverProvenance {
+        reference: source.reference.clone(),
+        source_url: "https://example.invalid/licensed-cover".into(),
+        credit: "Fixture creator".into(),
+        rights_policy: "CC0-1.0".into(),
+        verified_at: source.verified_at.clone().unwrap(),
+    };
+    let proposed = |color| cover(color).from_provider(provenance.clone());
+    let confirm = || {
+        enrichment_request(
+            &preview,
+            destination.clone(),
+            vec![EnrichmentSelection {
+                field: ExternalFieldCode::Duration,
+                mode: EnrichmentMode::Replace,
+            }],
+        )
+    };
+
+    database
+        .inspect()
+        .execute_batch(
+            "CREATE TRIGGER reject_new_cover BEFORE INSERT ON media_cover
+         WHEN EXISTS(SELECT 1 FROM external_reference WHERE media_id = NEW.media_id)
+         BEGIN SELECT RAISE(ABORT, 'fixture failure'); END;",
+        )
+        .unwrap();
+    let failure = discovery
+        .confirm_enrichment(&profiles, confirm(), Some(proposed([1, 2, 3])))
+        .await;
+    assert!(matches!(
+        failure,
+        Err(ExternalError::Catalog(CatalogError::Storage(_)))
+    ));
+    assert_eq!(
+        count(&database, "SELECT count(*) FROM external_reference"),
+        0
+    );
+    let unchanged = profiles.get_media(movie.id.clone()).await.unwrap();
+    assert_eq!(unchanged.input, movie.input);
+    assert!(unchanged.shared_cover.is_none());
+    assert_eq!(unchanged.my_tracking, tracked);
+    database
+        .inspect()
+        .execute_batch("DROP TRIGGER reject_new_cover")
+        .unwrap();
+
+    assert_eq!(
+        discovery
+            .confirm_enrichment(&profiles, confirm(), Some(proposed([1, 2, 3])))
+            .await
+            .unwrap(),
+        EnrichmentResult::Saved
+    );
+    assert_eq!(
+        count(&database, "SELECT count(*) FROM external_reference"),
+        1
+    );
+    let enriched = profiles.get_media(movie.id.clone()).await.unwrap();
+    assert_eq!(enriched.my_tracking, tracked);
+    assert_eq!(
+        enriched.shared_cover.as_ref().unwrap().provenance.as_ref(),
+        Some(&provenance)
+    );
+    assert_eq!(
+        discovery
+            .prepare_preview(
+                &profiles,
+                verified.clone(),
+                ExternalDestination::Enrichment(other.id)
+            )
+            .await
+            .unwrap_err(),
+        ExternalError::ReferenceConflict,
+    );
+
+    let linked = discovery
+        .prepare_preview(&profiles, verified.clone(), destination.clone())
+        .await
+        .unwrap();
+    assert!(linked.resolution.new_references.is_empty());
+    let mut request = enrichment_request(&linked, destination.clone(), vec![]);
+    request.add_references = false;
+    assert_eq!(
+        discovery
+            .confirm_enrichment(&profiles, request, Some(proposed([4, 5, 6])))
+            .await
+            .unwrap(),
+        EnrichmentResult::Saved
+    );
+    let replaced = profiles
+        .get_media(movie.id.clone())
+        .await
+        .unwrap()
+        .shared_cover
+        .unwrap();
+    assert_ne!(Some(&replaced), enriched.shared_cover.as_ref());
+
+    let mut verified = verified;
+    if let ExternalOfferedDetails::Film { duration, .. } = &mut verified.offered.details {
+        *duration = Some(121);
+    }
+    let metadata = discovery
+        .prepare_preview(&profiles, verified, destination.clone())
+        .await
+        .unwrap();
+    let mut request = enrichment_request(
+        &metadata,
+        destination,
+        vec![EnrichmentSelection {
+            field: ExternalFieldCode::Duration,
+            mode: EnrichmentMode::Replace,
+        }],
+    );
+    request.add_references = false;
+    assert_eq!(
+        discovery
+            .confirm_enrichment(&profiles, request, None)
+            .await
+            .unwrap(),
+        EnrichmentResult::Saved
+    );
+    assert_eq!(
+        profiles
+            .get_media(movie.id.clone())
+            .await
+            .unwrap()
+            .shared_cover,
+        Some(replaced.clone())
+    );
+
+    let date = "2026-12-20T12:00:00Z".to_owned();
+    let snapshot = profiles
+        .capture_portable(database.directory.clone(), date.clone())
+        .await
+        .unwrap();
+    let mut bytes = Vec::new();
+    snapshot.write(&mut bytes).unwrap();
+    assert_eq!(&bytes[8..12], &2_u32.to_be_bytes());
+    let restored = TestDatabase::new();
+    let restored_profiles = restored.start().unwrap();
+    let archive =
+        Arc::new(PreparedArchive::prepare(Cursor::new(bytes), &restored.directory).unwrap());
+    let review = restored_profiles
+        .preview_restore(archive.clone())
+        .await
+        .unwrap();
+    restored_profiles
+        .restore_portable(
+            archive,
+            review,
+            ConfirmationLevel::EmptyInstallation,
+            restored.directory.clone(),
+            date,
+        )
+        .await
+        .unwrap();
+    let restored_cover = restored_profiles
+        .get_media(movie.id)
+        .await
+        .unwrap()
+        .shared_cover
+        .unwrap();
+    assert_eq!(restored_cover.provenance, Some(provenance));
+}
+
 fn enrichment_snapshot(provider: ExternalProvider, genres: &[&str]) -> VerifiedPreview {
     let mut snapshot = wikidata_film(120);
     if provider == ExternalProvider::Tmdb {
