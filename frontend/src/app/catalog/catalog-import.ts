@@ -22,6 +22,7 @@ import { mediaLabel, publicationLabel } from './media-display';
 
 type RowChoice = {
   action: string;
+  priorAction?: string;
   fields: Record<string, EnrichmentMode>;
   sources: 'keep' | 'omit' | 'unresolved';
   acknowledge: boolean;
@@ -41,6 +42,8 @@ export class CatalogImport {
   protected readonly preview = signal<CsvImportPreview | null>(null);
   private readonly choices = signal(new Map<number, RowChoice>());
   protected readonly busy = signal(false);
+  protected readonly windowsDrop = /Windows/i.test(navigator.userAgent);
+  protected readonly dropActive = signal(false);
   protected readonly confirming = signal(false);
   protected readonly saved = signal<{
     count: number;
@@ -54,6 +57,7 @@ export class CatalogImport {
     | 'catalog.csvReviewLimit'
     | 'catalog.csvStale'
     | 'catalog.csvWriteError'
+    | 'catalog.csvDropInvalid'
     | null
   >(null);
   protected readonly filter = signal<Filter>('all');
@@ -79,13 +83,20 @@ export class CatalogImport {
     const counts = new Map<string, number>();
     for (const row of this.rows()) {
       const choice = this.choice(row);
-      if (row.error || choice.sources !== 'keep' || ['ignore', 'pending'].includes(choice.action)) {
+      if (row.error || choice.sources !== 'keep' || choice.action === 'ignore') {
         continue;
       }
-      for (const source of row.sources) {
-        const key = this.referenceKey(source);
+      for (const key of new Set(row.sources.map((source) => this.referenceKey(source)))) {
         counts.set(key, (counts.get(key) ?? 0) + 1);
       }
+    }
+    return counts;
+  });
+  private readonly titleCounts = computed(() => {
+    const counts = new Map<string, number>();
+    for (const row of this.rows()) {
+      if (row.error || this.choice(row).action === 'ignore') continue;
+      for (const key of row.batch_title_keys) counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     return counts;
   });
@@ -138,12 +149,47 @@ export class CatalogImport {
     return !this.busy() && (!this.preview() || window.confirm(this.i18n.t('catalog.csvLeave')));
   }
 
-  protected async chooseFile(): Promise<void> {
+  protected dragOver(event: DragEvent): void {
+    if (!this.windowsDrop || !event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = this.busy() ? 'none' : 'copy';
+    this.dropActive.set(!this.busy());
+  }
+
+  protected dragLeave(event: DragEvent): void {
+    if (
+      event.currentTarget instanceof HTMLElement &&
+      event.relatedTarget instanceof Node &&
+      event.currentTarget.contains(event.relatedTarget)
+    )
+      return;
+    this.dropActive.set(false);
+  }
+
+  protected async dropFile(event: DragEvent): Promise<void> {
+    if (!this.windowsDrop || !event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    this.dropActive.set(false);
+    if (this.busy()) return;
+    const { files } = event.dataTransfer;
+    const file = files.item(0);
+    if (files.length !== 1 || !file || !/\.csv$/i.test(file.name)) {
+      this.error.set('catalog.csvDropInvalid');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      this.error.set('catalog.csvLimit');
+      return;
+    }
+    await this.chooseFile(file);
+  }
+
+  protected async chooseFile(file?: File): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
     try {
-      const preview = await this.client.prepareCsv();
+      const preview = await (file ? this.client.prepareDroppedCsv(file) : this.client.prepareCsv());
       if (!preview) return;
       this.choices.set(new Map(preview.rows.map((row) => [row.line, this.defaults(row)])));
       this.selectFilter('all');
@@ -186,12 +232,23 @@ export class CatalogImport {
   }
 
   protected needsChoice(row: CsvReviewRow): boolean {
-    return row.candidates.length > 0 || row.batch_duplicate || row.source_issue !== null;
+    return this.needsCatalogChoice(row) || this.hasTitleConflict(row);
+  }
+
+  private needsCatalogChoice(row: CsvReviewRow): boolean {
+    return row.candidates.length > 0 || row.source_issue !== null;
+  }
+
+  protected hasTitleConflict(row: CsvReviewRow): boolean {
+    return (
+      this.choice(row).action !== 'ignore' &&
+      row.batch_title_keys.some((key) => (this.titleCounts().get(key) ?? 0) > 1)
+    );
   }
 
   private defaults(row: CsvReviewRow): RowChoice {
     return {
-      action: row.error || this.needsChoice(row) ? 'pending' : 'create',
+      action: row.error || this.needsCatalogChoice(row) ? 'pending' : 'create',
       fields: {},
       sources: row.source_issue ? 'unresolved' : row.sources.length ? 'keep' : 'omit',
       acknowledge: false,
@@ -232,7 +289,8 @@ export class CatalogImport {
   protected excludeUnresolved(): void {
     const choices = new Map(this.choices());
     for (const row of this.unresolved()) {
-      choices.set(row.line, { ...this.choice(row), action: 'ignore', acknowledge: true });
+      const choice = this.choice(row);
+      choices.set(row.line, { ...choice, action: 'ignore', priorAction: choice.action });
     }
     this.choices.set(choices);
     this.page.set(0);
@@ -243,6 +301,15 @@ export class CatalogImport {
   }
 
   protected selectAction(row: CsvReviewRow, action: string): void {
+    const previous = this.choice(row);
+    if (action === 'ignore') {
+      this.update(row, { action, priorAction: previous.action });
+      return;
+    }
+    if (action === previous.priorAction) {
+      this.update(row, { action, priorAction: undefined });
+      return;
+    }
     const candidate = row.candidates.find(({ id }) => id === action);
     const fields: Record<string, EnrichmentMode> = {};
     for (const field of candidate?.fields ?? []) {
@@ -250,7 +317,7 @@ export class CatalogImport {
         fields[field.field] = field.complement ? 'complement' : 'replace';
       }
     }
-    this.update(row, { action, fields, acknowledge: action === 'ignore' });
+    this.update(row, { action, fields, acknowledge: false, priorAction: undefined });
   }
 
   protected candidate(row: CsvReviewRow): CsvCandidate | undefined {

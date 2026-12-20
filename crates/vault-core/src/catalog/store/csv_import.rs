@@ -72,7 +72,7 @@ pub struct CsvReviewRow {
     pub source_issue: Option<&'static str>,
     pub sources: Vec<ExternalSource>,
     pub sagas: Vec<CsvSaga>,
-    pub batch_duplicate: bool,
+    pub batch_title_keys: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -314,11 +314,7 @@ fn select_fields(
     enrichment::select(draft, &offered, &shared).map_err(external_error)
 }
 
-fn review_row(
-    db: &Connection,
-    row: &ParsedRow,
-    batch_duplicate: bool,
-) -> Result<(CsvReviewRow, [u8; 32]), CatalogError> {
+fn review_row(db: &Connection, row: &ParsedRow) -> Result<(CsvReviewRow, [u8; 32]), CatalogError> {
     let mut view = CsvReviewRow {
         line: row.line,
         error: None,
@@ -328,13 +324,16 @@ fn review_row(
         source_issue: row.invalid_transfer.then_some("invalid"),
         sources: Vec::new(),
         sagas: Vec::new(),
-        batch_duplicate,
+        batch_title_keys: Vec::new(),
     };
     let Ok(work) = &row.work else {
         view.error = row.work.as_ref().err().map(|error| error.column.clone());
         return Ok((view, [0; 32]));
     };
     let input = &work.input;
+    view.batch_title_keys = names_for(input)
+        .map(|(kind, name)| format!("{kind}:{name}"))
+        .collect();
     let kind = input.details.media_type();
     let mut seen = Vec::new();
     let mut owners = Vec::new();
@@ -445,31 +444,10 @@ fn review(
     db: &Connection,
     rows: &[ParsedRow],
 ) -> Result<Vec<(CsvReviewRow, [u8; 32])>, CatalogError> {
-    let mut names = HashMap::new();
-    let mut references = HashMap::new();
-    for row in rows {
-        if let Ok(work) = &row.work {
-            for name in names_for(&work.input) {
-                *names.entry(name).or_insert(0_u32) += 1;
-            }
-            for source in &work.sources {
-                *references
-                    .entry(reference_key(&source.reference))
-                    .or_insert(0_u32) += 1;
-            }
-        }
-    }
     let mut bytes = 0;
     rows.iter()
         .map(|row| {
-            let duplicate = row.work.as_ref().is_ok_and(|work| {
-                names_for(&work.input).any(|name| names[&name] > 1)
-                    || work
-                        .sources
-                        .iter()
-                        .any(|source| references[&reference_key(&source.reference)] > 1)
-            });
-            let result = review_row(db, row, duplicate)?;
+            let result = review_row(db, row)?;
             count_review_bytes(&mut bytes, &result.0)?;
             Ok(result)
         })
@@ -527,6 +505,16 @@ pub(crate) fn confirm(
             return Err(invalid("csv"));
         }
     }
+    let mut names = HashMap::new();
+    for row in &plan.rows {
+        if selected.contains_key(&row.line)
+            && let Ok(work) = &row.work
+        {
+            for name in names_for(&work.input) {
+                *names.entry(name).or_insert(0_u32) += 1;
+            }
+        }
+    }
     let reviewed = review(&db, &plan.rows)?;
     let mut targets = HashSet::new();
     for (row, ((view, current), expected)) in
@@ -560,7 +548,8 @@ pub(crate) fn confirm(
                 if !decision.confirm_identity {
                     let input = &work.input;
                     if !view.candidates.is_empty()
-                        || view.batch_duplicate
+                        || names_for(input)
+                            .any(|name| names.get(&name).is_some_and(|count| *count > 1))
                         || !identity::candidates(
                             &db,
                             input.details.media_type(),

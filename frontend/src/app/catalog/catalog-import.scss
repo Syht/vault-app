@@ -85,6 +85,11 @@
   color: var(--accent);
 }
 
+.file-picker.drop-active {
+  border-color: var(--accent);
+  background: var(--hover-surface);
+}
+
 .file-templates {
   justify-self: center;
 }

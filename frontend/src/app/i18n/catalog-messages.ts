@@ -1,6 +1,15 @@
 import type { TranslationOf } from './message-types';
 
 export const catalogEn = {
+  'catalog.csvDropHint': 'Drop a CSV file here',
+  'catalog.csvDropInvalid': 'Drop one CSV file at a time.',
+  'catalog.csvDownloadTemplate': 'Download CSV',
+  'catalog.csvCopyTemplate': 'Copy template',
+  'catalog.csvTemplateReadFailed': 'Could not open the template.',
+  'catalog.csvTemplateCopied': 'Template copied.',
+  'catalog.csvTemplateCopyFailed': 'Copy failed. Select and copy the text manually.',
+  'catalog.csvTemplateSaved': 'CSV saved.',
+  'catalog.csvTemplateSaveFailed': 'Could not save the CSV.',
   'catalog.csvImportMenu': 'Import a catalog',
   'catalog.csvCloseTemplates': 'Close',
   'catalog.csvCreatedTotal': 'Works created',
@@ -470,6 +479,16 @@ export const catalogEn = {
 } as const;
 
 export const catalogFr = {
+  'catalog.csvDropHint': 'Déposez un fichier CSV ici',
+  'catalog.csvDropInvalid': 'Déposez un seul fichier CSV à la fois.',
+  'catalog.csvDownloadTemplate': 'Télécharger le CSV',
+  'catalog.csvCopyTemplate': 'Copier le modèle',
+  'catalog.csvTemplateReadFailed': 'Impossible d’ouvrir le modèle.',
+  'catalog.csvTemplateCopied': 'Modèle copié.',
+  'catalog.csvTemplateCopyFailed':
+    'La copie a échoué. Sélectionnez et copiez le texte manuellement.',
+  'catalog.csvTemplateSaved': 'CSV enregistré.',
+  'catalog.csvTemplateSaveFailed': 'Impossible d’enregistrer le CSV.',
   'catalog.csvImportMenu': 'Importer un catalogue',
   'catalog.csvCloseTemplates': 'Fermer',
   'catalog.csvCreatedTotal': 'Œuvres créées',

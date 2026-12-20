@@ -47,11 +47,13 @@ const screenshotPaths = {
   sagas: '../.agent/screenshots/l83',
   random: '../.agent/screenshots/l84',
   'csv-import':
-    process.argv[3] === 'menu'
-      ? '../.agent/screenshots/lot11-menu'
-      : process.argv[3] === 'export'
-        ? '../.agent/screenshots/lot11-export'
-        : '../.agent/screenshots/lot11-final',
+    process.argv[3] === 'followup'
+      ? '../.agent/screenshots/lot11-native-followup'
+      : process.argv[3] === 'menu'
+        ? '../.agent/screenshots/lot11-menu'
+        : process.argv[3] === 'export'
+          ? '../.agent/screenshots/lot11-export'
+          : '../.agent/screenshots/lot11-final',
 };
 const output = resolve(
   frontend,

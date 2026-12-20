@@ -120,7 +120,7 @@ export type CsvSelection = { field: string, mode: EnrichmentMode, };
 
 export type CsvSaga = { name: string, candidates: Array<SagaSummary>, };
 
-export type CsvReviewRow = { line: number, error: string | null, input: MediaInput | null, candidates: Array<CsvCandidate>, reference_owner: string | null, source_issue: string | null, sources: Array<ExternalSource>, sagas: Array<CsvSaga>, batch_duplicate: boolean, };
+export type CsvReviewRow = { line: number, error: string | null, input: MediaInput | null, candidates: Array<CsvCandidate>, reference_owner: string | null, source_issue: string | null, sources: Array<ExternalSource>, sagas: Array<CsvSaga>, batch_title_keys: Array<string>, };
 
 export type CsvImportPreview = { token: string, source_name: string | null, rows: Array<CsvReviewRow>, };
 

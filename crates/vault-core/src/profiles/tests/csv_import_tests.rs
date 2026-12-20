@@ -226,6 +226,51 @@ fn csv_import_enrichment_preserves_personal_rows_and_historical_credits() {
 }
 
 #[test]
+fn csv_import_resolves_excluded_duplicates_but_keeps_catalog_identity_checks() {
+    let db = TestDatabase::new();
+    let profiles = db.start().unwrap();
+    let one = csv_work("Meridian", vec![source("45", "title")]);
+    let two = csv_work("Meridian", vec![source("45", "title")]);
+    let three = csv_work("Meridian", vec![]);
+    let (plan, rows) = preview(&profiles, &[one.clone(), two.clone(), three]);
+    let mut first = create_row(&rows[0]);
+    first.confirm_identity = false;
+    let mut second = create_row(&rows[1]);
+    second.confirm_identity = false;
+    assert!(matches!(
+        apply(&profiles, Arc::clone(&plan), vec![first, second]),
+        Err(CatalogError::ReviewRequired)
+    ));
+    let mut first = create_row(&rows[0]);
+    first.confirm_identity = false;
+    assert_eq!(apply(&profiles, plan, vec![first]).unwrap(), 1);
+    let (plan, rows) = preview(&profiles, &[one.clone(), two]);
+    let mut first = create_row(&rows[0]);
+    first.confirm_identity = false;
+    assert!(matches!(
+        apply(&profiles, plan, vec![first]),
+        Err(CatalogError::ReviewRequired)
+    ));
+    let owner = rows[0].reference_owner.clone().unwrap();
+    let enrich = serde_json::json!({"kind": "enrich", "target": owner, "fields": []});
+    for _ in 0..2 {
+        let (plan, rows) = preview(&profiles, std::slice::from_ref(&one));
+        apply(
+            &profiles,
+            plan,
+            vec![decision(
+                rows[0].line,
+                enrich.clone(),
+                serde_json::json!([]),
+            )],
+        )
+        .unwrap();
+    }
+    let sources = catalog_job(&profiles, |reply| Job::ListExternalSources(owner, reply)).unwrap();
+    assert_eq!(sources, [source("45", "title")]);
+}
+
+#[test]
 fn csv_import_late_reference_conflict_rolls_back_the_batch() {
     let db = TestDatabase::new();
     let profiles = db.start().unwrap();
@@ -236,7 +281,6 @@ fn csv_import_late_reference_conflict_rolls_back_the_batch() {
             csv_work("Second", vec![source("45", "title")]),
         ],
     );
-    assert!(rows.iter().all(|row| row.batch_duplicate));
     let first = decision(
         rows[0].line,
         serde_json::json!({"kind": "create"}),
