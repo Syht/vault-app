@@ -697,3 +697,15 @@ The kit in `.agent/artifacts/lot10/` contains the following files. The portable 
 | `RECETTE.md` | `957ae6a952ca4a9d212ddd8418ea99e8bd68a78cc599217b9517144c8d1e742b` |
 
 Owner acceptance and disposition of the cover defect are pending. The milestone remains open.
+
+### Cover provenance correction
+
+The integrated Windows candidate at `ce66407` rejected a proposed cover selected together with its new external reference with `invalid_field:cover_provenance`. The transaction rolled back. [Issue #96](https://github.com/Syht/vault-app/issues/96) tracks the defect from [#65](https://github.com/Syht/vault-app/issues/65) and [PR #95](https://github.com/Syht/vault-app/pull/95).
+
+Enrichment now writes the selected metadata and associations, saves external references and their field attributions, then writes the selected cover. The cover writer still checks that its source belongs to the same work. Identity, reference ownership and verified-preview checks precede the writes. The original SQLite transaction covers every write.
+
+The five targeted enrichment tests passed on Windows. The new SQLite regression verifies simultaneous cover and reference association, conflict refusal, replacement with an existing reference, preservation of an unselected cover and personal tracking, and cover provenance after portable v2 export and restore. A trigger fails the cover insert after the reference exists and proves rollback of metadata and attribution. The independent Sol medium review found no actionable issue.
+
+A disposable standalone Windows release replayed the failing scenario through real WebView2 IPC and live TVmaze. On Better Call Saul, a previously unlinked work from the Lot 10 fixture, one confirmation saved the new reference, its provider cover and the selected precise date. Native readback verified the same work ID, the date attribution and the stored cover provenance. SQLite 11 integrity and foreign-key checks passed. Core Clippy with warnings denied and rustfmt passed.
+
+The correction retains Vault 0.4.0, SQLite 11 and portable format v2. Both owner candidates will be regenerated after integration. The integrated recipe will add the simultaneous cover and new reference case before owner acceptance.

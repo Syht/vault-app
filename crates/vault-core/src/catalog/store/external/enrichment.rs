@@ -127,22 +127,19 @@ pub(crate) fn confirm(
     associate_saga(transaction, id, request, &preview)?;
     let updated = ExternalOfferedFields::from_input(&draft);
     if !applied.is_empty() {
-        save_catalog_in_transaction(
-            transaction,
-            Some(work_id),
-            draft,
-            cover.map_or(CoverChange::Keep, CoverChange::Replace),
-        )?;
-    } else if let Some(cover) = cover {
+        save_catalog_in_transaction(transaction, Some(work_id), draft, CoverChange::Keep)?;
+    }
+    if request.add_references || !applied.is_empty() {
+        save_attributions(transaction, id, &preview, &current, &updated, &applied)?;
+    }
+    // The cover writer validates provenance against the work's stored references.
+    if let Some(cover) = cover {
         change_cover(
             transaction,
             CoverScope::Shared,
             id,
             CoverChange::Replace(cover),
         )?;
-    }
-    if request.add_references || !applied.is_empty() {
-        save_attributions(transaction, id, &preview, &current, &updated, &applied)?;
     }
     Ok(EnrichmentResult::Saved)
 }
