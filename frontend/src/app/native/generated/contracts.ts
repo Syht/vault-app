@@ -206,7 +206,7 @@ export type ExternalSearchCandidate = { reference: ExternalReference, title: str
 
 export type ExternalSearchResult = { next_page?: number, candidates: Array<ExternalSearchCandidate>, partial: boolean, };
 
-export type ExternalDestination = { "kind": "catalog" } | { "kind": "library", expected: ProfileContext, };
+export type ExternalDestination = { "kind": "catalog" } | { "kind": "library", expected: ProfileContext, } | { "kind": "enrichment", media_id: string, };
 
 export type ExternalOfferedFields = { title: string, original_title: string | null, release_date: PartialDate | null, end_date: PartialDate | null, release_state: ReleaseState | null, genres: Array<string>, details: ExternalOfferedDetails, };
 
@@ -222,7 +222,23 @@ export type ExternalLocalTarget = { id: string, title: string, in_my_library: bo
 
 export type ExternalResolution = { target: ExternalLocalTarget | null, candidates: Array<IdentityCandidate>, new_references: Array<ExternalReference>, };
 
-export type ExternalPreview = { reference: ExternalReference, edition_id: string | null, revision: string, preview_token: string, offered: ExternalOfferedFields, first_publish_year: number | null, sources: Array<ExternalSource>, resolution: ExternalResolution, };
+export type ExternalPreview = { reference: ExternalReference, edition_id: string | null, revision: string, preview_token: string, offered: ExternalOfferedFields, first_publish_year: number | null, sources: Array<ExternalSource>, resolution: ExternalResolution, enrichment?: EnrichmentPreview, };
+
+export type EnrichmentPreview = { fields: Array<EnrichmentField>, shared_cover: CoverRef | null, saga_candidates: Array<SagaSummary>, saga_already_associated: boolean, };
+
+export type EnrichmentDifference = "unavailable" | "identical" | "missing" | "more_precise" | "complementary" | "conflicting";
+
+export type EnrichmentField = { field: ExternalFieldCode, current: string | number | string[] | PartialDate | null, proposed: string | number | string[] | PartialDate | null, complement: Array<string> | null, difference: EnrichmentDifference, };
+
+export type EnrichmentMode = "replace" | "complement";
+
+export type EnrichmentSelection = { field: ExternalFieldCode, mode: EnrichmentMode, };
+
+export type EnrichmentSaga = "create" | "associate";
+
+export type ConfirmEnrichmentRequest = { binding: RebindExternalPreviewRequest, selections: Array<EnrichmentSelection>, add_references: boolean, saga: EnrichmentSaga | null, saga_id: string | null, identity_review: string | null, cover_token: string | null, };
+
+export type EnrichmentResult = { "kind": "saved" } | { "kind": "review_identity", review: IdentityReview, };
 
 export type SearchExternalRequest = { page?: number, interface_language?: MetadataLanguage, provider?: ExternalProvider, media_type: MediaType, query: string, };
 

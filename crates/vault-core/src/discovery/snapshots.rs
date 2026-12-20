@@ -88,6 +88,9 @@ impl Snapshots {
             || entry.snapshot.reference != request.reference
             || entry.snapshot.edition_id != request.edition_id
             || entry.revision != request.revision
+            || (matches!(entry.destination, ExternalDestination::Enrichment(_))
+                || matches!(request.destination, ExternalDestination::Enrichment(_)))
+                && entry.destination != request.destination
         {
             return Err(ExternalError::PreviewUnavailable);
         }

@@ -2,6 +2,8 @@ import { Injectable, computed, signal } from '@angular/core';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type {
   ConfirmExternalRequest,
+  ConfirmEnrichmentRequest,
+  EnrichmentResult,
   CredentialProvider,
   DiscoveryPreferences,
   ExternalConfirmationResult,
@@ -23,6 +25,7 @@ type ExternalCommands = {
   preview_external: { request: PreviewExternalRequest; response: ExternalPreview };
   rebind_external_preview: { request: RebindExternalPreviewRequest; response: ExternalPreview };
   confirm_external: { request: ConfirmExternalRequest; response: ExternalConfirmationResult };
+  confirm_enrichment: { request: ConfirmEnrichmentRequest; response: EnrichmentResult };
   list_external_sources: { request: MediaIdRequest; response: ExternalSource[] };
   open_external_link: { request: OpenExternalLinkRequest; response: void };
 };
@@ -116,6 +119,10 @@ export class NativeClient {
 
   confirmExternal(request: ConfirmExternalRequest): Promise<ExternalConfirmationResult> {
     return invokeExternal('confirm_external', request);
+  }
+
+  confirmEnrichment(request: ConfirmEnrichmentRequest): Promise<EnrichmentResult> {
+    return invokeExternal('confirm_enrichment', request);
   }
 
   listExternalSources(id: string): Promise<ExternalSource[]> {

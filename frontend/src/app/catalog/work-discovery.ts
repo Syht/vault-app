@@ -51,8 +51,15 @@ export class WorkDiscovery implements OnDestroy {
   readonly library = input.required<boolean>();
   readonly types = input.required<readonly MediaType[]>();
   readonly formOpen = input(false);
+  readonly enrichment = input<{
+    id: string;
+    title: string;
+    type: MediaType;
+    provider: ExternalProvider | null;
+  }>();
   readonly manual = output<{ title: string; type: MediaType }>();
   readonly review = output<ExternalReview>();
+  readonly providerSelected = output<ExternalProvider>();
   private readonly native = inject(NativeClient);
   private readonly covers = inject(CoverClient);
   private readonly catalog = inject(CatalogClient);
@@ -63,6 +70,7 @@ export class WorkDiscovery implements OnDestroy {
   private readonly queryInput = viewChild<ElementRef<HTMLInputElement>>('queryInput');
   private readonly editionHeading = viewChild<ElementRef<HTMLElement>>('editionHeading');
   private readonly localRequest = computed<LocalSearch | null>(() => {
+    if (this.enrichment()) return null;
     const title = this.title().trim();
     return title && !this.titleTooLong()
       ? { title, type: this.type(), context: this.context() }
@@ -93,7 +101,10 @@ export class WorkDiscovery implements OnDestroy {
   protected readonly coverCredit = coverCredit;
   private readonly temporaryProvider = signal<ExternalProvider | null>(null);
   protected readonly providerId = computed(() => {
-    const chosen = this.temporaryProvider() ?? this.mediaCapabilities()?.default_provider;
+    const chosen =
+      this.temporaryProvider() ??
+      this.enrichment()?.provider ??
+      this.mediaCapabilities()?.default_provider;
     return chosen && this.availableProviders().includes(chosen) ? chosen : null;
   });
   protected readonly provider = computed(() => {
@@ -150,6 +161,13 @@ export class WorkDiscovery implements OnDestroy {
   private addRequest = 0;
 
   constructor() {
+    effect(() => {
+      const enrichment = this.enrichment();
+      if (enrichment) {
+        this.title.set(enrichment.title);
+        this.type.set(enrichment.type);
+      }
+    });
     effect((cleanup) => {
       this.native.discoveryPreferencesRevision();
       untracked(() => {
@@ -257,6 +275,7 @@ export class WorkDiscovery implements OnDestroy {
     if (!provider || provider === this.providerId()) return;
     this.temporaryProvider.set(provider);
     this.clearExternal();
+    this.providerSelected.emit(provider);
   }
 
   protected createManually(): void {
@@ -377,9 +396,12 @@ export class WorkDiscovery implements OnDestroy {
     if (!candidate || !provider || this.previewing()) return;
     const expected = this.native.activeContext();
     if (this.library() && !expected) return;
-    const destination: ExternalDestination = expected
-      ? { kind: 'library', expected }
-      : { kind: 'catalog' };
+    const enrichment = this.enrichment();
+    const destination: ExternalDestination = enrichment
+      ? { kind: 'enrichment', media_id: enrichment.id }
+      : expected
+        ? { kind: 'library', expected }
+        : { kind: 'catalog' };
     const request = ++this.previewRequest;
     const context = this.context();
     const current = () => request === this.previewRequest && context === this.context();

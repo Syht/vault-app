@@ -54,6 +54,7 @@
     "allow-preview-external",
     "allow-rebind-external-preview",
     "allow-confirm-external",
+    "allow-confirm-enrichment",
     "allow-list-external-sources",
     "allow-open-external-link",
     "allow-open-project-link",

@@ -1,0 +1,304 @@
+<section class="enrichment" aria-labelledby="enrichment-title">
+  <a
+    class="back-link"
+    [routerLink]="returnPath"
+    [state]="returnState"
+    queryParamsHandling="preserve"
+  >
+    ← {{ i18n.t('enrichment.back') }}
+  </a>
+  <h1 id="enrichment-title">{{ i18n.t('enrichment.title') }}</h1>
+  @if (work(); as item) {
+    <p class="subtitle">
+      {{ item.input.title }} · {{ mediaLabel(item.input.details.media_type, i18n) }}
+    </p>
+    @if (loading()) {
+      <p role="status">{{ i18n.t('enrichment.loading') }}</p>
+    }
+    @if (error(); as message) {
+      <p class="notice" role="alert">{{ message }}</p>
+    }
+    @if (preview(); as comparison) {
+      @if (comparison.enrichment; as view) {
+        <div class="source-heading">
+          <div>
+            <strong>{{ i18n.t('enrichment.source', { provider: source() }) }}</strong>
+            @if (comparison.offered.title !== item.input.title) {
+              <span>{{ comparison.offered.title }}</span>
+            }
+          </div>
+          <button type="button" class="secondary" [disabled]="saving()" (click)="changeSource()">
+            {{ i18n.t('enrichment.change') }}
+          </button>
+        </div>
+        @if (expired()) {
+          <button type="button" class="secondary" [disabled]="loading()" (click)="refresh()">
+            {{ i18n.t('enrichment.reload') }}
+          </button>
+        }
+        <fieldset [disabled]="saving() || expired() || loading()">
+          <div class="selection-actions">
+            <button type="button" class="secondary" (click)="selectFields('missing')">
+              {{ i18n.t('enrichment.missingFields') }}
+            </button>
+            <button type="button" class="secondary" (click)="selectFields('all')">
+              {{ i18n.t('enrichment.differences') }}
+            </button>
+            <button type="button" class="secondary clear-selection" (click)="selectFields('none')">
+              {{ i18n.t('enrichment.clear') }}
+            </button>
+          </div>
+          <div class="comparison-heading" aria-hidden="true">
+            <span>{{ i18n.t('enrichment.field') }}</span>
+            <span>{{ i18n.t('enrichment.current') }}</span>
+            <span>{{ i18n.t('enrichment.proposed') }}</span>
+          </div>
+          <ul
+            id="enrichment-comparison"
+            class="comparison"
+            [class.show-unchanged]="showUnchanged()"
+          >
+            @for (field of view.fields; track field.field) {
+              @let label = fieldLabel(field.field, i18n);
+              @let mode = selection()[field.field];
+              <li [class.unchanged]="!selectable(field)" [attr.data-difference]="field.difference">
+                <div class="field-label">
+                  <strong>{{ label }}</strong>
+                  @if (field.difference === 'complementary' || field.difference === 'conflicting') {
+                    <small [class.contradiction]="field.difference === 'conflicting'">{{
+                      differenceLabel(field)
+                    }}</small>
+                  }
+                </div>
+                <div class="field-current">
+                  <span class="mobile-label">{{ i18n.t('enrichment.current') }}</span>
+                  {{ value(field.field, field.current) }}
+                </div>
+                <div class="field-proposed">
+                  <span class="mobile-label">{{ i18n.t('enrichment.proposed') }}</span>
+                  <span
+                    [class.positive]="
+                      field.difference === 'missing' || field.difference === 'more_precise'
+                    "
+                  >
+                    {{ value(field.field, field.proposed) }}
+                  </span>
+                  @if (field.difference !== 'complementary' && field.difference !== 'conflicting') {
+                    <span class="visually-hidden">{{ differenceLabel(field) }}</span>
+                  }
+                </div>
+                <label class="field-select" [attr.title]="differenceLabel(field)">
+                  <input
+                    type="checkbox"
+                    [attr.aria-label]="label"
+                    [disabled]="!selectable(field)"
+                    [checked]="!!mode"
+                    (change)="toggleField(field, $any($event.target).checked)"
+                  />
+                </label>
+                @if (mode && field.complement && field.current !== null) {
+                  <div class="list-options">
+                    <select
+                      [attr.aria-label]="label"
+                      [value]="mode"
+                      (change)="listMode(field.field, $any($event.target).value)"
+                    >
+                      <option value="complement">{{ i18n.t('enrichment.complement') }}</option>
+                      <option value="replace">{{ i18n.t('enrichment.replace') }}</option>
+                    </select>
+                    <p>
+                      <strong>{{ i18n.t('enrichment.result') }}</strong> ·
+                      {{
+                        value(
+                          field.field,
+                          mode === 'complement' ? field.complement : field.proposed
+                        )
+                      }}
+                    </p>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+          <button
+            type="button"
+            class="secondary unchanged-toggle"
+            aria-controls="enrichment-comparison"
+            [attr.aria-expanded]="showUnchanged()"
+            (click)="showUnchanged.set(!showUnchanged())"
+          >
+            {{ i18n.t(showUnchanged() ? 'enrichment.hideUnchanged' : 'enrichment.showUnchanged') }}
+          </button>
+          @if (comparison.resolution.new_references.length) {
+            <section class="option-box">
+              <label>
+                <input
+                  type="checkbox"
+                  [checked]="addReferences()"
+                  (change)="addReferences.set($any($event.target).checked); changed()"
+                />
+                {{ i18n.t('enrichment.reference') }}
+              </label>
+              <ul>
+                @for (
+                  reference of comparison.resolution.new_references;
+                  track reference.namespace + reference.external_id
+                ) {
+                  <li>{{ reference.external_id }}</li>
+                }
+              </ul>
+            </section>
+          }
+          @if (sagaName(); as name) {
+            @if (!view.saga_already_associated) {
+              <section class="option-box">
+                <label>
+                  <input
+                    type="checkbox"
+                    [checked]="addSaga()"
+                    (change)="addSaga.set($any($event.target).checked); changed()"
+                  />
+                  {{ i18n.t('enrichment.saga', { name }) }}
+                </label>
+                @if (addSaga() && view.saga_candidates.length > 1) {
+                  <label>
+                    {{ i18n.t('enrichment.sagaExisting') }}
+                    <select
+                      [value]="sagaId()"
+                      (change)="sagaId.set($any($event.target).value); changed()"
+                    >
+                      <option value="">{{ i18n.t('catalog.notSpecified') }}</option>
+                      @for (candidate of view.saga_candidates; track candidate.id) {
+                        <option [value]="candidate.id">
+                          {{ candidate.name }} · {{ candidate.work_count }}
+                        </option>
+                      }
+                    </select>
+                  </label>
+                }
+              </section>
+            }
+          }
+          @if (cover(); as proposed) {
+            <section class="option-box">
+              <h2>{{ i18n.t('enrichment.cover') }}</h2>
+              <div class="cover-comparison">
+                <div>
+                  <span>{{ i18n.t('enrichment.current') }}</span>
+                  <app-media-portrait
+                    [type]="item.input.details.media_type"
+                    [mediaId]="item.id"
+                    [shared]="view.shared_cover"
+                    [eager]="true"
+                  />
+                </div>
+                <div>
+                  <span>{{ i18n.t('enrichment.coverProposed', { provider: source() }) }}</span>
+                  <app-media-portrait
+                    [type]="item.input.details.media_type"
+                    [preview]="proposed.url"
+                  />
+                  @if (proposed.credit) {
+                    <small>{{ proposed.credit }}</small>
+                  }
+                </div>
+              </div>
+              <label>
+                <input
+                  type="checkbox"
+                  [checked]="useCover()"
+                  (change)="useCover.set($any($event.target).checked); changed()"
+                />
+                {{ i18n.t('enrichment.coverUse') }}
+              </label>
+            </section>
+          }
+        </fieldset>
+        @if (coverError()) {
+          <p class="notice" role="status">{{ i18n.t('enrichment.coverError') }}</p>
+        }
+        @if (identity(); as review) {
+          <section class="option-box identity" aria-labelledby="enrichment-identity" role="alert">
+            <h2 id="enrichment-identity">{{ i18n.t('enrichment.identityTitle') }}</h2>
+            <p>{{ i18n.t('enrichment.identityNote') }}</p>
+            <ul>
+              @for (candidate of review.candidates; track candidate.id) {
+                <li>
+                  {{ candidate.title }}
+                  @if (candidate.release_date; as date) {
+                    · {{ value('release_date', date) }}
+                  }
+                </li>
+              }
+              @for (removed of review.removed_fields; track removed) {
+                <li>{{ removed }}</li>
+              }
+            </ul>
+            <button
+              type="button"
+              class="primary"
+              [disabled]="!canApply()"
+              (click)="apply(review.token)"
+            >
+              {{ i18n.t('enrichment.identityConfirm') }}
+            </button>
+          </section>
+        }
+        <footer>
+          <span class="selection-count" role="status">{{
+            i18n.t('enrichment.selection', { count: count() })
+          }}</span>
+          <a
+            class="secondary"
+            [routerLink]="returnPath"
+            [state]="returnState"
+            queryParamsHandling="preserve"
+            >{{ i18n.t('discovery.cancel') }}</a
+          >
+          @if (!identity()) {
+            <button
+              type="button"
+              class="primary"
+              [disabled]="!canApply() || loading()"
+              (click)="apply()"
+            >
+              <span class="desktop-apply">{{ i18n.t('enrichment.apply') }}</span>
+              <span class="mobile-apply">{{
+                i18n.t('enrichment.selectionApply', { count: count() })
+              }}</span>
+            </button>
+          }
+        </footer>
+      }
+    } @else if (!loading() && search(); as target) {
+      <app-work-discovery
+        [library]="false"
+        [types]="[target.type]"
+        [enrichment]="target"
+        (providerSelected)="chooseProvider($event)"
+        (review)="acceptPreview($event)"
+      />
+    }
+  } @else {
+    <p [attr.role]="loading() ? 'status' : 'alert'">
+      {{ loading() ? i18n.t('enrichment.loading') : error() }}
+    </p>
+  }
+</section>
+<dialog
+  #discardDialog
+  class="dialog"
+  aria-labelledby="enrichment-discard-heading"
+  (cancel)="$event.preventDefault(); resolveDiscard(false)"
+>
+  <h2 id="enrichment-discard-heading">{{ i18n.t('catalog.discardDraftTitle') }}</h2>
+  <p>{{ i18n.t('catalog.discardDraftDescription') }}</p>
+  <div class="dialog-actions">
+    <button class="secondary" type="button" autofocus (click)="resolveDiscard(false)">
+      {{ i18n.t('catalog.continueEditing') }}
+    </button>
+    <button class="destructive" type="button" (click)="resolveDiscard(true)">
+      {{ i18n.t('catalog.discardDraft') }}
+    </button>
+  </div>
+</dialog>

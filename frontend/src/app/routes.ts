@@ -30,10 +30,22 @@ const hasProfile: CanActivateFn = async () => {
   }
 };
 const canLeaveCatalogDraft: CanDeactivateFn<Catalog> = (catalog) => catalog.canLeaveDraft();
+function enrichmentRoute(path: string) {
+  return {
+    path: path + '/enrich',
+    loadComponent: () =>
+      import('./catalog/work-enrichment').then((module) => module.WorkEnrichment),
+    canActivate: [hasProfile],
+    canDeactivate: [(page: import('./catalog/work-enrichment').WorkEnrichment) => page.canLeave()],
+  };
+}
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: App, canActivate: [initialDestination] },
   { path: 'profiles', component: App },
   { path: 'dashboard', component: Dashboard, canActivate: [hasProfile] },
+  enrichmentRoute('collections/:collectionId/:id'),
+  enrichmentRoute('library/:id'),
+  enrichmentRoute('catalog/:id'),
   {
     path: 'collections',
     loadComponent: () => import('./catalog/collections').then((module) => module.Collections),

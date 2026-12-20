@@ -5,6 +5,7 @@ export function initializeFixture({
   discovery = false,
   sagaReview = false,
   collectionPolish = false,
+  enrichment = false,
 } = {}) {
   const day = (value) => {
     if (!value) return null;
@@ -293,6 +294,31 @@ export function initializeFixture({
       throw { code: 'stale_context' };
   };
   const sourceRecords = new Map();
+  const assertEnrichment = (condition) => {
+    if (!condition) throw new Error('Unexpected enrichment request');
+  };
+  const enrichmentTitle = 'Les Archives des marées';
+  const archive = works[1];
+  if (enrichment) {
+    archive.input.title = enrichmentTitle;
+    archive.input.genres = ['ADVENTURE'];
+    archive.input.release_date = { precision: 'year', year: 2024 };
+    archive.input.details.directors = [];
+    archive.input.details.duration = 115;
+  }
+  const enrichmentReference = {
+    provider: 'tmdb',
+    namespace: 'tmdb_movie',
+    external_id: '39480',
+  };
+  const enrichmentSource = {
+    reference: enrichmentReference,
+    canonical_url: 'https://www.themoviedb.org/movie/39480',
+    verified_at: '2026-12-20T12:00:00Z',
+    attributions: [],
+  };
+  const knownEnrichment = enrichment && new URLSearchParams(location.search).has('known');
+  if (knownEnrichment) sourceRecords.set(archive.id, [enrichmentSource]);
   const dune = structuredClone(works[0]);
   dune.id = '00000000-0000-4000-8000-000000000910';
   dune.input.title = 'Dune';
@@ -587,14 +613,17 @@ export function initializeFixture({
         case 'read_prepared_cover':
           return Uint8Array.from(covers[0].bytes).buffer;
         case 'prepare_external_cover':
-          return args.request.reference.external_id === 'Q475693'
+          if (knownEnrichment) throw { code: 'cover_read_failed' };
+          return args.request.reference.external_id === 'Q475693' || enrichment
             ? {
                 token: 'provider-cover-fixture',
                 width: covers[0].ref.width,
                 height: covers[0].ref.height,
                 provenance: {
                   reference: args.request.reference,
-                  source_url: 'https://commons.wikimedia.org/wiki/File:Fixture.jpg',
+                  source_url: enrichment
+                    ? enrichmentSource.canonical_url
+                    : 'https://commons.wikimedia.org/wiki/File:Fixture.jpg',
                   credit: 'Illustrative cover',
                   rights_policy: 'CC0-1.0',
                 },
@@ -643,11 +672,15 @@ export function initializeFixture({
             const provider =
               media_type === 'BOOK'
                 ? 'open_library'
-                : media_type === 'SERIES'
-                  ? 'tvmaze'
-                  : 'wikidata';
+                : enrichment && media_type === 'FILM'
+                  ? 'tmdb'
+                  : media_type === 'SERIES'
+                    ? 'tvmaze'
+                    : 'wikidata';
             const alternatives =
-              { BOOK: ['bnf'], SERIES: ['tmdb'], FILM: ['tmdb'] }[media_type] ?? [];
+              { BOOK: ['bnf'], SERIES: ['tmdb'], FILM: [enrichment ? 'wikidata' : 'tmdb'] }[
+                media_type
+              ] ?? [];
             return {
               media_type,
               default_provider: provider,
@@ -879,6 +912,22 @@ export function initializeFixture({
         case 'list_external_sources':
           return structuredClone(sourceRecords.get(args.request.id) ?? []);
         case 'search_external': {
+          if (enrichment) {
+            assertEnrichment(args.request.query === enrichmentTitle);
+            return {
+              candidates: [
+                {
+                  title: enrichmentTitle,
+                  reference: enrichmentReference,
+                  authors: [],
+                  first_publish_year: 2024,
+                  edition_count: null,
+                  editions: [],
+                },
+              ],
+              partial: false,
+            };
+          }
           if (!discovery) throw new Error('Discovery fixture is disabled');
           if (globalThis.fixtureHoldOnlineSearch) {
             globalThis.fixtureHoldOnlineSearch = false;
@@ -900,8 +949,105 @@ export function initializeFixture({
           });
         }
         case 'preview_external':
+          if (enrichment && args.request.destination.kind === 'enrichment') {
+            assertEnrichment(args.request.destination.media_id === archive.id);
+            return {
+              reference: enrichmentReference,
+              edition_id: null,
+              revision: 'enrichment-revision',
+              preview_token: 'enrichment-token',
+              offered: {
+                ...archive.input,
+                release_date: day('2024-04-04'),
+                genres: ['ADVENTURE', 'MYSTERY'],
+                details: {
+                  ...archive.input.details,
+                  directors: ['Avery Quinn'],
+                  duration: 117,
+                  suggested_saga: 'Chroniques des marées',
+                },
+              },
+              first_publish_year: 2024,
+              sources: [enrichmentSource],
+              resolution: {
+                target: null,
+                candidates: [],
+                new_references: knownEnrichment ? [] : [enrichmentReference],
+              },
+              enrichment: {
+                fields: [
+                  {
+                    field: 'title',
+                    current: enrichmentTitle,
+                    proposed: enrichmentTitle,
+                    difference: 'identical',
+                  },
+                  {
+                    field: 'release_date',
+                    current: archive.input.release_date,
+                    proposed: day('2024-04-04'),
+                    difference: 'more_precise',
+                  },
+                  {
+                    field: 'director',
+                    current: null,
+                    proposed: ['Avery Quinn'],
+                    complement: ['Avery Quinn'],
+                    difference: 'missing',
+                  },
+                  { field: 'duration', current: 115, proposed: 117, difference: 'conflicting' },
+                  {
+                    field: 'genres',
+                    current: ['ADVENTURE'],
+                    proposed: ['ADVENTURE', 'MYSTERY'],
+                    complement: ['ADVENTURE', 'MYSTERY'],
+                    difference: 'complementary',
+                  },
+                  {
+                    field: 'release_state',
+                    current: 'COMPLETE',
+                    proposed: 'COMPLETE',
+                    difference: 'identical',
+                  },
+                ].map((row) => ({ complement: null, ...row })),
+                shared_cover: null,
+                saga_candidates: [
+                  {
+                    id: '00000000-0000-4000-8000-000000000022',
+                    name: 'Chroniques des marées',
+                    work_count: 2,
+                  },
+                  {
+                    id: '00000000-0000-4000-8000-000000000023',
+                    name: 'Chroniques des marées',
+                    work_count: 5,
+                  },
+                ],
+                saga_already_associated: false,
+              },
+            };
+          }
           if (!discovery) throw new Error('Discovery fixture is disabled');
           return structuredClone(preview(args.request));
+        case 'confirm_enrichment': {
+          assertEnrichment(args.request.binding.preview_token === 'enrichment-token');
+          assertEnrichment(args.request.add_references || knownEnrichment);
+          globalThis.fixtureEnrichment = structuredClone(args.request);
+          if (!args.request.identity_review && !knownEnrichment) {
+            return {
+              kind: 'review_identity',
+              review: {
+                token: 'enrichment-identity',
+                removed_fields: [],
+                candidates: [
+                  { ...archive, title: 'Les Archives des marées', release_date: day('2024-04-04') },
+                ],
+              },
+            };
+          }
+          archive.input.details.directors = ['Avery Quinn'];
+          return { kind: 'saved' };
+        }
         case 'open_external_link':
           if (!discovery) throw new Error('Discovery fixture is disabled');
           globalThis.fixtureExternalLinks.push(structuredClone(args.request));

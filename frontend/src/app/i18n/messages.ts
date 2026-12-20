@@ -2,6 +2,7 @@ import { catalogEn, catalogFr } from './catalog-messages';
 import { coverEn, coverFr } from './cover-messages';
 import { dashboardEn, dashboardFr } from './dashboard-messages';
 import { discoveryEn, discoveryFr } from './discovery-messages';
+import { enrichmentEn, enrichmentFr } from './enrichment-messages';
 import type { Message } from './message-types';
 import { navigationEn, navigationFr } from './navigation-messages';
 import { portabilityEn, portabilityFr } from './portability-messages';
@@ -15,6 +16,7 @@ const en = {
   ...coverEn,
   ...dashboardEn,
   ...discoveryEn,
+  ...enrichmentEn,
   ...navigationEn,
   ...portabilityEn,
   ...profileEn,
@@ -27,6 +29,7 @@ const fr = {
   ...coverFr,
   ...dashboardFr,
   ...discoveryFr,
+  ...enrichmentFr,
   ...navigationFr,
   ...portabilityFr,
   ...profileFr,

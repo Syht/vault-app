@@ -26,8 +26,9 @@ use crate::catalog::{
 };
 use crate::covers::{CoverChange, CoverScope, PreparedCover};
 use crate::discovery::{
-    ExternalConfirmation, ExternalConfirmationResult, ExternalDestination, ExternalError,
-    ExternalPreview, ExternalSource, PreviewLease, VerifiedPreview,
+    EnrichmentConfirmation, EnrichmentResult, ExternalConfirmation, ExternalConfirmationResult,
+    ExternalDestination, ExternalError, ExternalPreview, ExternalSource, PreviewLease,
+    VerifiedPreview,
 };
 use crate::portability::{
     ArchiveError, BackupDirectory, BackupKind, ConfirmationLevel, PortableSnapshot,
@@ -162,6 +163,13 @@ enum Job {
         Option<(CoverScope, PreparedCover)>,
         Option<PreviewLease>,
         ExternalReply<ExternalConfirmationResult>,
+    ),
+    ConfirmEnrichment(
+        Box<EnrichmentConfirmation>,
+        Box<VerifiedPreview>,
+        Option<PreparedCover>,
+        PreviewLease,
+        ExternalReply<EnrichmentResult>,
     ),
     SaveMedia(
         Option<String>,
@@ -362,7 +370,11 @@ impl Job {
                     context.as_ref().map(Option::as_ref),
                     TransactionBehavior::Deferred,
                     |transaction, profile| {
-                        catalog::external::preview(transaction, profile, *verified)
+                        if let ExternalDestination::Enrichment(id) = &destination {
+                            catalog::external::enrichment::preview(transaction, id, *verified)
+                        } else {
+                            catalog::external::preview(transaction, profile, *verified)
+                        }
                     },
                 );
                 if let (Ok(preview), Some(lease)) = (&result, lease) {
@@ -400,6 +412,34 @@ impl Job {
                         }
                         Ok(ExternalConfirmationResult::ChooseSaga { .. }) | Err(_) => drop(lease),
                     }
+                }
+                let _ = reply.send(result);
+            }
+            Self::ConfirmEnrichment(request, verified, cover, lease, reply) => {
+                if lease.epoch() != epoch.load(Ordering::Acquire) {
+                    let _ = reply.send(Err(ProfileError::StaleContext.into()));
+                    return;
+                }
+                let result = store.with_profile_context(
+                    Some(lease.context()),
+                    TransactionBehavior::Immediate,
+                    |transaction, profile| {
+                        catalog::external::enrichment::confirm(
+                            transaction,
+                            profile,
+                            lease.context(),
+                            &request,
+                            *verified,
+                            cover,
+                            reviews,
+                        )
+                    },
+                );
+                if matches!(result, Ok(EnrichmentResult::Saved)) {
+                    if let Some(token) = &request.identity_review {
+                        reviews.consume(token);
+                    }
+                    lease.consume();
                 }
                 let _ = reply.send(result);
             }
@@ -976,6 +1016,19 @@ impl Profiles {
                 WorkSagaChanges::default(),
                 reply,
             )
+        })
+        .await
+    }
+
+    pub(crate) async fn confirm_enrichment(
+        &self,
+        request: EnrichmentConfirmation,
+        verified: VerifiedPreview,
+        cover: Option<PreparedCover>,
+        lease: PreviewLease,
+    ) -> Result<EnrichmentResult, ExternalError> {
+        self.catalog_request(|reply| {
+            Job::ConfirmEnrichment(Box::new(request), Box::new(verified), cover, lease, reply)
         })
         .await
     }

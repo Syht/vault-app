@@ -580,6 +580,28 @@
         <div class="detail-shortcuts">
           <a
             class="secondary"
+            [routerLink]="[listPath, item.id, 'enrich']"
+            [state]="randomReturnState"
+            queryParamsHandling="preserve"
+            [attr.aria-label]="i18n.t('enrichment.title')"
+            [attr.title]="i18n.t('enrichment.title')"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M9.937 15.5A2 2 0 0 0 8.5 14.063L2 12.5l6.5-1.563A2 2 0 0 0 9.937 9.5L11.5 3l1.563 6.5a2 2 0 0 0 1.437 1.437L21 12.5l-6.5 1.563a2 2 0 0 0-1.437 1.437L11.5 22zM20 2v4m-2-2h4M4 20v2m-1-1h2"
+              />
+            </svg>
+          </a>
+          <a
+            class="secondary"
             [routerLink]="[listPath, item.id, 'edit']"
             queryParamsHandling="preserve"
             [attr.aria-label]="editLabel"

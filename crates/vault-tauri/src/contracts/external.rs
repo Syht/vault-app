@@ -2,9 +2,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::{Config, TS};
 
 use super::{
-    ComicsFormat, CoverRef, Demographic, IdentityCandidate, IdentityDecision, LibraryAddOutcome,
-    LibraryCreationCover, MangaFormat, Media, MediaDetails, MediaInput, MediaType, PartialDate,
-    ProfileContext, ReleaseState, SourceMaterial,
+    ComicsFormat, CoverRef, Demographic, IdentityCandidate, IdentityDecision, IdentityReview,
+    LibraryAddOutcome, LibraryCreationCover, MangaFormat, Media, MediaDetails, MediaInput,
+    MediaType, PartialDate, ProfileContext, ReleaseState, SourceMaterial,
 };
 
 #[derive(Clone, Copy, Serialize, Deserialize, TS)]
@@ -142,6 +142,7 @@ pub struct ExternalSearchResult {
 pub enum ExternalDestination {
     Catalog,
     Library { expected: ProfileContext },
+    Enrichment { media_id: String },
 }
 
 #[derive(Serialize, Deserialize, TS)]
@@ -268,6 +269,78 @@ pub struct ExternalPreview {
     pub first_publish_year: Option<u16>,
     pub sources: Vec<ExternalSource>,
     pub resolution: ExternalResolution,
+    #[ts(optional)]
+    pub enrichment: Option<EnrichmentPreview>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct EnrichmentPreview {
+    pub fields: Vec<EnrichmentField>,
+    pub shared_cover: Option<CoverRef>,
+    pub saga_candidates: Vec<super::SagaSummary>,
+    pub saga_already_associated: bool,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EnrichmentDifference {
+    Unavailable,
+    Identical,
+    Missing,
+    MorePrecise,
+    Complementary,
+    Conflicting,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct EnrichmentField {
+    pub field: ExternalFieldCode,
+    #[ts(type = "string | number | string[] | PartialDate | null")]
+    pub current: serde_json::Value,
+    #[ts(type = "string | number | string[] | PartialDate | null")]
+    pub proposed: serde_json::Value,
+    pub complement: Option<Vec<String>>,
+    pub difference: EnrichmentDifference,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EnrichmentMode {
+    Replace,
+    Complement,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct EnrichmentSelection {
+    pub field: ExternalFieldCode,
+    pub mode: EnrichmentMode,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EnrichmentSaga {
+    Create,
+    Associate,
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmEnrichmentRequest {
+    pub binding: RebindExternalPreviewRequest,
+    pub selections: Vec<EnrichmentSelection>,
+    pub add_references: bool,
+    pub saga: Option<EnrichmentSaga>,
+    pub saga_id: Option<String>,
+    pub identity_review: Option<String>,
+    pub cover_token: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EnrichmentResult {
+    Saved,
+    ReviewIdentity { review: IdentityReview },
 }
 
 #[derive(Deserialize, TS)]
@@ -413,6 +486,14 @@ pub(super) fn declarations(config: &Config) -> Vec<String> {
         ExternalLocalTarget::decl(config),
         ExternalResolution::decl(config),
         ExternalPreview::decl(config),
+        EnrichmentPreview::decl(config),
+        EnrichmentDifference::decl(config),
+        EnrichmentField::decl(config),
+        EnrichmentMode::decl(config),
+        EnrichmentSelection::decl(config),
+        EnrichmentSaga::decl(config),
+        ConfirmEnrichmentRequest::decl(config),
+        EnrichmentResult::decl(config),
         SearchExternalRequest::decl(config),
         PreviewExternalRequest::decl(config),
         RebindExternalPreviewRequest::decl(config),
@@ -430,6 +511,29 @@ pub(super) fn declarations(config: &Config) -> Vec<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn enrichment_wire_accepts_only_bound_selections_and_review_choices() {
+        let mut wire = json!({
+            "binding": {
+                "media_type": "FILM",
+                "reference": {"provider": "tmdb", "namespace": "tmdb_movie", "external_id": "10"},
+                "edition_id": null,
+                "revision": "revision",
+                "preview_token": "token",
+                "destination": {"kind": "enrichment", "media_id": "00000000-0000-4000-8000-000000000101"}
+            },
+            "selections": [{"field": "genres", "mode": "complement"}],
+            "add_references": true,
+            "saga": null,
+            "saga_id": null,
+            "identity_review": null,
+            "cover_token": null
+        });
+        assert!(serde_json::from_value::<ConfirmEnrichmentRequest>(wire.clone()).is_ok());
+        wire["selections"][0]["proposed"] = json!(["ADVENTURE"]);
+        assert!(serde_json::from_value::<ConfirmEnrichmentRequest>(wire).is_err());
+    }
 
     #[test]
     fn confirmation_requires_the_reviewed_local_target_and_rejects_client_provenance() {

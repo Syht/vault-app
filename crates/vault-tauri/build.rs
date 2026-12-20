@@ -48,6 +48,7 @@ fn main() {
         "preview_external",
         "rebind_external_preview",
         "confirm_external",
+        "confirm_enrichment",
         "list_external_sources",
         "open_external_link",
         "open_project_link",
