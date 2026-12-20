@@ -669,3 +669,31 @@ The owner accepted the first refinements at **8/8** and approved the three final
 The targeted simulated IPC suite passed in French at 1440, 390 and 320 px in dark Indigo and at 390 px in light Indigo. It checked the required state, restoration of the voluntary choice, saga-only selection, the selection count and Apply, explicit identity confirmation, and the known-reference path without a new association. Four new screenshots are in `.agent/screenshots/lot10-final/`. The frontend build, ESLint and scoped Prettier passed. The initial bundle (741.49 kB) and Catalog styles (10.38 kB) budget warnings remain with Lot 12. Earlier Rust and native evidence was reused.
 
 The owner definitively accepted the final refinements at **4/4**, with no further remarks, and authorized preparation of the independent PR. The final mobile correction keeps the saga checkbox to the left of its wrapping label while preserving the touch target. The frontend build and targeted simulated IPC alignment checks passed at 390 and 320 px. Existing capture sets and qualification evidence are retained through integration. Integrated Windows and Android native qualification follows the merge.
+
+## Lot 10 integrated native qualification
+
+The acceptance candidates use `ce66407398de31c291575822e838ca27fce8e9e5`, the integrated [PR #95](https://github.com/Syht/vault-app/pull/95) revision. Its committed tree matches the reviewed feature head `2768882`. The branch is `chore/lot10-final-qualification`. Vault is 0.4.0 with SQLite 11 and portable format v2. The Windows standalone keeps isolated data in `vault-lot10-data` beside the executable. Android uses the `com.syht.vault.acceptance.lot10` package sandbox.
+
+### Reused evidence
+
+The feature-level automated tests, independent review and visual acceptance above carry forward. The integrated frontend build passed at 741.49 kB for the initial bundle and 10.38 kB for Catalog styles. The budget warnings remain with Lot 12. The two logs documenting the pre-existing discovery overflow and the functional follow-up are retained.
+
+### Native technical checks
+
+- The Windows executable started with empty isolated storage and opened a known TVmaze record in the packaged WebView. Live TVmaze search, verified previews, selected field confirmation, the required-association check and rejection of a reference owned by another work passed. The merged genre field retained the local Adventure value and a modified TVmaze attribution, and the precise date received direct attribution. The Windows relaunch preserved the two profiles' personal tracking, collection membership, work IDs and existing saga order. An enriched portable backup was written through native IPC. The two-provider attribution case remains covered by the feature's automated portable round-trip test.
+- A disposable Windows installation restored the owner archive. With a known TVmaze reference, saving a provider cover and then enriching without selecting the cover preserved that cover. Selecting a provider cover and an unlinked reference in the same operation failed with `invalid_field:cover_provenance`. The transaction rolled back the metadata, reference and cover. The cover writer requires the reference to exist, but the enrichment transaction writes new references later. This defect remains open on the integrated revision.
+- The APK passed signature scheme v2 verification with one local development signer. It declares only the ARM64 ABI and version 0.4.0 (version code 4000). The Android emulator installed it and started with no profiles. Both packaged WebViews loaded `main-JU3BY7OJ.js`.
+- The Android emulator restored the enriched Windows archive and retrieved a verified offer for the known Better Call Saul reference from live TVmaze. Confirmation succeeded after airplane mode and Wi-Fi disablement removed the active default network. After relaunch, the Android changes and both profiles' data remained intact. The Android v2 backup restored over matching profiles on Windows, produced a safety backup and preserved the changes and provenance after relaunch. The technical transfers used app-private local backup inventories. Physical Android interactions and external file pickers remain for owner acceptance.
+
+### Owner acceptance kit
+
+The kit in `.agent/artifacts/lot10/` contains the following files. The portable v2 fixture has two profiles with distinct tracking, a collection, an ordered saga and a TVmaze reference and shared cover on Breaking Bad. The exact fixture restored into fresh Windows storage with a clean SQLite 11 integrity and foreign-key check. The recipe covers Windows and physical Android, including native file pickers and the conditional cover failure.
+
+| File | SHA-256 |
+| --- | --- |
+| `Vault-Lot10-Windows.exe` | `7a5a696aee0ce728d2bcadcbdcd33bd829e1820276a034fd6802d407ceb4ab4b` |
+| `Vault-Lot10-Android-ARM64.apk` | `787582b0c104ef891a2211671beacde91121067c8affefacdbfe783cd7bde443` |
+| `fixtures/recette-lot10-v2.vault` | `74284fe27f628b6981c7d60a4739fe4d0bbaac6b051ee1f8956bf368e816634a` |
+| `RECETTE.md` | `957ae6a952ca4a9d212ddd8418ea99e8bd68a78cc599217b9517144c8d1e742b` |
+
+Owner acceptance and disposition of the cover defect are pending. The milestone remains open.
