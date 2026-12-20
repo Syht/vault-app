@@ -642,4 +642,4 @@ The owner definitively accepted **5/5 scenarios** on Windows and physical Androi
 4. **Navigation and filtering.** Combined Collection and Saga filters, sorting, random selection and restoration of the navigation context.
 5. **Portability.** Windows → physical Android → Windows transfer via the native file pickers, with existing data and Android changes preserved and a safety backup created.
 
-The acceptance kit remains available until the documentation PR merges. Milestone closure and kit cleanup follow integration. The owner will create the `v0.3.0` tag on the integrated commit.
+[PR #94](https://github.com/Syht/vault-app/pull/94) integrated the closure at `6b7986eb28d31ed86239bce31bfea53b5536198a`. The owner's `v0.3.0` tag was verified locally and on GitHub against that commit. The Lot 9 milestone is closed and the local kit was removed after integration.
