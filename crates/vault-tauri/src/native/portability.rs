@@ -220,31 +220,15 @@ pub(super) async fn export_catalog_csv(
         },
         _ => IpcError::Internal,
     })?;
-    let Some(selection) = select_document(&window, Some("catalog.csv"), "CSV", "csv").await? else {
+    let spreadsheet_warning = export.spreadsheet_warning;
+    if !save_csv(&window, &state, "catalog.csv", export.bytes).await? {
         return Ok(crate::contracts::CsvExportResult {
             saved: false,
             count: 0,
             spreadsheet_warning: false,
             saga_name_collision: false,
         });
-    };
-    let output = ExportFile(
-        state
-            .backups()?
-            .path()
-            .join(format!(".csv-{}.tmp", Uuid::new_v4())),
-    );
-    let app = window.app_handle().clone();
-    let spreadsheet_warning = export.spreadsheet_warning;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut file = File::create_new(&output.0).map_err(|_| IpcError::Unavailable)?;
-        file.write_all(&export.bytes)
-            .map_err(|_| IpcError::Unavailable)?;
-        drop(file);
-        publish_export(&app, &output.0, selection)
-    })
-    .await
-    .map_err(|_| IpcError::Internal)??;
+    }
     Ok(crate::contracts::CsvExportResult {
         saved: true,
         count,
@@ -253,13 +237,85 @@ pub(super) async fn export_catalog_csv(
     })
 }
 
+async fn save_csv(
+    window: &WebviewWindow,
+    state: &PortabilityState,
+    name: &str,
+    bytes: Vec<u8>,
+) -> Result<bool, IpcError> {
+    let Some(selection) = select_document(window, Some(name), "CSV", "csv").await? else {
+        return Ok(false);
+    };
+    let output = ExportFile(
+        state
+            .backups()?
+            .path()
+            .join(format!(".csv-{}.tmp", Uuid::new_v4())),
+    );
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut file = File::create_new(&output.0).map_err(|_| IpcError::Unavailable)?;
+        file.write_all(&bytes).map_err(|_| IpcError::Unavailable)?;
+        drop(file);
+        publish_export(&app, &output.0, selection)
+    })
+    .await
+    .map_err(|_| IpcError::Internal)??;
+    Ok(true)
+}
+
+#[tauri::command]
+pub(super) async fn save_csv_template(
+    window: WebviewWindow,
+    state: tauri::State<'_, PortabilityState>,
+    template: String,
+) -> Result<bool, IpcError> {
+    let _operation = state.begin()?;
+    let (name, bytes): (&str, &[u8]) = match template.as_str() {
+        "book" => (
+            "book.csv",
+            include_bytes!("../../../../frontend/public/csv-templates/book.csv"),
+        ),
+        "film" => (
+            "film.csv",
+            include_bytes!("../../../../frontend/public/csv-templates/film.csv"),
+        ),
+        "series" => (
+            "series.csv",
+            include_bytes!("../../../../frontend/public/csv-templates/series.csv"),
+        ),
+        "anime" => (
+            "anime.csv",
+            include_bytes!("../../../../frontend/public/csv-templates/anime.csv"),
+        ),
+        "manga" => (
+            "manga.csv",
+            include_bytes!("../../../../frontend/public/csv-templates/manga.csv"),
+        ),
+        "comics" => (
+            "comics.csv",
+            include_bytes!("../../../../frontend/public/csv-templates/comics.csv"),
+        ),
+        "mixed" => (
+            "mixed.csv",
+            include_bytes!("../../../../frontend/public/csv-templates/mixed.csv"),
+        ),
+        _ => return Err(IpcError::InvalidRequest),
+    };
+    save_csv(&window, &state, name, bytes.to_vec()).await
+}
+
 fn read_csv_path(path: &Path) -> Result<Vec<csv_transfer::ParsedRow>, IpcError> {
     let file = File::open(path).map_err(|_| IpcError::Unavailable)?;
     let mut bytes = Vec::new();
     file.take(csv_transfer::MAX_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| IpcError::Unavailable)?;
-    csv_transfer::parse(&bytes, None).map_err(|error| IpcError::InvalidField {
+    parse_csv(&bytes)
+}
+
+fn parse_csv(bytes: &[u8]) -> Result<Vec<csv_transfer::ParsedRow>, IpcError> {
+    csv_transfer::parse(bytes, None).map_err(|error| IpcError::InvalidField {
         field: match error {
             csv_transfer::CsvError::Limit => "csv_limit",
             csv_transfer::CsvError::Encoding => "csv_encoding",
@@ -310,6 +366,49 @@ pub(super) async fn prepare_catalog_csv(
         tauri::async_runtime::spawn_blocking(move || read_csv_document(&app, selection))
             .await
             .map_err(|_| IpcError::Internal)??;
+    store_csv_preview(&state, &profiles, rows, source_name)
+        .await
+        .map(Some)
+}
+
+#[tauri::command]
+pub(super) async fn prepare_dropped_catalog_csv(
+    state: tauri::State<'_, PortabilityState>,
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<crate::contracts::CsvImportPreview, IpcError> {
+    if !cfg!(target_os = "windows") {
+        return Err(IpcError::InvalidRequest);
+    }
+    let _operation = state.begin()?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(IpcError::InvalidRequest);
+    };
+    if bytes.len() > csv_transfer::MAX_BYTES {
+        return Err(IpcError::InvalidField {
+            field: "csv_limit".into(),
+        });
+    }
+    let name = request
+        .headers()
+        .get("x-vault-csv-name")
+        .and_then(|value| serde_json::from_slice::<String>(value.as_bytes()).ok())
+        .filter(|value| value.len() <= 1024 && !value.contains(['/', '\\', '\0']))
+        .filter(|value| value.to_ascii_lowercase().ends_with(".csv"))
+        .ok_or(IpcError::InvalidRequest)?;
+    let bytes = bytes.clone();
+    let rows = tauri::async_runtime::spawn_blocking(move || parse_csv(&bytes))
+        .await
+        .map_err(|_| IpcError::Internal)??;
+    store_csv_preview(&state, &profiles, rows, Some(name)).await
+}
+
+async fn store_csv_preview(
+    state: &PortabilityState,
+    profiles: &Profiles,
+    rows: Vec<csv_transfer::ParsedRow>,
+    source_name: Option<String>,
+) -> Result<crate::contracts::CsvImportPreview, IpcError> {
     let (plan, rows) = profiles
         .review_csv(rows)
         .await
@@ -325,7 +424,7 @@ pub(super) async fn prepare_catalog_csv(
         created: Instant::now(),
         plan: Arc::new(plan),
     });
-    Ok(Some(response))
+    Ok(response)
 }
 
 #[tauri::command]

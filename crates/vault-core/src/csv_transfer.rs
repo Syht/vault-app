@@ -184,7 +184,7 @@ pub fn parse(bytes: &[u8], delimiter: Option<u8>) -> Result<Vec<ParsedRow>, CsvE
             }
         }
     };
-    validate_quoting(bytes, delimiter)?;
+    let record_lines = validate_quoting(bytes, delimiter)?;
     let mut reader = ReaderBuilder::new()
         .delimiter(delimiter)
         .flexible(true)
@@ -207,6 +207,7 @@ pub fn parse(bytes: &[u8], delimiter: Option<u8>) -> Result<Vec<ParsedRow>, CsvE
         }
         let record = record
             .map_err(|error| CsvError::Record(error.position().map_or(1, csv::Position::line)))?;
+        let line = *record_lines.get(rows.len() + 1).ok_or(CsvError::Encoding)?;
         let mut invalid_transfer = false;
         let work = if record.len() == header.len() {
             decode(&header, &record, &mut invalid_transfer)
@@ -216,7 +217,7 @@ pub fn parse(bytes: &[u8], delimiter: Option<u8>) -> Result<Vec<ParsedRow>, CsvE
             })
         };
         rows.push(ParsedRow {
-            line: record.position().map_or(1, csv::Position::line),
+            line,
             work,
             invalid_transfer,
         });
@@ -226,7 +227,7 @@ pub fn parse(bytes: &[u8], delimiter: Option<u8>) -> Result<Vec<ParsedRow>, CsvE
 
 // The CSV reader supports permissive quoting. Reject malformed quotes before
 // reading rows so an unterminated cell cannot absorb subsequent works.
-fn validate_quoting(bytes: &[u8], delimiter: u8) -> Result<(), CsvError> {
+fn validate_quoting(bytes: &[u8], delimiter: u8) -> Result<Vec<u64>, CsvError> {
     enum Cell {
         Start,
         Text,
@@ -236,7 +237,20 @@ fn validate_quoting(bytes: &[u8], delimiter: u8) -> Result<(), CsvError> {
 
     let mut cell = Cell::Start;
     let mut line = 1;
+    let mut at_record_start = true;
+    let mut record_lines = Vec::new();
     for (index, &byte) in bytes.iter().enumerate() {
+        let newline = matches!(byte, b'\r' | b'\n');
+        if at_record_start && !newline {
+            if record_lines.len() > MAX_WORKS {
+                return Err(CsvError::Limit);
+            }
+            record_lines.push(line);
+            at_record_start = false;
+        }
+        if newline && !matches!(cell, Cell::Quoted) {
+            at_record_start = true;
+        }
         cell = match (cell, byte) {
             (Cell::Quoted, b'"') => Cell::AfterQuote,
             (Cell::Quoted, _) => Cell::Quoted,
@@ -253,7 +267,7 @@ fn validate_quoting(bytes: &[u8], delimiter: u8) -> Result<(), CsvError> {
     if matches!(cell, Cell::Quoted) {
         return Err(CsvError::Record(line));
     }
-    Ok(())
+    Ok(record_lines)
 }
 
 fn decode(
@@ -432,7 +446,46 @@ mod tests {
             let bytes = std::fs::read(directory.join(format!("{name}.csv"))).unwrap();
             let rows = parse(&bytes, None).unwrap();
             assert!(!rows.is_empty(), "{name}");
-            assert!(rows.iter().all(|row| row.work.is_ok()), "{name}: {rows:?}");
+            let works: Vec<_> = rows
+                .into_iter()
+                .map(|row| {
+                    assert!(!row.invalid_transfer, "{name}");
+                    row.work.unwrap_or_else(|error| panic!("{name}: {error:?}"))
+                })
+                .collect();
+            if name != "mixed" {
+                let expected = COMMON
+                    .iter()
+                    .copied()
+                    .chain(
+                        DETAILS
+                            .iter()
+                            .find(|(kind, _)| kind.eq_ignore_ascii_case(name))
+                            .unwrap()
+                            .1
+                            .iter()
+                            .copied(),
+                    )
+                    .chain(["sagas"]);
+                let header = std::str::from_utf8(&bytes).unwrap().lines().next().unwrap();
+                assert_eq!(
+                    header.split(';').collect::<Vec<_>>(),
+                    expected.collect::<Vec<_>>(),
+                    "{name}"
+                );
+            } else {
+                assert!(works.iter().any(|work| !work.sources.is_empty()));
+            }
+            let exported = encode(&works).unwrap();
+            let restored: Vec<_> = parse(&exported.bytes, None)
+                .unwrap()
+                .into_iter()
+                .map(|row| {
+                    assert!(!row.invalid_transfer, "{name}");
+                    row.work.unwrap()
+                })
+                .collect();
+            assert_eq!(restored, works, "{name}");
         }
     }
     use super::*;
@@ -453,6 +506,17 @@ mod tests {
             .map(|row| row.work.unwrap())
             .collect();
         assert_eq!(restored, works);
+    }
+
+    #[test]
+    fn reports_physical_lines_for_crlf_blank_rows_and_multiline_values() {
+        let rows = parse(
+            b"\xef\xbb\xbfmedia_type;title;description\r\n\r\nFILM;First;\"line one\r\nline two\"\r\n\r\nBOOK;Second;\r\n",
+            None,
+        )
+        .unwrap();
+        assert_eq!(rows.iter().map(|row| row.line).collect::<Vec<_>>(), [3, 6]);
+        assert!(rows.iter().all(|row| row.work.is_ok()));
     }
 
     #[test]

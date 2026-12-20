@@ -20,6 +20,8 @@ Reassess L12.2–L12.5 after the audit. Open implementation issues only after th
 
 - Review readability, conventions, control flow and complexity, and how easily a maintainer can trace representative workflows from Angular through Tauri IPC to Rust and SQLite.
 - Find textual and functional duplication, reimplemented mechanisms, inconsistent reuse and avoidable indirection. Review responsibility boundaries, dependency direction, obsolete implementations, dead code and unused dependencies.
+- Include the work detail saga membership presentation and the split between navigation and removal in [#100](https://github.com/Syht/vault-app/issues/100). Compare Genres and Creators chips, removal controls and hover, keyboard focus and disabled states in [#101](https://github.com/Syht/vault-app/issues/101). Keep implementation subject to post-audit arbitration. The owner reference images are retained locally under `.agent/artifacts/lot12-reference/`.
+- Include read-only dialog conventions in the harmonization audit. Prefer an accessible close icon in the header, dismissal by clicking outside and Escape, and remove redundant footer close buttons. Preserve explicit confirmation and unsaved-change safeguards where dismissal affects data or abandons pending edits.
 - Measure startup, memory, UI responsiveness and the cost of Rust, SQLite, Tauri, IPC and Angular work. Include cover processing and rendering, import and export, and the initial frontend bundle budget overrun.
 - Review error handling, concurrency, data integrity, defensive security and dependency maintenance. Assess the relevance, coverage, reliability and maintainability of tests.
 - Review technical documentation, development setup and the handover path for a human maintainer.

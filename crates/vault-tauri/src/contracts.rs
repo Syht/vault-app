@@ -473,7 +473,7 @@ pub struct CsvReviewRow {
     pub source_issue: Option<String>,
     pub sources: Vec<external::ExternalSource>,
     pub sagas: Vec<CsvSaga>,
-    pub batch_duplicate: bool,
+    pub batch_title_keys: Vec<String>,
 }
 
 #[derive(Serialize, TS)]

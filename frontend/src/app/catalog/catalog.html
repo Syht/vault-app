@@ -168,20 +168,30 @@
           <dialog
             #csvTemplates
             class="dialog dialog-wide"
+            closedby="any"
             aria-labelledby="catalog-csv-templates"
             (close)="csvTrigger.focus()"
           >
-            <h2 id="catalog-csv-templates">{{ i18n.t('catalog.csvTemplates') }}</h2>
-            <app-csv-templates />
-            <div class="dialog-actions">
+            <div class="dialog-heading">
+              <h2 id="catalog-csv-templates">{{ i18n.t('catalog.csvTemplates') }}</h2>
               <button
                 type="button"
-                class="secondary bordered-control"
+                class="icon-button dialog-close"
+                [attr.aria-label]="i18n.t('catalog.csvCloseTemplates')"
                 (click)="csvTemplates.close()"
               >
-                {{ i18n.t('catalog.csvCloseTemplates') }}
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
               </button>
             </div>
+            <app-csv-templates />
           </dialog>
           <a class="secondary bordered-control saga-entry" routerLink="/catalog/sagas"
             ><svg

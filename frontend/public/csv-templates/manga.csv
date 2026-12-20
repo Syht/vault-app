@@ -1,2 +1,2 @@
-media_type;title;format;release_date;authors;illustrators;volume_count
-MANGA;Paper Skies;SERIES;2022;Avery Quinn;Morgan Lee;3
+media_type;title;original_title;description;release_date;end_date;release_state;genres;format;authors;illustrators;chapters_count;volume_count;demographic;sagas
+MANGA;Paper Skies;Kami no Sora;An apprentice folds maps of distant worlds.;2022;2024;COMPLETE;ADVENTURE;SERIES;Avery Quinn;Morgan Lee;24;3;SHONEN;Meridian Stories

@@ -14,6 +14,14 @@ import { CollectionEditor, collectionName } from './collection-editor';
   imports: [RouterLink, CollectionEditor],
   templateUrl: './collections.html',
   styleUrl: './sagas.scss',
+  styles: `
+    .collections-page {
+      max-inline-size: none;
+    }
+    .collections-page .saga-heading {
+      margin-block: 0 1.25rem;
+    }
+  `,
 })
 export class Collections {
   protected readonly i18n = inject(I18n);

@@ -60,6 +60,54 @@ fn query() -> CatalogQuery {
 }
 
 #[test]
+fn csv_import_full_manual_templates_support_selective_enrichment() {
+    let db = TestDatabase::new();
+    let profiles = db.start().unwrap();
+    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../frontend/public/csv-templates");
+    for kind in ["BOOK", "FILM", "SERIES", "ANIME", "MANGA", "COMICS"] {
+        let bytes = fs::read(directory.join(format!("{}.csv", kind.to_ascii_lowercase()))).unwrap();
+        let rows = parse(&bytes, None).unwrap();
+        let expected = rows[0].work.as_ref().unwrap().input.clone();
+        let local = work(&expected.title, kind);
+        let (plan, initial) = preview(
+            &profiles,
+            &[CsvWork {
+                input: local,
+                sagas: vec![],
+                sources: vec![],
+            }],
+        );
+        apply(&profiles, plan, vec![create_row(&initial[0])]).unwrap();
+        let (plan, review) = catalog_job(&profiles, |reply| Job::ReviewCsv(rows, reply)).unwrap();
+        let row = &review[0];
+        let candidate = &row.candidates[0];
+        let fields: Vec<_> = candidate
+            .fields
+            .iter()
+            .filter(|field| !field.proposed.is_null() && field.current != field.proposed)
+            .map(|field| serde_json::json!({"field": field.field, "mode": "replace"}))
+            .collect();
+        let target = candidate.id.clone();
+        let action = serde_json::json!({"kind": "enrich", "target": target, "fields": fields});
+        let saga = &row.sagas[0];
+        let target_saga = saga.candidates.first().map(|saga| &saga.id);
+        apply(
+            &profiles,
+            Arc::new(plan),
+            vec![decision(
+                row.line,
+                action,
+                serde_json::json!([{"index": 0, "target": target_saga}]),
+            )],
+        )
+        .unwrap();
+        let actual = catalog_job(&profiles, |reply| Job::GetMedia(target, reply)).unwrap();
+        assert_eq!(actual.input, expected, "{kind}");
+    }
+}
+
+#[test]
 fn csv_import_round_trips_all_media_types_and_appends_sagas() {
     let db = TestDatabase::new();
     let profiles = db.start().unwrap();
@@ -226,6 +274,51 @@ fn csv_import_enrichment_preserves_personal_rows_and_historical_credits() {
 }
 
 #[test]
+fn csv_import_resolves_excluded_duplicates_but_keeps_catalog_identity_checks() {
+    let db = TestDatabase::new();
+    let profiles = db.start().unwrap();
+    let one = csv_work("Meridian", vec![source("45", "title")]);
+    let two = csv_work("Meridian", vec![source("45", "title")]);
+    let three = csv_work("Meridian", vec![]);
+    let (plan, rows) = preview(&profiles, &[one.clone(), two.clone(), three]);
+    let mut first = create_row(&rows[0]);
+    first.confirm_identity = false;
+    let mut second = create_row(&rows[1]);
+    second.confirm_identity = false;
+    assert!(matches!(
+        apply(&profiles, Arc::clone(&plan), vec![first, second]),
+        Err(CatalogError::ReviewRequired)
+    ));
+    let mut first = create_row(&rows[0]);
+    first.confirm_identity = false;
+    assert_eq!(apply(&profiles, plan, vec![first]).unwrap(), 1);
+    let (plan, rows) = preview(&profiles, &[one.clone(), two]);
+    let mut first = create_row(&rows[0]);
+    first.confirm_identity = false;
+    assert!(matches!(
+        apply(&profiles, plan, vec![first]),
+        Err(CatalogError::ReviewRequired)
+    ));
+    let owner = rows[0].reference_owner.clone().unwrap();
+    let enrich = serde_json::json!({"kind": "enrich", "target": owner, "fields": []});
+    for _ in 0..2 {
+        let (plan, rows) = preview(&profiles, std::slice::from_ref(&one));
+        apply(
+            &profiles,
+            plan,
+            vec![decision(
+                rows[0].line,
+                enrich.clone(),
+                serde_json::json!([]),
+            )],
+        )
+        .unwrap();
+    }
+    let sources = catalog_job(&profiles, |reply| Job::ListExternalSources(owner, reply)).unwrap();
+    assert_eq!(sources, [source("45", "title")]);
+}
+
+#[test]
 fn csv_import_late_reference_conflict_rolls_back_the_batch() {
     let db = TestDatabase::new();
     let profiles = db.start().unwrap();
@@ -236,7 +329,6 @@ fn csv_import_late_reference_conflict_rolls_back_the_batch() {
             csv_work("Second", vec![source("45", "title")]),
         ],
     );
-    assert!(rows.iter().all(|row| row.batch_duplicate));
     let first = decision(
         rows[0].line,
         serde_json::json!({"kind": "create"}),

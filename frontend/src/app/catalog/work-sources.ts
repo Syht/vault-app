@@ -10,7 +10,7 @@ import type {
   OpenExternalLinkRequest,
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
-import { externalFieldLabel, offeredValues, providerLabels } from './external-display';
+import { externalFieldLabel, externalReferenceLabel, offeredValues } from './external-display';
 
 const TVMAZE_LICENSE = 'CC-BY-SA-4.0';
 const WIKIDATA_LICENSE = 'CC0-1.0';
@@ -23,19 +23,7 @@ const WIKIDATA_LICENSE = 'CC0-1.0';
       @for (source of sources(); track source.canonical_url) {
         <li>
           <div class="source-heading">
-            <strong>
-              {{ providerLabels[source.reference.provider] }}
-              @if (source.reference.provider === 'open_library') {
-                ·
-                {{
-                  i18n.t(
-                    source.reference.namespace === 'edition'
-                      ? 'source.editionNamespace'
-                      : 'source.workNamespace'
-                  )
-                }}
-              }
-            </strong>
+            <strong>{{ referenceLabel(source.reference, i18n) }}</strong>
             <button type="button" class="source-action" (click)="openLink(source, 'source')">
               {{ i18n.t('source.view') }} <ng-container [ngTemplateOutlet]="externalIcon" />
             </button>
@@ -199,7 +187,7 @@ export class WorkSources {
   readonly offered = input<ExternalOfferedFields | null>(null);
   private readonly native = inject(NativeClient);
   protected readonly i18n = inject(I18n);
-  protected readonly providerLabels = providerLabels;
+  protected readonly referenceLabel = externalReferenceLabel;
   protected readonly fieldLabel = externalFieldLabel;
   protected isList(field: ExternalFieldCode): boolean {
     return [

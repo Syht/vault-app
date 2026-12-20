@@ -47,9 +47,24 @@ type SettingsCategory = (typeof settingsCategories)[number];
   ],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
-  host: { '(document:keydown.escape)': 'dismissOverlay($event)' },
+  host: {
+    '(document:keydown.escape)': 'dismissOverlay($event)',
+    '(document:dragover)': 'preventFileNavigation($event)',
+    '(document:drop)': 'preventFileNavigation($event)',
+  },
 })
 export class Shell {
+  protected preventFileNavigation(event: DragEvent): void {
+    if (
+      !/Windows/i.test(navigator.userAgent) ||
+      event.defaultPrevented ||
+      !event.dataTransfer?.types.includes('Files')
+    )
+      return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'none';
+  }
+
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
