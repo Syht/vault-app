@@ -143,6 +143,14 @@ fieldset {
   padding-block: 0.25rem;
 }
 
+.saga-choice {
+  flex-wrap: nowrap;
+}
+
+.saga-choice span {
+  min-width: 0;
+}
+
 .option-choice small,
 .clear-selection {
   color: var(--muted);

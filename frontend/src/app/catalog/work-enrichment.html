@@ -168,14 +168,14 @@
           @if (sagaName(); as name) {
             @if (!view.saga_already_associated) {
               <section class="option-box">
-                <label class="option-choice">
+                <label class="option-choice saga-choice">
                   <input
                     type="checkbox"
                     class="vault-checkbox"
                     [checked]="addSaga()"
                     (change)="addSaga.set($any($event.target).checked); changed()"
                   />
-                  {{ i18n.t('enrichment.saga', { name }) }}
+                  <span>{{ i18n.t('enrichment.saga', { name }) }}</span>
                 </label>
                 @if (addSaga() && view.saga_candidates.length > 1) {
                   <label>

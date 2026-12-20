@@ -57,7 +57,7 @@ The owner definitively accepted Vault `0.3.0` on Windows and physical Android, w
 
 Vault `0.4.0` opens [Lot 10](https://github.com/Syht/vault-app/milestone/12) on `feature/lot10-work-enrichment` for [#65](https://github.com/Syht/vault-app/issues/65). The owner accepted the functional and visual decisions at **15/15**, with no remarks. Work starts with the Rust and IPC foundation, followed by Angular integration and visual review. The grouped Windows and Android native qualification follows feature acceptance. The [provider reference](external-providers.md#lot-10--selective-work-enrichment) records the approved field-level provenance policy with SQLite 11 and portable v2.
 
-The implementation candidate is ready for owner functional and visual review. The [validation record](validation.md#lot-10-selective-work-enrichment) links the technical evidence and capture location. The planned integration point is the independent #65 PR after owner acceptance, with native qualification at the integrated Lot 10 milestone.
+The owner definitively accepted the final refinements at **4/4**, with no further remarks. The [validation record](validation.md#lot-10-selective-work-enrichment) records the prior review and final mobile saga alignment check. The independent [#65](https://github.com/Syht/vault-app/issues/65) PR is the planned integration point. Integrated Windows and Android native qualification follows the merge, before milestone closure.
 
 ## Later delivery
 

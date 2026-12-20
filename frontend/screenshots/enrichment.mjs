@@ -6,6 +6,7 @@ import { makeCovers } from './covers.mjs';
 
 export async function captureEnrichment(browser, base, output) {
   const polish = ['polish', 'final'].includes(process.argv[3]);
+  const sagaAlignment = process.argv[3] === 'saga-alignment';
   const [cover, currentCover] = await makeCovers(browser);
   const title = 'Les Archives des marées';
   const id = '00000000-0000-4000-8000-000000000102';
@@ -15,6 +16,7 @@ export async function captureEnrichment(browser, base, output) {
     [320, 740, 'dark'],
     [390, 844, 'light'],
   ]) {
+    if (sagaAlignment && (width > 390 || theme !== 'dark')) continue;
     const page = await browser.newPage({
       ...(width < 500 ? devices['Pixel 7'] : {}),
       viewport: { width, height },
@@ -39,6 +41,7 @@ export async function captureEnrichment(browser, base, output) {
         await page.evaluate(() => document.fonts.ready);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         if (
+          !sagaAlignment &&
           width >= 390 &&
           theme === 'dark' &&
           (process.argv[3] !== 'final' || ['comparaison', 'reference-a-confirmer'].includes(label))
@@ -193,6 +196,24 @@ export async function captureEnrichment(browser, base, output) {
       const saga = page.getByRole('checkbox', { name: /Associer à la saga/ });
       assert.equal(await saga.isChecked(), false);
       await saga.check();
+      if (sagaAlignment) {
+        assert.ok(
+          await saga.evaluate((input) => {
+            const label = input.parentElement;
+            const text = label.querySelector('span').getBoundingClientRect();
+            const box = input.getBoundingClientRect();
+            return (
+              label.getBoundingClientRect().height >= 44 &&
+              box.right <= text.left &&
+              box.y < text.bottom &&
+              box.bottom > text.top &&
+              document.documentElement.scrollWidth <= innerWidth
+            );
+          }),
+        );
+        console.log(`Saga checkbox alignment passed at ${width}px`);
+        continue;
+      }
       const sagaChoice = page.getByRole('combobox', { name: 'Choisir la saga existante' });
       await sagaChoice.selectOption({ index: 2 });
       await capture(polish && width >= 640 ? 'listes-et-saga' : 'saga', sagaChoice);
@@ -271,7 +292,7 @@ export async function captureEnrichment(browser, base, output) {
       await page.close();
     }
   }
-  if (process.argv[3] === 'polish') return;
+  if (process.argv[3] === 'polish' || sagaAlignment) return;
   const known = await browser.newPage({ viewport: { width: 390, height: 844 } });
   try {
     await known.addInitScript(initializeFixture, { enrichment: true });
