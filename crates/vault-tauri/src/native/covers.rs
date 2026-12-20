@@ -545,6 +545,9 @@ pub(super) async fn prepare_external_cover(
     let target = match binding.destination {
         vault_core::discovery::ExternalDestination::Catalog => CoverTarget::CreateCatalog,
         vault_core::discovery::ExternalDestination::Library(_) => CoverTarget::CreateLibrary,
+        vault_core::discovery::ExternalDestination::Enrichment(media_id) => {
+            CoverTarget::EditCatalog { media_id }
+        }
     };
     let context = context.map(|context| ProfileContext {
         profile_id: context.profile_id,

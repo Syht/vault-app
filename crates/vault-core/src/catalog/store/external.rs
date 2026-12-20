@@ -1,6 +1,8 @@
 use rusqlite::{Connection, OptionalExtension, Transaction};
 use uuid::Uuid;
 
+pub(crate) mod enrichment;
+
 use super::{
     CatalogError, CoverChange, CoverScope, LibraryAddOutcome, MediaInput, MediaType, PreparedCover,
     attach_work, change_cover, ensure_media, media_id, read_code, read_media,
@@ -247,23 +249,7 @@ fn resolve(
     original_title: Option<&str>,
     release_date: Option<&PartialDate>,
 ) -> Result<(Option<Uuid>, ExternalResolution), ExternalError> {
-    let mut existing = None;
-    let mut new_references = Vec::new();
-    for reference in std::iter::once(&verified.reference).chain(
-        verified
-            .sources
-            .iter()
-            .map(|source| &source.reference)
-            .filter(|reference| reference.namespace.granularity() == ExternalGranularity::Edition),
-    ) {
-        match reference_owner(connection, reference, verified.media_type)? {
-            Some(owner) if existing.is_some_and(|existing| existing != owner) => {
-                return Err(ExternalError::ReferenceConflict);
-            }
-            Some(owner) => existing = Some(owner),
-            None => new_references.push(reference.clone()),
-        }
-    }
+    let (existing, new_references) = resolve_references(connection, verified)?;
     let candidates = if existing.is_none() {
         identity::candidates(
             connection,
@@ -305,6 +291,30 @@ fn resolve(
             new_references,
         },
     ))
+}
+
+fn resolve_references(
+    connection: &Connection,
+    verified: &VerifiedPreview,
+) -> Result<(Option<Uuid>, Vec<ExternalReference>), ExternalError> {
+    let mut existing = None;
+    let mut new_references = Vec::new();
+    for reference in std::iter::once(&verified.reference).chain(
+        verified
+            .sources
+            .iter()
+            .map(|source| &source.reference)
+            .filter(|reference| reference.namespace.granularity() == ExternalGranularity::Edition),
+    ) {
+        match reference_owner(connection, reference, verified.media_type)? {
+            Some(owner) if existing.is_some_and(|existing| existing != owner) => {
+                return Err(ExternalError::ReferenceConflict);
+            }
+            Some(owner) => existing = Some(owner),
+            None => new_references.push(reference.clone()),
+        }
+    }
+    Ok((existing, new_references))
 }
 
 fn reference_owner(
@@ -355,8 +365,29 @@ fn save_sources(
         {
             continue;
         }
-        let reference = &source.reference;
-        let reference_id: i64 = connection.query_row(
+        let reference_id = insert_reference(connection, id, source)?;
+        if let Some(imported) = &imported {
+            for attribution in &source.attributions {
+                if preview
+                    .offered
+                    .value(attribution.field)
+                    .is_some_and(|offered| Some(offered) == imported.value(attribution.field))
+                {
+                    write_attribution(connection, reference_id, attribution, false)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn insert_reference(
+    connection: &Connection,
+    id: Uuid,
+    source: &ExternalSource,
+) -> Result<i64, ExternalError> {
+    let reference = &source.reference;
+    Ok(connection.query_row(
             "INSERT INTO external_reference (media_id, provider, namespace, external_id, granularity, canonical_url, verified_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, coalesce(?7, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))) RETURNING id",
             (
@@ -369,22 +400,23 @@ fn save_sources(
                 &source.verified_at,
             ),
             |row| row.get(0),
-        )?;
-        if let Some(imported) = &imported {
-            for attribution in &source.attributions {
-                if preview
-                    .offered
-                    .value(attribution.field)
-                    .is_some_and(|offered| Some(offered) == imported.value(attribution.field))
-                {
-                    connection.execute(
-                        "INSERT INTO field_attribution (reference_id, field_code, source_url, rights_policy, credit) VALUES (?1, ?2, ?3, ?4, ?5)",
-                        (reference_id, attribution.field.code(), &attribution.source_url, &attribution.rights_policy, &attribution.credit),
-                    )?;
-                }
-            }
-        }
-    }
+        )?)
+}
+
+fn write_attribution(
+    connection: &Connection,
+    reference_id: i64,
+    attribution: &ExternalAttribution,
+    modified: bool,
+) -> Result<(), ExternalError> {
+    connection.execute(
+        "INSERT INTO field_attribution (reference_id, field_code, source_url, rights_policy, credit, modified)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(reference_id, field_code) DO UPDATE SET
+           source_url = excluded.source_url, rights_policy = excluded.rights_policy,
+           credit = excluded.credit, modified = excluded.modified",
+        (reference_id, attribution.field.code(), &attribution.source_url, &attribution.rights_policy, &attribution.credit, modified),
+    )?;
     Ok(())
 }
 

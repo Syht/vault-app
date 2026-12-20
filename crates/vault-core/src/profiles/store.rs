@@ -156,11 +156,10 @@ impl Store {
         run: impl FnOnce(&Transaction<'_>, Option<Uuid>) -> Result<T, ExternalError>,
     ) -> Result<T, ExternalError> {
         match destination {
-            ExternalDestination::Catalog => {
-                self.with_profile_context(expected_context, behavior, |transaction, _| {
+            ExternalDestination::Catalog | ExternalDestination::Enrichment(_) => self
+                .with_profile_context(expected_context, behavior, |transaction, _| {
                     run(transaction, None)
-                })
-            }
+                }),
             ExternalDestination::Library(expected) => {
                 if expected_context.is_some_and(|context| context != Some(expected)) {
                     return Err(ProfileError::StaleContext.into());

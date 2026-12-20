@@ -4,6 +4,7 @@ import { formatNumber } from '../i18n/formats';
 import { I18n } from '../i18n/i18n';
 import type {
   ExternalAttribution,
+  ExternalFieldCode,
   ExternalOfferedFields,
   ExternalSource,
   OpenExternalLinkRequest,
@@ -61,7 +62,9 @@ const WIKIDATA_LICENSE = 'CC0-1.0';
                     <span class="offered-value">{{ factLabel(value) }}</span>
                   }
                   @if (attribution.modified) {
-                    <span class="modified">{{ i18n.t('source.modified') }}</span>
+                    <span class="modified">{{
+                      i18n.t(isList(attribution.field) ? 'source.modifiedList' : 'source.modified')
+                    }}</span>
                   }
                   @if (!credit) {
                     <small
@@ -198,6 +201,18 @@ export class WorkSources {
   protected readonly i18n = inject(I18n);
   protected readonly providerLabels = providerLabels;
   protected readonly fieldLabel = externalFieldLabel;
+  protected isList(field: ExternalFieldCode): boolean {
+    return [
+      'genres',
+      'author',
+      'director',
+      'studio',
+      'mangaka',
+      'illustrator',
+      'scenarist',
+      'colorist',
+    ].includes(field);
+  }
   protected readonly linkError = signal('');
   protected readonly facts = computed(() => {
     const offered = this.offered();

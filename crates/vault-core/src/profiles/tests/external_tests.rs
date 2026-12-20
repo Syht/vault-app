@@ -18,6 +18,520 @@ const WORK_ID: &str = "OL23W";
 const EDITION_ID: &str = "OL55M";
 
 #[tokio::test]
+async fn enrichment_identity_review_keeps_the_original_work_distinct() {
+    use crate::discovery::{
+        EnrichmentResult,
+        enrichment::{EnrichmentMode, EnrichmentSelection},
+    };
+
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let discovery = Discovery::default();
+    let existing = profiles
+        .create_media(work("Original film", "FILM"))
+        .await
+        .unwrap();
+    let similar = profiles.create_media(work("Oldboy", "FILM")).await.unwrap();
+    let destination = ExternalDestination::Enrichment(existing.id.clone());
+    let preview = discovery
+        .prepare_preview(&profiles, wikidata_film(120), destination.clone())
+        .await
+        .unwrap();
+    let mut request = enrichment_request(
+        &preview,
+        destination,
+        vec![EnrichmentSelection {
+            field: ExternalFieldCode::Title,
+            mode: EnrichmentMode::Replace,
+        }],
+    );
+    let EnrichmentResult::ReviewIdentity { review } = discovery
+        .confirm_enrichment(
+            &profiles,
+            enrichment_request(
+                &preview,
+                request.binding.destination.clone(),
+                request.selections.clone(),
+            ),
+            None,
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("Expected an explicit identity review");
+    };
+    assert_eq!(review.candidates[0].id, similar.id);
+    assert_eq!(
+        profiles
+            .get_media(existing.id.clone())
+            .await
+            .unwrap()
+            .input
+            .title,
+        "Original film"
+    );
+    assert_eq!(
+        count(&database, "SELECT count(*) FROM external_reference"),
+        0
+    );
+
+    request.identity_review = Some(review.token);
+    assert_eq!(
+        discovery
+            .confirm_enrichment(&profiles, request, None)
+            .await
+            .unwrap(),
+        EnrichmentResult::Saved
+    );
+    let updated = profiles.get_media(existing.id).await.unwrap();
+    assert_eq!(updated.input.title, "Oldboy");
+    assert_ne!(updated.id, similar.id);
+    assert_eq!(
+        profiles.get_media(similar.id.clone()).await.unwrap(),
+        similar
+    );
+    assert_eq!(count(&database, "SELECT count(*) FROM media"), 2);
+}
+
+#[tokio::test]
+async fn enrichment_rolls_back_metadata_saga_and_reference_on_late_failure() {
+    use crate::discovery::{
+        EnrichmentResult, EnrichmentSaga,
+        enrichment::{EnrichmentMode, EnrichmentSelection},
+    };
+
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let discovery = Discovery::default();
+    let existing = profiles
+        .save_media_with_cover(
+            None,
+            work("Oldboy", "FILM"),
+            CoverChange::Replace(cover([4, 27, 38])),
+            None,
+        )
+        .await
+        .unwrap();
+    let destination = ExternalDestination::Enrichment(existing.id.clone());
+    let mut verified = wikidata_film(120);
+    if let ExternalOfferedDetails::Film { suggested_saga, .. } = &mut verified.offered.details {
+        *suggested_saga = Some("North".into());
+    }
+    let preview = discovery
+        .prepare_preview(&profiles, verified, destination.clone())
+        .await
+        .unwrap();
+    let confirm = || {
+        let mut request = enrichment_request(
+            &preview,
+            destination.clone(),
+            vec![EnrichmentSelection {
+                field: ExternalFieldCode::Duration,
+                mode: EnrichmentMode::Replace,
+            }],
+        );
+        request.saga = Some(EnrichmentSaga::Create);
+        request
+    };
+    assert_eq!(
+        discovery
+            .confirm_enrichment(&profiles, confirm(), Some(cover([3, 5, 7])))
+            .await
+            .unwrap_err(),
+        ExternalError::RightsUnavailable,
+    );
+    database
+        .inspect()
+        .execute_batch(
+            "CREATE TRIGGER reject_duration_attribution BEFORE INSERT ON field_attribution
+         WHEN NEW.field_code = 'duration' BEGIN SELECT RAISE(ABORT, 'fixture failure'); END;",
+        )
+        .unwrap();
+    assert!(
+        discovery
+            .confirm_enrichment(&profiles, confirm(), None)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        profiles.get_media(existing.id.clone()).await.unwrap(),
+        existing
+    );
+    assert_eq!(
+        count(&database, "SELECT count(*) FROM external_reference"),
+        0
+    );
+    assert_eq!(count(&database, "SELECT count(*) FROM saga"), 0);
+    database
+        .inspect()
+        .execute_batch("DROP TRIGGER reject_duration_attribution")
+        .unwrap();
+    assert_eq!(
+        discovery
+            .confirm_enrichment(&profiles, confirm(), None)
+            .await
+            .unwrap(),
+        EnrichmentResult::Saved
+    );
+    let saved = profiles.get_media(existing.id).await.unwrap();
+    assert_eq!(saved.shared_cover, existing.shared_cover);
+    assert!(matches!(
+        saved.input.details,
+        MediaDetails::Film {
+            duration: Some(120),
+            ..
+        }
+    ));
+    assert_eq!(count(&database, "SELECT count(*) FROM saga_member"), 1);
+}
+
+fn enrichment_snapshot(provider: ExternalProvider, genres: &[&str]) -> VerifiedPreview {
+    let mut snapshot = wikidata_film(120);
+    if provider == ExternalProvider::Tmdb {
+        snapshot.reference = ExternalReference {
+            provider,
+            namespace: ExternalNamespace::TmdbMovie,
+            external_id: "10".into(),
+        };
+        let url = snapshot.reference.public_url().unwrap();
+        let source = &mut snapshot.sources[0];
+        source.reference = snapshot.reference.clone();
+        source.canonical_url = url.clone();
+        for field in &mut source.attributions {
+            field.source_url = url.clone();
+            field.credit = "TMDB".into();
+            field.rights_policy = "LicenseRef-TMDB-API-Terms".into();
+        }
+    }
+    let source = &mut snapshot.sources[0];
+    let mut genre_credit = source.attributions[0].clone();
+    genre_credit.field = ExternalFieldCode::Genres;
+    source.attributions.push(genre_credit);
+    snapshot.offered.genres = genres.iter().map(|name| (*name).to_owned()).collect();
+    snapshot
+}
+
+fn enrichment_request(
+    preview: &ExternalPreview,
+    destination: ExternalDestination,
+    selections: Vec<crate::discovery::enrichment::EnrichmentSelection>,
+) -> crate::discovery::EnrichmentConfirmation {
+    crate::discovery::EnrichmentConfirmation {
+        binding: crate::discovery::ExternalPreviewBinding {
+            media_type: crate::catalog::MediaType::Film,
+            reference: preview.reference.clone(),
+            edition_id: preview.edition_id.clone(),
+            revision: preview.revision.clone(),
+            preview_token: preview.preview_token.clone(),
+            destination,
+        },
+        selections,
+        add_references: true,
+        saga: None,
+        saga_id: None,
+        identity_review: None,
+    }
+}
+
+#[tokio::test]
+async fn enrichment_preserves_mixed_list_credits_in_portable_v2_then_replaces_them() {
+    use std::{io::Cursor, sync::Arc};
+
+    use crate::catalog::TrackingChange;
+    use crate::discovery::{
+        EnrichmentResult,
+        enrichment::{EnrichmentDifference, EnrichmentMode, EnrichmentSelection},
+    };
+    use crate::portability::{ConfirmationLevel, PreparedArchive};
+
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let discovery = Discovery::default();
+    let mut initial = enrichment_snapshot(ExternalProvider::Tmdb, &["ADVENTURE"]);
+    initial.offered.release_date = PartialDate::from_iso("2003");
+    let preview = discovery
+        .prepare_preview(&profiles, initial, ExternalDestination::Catalog)
+        .await
+        .unwrap();
+    let mut import = request(&preview, ExternalDestination::Catalog);
+    import.input.genres = vec!["ADVENTURE".into()];
+    let media = saved(
+        discovery.confirm(&profiles, import, None).await.unwrap(),
+        LibraryAddOutcome::Created,
+        false,
+    );
+    let alpha = create_profile(&profiles, "Alpha", None).await;
+    let added = profiles
+        .add_to_library(media.id.clone(), alpha.clone())
+        .await
+        .unwrap();
+    let entry = added.media.my_tracking.unwrap().entry_id;
+    profiles
+        .update_library_tracking(
+            entry,
+            alpha.clone(),
+            TrackingChange::Comment {
+                personal_comment: Some("Kept after enrichment".into()),
+            },
+        )
+        .await
+        .unwrap();
+    let beta = create_profile(&profiles, "Beta", Some(alpha)).await;
+    profiles
+        .add_to_library(media.id.clone(), beta)
+        .await
+        .unwrap();
+
+    let destination = ExternalDestination::Enrichment(media.id.clone());
+    let mut verified = enrichment_snapshot(ExternalProvider::Wikidata, &["ADVENTURE", "MYSTERY"]);
+    if let ExternalOfferedDetails::Film { suggested_saga, .. } = &mut verified.offered.details {
+        *suggested_saga = Some("North".into());
+    }
+    let preview = discovery
+        .prepare_preview(&profiles, verified.clone(), destination.clone())
+        .await
+        .unwrap();
+    let view = preview.enrichment.as_ref().unwrap();
+    assert!(
+        view.fields
+            .iter()
+            .any(|field| field.field == ExternalFieldCode::ReleaseDate
+                && field.difference == EnrichmentDifference::MorePrecise)
+    );
+    let genres = view
+        .fields
+        .iter()
+        .find(|field| field.field == ExternalFieldCode::Genres)
+        .unwrap();
+    assert_eq!(genres.difference, EnrichmentDifference::Complementary);
+    assert_eq!(
+        genres.complement.as_deref(),
+        Some(["ADVENTURE".into(), "MYSTERY".into()].as_slice())
+    );
+    let mut confirmation = enrichment_request(
+        &preview,
+        destination.clone(),
+        vec![
+            EnrichmentSelection {
+                field: ExternalFieldCode::Genres,
+                mode: EnrichmentMode::Complement,
+            },
+            EnrichmentSelection {
+                field: ExternalFieldCode::Title,
+                mode: EnrichmentMode::Replace,
+            },
+        ],
+    );
+    confirmation.saga = Some(crate::discovery::EnrichmentSaga::Create);
+    assert_eq!(
+        discovery
+            .confirm_enrichment(&profiles, confirmation, None)
+            .await
+            .unwrap(),
+        EnrichmentResult::Saved
+    );
+    assert_eq!(count(&database, "SELECT count(*) FROM library_entry"), 2);
+    assert_eq!(
+        count(
+            &database,
+            "SELECT count(*) FROM library_entry WHERE personal_comment = 'Kept after enrichment'"
+        ),
+        1
+    );
+    assert_eq!(count(&database, "SELECT count(*) FROM saga_member"), 1);
+    let sources = profiles
+        .list_external_sources(media.id.clone())
+        .await
+        .unwrap();
+    for source in &sources {
+        let genre = source
+            .attributions
+            .iter()
+            .find(|field| field.field == ExternalFieldCode::Genres)
+            .unwrap();
+        assert!(genre.modified);
+    }
+    assert!(
+        !sources
+            .iter()
+            .find(|source| source.reference.provider == ExternalProvider::Wikidata)
+            .unwrap()
+            .attributions
+            .iter()
+            .any(|item| item.field == ExternalFieldCode::Title)
+    );
+
+    let date = "2026-12-20T12:00:00Z".to_owned();
+    let snapshot = profiles
+        .capture_portable(database.directory.clone(), date.clone())
+        .await
+        .unwrap();
+    let mut bytes = Vec::new();
+    snapshot.write(&mut bytes).unwrap();
+    assert_eq!(&bytes[8..12], &2_u32.to_be_bytes());
+    let restored = TestDatabase::new();
+    let restored_profiles = restored.start().unwrap();
+    let archive =
+        Arc::new(PreparedArchive::prepare(Cursor::new(bytes), &restored.directory).unwrap());
+    let review = restored_profiles
+        .preview_restore(archive.clone())
+        .await
+        .unwrap();
+    restored_profiles
+        .restore_portable(
+            archive,
+            review,
+            ConfirmationLevel::EmptyInstallation,
+            restored.directory.clone(),
+            date,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        restored_profiles
+            .list_external_sources(media.id.clone())
+            .await
+            .unwrap(),
+        sources
+    );
+
+    verified.offered.genres = vec!["THRILLER".into()];
+    let preview = discovery
+        .prepare_preview(&profiles, verified, destination.clone())
+        .await
+        .unwrap();
+    let selections = vec![EnrichmentSelection {
+        field: ExternalFieldCode::Genres,
+        mode: EnrichmentMode::Replace,
+    }];
+    assert_eq!(
+        discovery
+            .confirm_enrichment(
+                &profiles,
+                enrichment_request(&preview, destination.clone(), selections.clone()),
+                None
+            )
+            .await
+            .unwrap(),
+        EnrichmentResult::Saved
+    );
+    let current = profiles.get_media(media.id.clone()).await.unwrap();
+    assert_eq!(current.input.genres, ["THRILLER"]);
+    assert_eq!(current.input.release_date, PartialDate::from_iso("2003"));
+    let sources = profiles.list_external_sources(media.id).await.unwrap();
+    let genres: Vec<_> = sources
+        .iter()
+        .flat_map(|source| {
+            source
+                .attributions
+                .iter()
+                .filter(|field| field.field == ExternalFieldCode::Genres)
+                .map(|field| (source.reference.provider, field.modified))
+        })
+        .collect();
+    assert_eq!(genres, [(ExternalProvider::Wikidata, false)]);
+    assert_eq!(
+        discovery
+            .confirm_enrichment(
+                &profiles,
+                enrichment_request(&preview, destination, selections),
+                None
+            )
+            .await
+            .unwrap_err(),
+        ExternalError::PreviewUnavailable
+    );
+}
+
+#[tokio::test]
+async fn enrichment_refuses_rebound_stale_and_conflicting_references_without_writes() {
+    use crate::discovery::enrichment::{EnrichmentMode, EnrichmentSelection};
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let discovery = Discovery::default();
+    let other = profiles
+        .create_media(work("Other film", "FILM"))
+        .await
+        .unwrap();
+    let work = profiles.create_media(work("Oldboy", "FILM")).await.unwrap();
+    let destination = ExternalDestination::Enrichment(work.id.clone());
+    let snapshot = wikidata_film(120);
+    let preview = discovery
+        .prepare_preview(&profiles, snapshot.clone(), destination.clone())
+        .await
+        .unwrap();
+    let selections = vec![EnrichmentSelection {
+        field: ExternalFieldCode::Duration,
+        mode: EnrichmentMode::Replace,
+    }];
+    let rebound = enrichment_request(
+        &preview,
+        ExternalDestination::Enrichment(other.id),
+        selections.clone(),
+    );
+    assert_eq!(
+        discovery
+            .confirm_enrichment(&profiles, rebound, None)
+            .await
+            .unwrap_err(),
+        ExternalError::PreviewUnavailable
+    );
+    let mut edited = work.input;
+    edited.description = Some("Intervening manual edit".into());
+    profiles
+        .update_media(work.id.clone(), edited.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        discovery
+            .confirm_enrichment(
+                &profiles,
+                enrichment_request(&preview, destination.clone(), selections),
+                None
+            )
+            .await
+            .unwrap_err(),
+        ExternalError::PreviewUnavailable
+    );
+    assert_eq!(profiles.get_media(work.id).await.unwrap().input, edited);
+    assert_eq!(
+        count(&database, "SELECT count(*) FROM external_reference"),
+        0
+    );
+
+    let catalog = discovery
+        .prepare_preview(&profiles, snapshot.clone(), ExternalDestination::Catalog)
+        .await
+        .unwrap();
+    let mut confirmation = request(&catalog, ExternalDestination::Catalog);
+    confirmation.input.title = "An unrelated local title".into();
+    let renewed_preview = renewed(
+        discovery
+            .confirm(&profiles, confirmation.clone(), None)
+            .await
+            .unwrap(),
+        ExternalReconfirmationReason::LocalResolutionChanged,
+    );
+    confirmation.revision = renewed_preview.revision;
+    confirmation.decision = Some(IdentityDecision::SaveDistinct);
+    saved(
+        discovery
+            .confirm(&profiles, confirmation, None)
+            .await
+            .unwrap(),
+        LibraryAddOutcome::Created,
+        false,
+    );
+    assert_eq!(
+        discovery
+            .prepare_preview(&profiles, snapshot, destination)
+            .await
+            .unwrap_err(),
+        ExternalError::ReferenceConflict
+    );
+}
+
+#[tokio::test]
 async fn prepared_import_confirms_all_providers_from_verified_snapshots() {
     let database = TestDatabase::new();
     let profiles = database.start().unwrap();

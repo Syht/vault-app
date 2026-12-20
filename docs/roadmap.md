@@ -51,13 +51,18 @@ Vault `0.3.0` groups two independently integrated increments under the [Lot 9 mi
 | L9.1 | Personal comments in work details. The owner definitively accepted the graphical and functional results (8/8), including the tracking heading and editor focus retouches. Integrated in [PR #89](https://github.com/Syht/vault-app/pull/89). | [#78](https://github.com/Syht/vault-app/issues/78) · [Validation](validation.md#l91-personal-comments) |
 | L9.2 | Personal collections and collection filters, including random selection. Definitively accepted by the owner at 11/11 for the functional and graphical review and 6/6 for the final retouches, with no outstanding feedback. Integrated in [PR #92](https://github.com/Syht/vault-app/pull/92). | [#79](https://github.com/Syht/vault-app/issues/79) · [Validation](validation.md#l92-personal-collections) |
 
-The owner definitively accepted Vault `0.3.0` on Windows and physical Android, with **5/5** scenarios passed and no defects or remarks. The acceptance applies to the standalone Windows EXE and signed Android ARM64 APK built from `d2b18da`. The [validation record](validation.md#lot-9-integrated-native-qualification) contains the candidate hashes. The GitHub milestone is scheduled to close after the documentation PR merges. Frontend budget warnings remain scheduled for the [Lot 12 audit](lot12-technical-plan.md).
+The owner definitively accepted Vault `0.3.0` on Windows and physical Android, with **5/5** scenarios passed and no defects or remarks. The acceptance applies to the standalone Windows EXE and signed Android ARM64 APK built from `d2b18da`. The [validation record](validation.md#lot-9-integrated-native-qualification) contains the candidate hashes. [PR #94](https://github.com/Syht/vault-app/pull/94) integrated the closure at `6b7986e`, which carries the owner's `v0.3.0` tag. The milestone is closed and the local acceptance kit was removed. Frontend budget warnings remain scheduled for the [Lot 12 audit](lot12-technical-plan.md).
+
+## Lot 10 — Work enrichment
+
+Vault `0.4.0` opens [Lot 10](https://github.com/Syht/vault-app/milestone/12) on `feature/lot10-work-enrichment` for [#65](https://github.com/Syht/vault-app/issues/65). The owner accepted the functional and visual decisions at **15/15**, with no remarks. Work starts with the Rust and IPC foundation, followed by Angular integration and visual review. The grouped Windows and Android native qualification follows feature acceptance. The [provider reference](external-providers.md#lot-10--selective-work-enrichment) records the approved field-level provenance policy with SQLite 11 and portable v2.
+
+The owner definitively accepted the final refinements at **4/4**, with no further remarks. The [validation record](validation.md#lot-10-selective-work-enrichment) records the prior review and final mobile saga alignment check. The independent [#65](https://github.com/Syht/vault-app/issues/65) PR is the planned integration point. Integrated Windows and Android native qualification follows the merge, before milestone closure.
 
 ## Later delivery
 
 | Delivery | Version target | Scope |
 | --- | --- | --- |
-| [Lot 10 — Work enrichment](https://github.com/Syht/vault-app/milestone/12) | Indicative `0.4.0` | [Selective enrichment of existing works #65](https://github.com/Syht/vault-app/issues/65). |
 | [Lot 11 — CSV import](https://github.com/Syht/vault-app/milestone/13) | Indicative `0.5.0` | [Bulk CSV catalog import #80](https://github.com/Syht/vault-app/issues/80). |
 | [Lot 12 — Code quality, maintainability and performance](https://github.com/Syht/vault-app/milestone/14) | Indicative `0.6.0` | Begins after Lot 11 closes. [L12.1 audit and baselines #91](https://github.com/Syht/vault-app/issues/91) precedes owner arbitration of further work. [Technical plan](lot12-technical-plan.md). |
 | [Production readiness](https://github.com/Syht/vault-app/milestone/7) | `1.0.0` | [Residual Android production work #20](https://github.com/Syht/vault-app/issues/20), production packaging, [final SQLite baseline #64](https://github.com/Syht/vault-app/issues/64) and final qualification including manual acceptance on native Linux. |

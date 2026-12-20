@@ -1,0 +1,259 @@
+.enrichment {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin-inline: auto;
+  width: min(100%, 68rem);
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+.subtitle,
+.mobile-label,
+.comparison-heading {
+  color: var(--muted);
+}
+
+.back-link {
+  justify-self: start;
+  color: var(--accent);
+  min-height: 2.75rem;
+  align-content: center;
+}
+
+.source-heading,
+.selection-actions,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.source-heading {
+  justify-content: space-between;
+}
+
+.source-heading span {
+  margin-inline-start: 0.7rem;
+}
+
+fieldset {
+  border: 0;
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.comparison-heading,
+.comparison li {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.8fr) minmax(0, 1fr) minmax(0, 1fr) 2.75rem;
+  align-items: center;
+  gap: 0.3rem 0.8rem;
+}
+
+.comparison {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.comparison li {
+  border-block-start: 1px solid var(--border);
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+
+.positive {
+  color: color-mix(in srgb, var(--status-finished) 70%, var(--text));
+  font-weight: 600;
+}
+
+.field-label small {
+  display: block;
+  color: var(--accent);
+}
+
+.field-label .contradiction {
+  color: var(--warning-text);
+}
+
+.unchanged {
+  color: var(--muted);
+}
+
+.field-select {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  display: grid;
+  place-items: center;
+}
+
+.vault-checkbox:disabled {
+  opacity: 0.55;
+}
+
+.vault-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+:where(input, select, button, a, .identity) {
+  scroll-margin-block-end: 10rem;
+}
+
+.list-options {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding-block-end: 0.65rem;
+}
+
+.list-options select {
+  width: auto;
+  max-width: 100%;
+}
+
+.option-box {
+  display: grid;
+  gap: 0.6rem;
+  background: var(--hover-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.option-choice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-block: 0.25rem;
+}
+
+.saga-choice {
+  flex-wrap: nowrap;
+}
+
+.saga-choice span {
+  min-width: 0;
+}
+
+.option-choice small,
+.clear-selection {
+  color: var(--muted);
+}
+
+.option-box ul {
+  margin: 0;
+}
+
+.cover-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  max-width: 24rem;
+}
+
+.cover-comparison > div {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+}
+
+.cover-comparison app-media-portrait {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+}
+
+.enrichment-actions {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  justify-content: flex-end;
+  padding: 0.5rem 0.65rem max(0.5rem, env(safe-area-inset-bottom));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.selection-count {
+  margin-inline-end: auto;
+}
+
+.mobile-label,
+.unchanged-toggle {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .enrichment {
+    padding-inline: 0.65rem;
+  }
+  .comparison-heading,
+  .comparison:not(.show-unchanged) .unchanged {
+    display: none;
+  }
+
+  .mobile-label,
+  .unchanged-toggle {
+    display: block;
+  }
+
+  .comparison {
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  .comparison li {
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
+    padding: 0.25rem 0.65rem 0.65rem;
+    gap: 0.3rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--hover-surface);
+  }
+
+  .field-label,
+  .field-current,
+  .field-proposed {
+    grid-column: 1 / -1;
+  }
+
+  .field-label {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .field-select {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .list-options {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+
+  .cover-comparison {
+    max-width: 46rem;
+  }
+
+  .selection-count {
+    flex-basis: 100%;
+    font-size: 0.85rem;
+  }
+}

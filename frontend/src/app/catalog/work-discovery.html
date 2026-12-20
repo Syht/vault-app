@@ -1,33 +1,40 @@
-<section class="discovery" aria-labelledby="discovery-heading">
-  <header class="group-heading">
-    <h1 id="discovery-heading">
-      {{ i18n.t(library() ? 'discovery.addTitle' : 'discovery.createTitle') }}
-    </h1>
-    <a
-      class="secondary cancel"
-      [routerLink]="library() ? '/library' : '/catalog'"
-      queryParamsHandling="preserve"
-      >{{ i18n.t('discovery.cancel') }}</a
-    >
-  </header>
+<section
+  class="discovery"
+  [attr.aria-labelledby]="enrichment() ? 'enrichment-title' : 'discovery-heading'"
+>
+  @if (!enrichment()) {
+    <header class="group-heading">
+      <h1 id="discovery-heading">
+        {{ i18n.t(library() ? 'discovery.addTitle' : 'discovery.createTitle') }}
+      </h1>
+      <a
+        class="secondary cancel"
+        [routerLink]="library() ? '/library' : '/catalog'"
+        queryParamsHandling="preserve"
+        >{{ i18n.t('discovery.cancel') }}</a
+      >
+    </header>
+  }
 
   <form class="search-panel" (submit)="$event.preventDefault(); search()">
-    <fieldset class="type-picker">
-      <legend>{{ i18n.t('discovery.mediaType') }}</legend>
-      @for (item of types(); track item) {
-        <label>
-          <input
-            class="visually-hidden"
-            type="radio"
-            name="discovery-media-type"
-            [value]="item"
-            [checked]="type() === item"
-            (change)="changeType(item)"
-          />
-          <span>{{ mediaLabel(item, i18n) }}</span>
-        </label>
-      }
-    </fieldset>
+    @if (!enrichment()) {
+      <fieldset class="type-picker">
+        <legend>{{ i18n.t('discovery.mediaType') }}</legend>
+        @for (item of types(); track item) {
+          <label>
+            <input
+              class="visually-hidden"
+              type="radio"
+              name="discovery-media-type"
+              [value]="item"
+              [checked]="type() === item"
+              (change)="changeType(item)"
+            />
+            <span>{{ mediaLabel(item, i18n) }}</span>
+          </label>
+        }
+      </fieldset>
+    }
     <label class="title-label" for="discovery-title">{{ i18n.t('discovery.title') }}</label>
     <div class="title-field">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -94,13 +101,15 @@
           }
         </div>
       }
-      <button class="secondary manual" type="button" (click)="createManually()">
-        <span aria-hidden="true">+</span> {{ i18n.t('discovery.createManually') }}
-      </button>
+      @if (!enrichment()) {
+        <button class="secondary manual" type="button" (click)="createManually()">
+          <span aria-hidden="true">+</span> {{ i18n.t('discovery.createManually') }}
+        </button>
+      }
     </div>
   </form>
 
-  @if (title().trim() && !titleTooLong()) {
+  @if (!enrichment() && title().trim() && !titleTooLong()) {
     <section class="result-group" aria-labelledby="local-results-heading">
       <header class="group-heading">
         <h2 id="local-results-heading">{{ i18n.t('discovery.localCatalog') }}</h2>

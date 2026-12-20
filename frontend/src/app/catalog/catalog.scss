@@ -9,9 +9,12 @@
 .catalog-page a {
   text-decoration: none;
 }
-.catalog-page :where(a, select, textarea, summary):focus-visible {
+.catalog-page :where(a, select, textarea, summary, .detail-hero h1):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
+}
+.detail-hero h1:focus-visible {
+  border-radius: 0.25rem;
 }
 .catalog-heading,
 .catalog-toolbar,

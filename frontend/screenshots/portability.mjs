@@ -77,7 +77,7 @@ export async function capturePortability(browser, base, output) {
                       active: empty ? null : { profile_id: profile.id, generation: '1' },
                     };
                   case 'get_app_version':
-                    return { version: '0.3.0' };
+                    return { version: '0.4.0' };
                   case 'get_dashboard':
                     return { recent: [], status_counts: [], media_type_counts: [] };
                   case 'get_daily_backup_preferences':

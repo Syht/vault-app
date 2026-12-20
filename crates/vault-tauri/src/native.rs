@@ -1245,6 +1245,7 @@ pub fn run() {
             external::preview_external,
             external::rebind_external_preview,
             external::confirm_external,
+            external::confirm_enrichment,
             external::list_external_sources,
             external_links::open_external_link,
             external_links::open_project_link,

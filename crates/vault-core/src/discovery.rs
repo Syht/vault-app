@@ -1,6 +1,7 @@
 //! User-initiated external discovery and confirmation.
 
 mod bnf;
+pub(crate) mod enrichment;
 mod manga_updates;
 mod metron;
 mod my_anime_list;
@@ -219,6 +220,7 @@ pub struct ExternalSearchResult {
 pub enum ExternalDestination {
     Catalog,
     Library(ProfileContext),
+    Enrichment(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -467,7 +469,7 @@ pub enum ExternalFieldCode {
 }
 
 impl ExternalFieldCode {
-    const ALL: [Self; 24] = [
+    pub(crate) const ALL: [Self; 24] = [
         Self::Title,
         Self::Author,
         Self::Edition,
@@ -584,6 +586,41 @@ pub struct ExternalPreview {
     pub first_publish_year: Option<u16>,
     pub sources: Vec<ExternalSource>,
     pub resolution: ExternalResolution,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enrichment: Option<EnrichmentPreview>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EnrichmentPreview {
+    pub fields: Vec<enrichment::EnrichmentField>,
+    pub shared_cover: Option<CoverRef>,
+    pub saga_candidates: Vec<crate::profiles::foundation::SagaSummary>,
+    pub saga_already_associated: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnrichmentSaga {
+    Create,
+    Associate,
+}
+
+pub struct EnrichmentConfirmation {
+    pub binding: ExternalPreviewBinding,
+    pub selections: Vec<enrichment::EnrichmentSelection>,
+    pub add_references: bool,
+    pub saga: Option<EnrichmentSaga>,
+    pub saga_id: Option<String>,
+    pub identity_review: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EnrichmentResult {
+    Saved,
+    ReviewIdentity {
+        review: crate::catalog::identity::IdentityReview,
+    },
 }
 
 pub struct ExternalPreviewBinding {
@@ -972,6 +1009,9 @@ impl Discovery {
         request: ExternalConfirmation,
         cover: Option<(CoverScope, PreparedCover)>,
     ) -> Result<ExternalConfirmationResult, ExternalError> {
+        if matches!(request.destination, ExternalDestination::Enrichment(_)) {
+            return Err(ExternalError::InvalidInput("destination"));
+        }
         crate::catalog::identity::check_input_size(&request.input)?;
         if request.media_type != request.input.details.media_type() {
             return Err(ExternalError::InvalidInput("media_type"));
@@ -984,6 +1024,24 @@ impl Discovery {
         let (lease, verified) = self.snapshots.lease(&request)?;
         profiles
             .confirm_prepared_external(request, verified, cover, Some(lease))
+            .await
+    }
+
+    pub async fn confirm_enrichment(
+        &self,
+        profiles: &Profiles,
+        request: EnrichmentConfirmation,
+        cover: Option<PreparedCover>,
+    ) -> Result<EnrichmentResult, ExternalError> {
+        if !matches!(
+            request.binding.destination,
+            ExternalDestination::Enrichment(_)
+        ) {
+            return Err(ExternalError::InvalidInput("destination"));
+        }
+        let (lease, verified) = self.snapshots.lease_for_rebind(&request.binding)?;
+        profiles
+            .confirm_enrichment(request, verified, cover, lease)
             .await
     }
 
@@ -1144,6 +1202,7 @@ impl VerifiedPreview {
             first_publish_year: self.first_publish_year,
             sources: self.sources,
             resolution,
+            enrichment: None,
         })
     }
 }

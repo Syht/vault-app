@@ -9,10 +9,11 @@ use vault_core::{
 };
 
 use crate::contracts::{
-    ConfirmExternalRequest, CoverScope, CoverTarget, ExternalConfirmationResult,
-    ExternalDestination, ExternalNetworkCategory, ExternalPreview, ExternalProvider,
-    ExternalSearchResult, ExternalSource, IpcError, MediaIdRequest, PreviewExternalRequest,
-    ProviderCapabilities, RebindExternalPreviewRequest, SearchExternalRequest,
+    ConfirmEnrichmentRequest, ConfirmExternalRequest, CoverScope, CoverTarget, EnrichmentResult,
+    ExternalConfirmationResult, ExternalDestination, ExternalNetworkCategory, ExternalPreview,
+    ExternalProvider, ExternalSearchResult, ExternalSource, IpcError, MediaIdRequest,
+    PreviewExternalRequest, ProviderCapabilities, RebindExternalPreviewRequest,
+    SearchExternalRequest,
 };
 
 use super::{
@@ -26,6 +27,7 @@ impl From<ExternalDestination> for discovery::ExternalDestination {
         match destination {
             ExternalDestination::Catalog => Self::Catalog,
             ExternalDestination::Library { expected } => Self::Library(expected.into()),
+            ExternalDestination::Enrichment { media_id } => Self::Enrichment(media_id),
         }
     }
 }
@@ -254,7 +256,9 @@ pub(super) async fn confirm_external(
             ExternalDestination::Catalog if matches!(cover.scope, CoverScope::Shared) => {
                 (CoverTarget::CreateCatalog, active_context(&profiles).await?)
             }
-            ExternalDestination::Catalog => return Err(IpcError::InvalidRequest),
+            ExternalDestination::Catalog | ExternalDestination::Enrichment { .. } => {
+                return Err(IpcError::InvalidRequest);
+            }
             ExternalDestination::Library { expected } => {
                 (CoverTarget::CreateLibrary, Some(expected.clone()))
             }
@@ -305,6 +309,60 @@ pub(super) async fn confirm_external(
         .await
         .map_err(|error| map_error(provider, "confirm", error))?;
     if matches!(&result, discovery::ExternalConfirmationResult::Saved { .. }) {
+        consume(&lease);
+    }
+    convert(result)
+}
+
+#[tauri::command]
+pub(super) async fn confirm_enrichment(
+    discovery: State<'_, Discovery>,
+    profiles: State<'_, Arc<Profiles>>,
+    covers: State<'_, CoverState>,
+    request: Option<serde_json::Value>,
+) -> Result<EnrichmentResult, IpcError> {
+    let request: ConfirmEnrichmentRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let binding = request.binding;
+    let ExternalDestination::Enrichment { media_id } = &binding.destination else {
+        return Err(IpcError::InvalidRequest);
+    };
+    let provider = binding.reference.provider;
+    let lease = if let Some(token) = request.cover_token {
+        Some(covers.lease_external(
+            &token,
+            &CoverTarget::EditCatalog {
+                media_id: media_id.clone(),
+            },
+            &active_context(&profiles).await?,
+            &binding.preview_token,
+        )?)
+    } else {
+        None
+    };
+    let result = discovery
+        .confirm_enrichment(
+            &profiles,
+            discovery::EnrichmentConfirmation {
+                binding: discovery::ExternalPreviewBinding {
+                    media_type: convert(binding.media_type)?,
+                    reference: convert(binding.reference)?,
+                    edition_id: binding.edition_id,
+                    revision: binding.revision,
+                    preview_token: binding.preview_token,
+                    destination: binding.destination.into(),
+                },
+                selections: convert(request.selections)?,
+                add_references: request.add_references,
+                saga: convert(request.saga)?,
+                saga_id: request.saga_id,
+                identity_review: request.identity_review,
+            },
+            lease.as_ref().map(|lease| lease.image.clone()),
+        )
+        .await
+        .map_err(|error| map_error(provider, "enrich", error))?;
+    if matches!(result, discovery::EnrichmentResult::Saved) {
         consume(&lease);
     }
     convert(result)
