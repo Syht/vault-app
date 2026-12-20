@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+pub(crate) mod csv_import;
 pub(crate) mod external;
 mod ordering;
 pub(crate) use super::validation::media_id;
@@ -87,7 +88,7 @@ fn catalog_sort(connection: &Connection) -> Result<Vec<SortKey>, CatalogError> {
 pub(crate) fn capture_csv_catalog(
     connection: &mut Connection,
     mut query: CatalogQuery,
-) -> Result<Vec<crate::csv_transfer::CsvWork>, CatalogError> {
+) -> Result<crate::csv_transfer::CsvSnapshot, CatalogError> {
     let transaction = connection.transaction()?;
     let keys = catalog_sort(&transaction)?;
     let total = with_filters(&query, LibraryFilter::default(), |params| {
@@ -99,6 +100,8 @@ pub(crate) fn capture_csv_catalog(
     query.page = 0;
     query.size = 100;
     let mut works = Vec::new();
+    let mut saga_names = HashMap::new();
+    let mut saga_name_collision = false;
     while (works.len() as u64) < total {
         let page = list_filtered(
             &transaction,
@@ -118,6 +121,11 @@ pub(crate) fn capture_csv_catalog(
                     crate::profiles::foundation::FoundationError::Profile(error) => error.into(),
                     _ => CatalogError::from(ProfileError::Internal),
                 })?;
+            for saga in &sagas {
+                let name = crate::profiles::foundation::normalized_name(&saga.name);
+                let first = saga_names.entry(name).or_insert_with(|| saga.id.clone());
+                saga_name_collision |= *first != saga.id;
+            }
             works.push(crate::csv_transfer::CsvWork {
                 input: item.input,
                 sagas: sagas.into_iter().map(|saga| saga.name).collect(),
@@ -127,7 +135,10 @@ pub(crate) fn capture_csv_catalog(
         query.page += 1;
     }
     transaction.commit()?;
-    Ok(works)
+    Ok(crate::csv_transfer::CsvSnapshot {
+        works,
+        saga_name_collision,
+    })
 }
 
 pub(crate) fn list_library(

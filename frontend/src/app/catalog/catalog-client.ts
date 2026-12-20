@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   CatalogPage,
   CsvExportResult,
+  CsvImportPreview,
+  CsvDecision,
   CollectionSummary,
   CollectionChange,
   ReadSortRequest,
@@ -70,6 +72,12 @@ export class CatalogClient {
   }
   exportCsv(query: CatalogQuery): Promise<CsvExportResult> {
     return invoke('export_catalog_csv', { request: { query } });
+  }
+  prepareCsv(): Promise<CsvImportPreview | null> {
+    return invoke('prepare_catalog_csv');
+  }
+  applyCsv(token: string, decisions: CsvDecision[]): Promise<number> {
+    return invoke('apply_catalog_csv', { token, decisions });
   }
   pickCatalog(request: ListCatalogRequest): Promise<string | null> {
     return invoke('pick_catalog', { request });

@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::io::{Read, Write};
 use std::{
     fs::{self, File},
     io,
@@ -15,6 +15,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::FilePath;
 use uuid::Uuid;
 use vault_core::{
+    csv_transfer::{self, CsvDecision, CsvPlan},
     portability::{
         ArchiveError, BackupDirectory, BackupKind, ConfirmationLevel, DailyStamp,
         DatabaseSelection, DatasetError, PreparedArchive,
@@ -33,7 +34,14 @@ const STRONG_CONFIRMATION: &str = "VAULT";
 pub(super) struct PortabilityState {
     installation: PathBuf,
     pending: Mutex<Option<PendingImport>>,
+    pending_csv: Mutex<Option<PendingCsv>>,
     busy: AtomicBool,
+}
+
+struct PendingCsv {
+    token: Uuid,
+    created: Instant,
+    plan: Arc<CsvPlan>,
 }
 
 struct PendingImport {
@@ -48,6 +56,7 @@ impl PortabilityState {
         let state = Self {
             installation,
             pending: Mutex::new(None),
+            pending_csv: Mutex::new(None),
             busy: AtomicBool::new(false),
         };
         if state
@@ -194,24 +203,29 @@ pub(super) async fn export_catalog_csv(
     let request: crate::contracts::ListCatalogRequest =
         super::parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
     let _operation = state.begin()?;
-    let works = profiles
+    let snapshot = profiles
         .capture_csv_catalog(super::convert(request.query)?)
         .await
         .map_err(super::map_catalog_error)?;
-    let export =
-        tauri::async_runtime::spawn_blocking(move || vault_core::csv_transfer::encode(&works))
-            .await
-            .map_err(|_| IpcError::Internal)?
-            .map_err(|error| match error {
-                vault_core::csv_transfer::CsvError::Limit => IpcError::InvalidField {
-                    field: "csv_limit".into(),
-                },
-                _ => IpcError::Internal,
-            })?;
+    let count = u32::try_from(snapshot.works.len()).map_err(|_| IpcError::Internal)?;
+    let saga_name_collision = snapshot.saga_name_collision;
+    let export = tauri::async_runtime::spawn_blocking(move || {
+        vault_core::csv_transfer::encode(&snapshot.works)
+    })
+    .await
+    .map_err(|_| IpcError::Internal)?
+    .map_err(|error| match error {
+        vault_core::csv_transfer::CsvError::Limit => IpcError::InvalidField {
+            field: "csv_limit".into(),
+        },
+        _ => IpcError::Internal,
+    })?;
     let Some(selection) = select_document(&window, Some("catalog.csv"), "CSV", "csv").await? else {
         return Ok(crate::contracts::CsvExportResult {
             saved: false,
+            count: 0,
             spreadsheet_warning: false,
+            saga_name_collision: false,
         });
     };
     let output = ExportFile(
@@ -233,8 +247,113 @@ pub(super) async fn export_catalog_csv(
     .map_err(|_| IpcError::Internal)??;
     Ok(crate::contracts::CsvExportResult {
         saved: true,
+        count,
         spreadsheet_warning,
+        saga_name_collision,
     })
+}
+
+fn read_csv_path(path: &Path) -> Result<Vec<csv_transfer::ParsedRow>, IpcError> {
+    let file = File::open(path).map_err(|_| IpcError::Unavailable)?;
+    let mut bytes = Vec::new();
+    file.take(csv_transfer::MAX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| IpcError::Unavailable)?;
+    csv_transfer::parse(&bytes, None).map_err(|error| IpcError::InvalidField {
+        field: match error {
+            csv_transfer::CsvError::Limit => "csv_limit",
+            csv_transfer::CsvError::Encoding => "csv_encoding",
+            csv_transfer::CsvError::Separator | csv_transfer::CsvError::Header(_) => "csv_header",
+            csv_transfer::CsvError::Record(_) => "csv_record",
+        }
+        .into(),
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+fn read_csv_document(
+    _app: &tauri::AppHandle,
+    selection: FilePath,
+) -> Result<(Vec<csv_transfer::ParsedRow>, Option<String>), IpcError> {
+    let path = selection
+        .into_path()
+        .map_err(|_| IpcError::InvalidRequest)?;
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned());
+    Ok((read_csv_path(&path)?, name))
+}
+
+#[cfg(target_os = "android")]
+fn read_csv_document(
+    app: &tauri::AppHandle,
+    selection: FilePath,
+) -> Result<(Vec<csv_transfer::ParsedRow>, Option<String>), IpcError> {
+    let (path, name) =
+        super::covers::stage_vault_document(app, selection, csv_transfer::MAX_BYTES as u64 + 1)?;
+    let path = ExportFile(path);
+    Ok((read_csv_path(&path.0)?, name))
+}
+
+#[tauri::command]
+pub(super) async fn prepare_catalog_csv(
+    window: WebviewWindow,
+    state: tauri::State<'_, PortabilityState>,
+    profiles: tauri::State<'_, Arc<Profiles>>,
+) -> Result<Option<crate::contracts::CsvImportPreview>, IpcError> {
+    let _operation = state.begin()?;
+    let Some(selection) = select_document(&window, None, "CSV", "csv").await? else {
+        return Ok(None);
+    };
+    let app = window.app_handle().clone();
+    let (rows, source_name) =
+        tauri::async_runtime::spawn_blocking(move || read_csv_document(&app, selection))
+            .await
+            .map_err(|_| IpcError::Internal)??;
+    let (plan, rows) = profiles
+        .review_csv(rows)
+        .await
+        .map_err(super::map_catalog_error)?;
+    let token = Uuid::new_v4();
+    let response = crate::contracts::CsvImportPreview {
+        token: token.to_string(),
+        source_name,
+        rows: super::convert(rows)?,
+    };
+    *state.pending_csv.lock().map_err(|_| IpcError::Internal)? = Some(PendingCsv {
+        token,
+        created: Instant::now(),
+        plan: Arc::new(plan),
+    });
+    Ok(Some(response))
+}
+
+#[tauri::command]
+pub(super) async fn apply_catalog_csv(
+    state: tauri::State<'_, PortabilityState>,
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    token: Uuid,
+    decisions: Vec<crate::contracts::CsvDecision>,
+) -> Result<u32, IpcError> {
+    let _operation = state.begin()?;
+    if decisions.is_empty() || decisions.len() > csv_transfer::MAX_WORKS {
+        return Err(IpcError::InvalidRequest);
+    }
+    let decisions: Vec<CsvDecision> = super::convert(decisions)?;
+    let plan = {
+        let mut pending = state.pending_csv.lock().map_err(|_| IpcError::Internal)?;
+        if pending
+            .as_ref()
+            .is_none_or(|value| value.token != token || value.created.elapsed() >= PREVIEW_AGE)
+        {
+            return Err(IpcError::ReviewExpired);
+        }
+        pending.take().ok_or(IpcError::ReviewExpired)?.plan
+    };
+    profiles
+        .confirm_csv(plan, decisions)
+        .await
+        .map_err(super::map_catalog_error)
 }
 
 #[cfg(not(target_os = "android"))]
@@ -259,7 +378,11 @@ fn read_archive(
     selection: FilePath,
     backups: &BackupDirectory,
 ) -> Result<(PreparedArchive, Option<String>), IpcError> {
-    let (path, name) = super::covers::stage_vault_document(app, selection)?;
+    let (path, name) = super::covers::stage_vault_document(
+        app,
+        selection,
+        vault_core::portability::MAX_ARCHIVE_BYTES,
+    )?;
     let result = File::open(&path)
         .map_err(|_| IpcError::Unavailable)
         .and_then(|file| PreparedArchive::prepare(file, backups.path()).map_err(Into::into));

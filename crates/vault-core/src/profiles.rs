@@ -147,9 +147,18 @@ enum Job {
     PreviewRestore(Arc<PreparedArchive>, ArchiveReply<RestorePreview>),
     Restore(Box<RestoreRequest>, ArchiveReply<ProfileState>),
     ListCatalog(CatalogQuery, CatalogReply<CatalogPage>),
-    CaptureCsvCatalog(
-        CatalogQuery,
-        CatalogReply<Vec<crate::csv_transfer::CsvWork>>,
+    CaptureCsvCatalog(CatalogQuery, CatalogReply<crate::csv_transfer::CsvSnapshot>),
+    ReviewCsv(
+        Vec<crate::csv_transfer::ParsedRow>,
+        CatalogReply<(
+            crate::csv_transfer::CsvPlan,
+            Vec<crate::csv_transfer::CsvReviewRow>,
+        )>,
+    ),
+    ConfirmCsv(
+        Arc<crate::csv_transfer::CsvPlan>,
+        Vec<crate::csv_transfer::CsvDecision>,
+        CatalogReply<u32>,
     ),
     PickCatalog(CatalogQuery, CatalogReply<Option<String>>),
     GetMedia(String, CatalogReply<Media>),
@@ -354,6 +363,16 @@ impl Job {
             }
             Self::CaptureCsvCatalog(query, reply) => {
                 let _ = reply.send(catalog::capture_csv_catalog(&mut store.connection, query));
+            }
+            Self::ReviewCsv(rows, reply) => {
+                let _ = reply.send(catalog::csv_import::prepare(&mut store.connection, rows));
+            }
+            Self::ConfirmCsv(plan, decisions, reply) => {
+                let _ = reply.send(catalog::csv_import::confirm(
+                    &mut store.connection,
+                    &plan,
+                    decisions,
+                ));
             }
             Self::PickCatalog(query, reply) => {
                 let _ = reply.send(catalog::pick_catalog(&mut store.connection, query));
@@ -949,8 +968,31 @@ impl Profiles {
     pub async fn capture_csv_catalog(
         &self,
         query: CatalogQuery,
-    ) -> Result<Vec<crate::csv_transfer::CsvWork>, CatalogError> {
+    ) -> Result<crate::csv_transfer::CsvSnapshot, CatalogError> {
         self.catalog_request(|reply| Job::CaptureCsvCatalog(query, reply))
+            .await
+    }
+
+    pub async fn review_csv(
+        &self,
+        rows: Vec<crate::csv_transfer::ParsedRow>,
+    ) -> Result<
+        (
+            crate::csv_transfer::CsvPlan,
+            Vec<crate::csv_transfer::CsvReviewRow>,
+        ),
+        CatalogError,
+    > {
+        self.catalog_request(|reply| Job::ReviewCsv(rows, reply))
+            .await
+    }
+
+    pub async fn confirm_csv(
+        &self,
+        plan: Arc<crate::csv_transfer::CsvPlan>,
+        decisions: Vec<crate::csv_transfer::CsvDecision>,
+    ) -> Result<u32, CatalogError> {
+        self.catalog_request(|reply| Job::ConfirmCsv(plan, decisions, reply))
             .await
     }
 

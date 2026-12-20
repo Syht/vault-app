@@ -108,7 +108,27 @@ export type GetDashboardRequest = { expected: ProfileContext, limit: number, };
 
 export type ListCatalogRequest = { query: CatalogQuery, };
 
-export type CsvExportResult = { saved: boolean, spreadsheet_warning: boolean, };
+export type CsvExportResult = { saved: boolean, count: number, spreadsheet_warning: boolean, saga_name_collision: boolean, };
+
+export type CsvCandidate = { id: string, title: string, release_date: PartialDate | null, fields: Array<CsvField>, identity_matches: Array<CsvIdentityMatch>, };
+
+export type CsvIdentityMatch = { id: string, title: string, release_date: PartialDate | null, };
+
+export type CsvField = { field: string, current: string | number | string[] | PartialDate | EpisodeDuration | null, proposed: string | number | string[] | PartialDate | EpisodeDuration | null, complement: Array<string> | null, difference: EnrichmentDifference, };
+
+export type CsvSelection = { field: string, mode: EnrichmentMode, };
+
+export type CsvSaga = { name: string, candidates: Array<SagaSummary>, };
+
+export type CsvReviewRow = { line: number, error: string | null, input: MediaInput | null, candidates: Array<CsvCandidate>, reference_owner: string | null, source_issue: string | null, sources: Array<ExternalSource>, sagas: Array<CsvSaga>, batch_duplicate: boolean, };
+
+export type CsvImportPreview = { token: string, source_name: string | null, rows: Array<CsvReviewRow>, };
+
+export type CsvAction = { "kind": "create" } | { "kind": "enrich", target: string, fields: Array<CsvSelection>, };
+
+export type CsvSagaDecision = { index: number, target: string | null, };
+
+export type CsvDecision = { line: number, action: CsvAction, keep_sources: boolean, confirm_identity: boolean, sagas: Array<CsvSagaDecision>, omitted_sagas: Array<number>, };
 
 export type MediaIdRequest = { id: string, };
 

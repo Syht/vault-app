@@ -324,6 +324,7 @@ struct AndroidCoverReader(tauri::plugin::PluginHandle<tauri::Wry>);
 pub(super) fn stage_vault_document(
     app: &tauri::AppHandle,
     selection: FilePath,
+    maximum_bytes: u64,
 ) -> Result<(std::path::PathBuf, Option<String>), IpcError> {
     use tauri::Manager;
 
@@ -346,7 +347,7 @@ pub(super) fn stage_vault_document(
             "stageVault",
             serde_json::json!({
                 "uri": uri.as_str(),
-                "maximumBytes": vault_core::portability::MAX_ARCHIVE_BYTES
+                "maximumBytes": maximum_bytes
             }),
         )
         .map_err(|_| IpcError::Unavailable)?;

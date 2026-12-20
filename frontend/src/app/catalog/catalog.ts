@@ -26,6 +26,7 @@ import {
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
 import type {
   CatalogPage,
+  CsvExportResult,
   EpisodeDuration,
   FieldWarning,
   TrackingProgress,
@@ -221,9 +222,7 @@ export class Catalog implements OnInit, OnDestroy {
     { file: 'comics', label: 'catalog.csvComics' },
     { file: 'mixed', label: 'catalog.csvMixed' },
   ] as const;
-  protected readonly csvExportStatus = signal<
-    'catalog.csvSaved' | 'catalog.csvFormulaWarning' | 'catalog.csvExportFailed' | null
-  >(null);
+  protected readonly csvExportStatus = signal<CsvExportResult | 'failed' | null>(null);
 
   protected async exportCsv(filtered: boolean): Promise<void> {
     if (this.exportingCsv()) return;
@@ -243,12 +242,10 @@ export class Catalog implements OnInit, OnDestroy {
         size: 100,
       });
       if (result.saved) {
-        this.csvExportStatus.set(
-          result.spreadsheet_warning ? 'catalog.csvFormulaWarning' : 'catalog.csvSaved',
-        );
+        this.csvExportStatus.set(result);
       }
     } catch {
-      this.csvExportStatus.set('catalog.csvExportFailed');
+      this.csvExportStatus.set('failed');
     } finally {
       this.exportingCsv.set(false);
     }

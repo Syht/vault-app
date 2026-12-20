@@ -10,6 +10,7 @@ use crate::catalog::{
 };
 
 mod cover_tests;
+mod csv_import_tests;
 mod external_tests;
 mod foundation_tests;
 mod identity_tests;
@@ -91,7 +92,7 @@ async fn csv_catalog_capture_uses_filters_without_ui_pagination() {
         "size": 1,
     }))
     .unwrap();
-    let works = profiles.capture_csv_catalog(query).await.unwrap();
+    let works = profiles.capture_csv_catalog(query).await.unwrap().works;
     assert_eq!(works.len(), 2);
     let exported = crate::csv_transfer::encode(&works).unwrap();
     let parsed = crate::csv_transfer::parse(&exported.bytes, None).unwrap();

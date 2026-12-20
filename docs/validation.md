@@ -734,3 +734,15 @@ The owner definitively accepted **5/5 scenarios** on Windows and physical Androi
 5. Simultaneous application of a provider cover, its new reference and a precise date, validating the [#96](https://github.com/Syht/vault-app/issues/96) correction.
 
 The documentation closeout reuses the automated, independent review and technical native evidence above. [PR #97](https://github.com/Syht/vault-app/pull/97) integrated the fix and qualification record at `4ed2c7a719f7da3f3c48edfe0c05f924befc8ae5` and closed [#96](https://github.com/Syht/vault-app/issues/96). The owner's annotated `v0.4.0` tag was verified locally and on GitHub at `4ed2c7a719f7da3f3c48edfe0c05f924befc8ae5`, the PR #97 integration. The Lot 10 milestone is closed and the obsolete local kit was removed after integration.
+
+## Lot 11 — CSV import and export
+
+The [#80](https://github.com/Syht/vault-app/issues/80) feature candidate builds on the codec and export commit `99f733c`. Vault remains at 0.5.0 with SQLite 11 and portable backup format v2. The Catalog uses a three-step CSV flow for file selection, row review and atomic confirmation.
+
+The Core suite passed 174 tests, with 13 targeted CSV tests rerun after the final lint correction. The CSV SQLite tests cover database export and reimport across the six media types, complete filtered snapshots, saga append order and explicit resolution of homonyms, selective metadata and list enrichment, independent comments from two profiles, historical verification and multisource credits across transfer, namespace and ownership conflicts, stale matches introduced after preview, and full rollback after a late conflict. The codec and seven bundled examples were rechecked on this candidate. Workspace compilation, strict Core Clippy, Rust formatting, IPC contract drift, scoped ESLint and Prettier, and Git whitespace checks passed.
+
+Angular passed 158 tests. Chromium with simulated IPC checked the grouped review and confirmation payload, selected date precision, unchecked contradictions, list complement, source and saga controls and overflow at 1440, 390 and 320 px in dark Indigo and 390 px in light Indigo. The French dark review captures at 1440 and 390 px are in `.agent/screenshots/lot11/`.
+
+The independent transaction and provenance review found issues with cross-type namespaces, stale identity matches, historical credits on emptied fields and ambiguous sagas. The fixes add reference namespace and field applicability checks, bind confirmation to the visible candidate set, preserve compatible historical credits, and require explicit saga selection or omission. The independent follow-up had no remaining actionable high-risk findings in the corrected scope.
+
+The production frontend build passed with existing initial bundle (753.51 kB) and Catalog stylesheet (10.38 kB) budget warnings, tracked under [Lot 12](lot12-technical-plan.md). The existing discovery overflow remains documented with its original assertion. Owner functional and graphical acceptance is pending. Native Windows and physical Android qualification is scheduled after integration.

@@ -306,6 +306,13 @@
       </div>
     </section>
     @if (!library) {
+      <a
+        class="secondary bordered-control"
+        routerLink="/catalog/import"
+        queryParamsHandling="preserve"
+      >
+        {{ i18n.t('catalog.csvImport') }}
+      </a>
       <details>
         <summary>{{ i18n.t('catalog.csvTemplates') }}</summary>
         <ul>
@@ -339,7 +346,19 @@
         }
       </div>
       @if (csvExportStatus(); as status) {
-        <p class="notice" role="status">{{ i18n.t(status) }}</p>
+        <div class="notice" role="status">
+          @if (status === 'failed') {
+            {{ i18n.t('catalog.csvExportFailed') }}
+          } @else {
+            <p>{{ i18n.t('catalog.csvSaved', { count: status.count }) }}</p>
+            @if (status.spreadsheet_warning) {
+              <p>{{ i18n.t('catalog.csvFormulaWarning') }}</p>
+            }
+            @if (status.saga_name_collision) {
+              <p>{{ i18n.t('catalog.csvSagaExportWarning') }}</p>
+            }
+          }
+        </div>
       }
     }
     <div class="catalog-toolbar">

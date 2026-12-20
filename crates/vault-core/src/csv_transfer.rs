@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 
+pub use crate::catalog::store::csv_import::{
+    CsvAction, CsvCandidate, CsvDecision, CsvPlan, CsvReviewRow, CsvSaga, CsvSagaDecision,
+};
+
 use crate::{
     catalog::{MediaInput, PartialDate, validation::normalize_input},
     discovery::ExternalSource,
@@ -109,16 +113,22 @@ pub struct CsvWork {
     pub sources: Vec<ExternalSource>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ParsedRow {
     pub line: u64,
     pub work: Result<CsvWork, RowError>,
+    pub invalid_transfer: bool,
 }
 
 #[derive(Debug)]
 pub struct CsvExport {
     pub bytes: Vec<u8>,
     pub spreadsheet_warning: bool,
+}
+
+pub struct CsvSnapshot {
+    pub works: Vec<CsvWork>,
+    pub saga_name_collision: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -158,7 +168,7 @@ pub fn parse(bytes: &[u8], delimiter: Option<u8>) -> Result<Vec<ParsedRow>, CsvE
         Some(value @ (b';' | b',')) => value,
         Some(_) => return Err(CsvError::Separator),
         None => {
-            let candidates: Vec<_> = [b';', b',']
+            let candidates: Vec<_> = (*b";,")
                 .into_iter()
                 .filter(|delimiter| {
                     ReaderBuilder::new()
@@ -174,6 +184,7 @@ pub fn parse(bytes: &[u8], delimiter: Option<u8>) -> Result<Vec<ParsedRow>, CsvE
             }
         }
     };
+    validate_quoting(bytes, delimiter)?;
     let mut reader = ReaderBuilder::new()
         .delimiter(delimiter)
         .flexible(true)
@@ -196,21 +207,60 @@ pub fn parse(bytes: &[u8], delimiter: Option<u8>) -> Result<Vec<ParsedRow>, CsvE
         }
         let record = record
             .map_err(|error| CsvError::Record(error.position().map_or(1, csv::Position::line)))?;
+        let mut invalid_transfer = false;
+        let work = if record.len() == header.len() {
+            decode(&header, &record, &mut invalid_transfer)
+        } else {
+            Err(RowError {
+                column: "record".into(),
+            })
+        };
         rows.push(ParsedRow {
             line: record.position().map_or(1, csv::Position::line),
-            work: if record.len() == header.len() {
-                decode(&header, &record)
-            } else {
-                Err(RowError {
-                    column: "record".into(),
-                })
-            },
+            work,
+            invalid_transfer,
         });
     }
     Ok(rows)
 }
 
-fn decode(header: &StringRecord, row: &StringRecord) -> Result<CsvWork, RowError> {
+// The CSV reader supports permissive quoting. Reject malformed quotes before
+// reading rows so an unterminated cell cannot absorb subsequent works.
+fn validate_quoting(bytes: &[u8], delimiter: u8) -> Result<(), CsvError> {
+    enum Cell {
+        Start,
+        Text,
+        Quoted,
+        AfterQuote,
+    }
+
+    let mut cell = Cell::Start;
+    let mut line = 1;
+    for (index, &byte) in bytes.iter().enumerate() {
+        cell = match (cell, byte) {
+            (Cell::Quoted, b'"') => Cell::AfterQuote,
+            (Cell::Quoted, _) => Cell::Quoted,
+            (Cell::Start | Cell::AfterQuote, b'"') => Cell::Quoted,
+            (_, b'\r' | b'\n') => Cell::Start,
+            (_, value) if value == delimiter => Cell::Start,
+            (Cell::AfterQuote, _) | (Cell::Text, b'"') => return Err(CsvError::Record(line)),
+            _ => Cell::Text,
+        };
+        if byte == b'\n' || (byte == b'\r' && bytes.get(index + 1) != Some(&b'\n')) {
+            line += 1;
+        }
+    }
+    if matches!(cell, Cell::Quoted) {
+        return Err(CsvError::Record(line));
+    }
+    Ok(())
+}
+
+fn decode(
+    header: &StringRecord,
+    row: &StringRecord,
+    invalid_transfer: &mut bool,
+) -> Result<CsvWork, RowError> {
     let invalid = |field: &str| RowError {
         column: field.into(),
     };
@@ -235,11 +285,10 @@ fn decode(header: &StringRecord, row: &StringRecord) -> Result<CsvWork, RowError
         if field == "sagas" {
             sagas = list(value).ok_or_else(|| invalid(field))?;
         } else if field == "vault_transfer" {
-            let transfer: Transfer = serde_json::from_str(value).map_err(|_| invalid(field))?;
-            if transfer.version != 1 {
-                return Err(invalid(field));
+            match serde_json::from_str::<Transfer>(value) {
+                Ok(transfer) if transfer.version == 1 => sources = transfer.sources,
+                _ => *invalid_transfer = true,
             }
-            sources = transfer.sources;
         } else {
             let target = if COMMON.contains(&field) {
                 &mut common
@@ -413,13 +462,21 @@ mod tests {
         assert_eq!(rows[0].work.as_ref().unwrap_err().column, "format");
         assert_eq!(rows[1].work.as_ref().unwrap_err().column, "format");
         assert!(rows[2].work.is_ok());
-        assert_eq!(rows[3].work.as_ref().unwrap_err().column, "vault_transfer");
+        assert!(rows[3].work.is_ok());
+        assert!(rows[3].invalid_transfer);
         let rows = parse(b"media_type;title\nFILM;Extra;cell\nBOOK;Valid\n", None).unwrap();
         assert_eq!(rows[0].work.as_ref().unwrap_err().column, "record");
         assert!(rows[1].work.is_ok());
         assert!(matches!(
             parse(b"media_type,title,title\n", None),
             Err(CsvError::Header(_))
+        ));
+        assert!(matches!(
+            parse(
+                b"media_type;title\nFILM;\"missing close\nBOOK;Another\n",
+                None
+            ),
+            Err(CsvError::Record(_))
         ));
     }
 

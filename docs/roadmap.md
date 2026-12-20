@@ -63,7 +63,7 @@ The owner definitively accepted the final refinements at **4/4**, with no furthe
 
 | Delivery | Version target | Scope |
 | --- | --- | --- |
-| [Lot 11 — CSV import and export](https://github.com/Syht/vault-app/milestone/13) | `0.5.0` | [Non-destructive shared catalog import and export #80](https://github.com/Syht/vault-app/issues/80). Initial decisions 13/13, export 5/5 and revised decisions 4/4 accepted. Final technical decisions 11/11 accepted. [Transfer design](lot11-csv-transfer-proposal.md). |
+| [Lot 11 — CSV import and export](https://github.com/Syht/vault-app/milestone/13) | `0.5.0` | [Non-destructive shared catalog import and export #80](https://github.com/Syht/vault-app/issues/80). Initial decisions 13/13, export 5/5, revised decisions 4/4 and final technical decisions 11/11 accepted. Feature candidate under owner functional and graphical review. One integration PR, followed by integrated Windows and Android native acceptance. [Transfer design](lot11-csv-transfer-proposal.md) · [Validation](validation.md#lot-11--csv-import-and-export). |
 | [Lot 12 — Code quality, maintainability and performance](https://github.com/Syht/vault-app/milestone/14) | Indicative `0.6.0` | Begins after Lot 11 closes. [L12.1 audit and baselines #91](https://github.com/Syht/vault-app/issues/91) precedes owner arbitration of further work. [Technical plan](lot12-technical-plan.md). |
 | [Production readiness](https://github.com/Syht/vault-app/milestone/7) | `1.0.0` | [Residual Android production work #20](https://github.com/Syht/vault-app/issues/20), production packaging, [final SQLite baseline #64](https://github.com/Syht/vault-app/issues/64) and final qualification including manual acceptance on native Linux. |
 

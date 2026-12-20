@@ -18,6 +18,8 @@ fn main() {
         "delete_profile",
         "list_catalog",
         "export_catalog_csv",
+        "prepare_catalog_csv",
+        "apply_catalog_csv",
         "pick_catalog",
         "list_sagas",
         "read_saga",

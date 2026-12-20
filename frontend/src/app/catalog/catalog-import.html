@@ -1,0 +1,300 @@
+<main class="page csv-import" [attr.aria-busy]="busy()">
+  <a routerLink="/catalog" queryParamsHandling="preserve">← {{ i18n.t('catalog.catalog') }}</a>
+  <h1>{{ i18n.t('catalog.csvImport') }}</h1>
+  @if (error(); as message) {
+    <p class="notice" role="alert">{{ i18n.t(message) }}</p>
+  }
+  @if (saved() !== null) {
+    <p class="notice" role="status">{{ i18n.t('catalog.csvImported', { count: saved() ?? 0 }) }}</p>
+  }
+  @if (preview(); as plan) {
+    <h2>{{ i18n.t(confirming() ? 'catalog.csvConfirmationStep' : 'catalog.csvReviewStep') }}</h2>
+    @if (plan.source_name) {
+      <p class="file-name">{{ plan.source_name }}</p>
+    }
+    @if (confirming()) {
+      <p>{{ i18n.t('catalog.csvConfirmSummary', { count: readyCount() }) }}</p>
+      <div class="actions">
+        <button
+          type="button"
+          class="secondary bordered-control"
+          [disabled]="busy()"
+          (click)="confirming.set(false)"
+        >
+          {{ i18n.t('catalog.csvReviewStep') }}
+        </button>
+        <button type="button" class="primary" [disabled]="!canConfirm()" (click)="apply()">
+          {{ i18n.t('catalog.csvApply') }}
+        </button>
+      </div>
+    } @else {
+      <div class="actions">
+        <label>
+          {{ i18n.t('catalog.csvFilter') }}
+          <select
+            class="vault-input"
+            #rowFilter
+            [value]="filter()"
+            (change)="selectFilter(filters[rowFilter.selectedIndex])"
+          >
+            @for (option of filters; track option) {
+              <option [value]="option">
+                {{ filterText(option) }}
+              </option>
+            }
+          </select>
+        </label>
+        <button
+          type="button"
+          class="secondary bordered-control"
+          (click)="excludeFiltered()"
+          [disabled]="!remaining()"
+        >
+          {{ i18n.t('catalog.csvExcludeFiltered') }}
+        </button>
+        <button type="button" class="secondary" [disabled]="busy()" (click)="chooseFile()">
+          {{ i18n.t('catalog.csvChooseFile') }}
+        </button>
+      </div>
+      @for (row of visible(); track row.line) {
+        <details class="review-row">
+          <summary>
+            <strong>{{ row.input?.title ?? lineText(row.line) }}</strong>
+            @if (row.input; as work) {
+              <span
+                >{{ mediaLabel(work.details.media_type, i18n) }} · {{ lineText(row.line) }}</span
+              >
+            }
+            <small>{{ statusText(row) }}</small>
+          </summary>
+          @if (row.error) {
+            <p class="notice">{{ i18n.t('catalog.csvRowError', { field: row.error }) }}</p>
+          } @else {
+            <label>
+              {{ i18n.t('catalog.csvAction') }}
+              <select
+                class="vault-input"
+                #action
+                [value]="choice(row).action"
+                (change)="selectAction(row, action.value)"
+              >
+                <option value="pending" disabled>{{ i18n.t('catalog.csvSelectAction') }}</option>
+                <option value="ignore">{{ i18n.t('catalog.csvIgnore') }}</option>
+                <option value="create">
+                  {{ i18n.t(needsChoice(row) ? 'catalog.csvCreateDistinct' : 'catalog.csvCreate') }}
+                </option>
+                @for (item of row.candidates; track item.id) {
+                  <option [value]="item.id">
+                    {{ i18n.t('catalog.csvEnrich', { title: targetLabel(row, item) }) }}
+                  </option>
+                }
+              </select>
+            </label>
+            @if (row.batch_duplicate) {
+              <p class="notice">{{ i18n.t('catalog.csvDuplicate') }}</p>
+            }
+            @if (batchConflict(row)) {
+              <p class="notice">{{ i18n.t('catalog.csvBatchConflict') }}</p>
+            }
+            @if (choice(row).action !== 'ignore' && choice(row).action !== 'pending') {
+              @if (
+                (choice(row).action === 'create' && needsChoice(row)) ||
+                identityNeedsConfirmation(row)
+              ) {
+                <label class="check">
+                  <input
+                    #ack
+                    type="checkbox"
+                    class="vault-checkbox"
+                    [checked]="choice(row).acknowledge"
+                    (change)="setAcknowledge(row, ack.checked)"
+                  />
+                  {{
+                    i18n.t(
+                      choice(row).action === 'create'
+                        ? 'catalog.csvConfirmDistinct'
+                        : 'catalog.csvConfirmIdentity'
+                    )
+                  }}
+                </label>
+              }
+              @if (candidate(row); as target) {
+                @if (identityNeedsConfirmation(row)) {
+                  <section class="notice">
+                    <h3>{{ i18n.t('catalog.csvPotentialMatches') }}</h3>
+                    <ul>
+                      @for (match of target.identity_matches; track match.id) {
+                        <li>{{ identityLabel(match) }}</li>
+                      }
+                    </ul>
+                  </section>
+                }
+                <section [attr.aria-label]="i18n.t('enrichment.field')" class="fields">
+                  @for (field of target.fields; track field.field) {
+                    @if (field.difference !== 'unavailable' && field.difference !== 'identical') {
+                      <article class="field">
+                        <label class="check field-name">
+                          <input
+                            #checked
+                            type="checkbox"
+                            class="vault-checkbox"
+                            [checked]="!!choice(row).fields[field.field]"
+                            (change)="setField(row, field, checked.checked)"
+                          />
+                          <span
+                            >{{ label(field.field) }}
+                            <small>{{ differenceText(field) }}</small></span
+                          >
+                        </label>
+                        <div>
+                          <small>{{ i18n.t('enrichment.current') }}</small>
+                          <div>{{ value(row, field.field, field.current) }}</div>
+                        </div>
+                        <div>
+                          <small>{{ i18n.t('enrichment.proposed') }}</small>
+                          <div>{{ value(row, field.field, field.proposed) }}</div>
+                        </div>
+                        @if (field.complement && choice(row).fields[field.field]) {
+                          <label class="field-mode">
+                            {{ i18n.t('catalog.csvListMode') }}
+                            <select
+                              class="vault-input"
+                              #mode
+                              [value]="choice(row).fields[field.field]"
+                              (change)="setMode(row, field.field, mode.value)"
+                            >
+                              <option value="complement">
+                                {{ i18n.t('enrichment.complement') }}
+                              </option>
+                              <option value="replace">{{ i18n.t('enrichment.replace') }}</option>
+                            </select>
+                            <span
+                              >{{ i18n.t('enrichment.result') }} ·
+                              {{
+                                value(
+                                  row,
+                                  field.field,
+                                  mode.value === 'complement' ? field.complement : field.proposed
+                                )
+                              }}</span
+                            >
+                          </label>
+                        }
+                      </article>
+                    }
+                  }
+                </section>
+              }
+              @if (row.sources.length || row.source_issue) {
+                <section class="options">
+                  <h3>{{ i18n.t('catalog.csvSources') }}</h3>
+                  <ul>
+                    @for (source of row.sources; track $index) {
+                      <li>{{ referenceLabel(source.reference, i18n) }}</li>
+                    }
+                  </ul>
+                  <p>{{ i18n.t('catalog.csvSourceHistory') }}</p>
+                  @if (!sourceCanKeep(row)) {
+                    <p class="notice">{{ i18n.t('catalog.csvSourceIssue') }}</p>
+                  }
+                  <label>
+                    {{ i18n.t('catalog.csvSourceAction') }}
+                    <select
+                      class="vault-input"
+                      #sources
+                      [value]="choice(row).sources"
+                      (change)="selectSources(row, sources.value)"
+                    >
+                      <option value="unresolved" disabled>
+                        {{ i18n.t('catalog.csvSelectAction') }}
+                      </option>
+                      <option value="keep" [disabled]="!sourceCanKeep(row)">
+                        {{ i18n.t('catalog.csvKeepSources') }}
+                      </option>
+                      <option value="omit">{{ i18n.t('catalog.csvOmitSources') }}</option>
+                    </select>
+                  </label>
+                </section>
+              }
+              @if (row.sagas.length) {
+                <section class="options">
+                  <h3>{{ i18n.t('saga.title') }}</h3>
+                  @for (saga of row.sagas; track $index) {
+                    <label>
+                      {{ saga.name }}
+                      <select
+                        class="vault-input"
+                        #sagaSelect
+                        [value]="sagaValue(row, $index)"
+                        (change)="selectSaga(row, $index, sagaSelect.value)"
+                      >
+                        <option value="pending" disabled>
+                          {{ i18n.t('catalog.csvSelectAction') }}
+                        </option>
+                        <option value="ignore">{{ i18n.t('catalog.csvIgnore') }}</option>
+                        @if (!saga.candidates.length) {
+                          <option value="create">
+                            {{ i18n.t('saga.createNamed', { name: saga.name }) }}
+                          </option>
+                        }
+                        @for (item of saga.candidates; track item.id) {
+                          <option [value]="item.id">
+                            {{ item.name }} ·
+                            {{ i18n.t('catalog.count', { count: item.work_count }) }}
+                            @if (saga.candidates.length > 1) {
+                              · {{ item.id.slice(-6) }}
+                            }
+                          </option>
+                        }
+                      </select>
+                    </label>
+                  }
+                </section>
+              }
+            }
+          }
+        </details>
+      } @empty {
+        <p>{{ i18n.t('catalog.csvEmpty') }}</p>
+      }
+      @if (remaining() > pageSize) {
+        <nav class="actions" [attr.aria-label]="i18n.t('catalog.csvPages')">
+          <button
+            type="button"
+            class="secondary bordered-control"
+            [disabled]="page() === 0"
+            (click)="page.update(previousPage)"
+          >
+            {{ i18n.t('catalog.csvPrevious') }}
+          </button>
+          <span>{{ page() + 1 }}</span>
+          <button
+            type="button"
+            class="secondary bordered-control"
+            [disabled]="(page() + 1) * pageSize >= remaining()"
+            (click)="page.update(nextPage)"
+          >
+            {{ i18n.t('catalog.csvNext') }}
+          </button>
+        </nav>
+      }
+      <footer class="actions">
+        <p role="status">{{ i18n.t('catalog.csvReady', { count: readyCount() }) }}</p>
+        <button
+          type="button"
+          class="primary"
+          [disabled]="!canConfirm()"
+          (click)="confirming.set(true)"
+        >
+          {{ i18n.t('catalog.csvContinue') }}
+        </button>
+      </footer>
+    }
+  } @else {
+    <h2>{{ i18n.t('catalog.csvFileStep') }}</h2>
+    <p>{{ i18n.t('catalog.csvFileHelp') }}</p>
+    <button type="button" class="primary" [disabled]="busy()" (click)="chooseFile()">
+      {{ i18n.t('catalog.csvChooseFile') }}
+    </button>
+  }
+</main>

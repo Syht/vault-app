@@ -66,16 +66,7 @@ fn more_precise(current: PartialDate, proposed: PartialDate) -> bool {
 
 fn combined(current: Option<&Value<'_>>, proposed: &Value<'_>) -> Option<Vec<String>> {
     match (current, proposed) {
-        (Some(Value::Names(old)), Value::Names(new)) => {
-            let mut keys: HashSet<_> = old.iter().map(|name| normalize_title(name)).collect();
-            let mut result = old.to_vec();
-            result.extend(
-                new.iter()
-                    .filter(|name| keys.insert(normalize_title(name)))
-                    .cloned(),
-            );
-            Some(result)
-        }
+        (Some(Value::Names(old)), Value::Names(new)) => Some(complement_names(old, new)),
         (None, Value::Names(names)) => Some(names.to_vec()),
         (Some(Value::Genres(old)), Value::Genres(new)) => {
             Some(old.union(new).map(|name| (*name).to_owned()).collect())
@@ -85,6 +76,17 @@ fn combined(current: Option<&Value<'_>>, proposed: &Value<'_>) -> Option<Vec<Str
         }
         _ => None,
     }
+}
+
+pub(crate) fn complement_names(old: &[String], new: &[String]) -> Vec<String> {
+    let mut keys: HashSet<_> = old.iter().map(|name| normalize_title(name)).collect();
+    let mut result = old.to_vec();
+    result.extend(
+        new.iter()
+            .filter(|name| keys.insert(normalize_title(name)))
+            .cloned(),
+    );
+    result
 }
 
 pub(crate) fn compare(

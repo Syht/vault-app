@@ -317,7 +317,7 @@ fn resolve_references(
     Ok((existing, new_references))
 }
 
-fn reference_owner(
+pub(super) fn reference_owner(
     connection: &Connection,
     reference: &ExternalReference,
     expected_type: MediaType,
@@ -381,7 +381,7 @@ fn save_sources(
     Ok(())
 }
 
-fn insert_reference(
+pub(super) fn insert_reference(
     connection: &Connection,
     id: Uuid,
     source: &ExternalSource,
@@ -403,7 +403,7 @@ fn insert_reference(
         )?)
 }
 
-fn write_attribution(
+pub(super) fn write_attribution(
     connection: &Connection,
     reference_id: i64,
     attribution: &ExternalAttribution,
