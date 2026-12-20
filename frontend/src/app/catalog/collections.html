@@ -1,0 +1,61 @@
+<main class="page saga-page">
+  <header class="saga-heading">
+    <h1>{{ i18n.t('collection.title') }}</h1>
+    @for (
+      scope of context() ? [context()!.profile_id + ':' + context()!.generation] : [];
+      track scope
+    ) {
+      <app-collection-editor #editor [collections]="collections()" [apply]="change" />
+      <button
+        type="button"
+        class="primary icon-button"
+        [disabled]="!ready()"
+        [title]="i18n.t('collection.create')"
+        [attr.aria-label]="i18n.t('collection.create')"
+        (click)="editor.open()"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </button>
+    }
+  </header>
+  <label class="search-field">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="m21 21-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0" />
+    </svg>
+    <input
+      #query
+      type="search"
+      class="vault-input"
+      [value]="search()"
+      (input)="search.set(query.value)"
+      [attr.aria-label]="i18n.t('collection.search')"
+      [placeholder]="i18n.t('collection.search')"
+    />
+  </label>
+  @if (failed()) {
+    <p role="alert">{{ i18n.t('collection.failed') }}</p>
+  }
+  <ul class="saga-rows" [attr.aria-busy]="!ready()">
+    @for (collection of visible(); track collection.id) {
+      <li class="saga-row">
+        <a class="summary-link" [routerLink]="['/collections', collection.id]">
+          <strong>{{ collection.name }}</strong>
+          <span class="muted">{{ i18n.t('catalog.count', { count: collection.work_count }) }}</span>
+          <span class="row-arrow" aria-hidden="true">›</span>
+        </a>
+      </li>
+    } @empty {
+      @if (ready() && !failed()) {
+        <li>{{ i18n.t('collection.empty') }}</li>
+      }
+    }
+  </ul>
+</main>

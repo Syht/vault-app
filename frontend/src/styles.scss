@@ -698,6 +698,24 @@ button:disabled {
   padding: clamp(0.85rem, 3vw, 1.5rem);
 }
 
+.compact-chip {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding-inline-start: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--hover-surface);
+  font-size: 0.75rem;
+}
+
+.compact-chip svg {
+  inline-size: 1rem;
+  flex: none;
+}
+
 .compact-chip a {
   align-content: center;
   min-block-size: 1.65rem;

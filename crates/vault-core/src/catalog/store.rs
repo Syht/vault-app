@@ -47,7 +47,11 @@ const FILTER: &str = "WHERE (:title IS NULL OR instr(m.normalized_title, :title)
       AND (:saga_id IS NULL OR EXISTS (SELECT 1 FROM saga_member sm WHERE sm.media_id = m.id AND sm.saga_id = :saga_id))
       AND (:exclude_saga_id IS NULL OR NOT EXISTS (SELECT 1 FROM saga_member sm WHERE sm.media_id = m.id AND sm.saga_id = :exclude_saga_id))
       AND (:library_profile IS NULL OR mine.profile_id = :library_profile)
-      AND (:status IS NULL OR mine.status = :status)";
+      AND (:status IS NULL OR mine.status = :status)
+      AND (:collection_id IS NULL OR EXISTS (SELECT 1 FROM collection_member cm
+          WHERE cm.profile_id = mine.profile_id AND cm.entry_id = mine.id AND cm.collection_id = :collection_id))
+      AND (:exclude_collection_id IS NULL OR NOT EXISTS (SELECT 1 FROM collection_member cm
+          WHERE cm.profile_id = mine.profile_id AND cm.entry_id = mine.id AND cm.collection_id = :exclude_collection_id))";
 
 const MEDIA_FIELDS: &str = "m.*,
     mine.id AS entry_id, mine.status, mine.rating_half_points, mine.personal_comment,
@@ -71,7 +75,7 @@ pub(crate) fn list(
         .map(|profile| read_sort(&transaction, profile, SortScope::Catalog))
         .transpose()?
         .unwrap_or_default();
-    let result = list_filtered(&transaction, query, None, None, None, &keys)?;
+    let result = list_filtered(&transaction, query, LibraryFilter::default(), None, &keys)?;
     transaction.commit()?;
     Ok(result)
 }
@@ -81,9 +85,9 @@ pub(crate) fn list_library(
     query: LibraryQuery,
     profile: Uuid,
 ) -> Result<CatalogPage, CatalogError> {
-    let status = query.status;
+    let filters = LibraryFilter::new(&query, profile)?;
     let keys = read_sort(connection, profile, SortScope::Library)?;
-    list_filtered(connection, query.into(), Some(profile), status, None, &keys)
+    list_filtered(connection, query.into(), filters, None, &keys)
 }
 
 pub(crate) fn pick_catalog(
@@ -91,7 +95,12 @@ pub(crate) fn pick_catalog(
     query: CatalogQuery,
 ) -> Result<Option<String>, CatalogError> {
     let transaction = connection.transaction()?;
-    pick_filtered(&transaction, &query, None, None, uniform_offset)
+    pick_filtered(
+        &transaction,
+        &query,
+        LibraryFilter::default(),
+        uniform_offset,
+    )
 }
 
 pub(crate) fn pick_library(
@@ -99,24 +108,44 @@ pub(crate) fn pick_library(
     query: LibraryQuery,
     profile: Uuid,
 ) -> Result<Option<String>, CatalogError> {
-    let status = query.status;
-    pick_filtered(
-        transaction,
-        &query.into(),
-        Some(profile),
-        status,
-        uniform_offset,
-    )
+    let filters = LibraryFilter::new(&query, profile)?;
+    pick_filtered(transaction, &query.into(), filters, uniform_offset)
+}
+
+#[derive(Default)]
+struct LibraryFilter {
+    profile: Option<Uuid>,
+    status: Option<ConsumptionStatus>,
+    collection: Option<Uuid>,
+    exclude_collection: Option<Uuid>,
+}
+
+impl LibraryFilter {
+    fn new(query: &LibraryQuery, profile: Uuid) -> Result<Self, CatalogError> {
+        Ok(Self {
+            profile: Some(profile),
+            status: query.status,
+            collection: query
+                .collection_id
+                .as_deref()
+                .map(|id| entity_id(id, "collection_id"))
+                .transpose()?,
+            exclude_collection: query
+                .exclude_collection_id
+                .as_deref()
+                .map(|id| entity_id(id, "exclude_collection_id"))
+                .transpose()?,
+        })
+    }
 }
 
 fn pick_filtered(
     transaction: &Transaction<'_>,
     query: &CatalogQuery,
-    library_profile: Option<Uuid>,
-    status: Option<ConsumptionStatus>,
+    library: LibraryFilter,
     choose_offset: impl FnOnce(u64) -> u64,
 ) -> Result<Option<String>, CatalogError> {
-    with_filters(query, library_profile, status, |params| {
+    with_filters(query, library, |params| {
         let count = count_filtered(transaction, params)?;
         if count == 0 {
             return Ok(None);
@@ -213,8 +242,11 @@ pub(crate) fn dashboard(
             page: 0,
             size: limit,
         },
-        Some(profile),
-        Some(ConsumptionStatus::InProgress),
+        LibraryFilter {
+            profile: Some(profile),
+            status: Some(ConsumptionStatus::InProgress),
+            ..LibraryFilter::default()
+        },
         Some(in_progress_count),
         &[],
     )?
@@ -230,8 +262,7 @@ pub(crate) fn dashboard(
 fn list_filtered(
     connection: &Connection,
     query: CatalogQuery,
-    library_profile: Option<Uuid>,
-    status: Option<ConsumptionStatus>,
+    library: LibraryFilter,
     known_total: Option<u64>,
     keys: &[SortKey],
 ) -> Result<CatalogPage, CatalogError> {
@@ -240,7 +271,7 @@ fn list_filtered(
         return Err(CatalogError::InvalidField("pagination"));
     }
     let offset = i64::try_from(offset).map_err(|_| CatalogError::InvalidField("pagination"))?;
-    with_filters(&query, library_profile, status, |params| {
+    with_filters(&query, library, |params| {
         let total = match known_total {
             Some(total) => total,
             None => count_filtered(connection, params)?,
@@ -277,8 +308,7 @@ fn count_filtered(
 
 fn with_filters<T>(
     query: &CatalogQuery,
-    library_profile: Option<Uuid>,
-    status: Option<ConsumptionStatus>,
+    library: LibraryFilter,
     run: impl FnOnce(&[(&str, &dyn ToSql)]) -> Result<T, CatalogError>,
 ) -> Result<T, CatalogError> {
     if query.genre.as_deref().is_some_and(|genre| !is_genre(genre)) {
@@ -306,8 +336,16 @@ fn with_filters<T>(
     let exclude_saga_id = excluded_saga.as_ref().map(|id| id.as_bytes().as_slice());
     let media_type = query.media_type.map(MediaType::code);
     let release_state = query.release_state.map(ReleaseState::code);
-    let library_profile = library_profile.as_ref().map(|id| id.as_bytes().as_slice());
-    let status = status.map(ConsumptionStatus::code);
+    let library_profile = library.profile.as_ref().map(|id| id.as_bytes().as_slice());
+    let status = library.status.map(ConsumptionStatus::code);
+    let collection = library
+        .collection
+        .as_ref()
+        .map(|id| id.as_bytes().as_slice());
+    let exclude_collection = library
+        .exclude_collection
+        .as_ref()
+        .map(|id| id.as_bytes().as_slice());
     run(&[
         (":title", &title),
         (":media_type", &media_type),
@@ -318,6 +356,8 @@ fn with_filters<T>(
         (":exclude_saga_id", &exclude_saga_id),
         (":library_profile", &library_profile),
         (":status", &status),
+        (":collection_id", &collection),
+        (":exclude_collection_id", &exclude_collection),
     ])
 }
 
@@ -1168,7 +1208,7 @@ mod random_tests {
         let transaction = connection.transaction().unwrap();
         let mut selected = (0..3)
             .map(|offset| {
-                pick_filtered(&transaction, &query, None, None, |count| {
+                pick_filtered(&transaction, &query, LibraryFilter::default(), |count| {
                     assert_eq!(count, 3);
                     offset
                 })
@@ -1181,7 +1221,13 @@ mod random_tests {
             ..query
         };
         assert_eq!(
-            pick_filtered(&transaction, &empty, None, None, |_| unreachable!()).unwrap(),
+            pick_filtered(
+                &transaction,
+                &empty,
+                LibraryFilter::default(),
+                |_| unreachable!()
+            )
+            .unwrap(),
             None
         );
         transaction.commit().unwrap();

@@ -175,6 +175,8 @@ fn work(title: &str, media_type: &str) -> MediaInput {
 
 fn library_query() -> LibraryQuery {
     LibraryQuery {
+        collection_id: None,
+        exclude_collection_id: None,
         genre: None,
         saga_id: None,
         title: None,
@@ -504,6 +506,8 @@ fn queued_updates_keep_distinct_fields_and_status_filtered_pages_project_related
         catalog_job(&profiles, |reply| {
             Job::ListLibrary(
                 LibraryQuery {
+                    collection_id: None,
+                    exclude_collection_id: None,
                     genre: None,
                     saga_id: None,
                     title: Some("%_".into()),
@@ -643,6 +647,8 @@ fn create_and_add_resolves_all_types_without_touching_shared_data() {
     let mut ids = Vec::new();
     for page in [0, 1, 2] {
         let query = LibraryQuery {
+            collection_id: None,
+            exclude_collection_id: None,
             genre: None,
             saga_id: None,
             title: Some("%_".into()),

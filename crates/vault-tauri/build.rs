@@ -32,6 +32,8 @@ fn main() {
         "delete_media",
         "list_genres",
         "list_library",
+        "list_collections",
+        "change_collection",
         "pick_library",
         "get_dashboard",
         "provider_credential_configured",

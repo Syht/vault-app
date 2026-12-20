@@ -114,7 +114,7 @@ export type CreateMediaRequest = { input: MediaInput, sagas?: WorkSagaChanges, c
 
 export type UpdateMediaRequest = { id: string, input: MediaInput, sagas?: WorkSagaChanges, cover?: CoverEdit, };
 
-export type LibraryQuery = { genre: string | null, saga_id?: string, title: string | null, media_type: MediaType | null, status: ConsumptionStatus | null, page: number, size: number, };
+export type LibraryQuery = { collection_id?: string | null, exclude_collection_id?: string | null, genre: string | null, saga_id?: string, title: string | null, media_type: MediaType | null, status: ConsumptionStatus | null, page: number, size: number, };
 
 export type SagaSummary = { id: string, name: string, work_count: number, };
 
@@ -129,6 +129,14 @@ export type ChangeSagaRequest = { "action": "create", name: string, work_ids: Ar
 export type WorkSagaChanges = { add: Array<string>, remove: Array<string>, create: string | null, };
 
 export type ListLibraryRequest = { query: LibraryQuery, expected: ProfileContext, };
+
+export type CollectionSummary = { id: string, name: string, work_count: number, contains_entry: boolean, };
+
+export type ListCollectionsRequest = { expected: ProfileContext, entry_id: string | null, };
+
+export type CollectionChange = { "action": "create", name: string, entry_id: string | null, } | { "action": "rename", collection_id: string, name: string, } | { "action": "delete", collection_id: string, } | { "action": "add", collection_id: string, entry_ids: Array<string>, } | { "action": "remove", collection_id: string, entry_id: string, };
+
+export type ChangeCollectionRequest = { expected: ProfileContext, change: CollectionChange, };
 
 export type LibraryMediaRequest = { id: string, expected: ProfileContext, };
 

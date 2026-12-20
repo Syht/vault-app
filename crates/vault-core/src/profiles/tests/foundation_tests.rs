@@ -1214,3 +1214,222 @@ fn tracking_comments_belong_to_the_active_library_entry() {
     assert_ne!(new_tracking.entry_id, first_entry);
     assert_eq!(new_tracking.personal_comment, None);
 }
+
+#[test]
+fn collection_memberships_are_scoped_atomic_and_filter_library_draws() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    let first = create(&profiles, "First", None).unwrap().active.unwrap();
+    let mut work_ids = Vec::new();
+    let mut entries = Vec::new();
+    for (name, kind) in [
+        ("A Chronicle", "BOOK"),
+        ("Z Chronicle", "FILM"),
+        ("Other", "BOOK"),
+    ] {
+        let media = catalog_job(&profiles, |reply| {
+            Job::CreateAndAddToLibrary(
+                Box::new(work(name, kind)),
+                first.clone(),
+                None,
+                WorkSagaChanges::default(),
+                reply,
+            )
+        })
+        .unwrap()
+        .media;
+        work_ids.push(media.id);
+        entries.push(Uuid::parse_str(&media.my_tracking.unwrap().entry_id).unwrap());
+    }
+    let collection = Uuid::new_v4();
+    let second_collection = Uuid::new_v4();
+    let change = |expected: &ProfileContext, change| {
+        run(&profiles, |reply| {
+            Job::ChangePersonal(expected.clone(), change, reply)
+        })
+    };
+    let list = |expected: &ProfileContext, entry| {
+        run(&profiles, |reply| {
+            Job::ListCollections(expected.clone(), entry, reply)
+        })
+    };
+    change(
+        &first,
+        PersonalChange::CreateCollectionWithEntry {
+            id: collection,
+            name: "  Club  chronicle ".into(),
+            entry: entries[0],
+        },
+    )
+    .unwrap();
+    assert!(
+        change(
+            &first,
+            PersonalChange::CreateCollection {
+                id: Uuid::new_v4(),
+                name: "CLUB CHRONICLE".into(),
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        change(
+            &first,
+            PersonalChange::AddCollectionMembers {
+                collection,
+                entries: vec![entries[1], Uuid::new_v4()],
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(list(&first, Some(entries[0])).unwrap()[0].work_count, 1);
+    change(
+        &first,
+        PersonalChange::AddCollectionMembers {
+            collection,
+            entries: vec![entries[1], entries[1], entries[0]],
+        },
+    )
+    .unwrap();
+    change(
+        &first,
+        PersonalChange::CreateCollectionWithEntry {
+            id: second_collection,
+            name: "Other group".into(),
+            entry: entries[0],
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        list(&first, Some(entries[0]))
+            .unwrap()
+            .iter()
+            .filter(|row| row.contains_entry)
+            .count(),
+        2
+    );
+
+    let query = LibraryQuery {
+        collection_id: Some(collection.to_string()),
+        title: Some("Chronicle".into()),
+        size: 1,
+        ..library_query()
+    };
+    let page = catalog_job(&profiles, |reply| {
+        Job::ListLibrary(query.clone(), first.clone(), reply)
+    })
+    .unwrap();
+    assert_eq!(page.total, 2);
+    let forced = LibraryQuery {
+        media_type: Some(MediaType::Film),
+        page: 10,
+        ..query.clone()
+    };
+    assert_eq!(
+        catalog_job(&profiles, |reply| Job::PickLibrary(
+            forced,
+            first.clone(),
+            reply
+        ))
+        .unwrap(),
+        Some(work_ids[1].clone())
+    );
+    let excluded = LibraryQuery {
+        exclude_collection_id: Some(collection.to_string()),
+        ..library_query()
+    };
+    assert_eq!(
+        catalog_job(&profiles, |reply| Job::ListLibrary(
+            excluded,
+            first.clone(),
+            reply
+        ))
+        .unwrap()
+        .total,
+        1
+    );
+
+    let other = create(&profiles, "Second", Some(first.clone()))
+        .unwrap()
+        .active
+        .unwrap();
+    assert!(list(&first, None).is_err());
+    assert!(list(&other, None).unwrap().is_empty());
+    change(
+        &other,
+        PersonalChange::CreateCollection {
+            id: Uuid::new_v4(),
+            name: "Club chronicle".into(),
+        },
+    )
+    .unwrap();
+    assert!(
+        change(
+            &other,
+            PersonalChange::RenameCollection {
+                collection,
+                name: "Foreign".into()
+            }
+        )
+        .is_err()
+    );
+    assert!(
+        change(
+            &other,
+            PersonalChange::CreateCollectionWithEntry {
+                id: Uuid::new_v4(),
+                name: "Must roll back".into(),
+                entry: entries[0],
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(list(&other, None).unwrap().len(), 1);
+    assert_eq!(
+        catalog_job(&profiles, |reply| Job::ListLibrary(
+            query.clone(),
+            other.clone(),
+            reply
+        ))
+        .unwrap()
+        .total,
+        0
+    );
+
+    let first = select(&profiles, &first, Some(other))
+        .unwrap()
+        .active
+        .unwrap();
+    change(
+        &first,
+        PersonalChange::RenameCollection {
+            collection,
+            name: "Renamed".into(),
+        },
+    )
+    .unwrap();
+    change(
+        &first,
+        PersonalChange::SetComment {
+            entry: entries[0],
+            comment: Some("Preserved".into()),
+        },
+    )
+    .unwrap();
+    change(&first, PersonalChange::DeleteCollection { collection }).unwrap();
+    let work = catalog_job(&profiles, |reply| Job::GetMedia(work_ids[0].clone(), reply)).unwrap();
+    assert_eq!(
+        work.my_tracking.unwrap().personal_comment.as_deref(),
+        Some("Preserved")
+    );
+    assert_eq!(list(&first, Some(entries[0])).unwrap().len(), 1);
+    catalog_job(&profiles, |reply| {
+        Job::RemoveFromLibrary(work_ids[0].clone(), first.clone(), reply)
+    })
+    .unwrap();
+    catalog_job(&profiles, |reply| {
+        Job::AddToLibrary(work_ids[0].clone(), first.clone(), reply)
+    })
+    .unwrap();
+    assert_eq!(list(&first, None).unwrap()[0].work_count, 0);
+}

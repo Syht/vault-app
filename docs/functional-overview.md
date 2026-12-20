@@ -24,6 +24,12 @@ A work in the active profile's library can have one optional, plain-text multili
 
 Comments belong to their library entries. Removing a work clears the comment with its entry, and adding the work again starts a fresh entry. Portable exports and backups keep the comments. The shared catalog and work cards display no comment content.
 
+## Personal collections
+
+Collections appear between My library and Catalog. Each profile can create uniquely named collections, including empty ones, and add any of its followed works to several of them. Collection management supports renaming and confirmed deletion. A collection shares the library's sort and layout preferences, and has its own search, filters and pagination. The Collection filter in My library also applies to the complete set used for random selection.
+
+A followed work shows its collection memberships in My tracking, above the comment. The association dialog searches existing unassociated collections and can create and associate a new collection in one action. The collection view can add multiple eligible library works at once. Removing an association or deleting a collection preserves all personal tracking and works. Removing a work from the library deletes its memberships, and re-adding the work starts without them. Portable v2 exports and backups keep collections and memberships.
+
 ## Profiles and Dashboard
 
 Local profiles organize libraries within the same installation. They have no passwords or email confirmation. People using the installation can switch profiles and access shared data. Profile scopes protect the integrity of native operations and personal library associations.

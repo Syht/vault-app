@@ -4,6 +4,7 @@ export function initializeFixture({
   dashboard = null,
   discovery = false,
   sagaReview = false,
+  collectionPolish = false,
 } = {}) {
   const day = (value) => {
     if (!value) return null;
@@ -197,6 +198,24 @@ export function initializeFixture({
     });
   };
   if (!new URLSearchParams(location.search).has('empty')) addMembership(works[0].id);
+  const collections = new Map();
+  let nextCollection = 300;
+  const collectionId = () =>
+    '00000000-0000-4000-8000-' + String(nextCollection++).padStart(12, '0');
+  if (new URLSearchParams(location.search).has('collectionsFixture')) {
+    for (const [name, workIndexes] of [
+      ['À regarder avec des amis', [0, 1]],
+      ['Mes films préférés', [1]],
+      ['Univers médiévaux', [2, 3]],
+    ]) {
+      const id = collectionId();
+      collections.set(id, {
+        id,
+        name,
+        entries: new Set(workIndexes.map((index) => works[index].id)),
+      });
+    }
+  }
   const otherRatings = new Map();
   if (tracking) {
     addMembership(works[0].id, {
@@ -212,6 +231,13 @@ export function initializeFixture({
     addMembership(works[4].id, { status: 'DROPPED', progress: { kind: 'chapter', chapter: 8 } });
     otherRatings.set(works[0].id, 16);
     otherRatings.set(works[1].id, 18);
+  }
+  if (collectionPolish) {
+    addMembership(works[1].id, {
+      status: 'FINISHED',
+      rating_half_points: 16,
+      personal_comment: 'Une excellente découverte, à revoir avec des amis.',
+    });
   }
   if (dashboard === 'empty') membership.clear();
   if (dashboard === 'inactive') {
@@ -714,6 +740,61 @@ export function initializeFixture({
           }
           return saga_id;
         }
+        case 'list_collections': {
+          const { expected, entry_id } = args.request;
+          checkProfile(expected);
+          const workId = works.find(({ id }) => membership.get(id)?.entry_id === entry_id)?.id;
+          return [...collections.values()]
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map(({ id, name, entries }) => ({
+              id,
+              name,
+              work_count: entries.size,
+              contains_entry: entries.has(workId),
+            }));
+        }
+        case 'change_collection': {
+          const { expected, change } = args.request;
+          checkProfile(expected);
+          const normalize = (name) =>
+            name.trim().replace(/\s+/gu, ' ').toLowerCase().normalize('NFC');
+          if (
+            change.name &&
+            [...collections.values()].some(
+              ({ id, name }) =>
+                id !== change.collection_id && normalize(name) === normalize(change.name),
+            )
+          )
+            throw { code: 'invalid_request' };
+          const resolveEntry = (entry) => {
+            const work = works.find(({ id }) => membership.get(id)?.entry_id === entry);
+            if (!work) throw { code: 'missing_library_entry' };
+            return work.id;
+          };
+          if (change.action === 'create') {
+            const id = collectionId();
+            const entries = new Set(change.entry_id ? [resolveEntry(change.entry_id)] : []);
+            collections.set(id, { id, name: change.name.trim(), entries });
+            return null;
+          }
+          const target = collections.get(change.collection_id);
+          if (!target) throw { code: 'missing_library_entry' };
+          switch (change.action) {
+            case 'rename':
+              target.name = change.name.trim();
+              break;
+            case 'delete':
+              collections.delete(target.id);
+              break;
+            case 'add':
+              change.entry_ids.map(resolveEntry).forEach((id) => target.entries.add(id));
+              break;
+            case 'remove':
+              target.entries.delete(resolveEntry(change.entry_id));
+              break;
+          }
+          return null;
+        }
         case 'pick_library':
         case 'pick_catalog':
         case 'list_library':
@@ -731,6 +812,8 @@ export function initializeFixture({
             size,
             saga_id,
             exclude_saga_id,
+            collection_id,
+            exclude_collection_id,
           } = args.request.query;
           const matches = works.filter(
             ({ id, input }) =>
@@ -742,6 +825,9 @@ export function initializeFixture({
               (!genre || input.genres.includes(genre)) &&
               (!saga_id || sagas.get(saga_id)?.workIds.includes(id)) &&
               (!exclude_saga_id || !sagas.get(exclude_saga_id)?.workIds.includes(id)) &&
+              (!collection_id || collections.get(collection_id)?.entries.has(id)) &&
+              (!exclude_collection_id ||
+                !collections.get(exclude_collection_id)?.entries.has(id)) &&
               (!status || membership.get(id)?.status === status),
           );
           if (command.startsWith('pick_')) return matches.at(-1)?.id ?? null;
@@ -873,6 +959,7 @@ export function initializeFixture({
         case 'remove_from_library':
           checkProfile(args.request.expected);
           membership.delete(args.request.id);
+          for (const collection of collections.values()) collection.entries.delete(args.request.id);
           return;
         case 'update_library_tracking': {
           const { expected, entry_id, change } = args.request;

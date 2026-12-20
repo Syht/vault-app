@@ -815,6 +815,88 @@ async fn get_dashboard(
 }
 
 #[tauri::command]
+async fn list_collections(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<Vec<crate::contracts::CollectionSummary>, IpcError> {
+    let request: crate::contracts::ListCollectionsRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let entry = request
+        .entry_id
+        .as_deref()
+        .map(parse_saga_entity_id)
+        .transpose()?;
+    convert(
+        profiles
+            .list_collections(request.expected.into(), entry)
+            .await
+            .map_err(map_collection_error)?,
+    )
+}
+
+fn map_collection_error(error: vault_core::profiles::foundation::FoundationError) -> IpcError {
+    use vault_core::profiles::foundation::FoundationError;
+    match error {
+        FoundationError::Missing => IpcError::MissingLibraryEntry,
+        error => map_sort_error(error),
+    }
+}
+
+#[tauri::command]
+async fn change_collection(
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<(), IpcError> {
+    use crate::contracts::CollectionChange as Change;
+    use vault_core::profiles::foundation::PersonalChange;
+    let request: crate::contracts::ChangeCollectionRequest =
+        parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let parse = |id: String| parse_saga_entity_id(&id);
+    let change = match request.change {
+        Change::Create { name, entry_id } => {
+            let id = uuid::Uuid::new_v4();
+            match entry_id {
+                Some(entry) => PersonalChange::CreateCollectionWithEntry {
+                    id,
+                    name,
+                    entry: parse(entry)?,
+                },
+                None => PersonalChange::CreateCollection { id, name },
+            }
+        }
+        Change::Rename {
+            collection_id,
+            name,
+        } => PersonalChange::RenameCollection {
+            collection: parse(collection_id)?,
+            name,
+        },
+        Change::Delete { collection_id } => PersonalChange::DeleteCollection {
+            collection: parse(collection_id)?,
+        },
+        Change::Add {
+            collection_id,
+            entry_ids,
+        } => PersonalChange::AddCollectionMembers {
+            collection: parse(collection_id)?,
+            entries: entry_ids.into_iter().map(parse).collect::<Result<_, _>>()?,
+        },
+        Change::Remove {
+            collection_id,
+            entry_id,
+        } => PersonalChange::SetMembership {
+            collection: parse(collection_id)?,
+            entry: parse(entry_id)?,
+            included: false,
+        },
+    };
+    profiles
+        .change_personal(request.expected.into(), change)
+        .await
+        .map_err(map_collection_error)
+}
+
+#[tauri::command]
 async fn list_library(
     profiles: tauri::State<'_, Arc<Profiles>>,
     request: Option<serde_json::Value>,
@@ -1147,6 +1229,8 @@ pub fn run() {
             delete_media,
             list_genres,
             list_library,
+            list_collections,
+            change_collection,
             pick_library,
             get_dashboard,
             provider_credentials::provider_credential_configured,

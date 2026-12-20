@@ -8,6 +8,7 @@ import { initializeFixture as catalogFixture } from './catalog-fixture.mjs';
 import { initializeFixture as profilesFixture } from './profiles-fixture.mjs';
 import { captureDashboard } from './dashboard.mjs';
 import { captureCovers } from './covers.mjs';
+import { captureCollections } from './collections.mjs';
 import { captureComments } from './personal-comments.mjs';
 import { captureTracking } from './tracking.mjs';
 import { captureDiscovery } from './discovery.mjs';
@@ -26,6 +27,7 @@ const screenshotPaths = {
   library: '../.agent/screenshots/library',
   tracking: '../.agent/screenshots/tracking',
   comments: '../.agent/screenshots/l91',
+  collections: '../.agent/screenshots/l92',
   covers: '../.agent/screenshots/covers',
   dashboard: '../.agent/screenshots/dashboard',
   discovery: '../.agent/screenshots/discovery',
@@ -64,6 +66,7 @@ if (
     'library',
     'tracking',
     'comments',
+    'collections',
     'covers',
     'dashboard',
     'discovery',
@@ -77,7 +80,7 @@ if (
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, comments, covers, dashboard, discovery, internationalization, ergonomics, portability, ordering, sagas, random or appearance',
+    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, comments, collections, covers, dashboard, discovery, internationalization, ergonomics, portability, ordering, sagas, random or appearance',
   );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -125,7 +128,9 @@ let browser;
 try {
   browser = await chromium.launch();
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'comments') {
+  if (suite === 'collections') {
+    await captureCollections(browser, base, output);
+  } else if (suite === 'comments') {
     await captureComments(browser, base, output);
   } else if (suite === 'random') {
     await captureRandomSelection(browser, base, output);

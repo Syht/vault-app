@@ -1,0 +1,10 @@
+.collection-editor-actions .delete-collection {
+  margin-inline-end: auto;
+  color: var(--danger-text);
+}
+
+@media (width <= 24rem) {
+  .collection-editor-actions :is(.secondary, .primary) {
+    padding-inline: 0.75rem;
+  }
+}

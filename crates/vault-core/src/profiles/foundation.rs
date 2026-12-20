@@ -273,10 +273,49 @@ pub(crate) fn read_saga(
     })
 }
 
+#[derive(serde::Serialize)]
+pub struct CollectionSummary {
+    pub id: String,
+    pub name: String,
+    pub work_count: u32,
+    pub contains_entry: bool,
+}
+
+pub(crate) fn list_collections(
+    connection: &Connection,
+    profile: Uuid,
+    entry: Option<Uuid>,
+) -> Result<Vec<CollectionSummary>, FoundationError> {
+    let mut statement = connection.prepare(
+        "SELECT c.id, c.name, count(m.entry_id), coalesce(max(m.entry_id = ?2), 0)
+         FROM personal_collection c LEFT JOIN collection_member m
+           ON m.profile_id = c.profile_id AND m.collection_id = c.id
+         WHERE c.profile_id = ?1 GROUP BY c.id ORDER BY c.normalized_name, c.id",
+    )?;
+    let rows = statement.query_map((id_bytes(&profile), entry.as_ref().map(id_bytes)), |row| {
+        Ok(CollectionSummary {
+            id: Uuid::from_bytes(row.get(0)?).to_string(),
+            name: row.get(1)?,
+            work_count: row.get(2)?,
+            contains_entry: row.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 pub enum PersonalChange {
     SetComment {
         entry: Uuid,
         comment: Option<String>,
+    },
+    CreateCollectionWithEntry {
+        id: Uuid,
+        name: String,
+        entry: Uuid,
+    },
+    AddCollectionMembers {
+        collection: Uuid,
+        entries: Vec<Uuid>,
     },
     CreateCollection {
         id: Uuid,
@@ -448,6 +487,38 @@ pub(crate) fn apply_personal(
                 (owner, id_bytes(&entry), comment),
             )?)?;
         }
+        PersonalChange::CreateCollectionWithEntry { id, name, entry } => {
+            apply_personal(
+                transaction,
+                profile,
+                PersonalChange::CreateCollection { id, name },
+            )?;
+            apply_personal(
+                transaction,
+                profile,
+                PersonalChange::SetMembership {
+                    collection: id,
+                    entry,
+                    included: true,
+                },
+            )?;
+        }
+        PersonalChange::AddCollectionMembers {
+            collection,
+            entries,
+        } => {
+            for entry in entries.into_iter().collect::<BTreeSet<_>>() {
+                apply_personal(
+                    transaction,
+                    profile,
+                    PersonalChange::SetMembership {
+                        collection,
+                        entry,
+                        included: true,
+                    },
+                )?;
+            }
+        }
         PersonalChange::CreateCollection { id, name } => {
             let (name, normalized) = collection_name(&name)?;
             transaction.execute(
@@ -481,7 +552,8 @@ pub(crate) fn apply_personal(
                     "INSERT INTO collection_member (profile_id, collection_id, entry_id)
                      SELECT c.profile_id, c.id, e.id FROM personal_collection c
                      JOIN library_entry e ON e.profile_id = c.profile_id
-                     WHERE c.profile_id = ?1 AND c.id = ?2 AND e.id = ?3",
+                     WHERE c.profile_id = ?1 AND c.id = ?2 AND e.id = ?3
+                     ON CONFLICT(collection_id, entry_id) DO UPDATE SET entry_id = excluded.entry_id",
                     parameters,
                 )?)?;
             } else {

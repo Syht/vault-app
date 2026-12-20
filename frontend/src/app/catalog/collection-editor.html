@@ -1,0 +1,80 @@
+<dialog
+  #dialog
+  class="dialog"
+  aria-labelledby="collection-editor-title"
+  (cancel)="busy() && $event.preventDefault()"
+>
+  <h2 id="collection-editor-title">
+    {{
+      i18n.t(deleting() ? 'collection.delete' : item() ? 'collection.edit' : 'collection.create')
+    }}
+  </h2>
+  @if (failed()) {
+    <p role="alert">{{ i18n.t('collection.failed') }}</p>
+  }
+  @if (deleting() && item(); as collection) {
+    <p>{{ i18n.t('collection.confirmDelete') }}</p>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" [disabled]="busy()" (click)="deleting.set(false)">
+        {{ i18n.t('catalog.cancel') }}
+      </button>
+      <button
+        type="button"
+        class="danger"
+        [disabled]="busy()"
+        (click)="submit({ action: 'delete', collection_id: collection.id })"
+      >
+        {{ i18n.t('collection.delete') }}
+      </button>
+    </div>
+  } @else {
+    <form class="editor" (submit)="save($event)">
+      <label class="saga-name-label">
+        {{ i18n.t('collection.name') }}
+        <input
+          #input
+          class="vault-input"
+          [value]="name()"
+          (input)="name.set(input.value)"
+          [disabled]="busy()"
+          autofocus
+        />
+      </label>
+      @if (duplicate()) {
+        <p role="status">{{ i18n.t('collection.duplicate') }}</p>
+      }
+      <div class="dialog-actions collection-editor-actions">
+        @if (item()) {
+          <button
+            type="button"
+            class="danger bordered-control icon-button delete-collection"
+            [disabled]="busy()"
+            [attr.aria-label]="i18n.t('collection.delete')"
+            [title]="i18n.t('collection.delete')"
+            (click)="deleting.set(true)"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6m5 4v7m4-7v7"
+              />
+            </svg>
+          </button>
+        }
+        <button type="button" class="secondary" [disabled]="busy()" (click)="dialog.close()">
+          {{ i18n.t('catalog.cancel') }}
+        </button>
+        <button type="submit" class="primary" [disabled]="busy() || !valid()">
+          {{ i18n.t('catalog.saveAction') }}
+        </button>
+      </div>
+    </form>
+  }
+</dialog>
