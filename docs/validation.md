@@ -733,4 +733,4 @@ The owner definitively accepted **5/5 scenarios** on Windows and physical Androi
 4. Portable Windows → physical Android → Windows transfer with a safety backup.
 5. Simultaneous application of a provider cover, its new reference and a precise date, validating the [#96](https://github.com/Syht/vault-app/issues/96) correction.
 
-The documentation closeout reuses the automated, independent review and technical native evidence above. One PR integrates the fix and qualification record. The kit remains available until merge. The owner will create the `v0.4.0` tag manually on the integrated commit.
+The documentation closeout reuses the automated, independent review and technical native evidence above. [PR #97](https://github.com/Syht/vault-app/pull/97) integrated the fix and qualification record at `4ed2c7a719f7da3f3c48edfe0c05f924befc8ae5` and closed [#96](https://github.com/Syht/vault-app/issues/96). The owner's annotated `v0.4.0` tag was verified locally and on GitHub at `4ed2c7a719f7da3f3c48edfe0c05f924befc8ae5`, the PR #97 integration. The Lot 10 milestone is closed and the obsolete local kit was removed after integration.
