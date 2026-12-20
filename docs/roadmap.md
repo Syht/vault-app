@@ -44,14 +44,14 @@ The documentation closure integrated in [PR #88](https://github.com/Syht/vault-a
 
 ## Lot 9 — Personalization
 
-Vault `0.3.0` opens Lot 9 on `feature/lot9-personal-comments`. The two increments integrate independently under the [Lot 9 milestone](https://github.com/Syht/vault-app/milestone/11).
+Vault `0.3.0` groups two independently integrated increments under the [Lot 9 milestone](https://github.com/Syht/vault-app/milestone/11).
 
 | Increment | Scope | Issue |
 | --- | --- | --- |
-| L9.1 | Personal comments in work details. The owner definitively accepted the graphical and functional results (8/8), including the tracking heading and editor focus retouches. Integrated in [PR #89](https://github.com/Syht/vault-app/pull/89). Native qualification follows L9.2. | [#78](https://github.com/Syht/vault-app/issues/78) · [Validation](validation.md#l91-personal-comments) |
-| L9.2 | Personal collections and collection filters, including random selection. Definitively accepted by the owner at 11/11 for the functional and graphical review and 6/6 for the final retouches, with no outstanding feedback. Independent integration PR prepared. | [#79](https://github.com/Syht/vault-app/issues/79) · [Validation](validation.md#l92-personal-collections) |
+| L9.1 | Personal comments in work details. The owner definitively accepted the graphical and functional results (8/8), including the tracking heading and editor focus retouches. Integrated in [PR #89](https://github.com/Syht/vault-app/pull/89). | [#78](https://github.com/Syht/vault-app/issues/78) · [Validation](validation.md#l91-personal-comments) |
+| L9.2 | Personal collections and collection filters, including random selection. Definitively accepted by the owner at 11/11 for the functional and graphical review and 6/6 for the final retouches, with no outstanding feedback. Integrated in [PR #92](https://github.com/Syht/vault-app/pull/92). | [#79](https://github.com/Syht/vault-app/issues/79) · [Validation](validation.md#l92-personal-collections) |
 
-Integrated native Windows and Android qualification follows L9.2.
+The owner definitively accepted Vault `0.3.0` on Windows and physical Android, with **5/5** scenarios passed and no defects or remarks. The acceptance applies to the standalone Windows EXE and signed Android ARM64 APK built from `d2b18da`. The [validation record](validation.md#lot-9-integrated-native-qualification) contains the candidate hashes. The GitHub milestone is scheduled to close after the documentation PR merges. Frontend budget warnings remain scheduled for the [Lot 12 audit](lot12-technical-plan.md).
 
 ## Later delivery
 
