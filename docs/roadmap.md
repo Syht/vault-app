@@ -59,7 +59,10 @@ Integrated native Windows and Android qualification follows L9.2.
 | --- | --- | --- |
 | [Lot 10 — Work enrichment](https://github.com/Syht/vault-app/milestone/12) | Indicative `0.4.0` | [Selective enrichment of existing works #65](https://github.com/Syht/vault-app/issues/65). |
 | [Lot 11 — CSV import](https://github.com/Syht/vault-app/milestone/13) | Indicative `0.5.0` | [Bulk CSV catalog import #80](https://github.com/Syht/vault-app/issues/80). |
+| [Lot 12 — Code quality, maintainability and performance](https://github.com/Syht/vault-app/milestone/14) | Indicative `0.6.0` | Begins after Lot 11 closes. [L12.1 audit and baselines #91](https://github.com/Syht/vault-app/issues/91) precedes owner arbitration of further work. [Technical plan](lot12-technical-plan.md). |
 | [Production readiness](https://github.com/Syht/vault-app/milestone/7) | `1.0.0` | [Residual Android production work #20](https://github.com/Syht/vault-app/issues/20), production packaging, [final SQLite baseline #64](https://github.com/Syht/vault-app/issues/64) and final qualification including manual acceptance on native Linux. |
+
+Production readiness follows Lot 12 and retains full final qualification on Windows, native Linux and physical Android, including owner manual acceptance.
 
 Android parity was established in Lot 6. Lot 7 added and qualified native workflows on physical Android, including offline use and portable transfer with Windows. See the [validation record](validation.md#l710-final-owner-acceptance). The former Android milestone tracks the remaining production scope under the 1.0.0 milestone.
 
