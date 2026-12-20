@@ -1214,6 +1214,7 @@ pub fn run() {
             select_profile,
             delete_profile,
             list_catalog,
+            portability::export_catalog_csv,
             pick_catalog,
             list_sagas,
             read_saga,

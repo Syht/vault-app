@@ -305,6 +305,43 @@
         </button>
       </div>
     </section>
+    @if (!library) {
+      <details>
+        <summary>{{ i18n.t('catalog.csvTemplates') }}</summary>
+        <ul>
+          @for (template of csvTemplates; track template.file) {
+            <li>
+              <a [href]="'csv-templates/' + template.file + '.csv'" download>{{
+                i18n.t(template.label)
+              }}</a>
+            </li>
+          }
+        </ul>
+      </details>
+      <div class="catalog-heading-actions">
+        <button
+          type="button"
+          class="secondary bordered-control"
+          [disabled]="exportingCsv()"
+          (click)="exportCsv(false)"
+        >
+          {{ i18n.t('catalog.csvExportAll') }}
+        </button>
+        @if (filterCount) {
+          <button
+            type="button"
+            class="secondary bordered-control"
+            [disabled]="exportingCsv()"
+            (click)="exportCsv(true)"
+          >
+            {{ i18n.t('catalog.csvExportFiltered') }}
+          </button>
+        }
+      </div>
+      @if (csvExportStatus(); as status) {
+        <p class="notice" role="status">{{ i18n.t(status) }}</p>
+      }
+    }
     <div class="catalog-toolbar">
       <span class="catalog-count">
         @if (results(); as page) {

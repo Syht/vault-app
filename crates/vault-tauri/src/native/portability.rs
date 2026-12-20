@@ -1,4 +1,3 @@
-#[cfg(not(target_os = "android"))]
 use std::io::Write;
 use std::{
     fs::{self, File},
@@ -150,24 +149,92 @@ impl From<ConfirmationLevel> for PortableConfirmation {
 }
 
 async fn select_archive(window: &WebviewWindow, save: bool) -> Result<Option<FilePath>, IpcError> {
+    select_document(
+        window,
+        save.then_some("backup.vault"),
+        "Vault files",
+        "vault",
+    )
+    .await
+}
+
+async fn select_document(
+    window: &WebviewWindow,
+    save_name: Option<&str>,
+    filter: &str,
+    extension: &str,
+) -> Result<Option<FilePath>, IpcError> {
     let (sender, mut receiver) = tauri::async_runtime::channel(1);
     let picker = window
         .app_handle()
         .dialog()
         .file()
         .set_title("Vault")
-        .add_filter("Vault files", &["vault"]);
+        .add_filter(filter, &[extension]);
     #[cfg(desktop)]
     let picker = picker.set_parent(window);
     let response = move |selection| {
         let _ = sender.try_send(selection);
     };
-    if save {
-        picker.set_file_name("backup.vault").save_file(response);
+    if let Some(name) = save_name {
+        picker.set_file_name(name).save_file(response);
     } else {
         picker.pick_file(response);
     }
     receiver.recv().await.ok_or(IpcError::Unavailable)
+}
+
+#[tauri::command]
+pub(super) async fn export_catalog_csv(
+    window: WebviewWindow,
+    state: tauri::State<'_, PortabilityState>,
+    profiles: tauri::State<'_, Arc<Profiles>>,
+    request: Option<serde_json::Value>,
+) -> Result<crate::contracts::CsvExportResult, IpcError> {
+    let request: crate::contracts::ListCatalogRequest =
+        super::parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
+    let _operation = state.begin()?;
+    let works = profiles
+        .capture_csv_catalog(super::convert(request.query)?)
+        .await
+        .map_err(super::map_catalog_error)?;
+    let export =
+        tauri::async_runtime::spawn_blocking(move || vault_core::csv_transfer::encode(&works))
+            .await
+            .map_err(|_| IpcError::Internal)?
+            .map_err(|error| match error {
+                vault_core::csv_transfer::CsvError::Limit => IpcError::InvalidField {
+                    field: "csv_limit".into(),
+                },
+                _ => IpcError::Internal,
+            })?;
+    let Some(selection) = select_document(&window, Some("catalog.csv"), "CSV", "csv").await? else {
+        return Ok(crate::contracts::CsvExportResult {
+            saved: false,
+            spreadsheet_warning: false,
+        });
+    };
+    let output = ExportFile(
+        state
+            .backups()?
+            .path()
+            .join(format!(".csv-{}.tmp", Uuid::new_v4())),
+    );
+    let app = window.app_handle().clone();
+    let spreadsheet_warning = export.spreadsheet_warning;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut file = File::create_new(&output.0).map_err(|_| IpcError::Unavailable)?;
+        file.write_all(&export.bytes)
+            .map_err(|_| IpcError::Unavailable)?;
+        drop(file);
+        publish_export(&app, &output.0, selection)
+    })
+    .await
+    .map_err(|_| IpcError::Internal)??;
+    Ok(crate::contracts::CsvExportResult {
+        saved: true,
+        spreadsheet_warning,
+    })
 }
 
 #[cfg(not(target_os = "android"))]

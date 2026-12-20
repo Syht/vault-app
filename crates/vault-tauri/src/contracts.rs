@@ -414,6 +414,12 @@ pub struct ReplaceSortRequest {
 pub struct ListCatalogRequest {
     pub query: CatalogQuery,
 }
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct CsvExportResult {
+    pub saved: bool,
+    pub spreadsheet_warning: bool,
+}
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct MediaIdRequest {
@@ -880,6 +886,7 @@ pub fn typescript_contract() -> String {
         DashboardSummary::decl(&c),
         GetDashboardRequest::decl(&c),
         ListCatalogRequest::decl(&c),
+        CsvExportResult::decl(&c),
         MediaIdRequest::decl(&c),
         CreateMediaRequest::decl(&c),
         UpdateMediaRequest::decl(&c),

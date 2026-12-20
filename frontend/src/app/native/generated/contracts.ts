@@ -108,6 +108,8 @@ export type GetDashboardRequest = { expected: ProfileContext, limit: number, };
 
 export type ListCatalogRequest = { query: CatalogQuery, };
 
+export type CsvExportResult = { saved: boolean, spreadsheet_warning: boolean, };
+
 export type MediaIdRequest = { id: string, };
 
 export type CreateMediaRequest = { input: MediaInput, sagas?: WorkSagaChanges, cover?: CoverReplacement, };

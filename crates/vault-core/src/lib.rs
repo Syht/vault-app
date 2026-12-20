@@ -2,6 +2,7 @@
 
 pub mod catalog;
 pub mod covers;
+pub mod csv_transfer;
 pub mod discovery;
 pub mod network;
 pub mod portability;

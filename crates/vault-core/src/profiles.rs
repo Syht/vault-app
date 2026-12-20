@@ -147,6 +147,10 @@ enum Job {
     PreviewRestore(Arc<PreparedArchive>, ArchiveReply<RestorePreview>),
     Restore(Box<RestoreRequest>, ArchiveReply<ProfileState>),
     ListCatalog(CatalogQuery, CatalogReply<CatalogPage>),
+    CaptureCsvCatalog(
+        CatalogQuery,
+        CatalogReply<Vec<crate::csv_transfer::CsvWork>>,
+    ),
     PickCatalog(CatalogQuery, CatalogReply<Option<String>>),
     GetMedia(String, CatalogReply<Media>),
     ListExternalSources(String, CatalogReply<Vec<ExternalSource>>),
@@ -347,6 +351,9 @@ impl Job {
             }
             Self::ListCatalog(query, reply) => {
                 let _ = reply.send(catalog::list(&mut store.connection, query));
+            }
+            Self::CaptureCsvCatalog(query, reply) => {
+                let _ = reply.send(catalog::capture_csv_catalog(&mut store.connection, query));
             }
             Self::PickCatalog(query, reply) => {
                 let _ = reply.send(catalog::pick_catalog(&mut store.connection, query));
@@ -936,6 +943,14 @@ impl Profiles {
 
     pub async fn list_catalog(&self, query: CatalogQuery) -> Result<CatalogPage, CatalogError> {
         self.catalog_request(|reply| Job::ListCatalog(query, reply))
+            .await
+    }
+
+    pub async fn capture_csv_catalog(
+        &self,
+        query: CatalogQuery,
+    ) -> Result<Vec<crate::csv_transfer::CsvWork>, CatalogError> {
+        self.catalog_request(|reply| Job::CaptureCsvCatalog(query, reply))
             .await
     }
 

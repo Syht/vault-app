@@ -23,6 +23,7 @@
     "allow-select-profile",
     "allow-delete-profile",
     "allow-list-catalog",
+    "allow-export-catalog-csv",
     "allow-pick-catalog",
     "allow-list-sagas",
     "allow-read-saga",

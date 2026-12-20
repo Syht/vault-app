@@ -211,6 +211,48 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly i18n = inject(I18n);
   protected readonly quickFeedback = signal<CatalogFeedbackKey | ''>('');
   protected readonly feedback = signal<CatalogFeedbackKey | ''>('');
+  protected readonly exportingCsv = signal(false);
+  protected readonly csvTemplates = [
+    { file: 'book', label: 'catalog.csvBook' },
+    { file: 'film', label: 'catalog.csvFilm' },
+    { file: 'series', label: 'catalog.csvSeries' },
+    { file: 'anime', label: 'catalog.csvAnime' },
+    { file: 'manga', label: 'catalog.csvManga' },
+    { file: 'comics', label: 'catalog.csvComics' },
+    { file: 'mixed', label: 'catalog.csvMixed' },
+  ] as const;
+  protected readonly csvExportStatus = signal<
+    'catalog.csvSaved' | 'catalog.csvFormulaWarning' | 'catalog.csvExportFailed' | null
+  >(null);
+
+  protected async exportCsv(filtered: boolean): Promise<void> {
+    if (this.exportingCsv()) return;
+    this.exportingCsv.set(true);
+    this.csvExportStatus.set(null);
+    try {
+      const { title, media_type, release_state, missing_release_state, genre, saga_id } =
+        this.query;
+      const result = await this.client.exportCsv({
+        title: filtered ? title : null,
+        media_type: filtered ? media_type : null,
+        release_state: filtered ? release_state : null,
+        missing_release_state: filtered && missing_release_state,
+        genre: filtered ? genre : null,
+        ...(filtered && saga_id ? { saga_id } : {}),
+        page: 0,
+        size: 100,
+      });
+      if (result.saved) {
+        this.csvExportStatus.set(
+          result.spreadsheet_warning ? 'catalog.csvFormulaWarning' : 'catalog.csvSaved',
+        );
+      }
+    } catch {
+      this.csvExportStatus.set('catalog.csvExportFailed');
+    } finally {
+      this.exportingCsv.set(false);
+    }
+  }
   protected library = false;
   protected readonly pendingAdds = signal(new Set<string>());
   protected get listPath(): string {

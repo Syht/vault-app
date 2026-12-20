@@ -68,6 +68,42 @@ fn request(profiles: &Profiles, request: Request) -> Reply {
     profiles.submit(request)?.blocking_recv().unwrap()
 }
 
+#[tokio::test]
+async fn csv_catalog_capture_uses_filters_without_ui_pagination() {
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    profiles
+        .create_media(work("CSV first", "FILM"))
+        .await
+        .unwrap();
+    profiles
+        .create_media(work("CSV second", "FILM"))
+        .await
+        .unwrap();
+    profiles
+        .create_media(work("Unrelated book", "BOOK"))
+        .await
+        .unwrap();
+    let query = serde_json::from_value(serde_json::json!({
+        "title": "CSV",
+        "media_type": "FILM",
+        "page": 99,
+        "size": 1,
+    }))
+    .unwrap();
+    let works = profiles.capture_csv_catalog(query).await.unwrap();
+    assert_eq!(works.len(), 2);
+    let exported = crate::csv_transfer::encode(&works).unwrap();
+    let parsed = crate::csv_transfer::parse(&exported.bytes, None).unwrap();
+    assert_eq!(
+        parsed
+            .into_iter()
+            .map(|row| row.work.unwrap())
+            .collect::<Vec<_>>(),
+        works
+    );
+}
+
 fn create(profiles: &Profiles, name: &str, expected: Option<ProfileContext>) -> Reply {
     request(
         profiles,

@@ -17,6 +17,7 @@ fn main() {
         "select_profile",
         "delete_profile",
         "list_catalog",
+        "export_catalog_csv",
         "pick_catalog",
         "list_sagas",
         "read_saga",

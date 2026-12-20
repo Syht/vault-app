@@ -58,4 +58,4 @@ Share the source-neutral parts of Lot 10 comparison and application rules; keep 
 
 Import and export share hard limits of 10 MiB and 5,000 works. Reject an oversized export before publishing any file. Keep all six offline templates available in the application. Retain the formula interpretation notice without altering literal values. The native SQLite 11 and portable v2 formats carry forward. The feature starts with Rust and typed IPC, then Angular integration. Review transaction integrity independently and qualify Windows and Android natively at the integrated Lot 11 milestone.
 
-The previous design called for separate approval of an established Rust CSV parser. The dependency selection is tracked independently of the approved file and import semantics.
+The owner approved an established Rust CSV parser separately. Vault pins `csv` 1.4.0, compatible with the project's pinned Rust toolchain, for reading and writing Vault CSV v1.

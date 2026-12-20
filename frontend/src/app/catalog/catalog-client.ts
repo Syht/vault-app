@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CatalogPage,
+  CsvExportResult,
   CollectionSummary,
   CollectionChange,
   ReadSortRequest,
@@ -66,6 +67,9 @@ export class CatalogClient {
   }
   list(query: CatalogQuery): Promise<CatalogPage> {
     return invoke('list_catalog', { request: { query } });
+  }
+  exportCsv(query: CatalogQuery): Promise<CsvExportResult> {
+    return invoke('export_catalog_csv', { request: { query } });
   }
   pickCatalog(request: ListCatalogRequest): Promise<string | null> {
     return invoke('pick_catalog', { request });

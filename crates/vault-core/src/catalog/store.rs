@@ -65,19 +65,69 @@ pub(crate) fn list(
     query: CatalogQuery,
 ) -> Result<CatalogPage, CatalogError> {
     let transaction = connection.transaction()?;
-    let profile = transaction
+    let keys = catalog_sort(&transaction)?;
+    let result = list_filtered(&transaction, query, LibraryFilter::default(), None, &keys)?;
+    transaction.commit()?;
+    Ok(result)
+}
+
+fn catalog_sort(connection: &Connection) -> Result<Vec<SortKey>, CatalogError> {
+    let profile = connection
         .query_row("SELECT profile_id FROM active_profile", [], |row| {
             row.get(0)
         })
         .optional()?
         .map(Uuid::from_bytes);
-    let keys = profile
-        .map(|profile| read_sort(&transaction, profile, SortScope::Catalog))
+    Ok(profile
+        .map(|profile| read_sort(connection, profile, SortScope::Catalog))
         .transpose()?
-        .unwrap_or_default();
-    let result = list_filtered(&transaction, query, LibraryFilter::default(), None, &keys)?;
+        .unwrap_or_default())
+}
+
+pub(crate) fn capture_csv_catalog(
+    connection: &mut Connection,
+    mut query: CatalogQuery,
+) -> Result<Vec<crate::csv_transfer::CsvWork>, CatalogError> {
+    let transaction = connection.transaction()?;
+    let keys = catalog_sort(&transaction)?;
+    let total = with_filters(&query, LibraryFilter::default(), |params| {
+        count_filtered(&transaction, params)
+    })?;
+    if total > crate::csv_transfer::MAX_WORKS as u64 {
+        return Err(CatalogError::InvalidField("csv_limit"));
+    }
+    query.page = 0;
+    query.size = 100;
+    let mut works = Vec::new();
+    while (works.len() as u64) < total {
+        let page = list_filtered(
+            &transaction,
+            query.clone(),
+            LibraryFilter::default(),
+            Some(total),
+            &keys,
+        )?;
+        if page.items.is_empty() {
+            return Err(ProfileError::Internal.into());
+        }
+        for item in page.items {
+            let id = media_id(&item.id)?;
+            let sagas = crate::profiles::foundation::list_sagas(&transaction, Some(id), None)
+                .map_err(|error| match error {
+                    crate::profiles::foundation::FoundationError::Sqlite(error) => error.into(),
+                    crate::profiles::foundation::FoundationError::Profile(error) => error.into(),
+                    _ => CatalogError::from(ProfileError::Internal),
+                })?;
+            works.push(crate::csv_transfer::CsvWork {
+                input: item.input,
+                sagas: sagas.into_iter().map(|saga| saga.name).collect(),
+                sources: external::read_sources(&transaction, id)?,
+            });
+        }
+        query.page += 1;
+    }
     transaction.commit()?;
-    Ok(result)
+    Ok(works)
 }
 
 pub(crate) fn list_library(

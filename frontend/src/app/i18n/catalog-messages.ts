@@ -1,6 +1,21 @@
 import type { TranslationOf } from './message-types';
 
 export const catalogEn = {
+  'catalog.csvTemplates': 'CSV templates',
+  'catalog.csvBook': 'Book',
+  'catalog.csvFilm': 'Film',
+  'catalog.csvSeries': 'Series',
+  'catalog.csvAnime': 'Anime',
+  'catalog.csvManga': 'Manga',
+  'catalog.csvComics': 'Comics',
+  'catalog.csvMixed': 'Mixed catalog example',
+  'catalog.csvExportAll': 'Export catalog as CSV',
+  'catalog.csvExportFiltered': 'Export filtered results as CSV',
+  'catalog.csvSaved': 'CSV export saved.',
+  'catalog.csvFormulaWarning':
+    'CSV export saved. Some values may be interpreted as formulas by spreadsheet software.',
+  'catalog.csvExportFailed':
+    'Could not export the catalog. An export must fit within 5,000 works and 10 MiB.',
   'collection.title': 'Collections',
   'collection.back': 'Back to collections',
   'collection.return': 'Back to collection',
@@ -365,6 +380,21 @@ export const catalogEn = {
 } as const;
 
 export const catalogFr = {
+  'catalog.csvTemplates': 'Modèles CSV',
+  'catalog.csvBook': 'Livre',
+  'catalog.csvFilm': 'Film',
+  'catalog.csvSeries': 'Série',
+  'catalog.csvAnime': 'Anime',
+  'catalog.csvManga': 'Manga',
+  'catalog.csvComics': 'BD et comics',
+  'catalog.csvMixed': 'Exemple de catalogue mixte',
+  'catalog.csvExportAll': 'Exporter le catalogue en CSV',
+  'catalog.csvExportFiltered': 'Exporter les résultats filtrés en CSV',
+  'catalog.csvSaved': 'Export CSV enregistré.',
+  'catalog.csvFormulaWarning':
+    'Export CSV enregistré. Certaines valeurs peuvent être interprétées comme des formules par un tableur.',
+  'catalog.csvExportFailed':
+    'Impossible d’exporter le catalogue. Un export est limité à 5 000 œuvres et 10 Mio.',
   'collection.title': 'Collections',
   'collection.back': 'Retour aux collections',
   'collection.return': 'Retour à la collection',
