@@ -219,13 +219,58 @@ small,
   color: var(--muted);
 }
 
-.field {
+.field,
+.comparison-heading {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) repeat(2, minmax(0, 1fr)) 2.75rem;
   align-items: start;
   gap: 0.5rem;
+}
+
+.field {
   border-block-start: 1px solid var(--border);
   padding-block: 0.35rem;
+}
+
+.comparison-heading {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.review-file {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.review-file button {
+  flex: none;
+}
+.review-actions small {
+  flex-basis: 100%;
+}
+.needs-review {
+  color: var(--warning-text);
+}
+.file-templates {
+  display: grid;
+  gap: 0.4rem;
+  justify-self: stretch;
+}
+
+@media (width > 36rem) {
+  .current-value > small,
+  .proposed-value > small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .options label {
+    max-width: 24rem;
+  }
 }
 
 .field-name {
@@ -311,6 +356,34 @@ footer {
 @media (max-width: 36rem) {
   .csv-import {
     padding-inline: 1rem;
+  }
+
+  .csv-import.review {
+    padding-block-start: 0.85rem;
+    gap: 0.5rem;
+  }
+
+  .review .steps {
+    margin-block-end: 0;
+  }
+  .review-totals {
+    padding: 0.5rem 0.65rem;
+    font-size: 0.85rem;
+    gap: 0.3rem 0.8rem;
+  }
+  .review-actions {
+    align-items: end;
+    gap: 0.35rem;
+  }
+  .review-actions button {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .comparison-heading {
+    display: none;
+  }
+  .confirmation-actions > :is(a, button) {
+    flex: 1 1 100%;
   }
 
   .field {

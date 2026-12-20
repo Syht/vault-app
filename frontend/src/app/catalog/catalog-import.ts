@@ -42,7 +42,12 @@ export class CatalogImport {
   private readonly choices = signal(new Map<number, RowChoice>());
   protected readonly busy = signal(false);
   protected readonly confirming = signal(false);
-  protected readonly saved = signal<number | null>(null);
+  protected readonly saved = signal<{
+    count: number;
+    create: number;
+    enrich: number;
+    excluded: number;
+  } | null>(null);
   protected readonly error = signal<
     | 'catalog.csvReadError'
     | 'catalog.csvLimit'
@@ -121,13 +126,12 @@ export class CatalogImport {
       excluded: groups.excluded.length,
     };
   });
-  protected readonly excludable = computed(() =>
-    this.groups()[this.filter()].filter(
-      (row) => !row.error && this.choice(row).action !== 'ignore',
-    ),
-  );
+  protected readonly unresolved = computed(() => [
+    ...this.groups().invalid,
+    ...this.groups().review,
+  ]);
   protected readonly canConfirm = computed(
-    () => !this.busy() && this.readyCount() > 0 && this.groups().review.length === 0,
+    () => !this.busy() && this.readyCount() > 0 && this.unresolved().length === 0,
   );
 
   canLeave(): boolean {
@@ -165,9 +169,9 @@ export class CatalogImport {
   }
 
   protected status(row: CsvReviewRow): Exclude<Filter, 'all'> {
-    if (row.error) return 'invalid';
     const choice = this.choice(row);
     if (choice.action === 'ignore') return 'excluded';
+    if (row.error) return 'invalid';
     if (choice.action === 'pending') return 'review';
     if (
       choice.sources === 'unresolved' ||
@@ -225,14 +229,17 @@ export class CatalogImport {
     return this.i18n.t(`enrichment.${field.difference}`);
   }
 
-  protected excludeFiltered(): void {
+  protected excludeUnresolved(): void {
     const choices = new Map(this.choices());
-    for (const row of this.excludable()) {
-      if (!row.error)
-        choices.set(row.line, { ...this.choice(row), action: 'ignore', acknowledge: true });
+    for (const row of this.unresolved()) {
+      choices.set(row.line, { ...this.choice(row), action: 'ignore', acknowledge: true });
     }
     this.choices.set(choices);
     this.page.set(0);
+  }
+
+  protected toggleInvalidExclusion(row: CsvReviewRow): void {
+    this.update(row, { action: this.choice(row).action === 'ignore' ? 'pending' : 'ignore' });
   }
 
   protected selectAction(row: CsvReviewRow, action: string): void {
@@ -395,7 +402,9 @@ export class CatalogImport {
       };
     });
     try {
-      this.saved.set(await this.client.applyCsv(preview.token, decisions));
+      const { create, enrich, excluded } = this.totals();
+      const count = await this.client.applyCsv(preview.token, decisions);
+      this.saved.set({ count, create, enrich, excluded });
     } catch (error) {
       this.error.set(
         ipcErrorCode(error) === 'review_expired' ? 'catalog.csvStale' : 'catalog.csvWriteError',

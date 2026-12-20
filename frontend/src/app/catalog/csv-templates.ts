@@ -4,31 +4,32 @@ import { I18n } from '../i18n/i18n';
 @Component({
   selector: 'app-csv-templates',
   template: `
-    <details>
-      <summary>{{ i18n.t('catalog.csvTemplates') }}</summary>
-      <ul>
-        @for (template of templates; track template.file) {
-          <li>
-            <a [href]="'csv-templates/' + template.file + '.csv'" download>
-              {{ i18n.t(template.label) }}
-            </a>
-          </li>
-        }
-      </ul>
-    </details>
+    <ul>
+      @for (template of templates; track template.file) {
+        <li>
+          <a
+            class="secondary bordered-control"
+            [href]="'csv-templates/' + template.file + '.csv'"
+            download
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" />
+            </svg>
+            {{ i18n.t(template.label) }}
+          </a>
+        </li>
+      }
+    </ul>
   `,
   styles: `
     :host {
       min-width: 0;
-    }
-    summary,
-    a {
-      color: var(--accent);
-    }
-    summary {
-      cursor: pointer;
-      min-height: 2.75rem;
-      align-content: center;
     }
     ul {
       display: flex;
@@ -38,10 +39,9 @@ import { I18n } from '../i18n/i18n';
       margin: 0.25rem 0;
       list-style: none;
     }
-    a {
-      display: inline-flex;
-      min-height: 2.75rem;
-      align-items: center;
+    svg {
+      width: 0.9rem;
+      flex: none;
     }
   `,
 })

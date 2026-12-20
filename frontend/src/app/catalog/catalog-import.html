@@ -19,14 +19,28 @@
   @if (error(); as message) {
     <p class="notice" role="alert">{{ i18n.t(message) }}</p>
   }
-  @if (saved() !== null) {
+  @if (saved(); as result) {
     <section class="summary-panel success">
       <h2>{{ i18n.t('catalog.csvSuccess') }}</h2>
-      <p role="status">{{ i18n.t('catalog.csvImported', { count: saved() ?? 0 }) }}</p>
+      <p role="status">{{ i18n.t('catalog.csvImported', { count: result.count }) }}</p>
+      <dl class="confirmation-totals">
+        <div>
+          <dt>{{ i18n.t('catalog.csvCreatedTotal') }}</dt>
+          <dd data-result="created">{{ result.create }}</dd>
+        </div>
+        <div>
+          <dt>{{ i18n.t('catalog.csvEnrichedTotal') }}</dt>
+          <dd data-result="enriched">{{ result.enrich }}</dd>
+        </div>
+        <div>
+          <dt>{{ i18n.t('catalog.csvExcludedTotal') }}</dt>
+          <dd data-result="excluded">{{ result.excluded }}</dd>
+        </div>
+      </dl>
       <p>{{ i18n.t('catalog.csvPersonalPreserved') }}</p>
-      <div class="actions">
+      <div class="actions confirmation-actions">
         <a class="primary" routerLink="/catalog" queryParamsHandling="preserve">{{
-          i18n.t('catalog.catalog')
+          i18n.t('catalog.csvBackToCatalog')
         }}</a>
         <button
           type="button"
@@ -34,16 +48,16 @@
           [disabled]="busy()"
           (click)="chooseFile()"
         >
-          {{ i18n.t('catalog.csvChooseFile') }}
+          {{ i18n.t('catalog.csvAnotherFile') }}
         </button>
       </div>
     </section>
   } @else if (preview(); as plan) {
     <h2>{{ i18n.t(confirming() ? 'catalog.csvConfirmationStep' : 'catalog.csvReviewStep') }}</h2>
-    @if (plan.source_name) {
-      <p class="file-name">{{ plan.source_name }}</p>
-    }
     @if (confirming()) {
+      @if (plan.source_name) {
+        <p class="file-name">{{ plan.source_name }}</p>
+      }
       <dl class="summary-panel confirmation-totals">
         <div>
           <dt>{{ i18n.t('catalog.csvCreateTotal') }}</dt>
@@ -55,7 +69,7 @@
         </div>
         <div>
           <dt>{{ i18n.t('catalog.csvExcludedTotal') }}</dt>
-          <dd>{{ totals().excluded + totals().invalid }}</dd>
+          <dd>{{ totals().excluded }}</dd>
         </div>
       </dl>
       <p class="supporting">{{ i18n.t('catalog.csvPersonalPreserved') }}</p>
@@ -73,6 +87,14 @@
         </button>
       </div>
     } @else {
+      <div class="review-file">
+        @if (plan.source_name) {
+          <p class="file-name">{{ plan.source_name }}</p>
+        }
+        <button type="button" class="secondary" [disabled]="busy()" (click)="chooseFile()">
+          {{ i18n.t('catalog.csvChangeFile') }}
+        </button>
+      </div>
       <dl class="review-totals">
         <div>
           <dt>{{ i18n.t('catalog.csvToCreate') }}</dt>
@@ -95,7 +117,7 @@
           <dd>{{ totals().excluded }}</dd>
         </div>
       </dl>
-      <div class="actions">
+      <div class="actions review-actions">
         <label>
           {{ i18n.t('catalog.csvFilter') }}
           <select
@@ -114,18 +136,15 @@
         <button
           type="button"
           class="secondary bordered-control"
-          (click)="excludeFiltered()"
-          [disabled]="!excludable().length"
+          (click)="excludeUnresolved()"
+          [disabled]="!unresolved().length"
+          [attr.aria-describedby]="unresolved().length ? 'csv-exclude-scope' : null"
         >
-          {{
-            i18n.t(filter() === 'all' ? 'catalog.csvExcludeAll' : 'catalog.csvExcludeFiltered', {
-              count: excludable().length,
-            })
-          }}
+          {{ i18n.t('catalog.csvExcludeUnresolved', { count: unresolved().length }) }}
         </button>
-        <button type="button" class="secondary" [disabled]="busy()" (click)="chooseFile()">
-          {{ i18n.t('catalog.csvChooseFile') }}
-        </button>
+        @if (unresolved().length) {
+          <small id="csv-exclude-scope">{{ i18n.t('catalog.csvExcludeScope') }}</small>
+        }
       </div>
       @for (row of visible(); track row.line) {
         <details class="review-row">
@@ -147,6 +166,17 @@
           </summary>
           @if (row.error) {
             <p class="notice">{{ i18n.t('catalog.csvRowError', { field: row.error }) }}</p>
+            <button
+              type="button"
+              class="secondary bordered-control"
+              (click)="toggleInvalidExclusion(row)"
+            >
+              {{
+                i18n.t(
+                  status(row) === 'excluded' ? 'catalog.csvRestoreReview' : 'catalog.csvIgnore'
+                )
+              }}
+            </button>
           } @else {
             <label>
               {{ i18n.t('catalog.csvAction') }}
@@ -212,6 +242,11 @@
                   </section>
                 }
                 <section [attr.aria-label]="i18n.t('enrichment.field')" class="fields">
+                  <div class="comparison-heading" aria-hidden="true">
+                    <span>{{ i18n.t('enrichment.field') }}</span>
+                    <span>{{ i18n.t('enrichment.current') }}</span>
+                    <span>{{ i18n.t('enrichment.proposed') }}</span>
+                  </div>
                   @for (field of target.fields; track field.field) {
                     @if (field.difference !== 'unavailable' && field.difference !== 'identical') {
                       <article class="field" [attr.data-difference]="field.difference">
@@ -383,7 +418,14 @@
         </nav>
       }
       <footer class="actions">
-        <p role="status">{{ i18n.t('catalog.csvReady', { count: readyCount() }) }}</p>
+        <div role="status">
+          <p>{{ i18n.t('catalog.csvReady', { count: readyCount() }) }}</p>
+          @if (unresolved().length) {
+            <small class="needs-review">{{
+              i18n.t('catalog.csvRemaining', { count: unresolved().length })
+            }}</small>
+          }
+        </div>
         <button
           type="button"
           class="primary"
@@ -412,6 +454,9 @@
         {{ i18n.t('catalog.csvChooseFile') }}
       </button>
     </section>
-    <app-csv-templates class="file-templates" />
+    <section class="file-templates">
+      <h2>{{ i18n.t('catalog.csvTemplates') }}</h2>
+      <app-csv-templates />
+    </section>
   }
 </main>

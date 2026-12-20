@@ -1,6 +1,20 @@
 import type { TranslationOf } from './message-types';
 
 export const catalogEn = {
+  'catalog.csvImportMenu': 'Import a catalog',
+  'catalog.csvCloseTemplates': 'Close',
+  'catalog.csvCreatedTotal': 'Works created',
+  'catalog.csvEnrichedTotal': 'Works enriched',
+  'catalog.csvBackToCatalog': 'Back to catalog',
+  'catalog.csvAnotherFile': 'Import another file',
+  'catalog.csvChangeFile': 'Change file',
+  'catalog.csvExcludeScope': 'Across all pages and filters.',
+  'catalog.csvRestoreReview': 'Return to review',
+  'catalog.csvExcludeUnresolved': {
+    one: 'Exclude {count} unresolved row',
+    other: 'Exclude {count} unresolved rows',
+  },
+  'catalog.csvRemaining': { one: '{count} row to resolve', other: '{count} rows to resolve' },
   'catalog.csvProgress': 'CSV import steps',
   'catalog.csvStepFile': 'File',
   'catalog.csvStepReview': 'Review',
@@ -13,13 +27,8 @@ export const catalogEn = {
   'catalog.csvToCreate': 'To create',
   'catalog.csvToEnrich': 'To enrich',
   'catalog.csvPersonalPreserved': 'Your libraries and personal data are preserved.',
-  'catalog.csvExcludeAll': {
-    one: 'Exclude {count} row across all pages',
-    other: 'Exclude {count} rows across all pages',
-  },
   'catalog.csvJoinSaga': 'Add to saga',
   'catalog.csvCreateSaga': 'Create saga',
-  'catalog.csvExportScope': 'Export CSV',
   'catalog.csvBatchConflict':
     'Another selected row uses the same target or reference. Change one decision before continuing.',
   'catalog.csvReviewLimit':
@@ -38,7 +47,7 @@ export const catalogEn = {
   'catalog.csvWriteError':
     'The import failed and the batch was rolled back. Choose the file again to review your decisions.',
   'catalog.csvImported': 'Imported {count} rows.',
-  'catalog.csvReady': '{count} rows ready',
+  'catalog.csvReady': { one: '{count} work ready', other: '{count} works ready' },
   'catalog.csvApply': { one: 'Import {count} work', other: 'Import {count} works' },
   'catalog.csvContinue': 'Continue',
   'catalog.csvLeave': 'Leave this CSV review and discard your selections?',
@@ -52,10 +61,6 @@ export const catalogEn = {
   'catalog.csvStatus_invalid': 'Invalid',
   'catalog.csvStatus_review': 'Needs review',
   'catalog.csvStatus_excluded': 'Excluded',
-  'catalog.csvExcludeFiltered': {
-    one: 'Exclude {count} filtered row across all pages',
-    other: 'Exclude {count} filtered rows across all pages',
-  },
   'catalog.csvLine': 'Line {line}',
   'catalog.csvRowError': 'Check the value for {field}.',
   'catalog.csvAction': 'Action',
@@ -89,8 +94,8 @@ export const catalogEn = {
   'catalog.csvManga': 'Manga',
   'catalog.csvComics': 'Comics',
   'catalog.csvMixed': 'Mixed catalog example',
-  'catalog.csvExportAll': 'Export catalog as CSV',
-  'catalog.csvExportFiltered': 'Export filtered results as CSV',
+  'catalog.csvExportAll': 'Export catalog',
+  'catalog.csvExportFiltered': 'Export filtered results',
   'catalog.csvSaved': 'CSV export saved with {count} works.',
   'catalog.csvFormulaWarning':
     'Some values may be interpreted as formulas by spreadsheet software.',
@@ -462,6 +467,20 @@ export const catalogEn = {
 } as const;
 
 export const catalogFr = {
+  'catalog.csvImportMenu': 'Importer un catalogue',
+  'catalog.csvCloseTemplates': 'Fermer',
+  'catalog.csvCreatedTotal': 'Œuvres créées',
+  'catalog.csvEnrichedTotal': 'Œuvres enrichies',
+  'catalog.csvBackToCatalog': 'Retour au catalogue',
+  'catalog.csvAnotherFile': 'Importer un autre fichier',
+  'catalog.csvChangeFile': 'Changer de fichier',
+  'catalog.csvExcludeScope': 'Toutes pages et tous filtres confondus.',
+  'catalog.csvRestoreReview': 'Remettre à traiter',
+  'catalog.csvExcludeUnresolved': {
+    one: 'Exclure {count} ligne à traiter',
+    other: 'Exclure {count} lignes à traiter',
+  },
+  'catalog.csvRemaining': { one: '{count} ligne à traiter', other: '{count} lignes à traiter' },
   'catalog.csvProgress': 'Étapes de l’import CSV',
   'catalog.csvStepFile': 'Fichier',
   'catalog.csvStepReview': 'Vérification',
@@ -474,13 +493,8 @@ export const catalogFr = {
   'catalog.csvToCreate': 'À créer',
   'catalog.csvToEnrich': 'À enrichir',
   'catalog.csvPersonalPreserved': 'Vos bibliothèques et vos données personnelles sont conservées.',
-  'catalog.csvExcludeAll': {
-    one: 'Exclure {count} ligne sur toutes les pages',
-    other: 'Exclure {count} lignes sur toutes les pages',
-  },
   'catalog.csvJoinSaga': 'Ajouter à la saga',
   'catalog.csvCreateSaga': 'Créer la saga',
-  'catalog.csvExportScope': 'Exporter en CSV',
   'catalog.csvBatchConflict':
     'Une autre ligne sélectionnée utilise la même cible ou référence. Modifiez une des décisions pour continuer.',
   'catalog.csvReviewLimit':
@@ -500,7 +514,7 @@ export const catalogFr = {
   'catalog.csvWriteError':
     'L’import a échoué et le lot a été annulé. Choisissez à nouveau le fichier pour vérifier vos décisions.',
   'catalog.csvImported': 'Lignes importées : {count}.',
-  'catalog.csvReady': 'Lignes prêtes : {count}',
+  'catalog.csvReady': { one: '{count} œuvre prête', other: '{count} œuvres prêtes' },
   'catalog.csvApply': { one: 'Importer {count} œuvre', other: 'Importer {count} œuvres' },
   'catalog.csvContinue': 'Continuer',
   'catalog.csvLeave': 'Quitter la vérification du CSV et abandonner vos sélections ?',
@@ -514,10 +528,6 @@ export const catalogFr = {
   'catalog.csvStatus_invalid': 'Invalide',
   'catalog.csvStatus_review': 'À vérifier',
   'catalog.csvStatus_excluded': 'Exclue',
-  'catalog.csvExcludeFiltered': {
-    one: 'Exclure {count} ligne filtrée sur toutes les pages',
-    other: 'Exclure {count} lignes filtrées sur toutes les pages',
-  },
   'catalog.csvLine': 'Ligne {line}',
   'catalog.csvRowError': 'Vérifiez la valeur de {field}.',
   'catalog.csvAction': 'Action',
@@ -551,8 +561,8 @@ export const catalogFr = {
   'catalog.csvManga': 'Manga',
   'catalog.csvComics': 'BD et comics',
   'catalog.csvMixed': 'Exemple de catalogue mixte',
-  'catalog.csvExportAll': 'Exporter le catalogue en CSV',
-  'catalog.csvExportFiltered': 'Exporter les résultats filtrés en CSV',
+  'catalog.csvExportAll': 'Exporter le catalogue',
+  'catalog.csvExportFiltered': 'Exporter les résultats filtrés',
   'catalog.csvSaved': 'Export CSV enregistré, {count} œuvres.',
   'catalog.csvFormulaWarning':
     'Certaines valeurs peuvent être interprétées comme des formules par un tableur.',

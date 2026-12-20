@@ -48,8 +48,97 @@
               : i18n.t('catalog.catalog')
         }}
       </h1>
-      <div class="catalog-heading-actions">
+      <div class="catalog-heading-actions" [class.csv-heading-actions]="!library">
         @if (!library) {
+          <div
+            class="csv-menu"
+            tabindex="-1"
+            (focusout)="closeCsvOnBlur($event)"
+            (keydown.escape)="csvMenuOpen.set(false); csvTrigger.focus(); $event.stopPropagation()"
+          >
+            <button
+              #csvTrigger
+              type="button"
+              class="secondary bordered-control csv-trigger"
+              aria-controls="catalog-csv-actions"
+              [attr.aria-expanded]="csvMenuOpen()"
+              (click)="toggleCsvMenu()"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M3 9h18M10 3v18" />
+              </svg>
+              CSV
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            <div id="catalog-csv-actions" class="csv-panel" [hidden]="!csvMenuOpen()">
+              <a
+                class="secondary"
+                routerLink="/catalog/import"
+                queryParamsHandling="preserve"
+                (click)="csvMenuOpen.set(false)"
+                >{{ i18n.t('catalog.csvImportMenu') }}</a
+              >
+              <div class="csv-scopes">
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="exportingCsv() || !canExportFullCsv"
+                  (click)="exportCsv(false)"
+                >
+                  {{ i18n.t('catalog.csvExportAll') }}
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="exportingCsv() || !canExportFilteredCsv"
+                  (click)="exportCsv(true)"
+                >
+                  {{ i18n.t('catalog.csvExportFiltered') }}
+                </button>
+              </div>
+              <button
+                type="button"
+                class="secondary"
+                aria-haspopup="dialog"
+                (click)="csvMenuOpen.set(false); csvTemplates.showModal()"
+              >
+                {{ i18n.t('catalog.csvTemplates') }}
+              </button>
+            </div>
+          </div>
+          <dialog
+            #csvTemplates
+            class="dialog dialog-wide"
+            aria-labelledby="catalog-csv-templates"
+            (close)="csvTrigger.focus()"
+          >
+            <h2 id="catalog-csv-templates">{{ i18n.t('catalog.csvTemplates') }}</h2>
+            <app-csv-templates />
+            <div class="dialog-actions">
+              <button
+                type="button"
+                class="secondary bordered-control"
+                (click)="csvTemplates.close()"
+              >
+                {{ i18n.t('catalog.csvCloseTemplates') }}
+              </button>
+            </div>
+          </dialog>
           <a class="secondary bordered-control saga-entry" routerLink="/catalog/sagas"
             ><svg
               viewBox="0 0 24 24"
@@ -306,48 +395,6 @@
       </div>
     </section>
     @if (!library) {
-      <div class="csv-tools">
-        <a
-          class="secondary bordered-control"
-          routerLink="/catalog/import"
-          queryParamsHandling="preserve"
-        >
-          {{ i18n.t('catalog.csvImport') }}
-        </a>
-        @if (query.title || filterCount) {
-          <details class="csv-export">
-            <summary>{{ i18n.t('catalog.csvExportScope') }}</summary>
-            <div class="csv-export-options">
-              <button
-                type="button"
-                class="secondary bordered-control"
-                [disabled]="exportingCsv()"
-                (click)="exportCsv(false)"
-              >
-                {{ i18n.t('catalog.csvExportAll') }}
-              </button>
-              <button
-                type="button"
-                class="secondary bordered-control"
-                [disabled]="exportingCsv()"
-                (click)="exportCsv(true)"
-              >
-                {{ i18n.t('catalog.csvExportFiltered') }}
-              </button>
-            </div>
-          </details>
-        } @else {
-          <button
-            type="button"
-            class="secondary bordered-control"
-            [disabled]="exportingCsv()"
-            (click)="exportCsv(false)"
-          >
-            {{ i18n.t('catalog.csvExportAll') }}
-          </button>
-        }
-        <app-csv-templates />
-      </div>
       @if (csvExportStatus(); as status) {
         <div class="notice" role="status">
           @if (status === 'failed') {
