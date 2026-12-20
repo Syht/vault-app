@@ -605,3 +605,29 @@ Targeted Chromium checks with simulated IPC covered the 44 px removal controls, 
 The owner definitively accepted L9.2 with **11/11** functional and graphical checks and **6/6** final retouch checks, with no further feedback. The implementation evidence applies to `d0d37f6` and the targeted retouch evidence to `d2c9b9c`. Subsequent changes are documentation only. Existing qualification evidence was reused.
 
 The initial bundle and Catalog stylesheet budget warnings remain open points for the [Lot 12 audit](lot12-technical-plan.md). The independent integration PR targets `main`. Integrated Lot 9 native qualification on Windows and Android follows its merge.
+
+## Lot 9 integrated native qualification
+
+The Windows and Android candidates use integrated revision `d2b18dafb5e717020c79685c357734282932725c`, which includes L9.1 [PR #89](https://github.com/Syht/vault-app/pull/89) and L9.2 [PR #92](https://github.com/Syht/vault-app/pull/92). Vault reports `0.3.0`. The SQLite schema is 11 and the portable archive header records format v2. The packaging copy isolates Windows data in `vault-lot9-data` beside the standalone EXE and Android data in the `com.syht.vault.acceptance.lot9` sandbox.
+
+The [L9.1](#l91-personal-comments) and [L9.2](#l92-personal-collections) automated, graphical and independent review evidence applies to the integrated behavior. The final L9.2 source follow-up reformats the collection filter stylesheet. The integrated frontend build passed with the existing 725.61 kB initial bundle and 10.32 kB Catalog stylesheet warnings, recorded for [Lot 12](lot12-technical-plan.md). The 10 targeted Core portability tests passed on the integrated revision, including complete dataset and JPEG round trips, schema 11 recovery, and rollback and safety backup safeguards. Broad Lot 8 scenarios and the full feature-level suites were not repeated.
+
+### Technical native checks
+
+- The Windows standalone launched with empty isolated storage on WebView2 and generated the v2 fixture through the native backup command. Native IPC verified distinct profile comments and collections, rejection of stale and cross-profile requests, batch membership, comment update and clearing, and preservation of ratings and progress after collection removal. Native WebView navigation verified an eligible draw with Collection, Saga and media filters, return to that filtered library, and long comment expansion and collapse.
+- The Windows executable restored the fixture into an empty installation and over matching profiles. The matching-profile test rejected invalid confirmation and verified the safety backup. Read-only SQLite integrity and foreign-key checks passed on the disposable Windows stores.
+- Android package metadata identifies Vault 0.3.0, version code 3000 and the single `arm64-v8a` ABI. The APK passed APK Signature Scheme v2 verification with one local development signer. It installed and launched with no profiles on the Android 17 emulator using ARM64 translation. Both candidates served the integrated `main-C72WJ4P7.js` entry.
+- The packaged Android WebView restored the Windows fixture through native local-backup IPC. It verified profile data, the combined filtered draw and return, and long comment expansion and collapse. A new comment and a collection rename persisted across an Android relaunch. The Android-produced v2 backup then restored over matching profiles in Windows with a safety backup. A new Windows launch retained the Android changes, original comments and memberships, ratings, episode progress and the library sort. SQLite 11, integrity and foreign-key checks passed on the Android database copy and the restored Windows store. The technical transfers used the app-private backup inventories. The native file pickers and physical touch interactions remain in the owner recipe.
+
+### Acceptance kit and owner recipe
+
+The kit in `.agent/artifacts/lot9/` contains the following files. The portable fixture has two profiles, four shared works, five personal library entries, a cross-media saga, three personal collections, overlapping memberships, distinct comments and ratings on the same title, and episode progress. The EXE and APK leave storage empty at first launch.
+
+| Kit file | SHA-256 |
+| --- | --- |
+| `Vault-Lot9-Windows.exe` | `bae8a2c413a102bfc65a62712e8e59e63fbfdbeede726edd788bce2df69e6ed0` |
+| `Vault-Lot9-Android-ARM64.apk` | `5942edb7d8b7276940021a0f3c51df0f0799e85c7b56223f4f0852b49da64619` |
+| `fixtures/recette-lot9-v2.vault` | `69349fa0e8746eb80bb7543c45384127f3b6428b674c6cf614aa863b2dfe1b75` |
+| `RECETTE.md` | `36b2be9737f7cdf9759b5259168fcabed8c33cdfd5e77b1f6834b5f0db58ddc2` |
+
+The owner recipe covers personal comments and collection management on Windows, profile isolation, combined filters and touch navigation on physical Android, and a Windows → physical Android → Windows archive transfer through the native file pickers. Owner results and Lot 9 closure remain pending.
