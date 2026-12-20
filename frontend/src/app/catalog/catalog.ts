@@ -26,6 +26,7 @@ import {
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
 import type {
   CatalogPage,
+  CsvExportResult,
   EpisodeDuration,
   FieldWarning,
   TrackingProgress,
@@ -73,6 +74,7 @@ import { WorkPicker } from './work-picker';
 import { WorkCollections } from './work-collections';
 import { CatalogOrdering } from './catalog-ordering';
 import { CatalogClient } from './catalog-client';
+import { CsvTemplates } from './csv-templates';
 import { LibraryTracking } from './library-tracking';
 import { RatingSummary } from './rating-summary';
 import { consumptionLabel, consumptionStatuses, progressLabel } from './tracking-display';
@@ -178,6 +180,7 @@ const fields: Record<MediaType, Field[]> = {
 @Component({
   selector: 'app-catalog',
   imports: [
+    CsvTemplates,
     RouterLink,
     PendingIndicator,
     MediaPortrait,
@@ -211,6 +214,76 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly i18n = inject(I18n);
   protected readonly quickFeedback = signal<CatalogFeedbackKey | ''>('');
   protected readonly feedback = signal<CatalogFeedbackKey | ''>('');
+  protected readonly exportingCsv = signal(false);
+  protected readonly csvExportStatus = signal<CsvExportResult | 'failed' | null>(null);
+  protected readonly csvMenuOpen = signal(false);
+  protected readonly fullCatalogHasWorks = signal(false);
+
+  protected async toggleCsvMenu(): Promise<void> {
+    this.csvMenuOpen.update((open) => !open);
+    if (!this.csvMenuOpen()) return;
+    this.fullCatalogHasWorks.set(false);
+    if (this.canExportFilteredCsv || !this.hasCsvQuery) return;
+    try {
+      const { total } = await this.client.list(this.csvQuery(false));
+      this.fullCatalogHasWorks.set(total > 0);
+    } catch {
+      this.fullCatalogHasWorks.set(false);
+    }
+  }
+
+  protected get hasCsvQuery(): boolean {
+    return !!this.query.title || this.filterCount > 0;
+  }
+
+  protected get canExportFilteredCsv(): boolean {
+    return this.hasCsvQuery && (this.results()?.total ?? 0) > 0;
+  }
+
+  protected get canExportFullCsv(): boolean {
+    return (this.results()?.total ?? 0) > 0 || this.fullCatalogHasWorks();
+  }
+
+  protected closeCsvOnBlur(event: FocusEvent): void {
+    if (
+      event.currentTarget instanceof HTMLElement &&
+      event.relatedTarget instanceof Node &&
+      event.currentTarget.contains(event.relatedTarget)
+    )
+      return;
+    this.csvMenuOpen.set(false);
+  }
+
+  private csvQuery(filtered: boolean): CatalogQuery {
+    const { title, media_type, release_state, missing_release_state, genre, saga_id } = this.query;
+    return {
+      title: filtered ? title : null,
+      media_type: filtered ? media_type : null,
+      release_state: filtered ? release_state : null,
+      missing_release_state: filtered && missing_release_state,
+      genre: filtered ? genre : null,
+      ...(filtered && saga_id ? { saga_id } : {}),
+      page: 0,
+      size: 1,
+    };
+  }
+
+  protected async exportCsv(filtered: boolean): Promise<void> {
+    if (this.exportingCsv() || !(filtered ? this.canExportFilteredCsv : this.canExportFullCsv))
+      return;
+    this.exportingCsv.set(true);
+    this.csvExportStatus.set(null);
+    try {
+      const result = await this.client.exportCsv(this.csvQuery(filtered));
+      if (result.saved) {
+        this.csvExportStatus.set(result);
+      }
+    } catch {
+      this.csvExportStatus.set('failed');
+    } finally {
+      this.exportingCsv.set(false);
+    }
+  }
   protected library = false;
   protected readonly pendingAdds = signal(new Set<string>());
   protected get listPath(): string {

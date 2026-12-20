@@ -14,6 +14,7 @@ npm run screenshots -- covers
 npm run screenshots -- dashboard
 npm run screenshots -- discovery
 npm run screenshots -- internationalization
+npm run screenshots -- csv-import
 ```
 
 `npm run screenshots` runs the catalog and profiles suites and writes their captures to the ignored `.agent/screenshots/catalog-and-profiles/` directory. The script serves the current `dist/vault-app/browser` build locally; rebuild after changes. To use an alternate existing browser build, set `VAULT_SCREENSHOT_ASSETS` to its path (relative to `frontend` or absolute).
@@ -33,6 +34,8 @@ The `internationalization` suite captures the Settings control and profile row, 
 The `ergonomics` suite creates labeled desktop and mobile comparison boards plus full-page forms in both themes under `.agent/screenshots/l75-ergonomics/`. It uses simulated IPC.
 
 The fixtures deliberately simulate Tauri IPC and supply demonstration data. These browser screenshots do not validate native runtime, SQLite, or actual IPC serialization. No browser binaries or screenshots belong in version control. Vitest remains the frontend unit and component test runner.
+
+The `csv-import` suite checks the Catalog menu and export scope, file picker and templates, row review, confirmation and result in French at 1440, 390 and 320 CSS pixels in dark Indigo and at 390 pixels in light Indigo. It validates exclusion scope across pages, metadata defaults, comparison control placement, list complement, saga and confirmation payload with simulated IPC. Dark captures at 1440 and 390 pixels are saved in `.agent/screenshots/lot11-final/`.
 
 Run `npm run screenshots -- appearance` to qualify the twenty palette and luminosity combinations and capture representative English and French desktop and mobile layouts in `.agent/screenshots/l73/`. The suite uses simulated IPC.
 

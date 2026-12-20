@@ -48,8 +48,141 @@
               : i18n.t('catalog.catalog')
         }}
       </h1>
-      <div class="catalog-heading-actions">
+      <div class="catalog-heading-actions" [class.csv-heading-actions]="!library">
         @if (!library) {
+          <div
+            class="csv-menu"
+            tabindex="-1"
+            (focusout)="closeCsvOnBlur($event)"
+            (keydown.escape)="csvMenuOpen.set(false); csvTrigger.focus(); $event.stopPropagation()"
+          >
+            <button
+              #csvTrigger
+              type="button"
+              class="secondary bordered-control csv-trigger"
+              aria-controls="catalog-csv-actions"
+              [attr.aria-expanded]="csvMenuOpen()"
+              (click)="toggleCsvMenu()"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M3 9h18M10 3v18" />
+              </svg>
+              CSV
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            <div id="catalog-csv-actions" class="csv-panel" [hidden]="!csvMenuOpen()">
+              <a
+                class="secondary"
+                routerLink="/catalog/import"
+                queryParamsHandling="preserve"
+                (click)="csvMenuOpen.set(false)"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 15V3m-4 4 4-4 4 4M5 16v4h14v-4" />
+                </svg>
+                {{ i18n.t('catalog.csvImportMenu') }}
+              </a>
+              <div class="csv-scopes">
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="exportingCsv() || !canExportFullCsv"
+                  (click)="exportCsv(false)"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" />
+                  </svg>
+                  {{ i18n.t('catalog.csvExportAll') }}
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="exportingCsv() || !canExportFilteredCsv"
+                  (click)="exportCsv(true)"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" />
+                  </svg>
+                  {{ i18n.t('catalog.csvExportFiltered') }}
+                </button>
+              </div>
+              <button
+                type="button"
+                class="secondary"
+                aria-haspopup="dialog"
+                (click)="csvMenuOpen.set(false); csvTemplates.showModal()"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M3 9h18M10 3v18" />
+                </svg>
+                {{ i18n.t('catalog.csvTemplates') }}
+              </button>
+            </div>
+          </div>
+          <dialog
+            #csvTemplates
+            class="dialog dialog-wide"
+            aria-labelledby="catalog-csv-templates"
+            (close)="csvTrigger.focus()"
+          >
+            <h2 id="catalog-csv-templates">{{ i18n.t('catalog.csvTemplates') }}</h2>
+            <app-csv-templates />
+            <div class="dialog-actions">
+              <button
+                type="button"
+                class="secondary bordered-control"
+                (click)="csvTemplates.close()"
+              >
+                {{ i18n.t('catalog.csvCloseTemplates') }}
+              </button>
+            </div>
+          </dialog>
           <a class="secondary bordered-control saga-entry" routerLink="/catalog/sagas"
             ><svg
               viewBox="0 0 24 24"
@@ -305,6 +438,31 @@
         </button>
       </div>
     </section>
+    @if (!library) {
+      @if (csvExportStatus(); as status) {
+        @if (status === 'failed') {
+          <div class="notice" role="status">
+            {{ i18n.t('catalog.csvExportFailed') }}
+          </div>
+        } @else {
+          <div class="catalog-success" role="status">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m8 12 3 3 5-6" />
+            </svg>
+            <div>
+              <p>{{ i18n.t('catalog.csvSaved', { count: status.count }) }}</p>
+              @if (status.spreadsheet_warning) {
+                <p>{{ i18n.t('catalog.csvFormulaWarning') }}</p>
+              }
+              @if (status.saga_name_collision) {
+                <p>{{ i18n.t('catalog.csvSagaExportWarning') }}</p>
+              }
+            </div>
+          </div>
+        }
+      }
+    }
     <div class="catalog-toolbar">
       <span class="catalog-count">
         @if (results(); as page) {

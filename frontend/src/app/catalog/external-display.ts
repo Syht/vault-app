@@ -44,6 +44,21 @@ export const providerLabels: Record<ExternalProvider, string> = {
   tmdb: 'TMDB',
 };
 
+export function externalReferenceLabel(reference: ExternalReference, i18n: I18n): string {
+  const namespace = reference.namespace;
+  const kind =
+    namespace === 'edition'
+      ? 'source.editionNamespace'
+      : namespace === 'item'
+        ? 'source.itemNamespace'
+        : namespace === 'bnf_record'
+          ? 'enrichment.recordNamespace'
+          : ['show', 'tmdb_tv', 'metron_series'].includes(namespace)
+            ? 'source.showNamespace'
+            : 'source.workNamespace';
+  return [providerLabels[reference.provider], i18n.t(kind), reference.external_id].join(' · ');
+}
+
 export const externalFieldLabels = {
   title: 'catalog.title',
   release_date: 'catalog.releaseDate',

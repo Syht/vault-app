@@ -414,6 +414,102 @@ pub struct ReplaceSortRequest {
 pub struct ListCatalogRequest {
     pub query: CatalogQuery,
 }
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct CsvExportResult {
+    pub saved: bool,
+    pub count: u32,
+    pub spreadsheet_warning: bool,
+    pub saga_name_collision: bool,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct CsvCandidate {
+    pub id: String,
+    pub title: String,
+    pub release_date: Option<PartialDate>,
+    pub fields: Vec<CsvField>,
+    pub identity_matches: Vec<CsvIdentityMatch>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct CsvIdentityMatch {
+    pub id: String,
+    pub title: String,
+    pub release_date: Option<PartialDate>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct CsvField {
+    pub field: String,
+    #[ts(type = "string | number | string[] | PartialDate | EpisodeDuration | null")]
+    pub current: serde_json::Value,
+    #[ts(type = "string | number | string[] | PartialDate | EpisodeDuration | null")]
+    pub proposed: serde_json::Value,
+    pub complement: Option<Vec<String>>,
+    pub difference: external::EnrichmentDifference,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct CsvSelection {
+    pub field: String,
+    pub mode: external::EnrichmentMode,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct CsvSaga {
+    pub name: String,
+    pub candidates: Vec<SagaSummary>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct CsvReviewRow {
+    pub line: u32,
+    pub error: Option<String>,
+    pub input: Option<MediaInput>,
+    pub candidates: Vec<CsvCandidate>,
+    pub reference_owner: Option<String>,
+    pub source_issue: Option<String>,
+    pub sources: Vec<external::ExternalSource>,
+    pub sagas: Vec<CsvSaga>,
+    pub batch_duplicate: bool,
+}
+
+#[derive(Serialize, TS)]
+pub struct CsvImportPreview {
+    pub token: String,
+    pub source_name: Option<String>,
+    pub rows: Vec<CsvReviewRow>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CsvAction {
+    Create,
+    Enrich {
+        target: String,
+        fields: Vec<CsvSelection>,
+    },
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct CsvSagaDecision {
+    pub index: u32,
+    pub target: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct CsvDecision {
+    pub line: u32,
+    pub action: CsvAction,
+    pub keep_sources: bool,
+    pub confirm_identity: bool,
+    pub sagas: Vec<CsvSagaDecision>,
+    pub omitted_sagas: Vec<u32>,
+}
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct MediaIdRequest {
@@ -880,6 +976,17 @@ pub fn typescript_contract() -> String {
         DashboardSummary::decl(&c),
         GetDashboardRequest::decl(&c),
         ListCatalogRequest::decl(&c),
+        CsvExportResult::decl(&c),
+        CsvCandidate::decl(&c),
+        CsvIdentityMatch::decl(&c),
+        CsvField::decl(&c),
+        CsvSelection::decl(&c),
+        CsvSaga::decl(&c),
+        CsvReviewRow::decl(&c),
+        CsvImportPreview::decl(&c),
+        CsvAction::decl(&c),
+        CsvSagaDecision::decl(&c),
+        CsvDecision::decl(&c),
         MediaIdRequest::decl(&c),
         CreateMediaRequest::decl(&c),
         UpdateMediaRequest::decl(&c),

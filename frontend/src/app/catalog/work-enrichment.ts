@@ -35,6 +35,7 @@ import { CoverClient } from './cover-client';
 import {
   coverCredit,
   externalFieldLabel,
+  externalReferenceLabel,
   offersProviderCover,
   providerLabels,
 } from './external-display';
@@ -143,20 +144,7 @@ export class WorkEnrichment implements OnInit, OnDestroy {
       (this.effectiveSelections().length > 0 || this.useCover()),
   );
   protected referenceLabel(reference: ExternalReference): string {
-    const namespace = reference.namespace;
-    const kind =
-      namespace === 'edition'
-        ? 'source.editionNamespace'
-        : namespace === 'item'
-          ? 'source.itemNamespace'
-          : namespace === 'bnf_record'
-            ? 'enrichment.recordNamespace'
-            : ['show', 'tmdb_tv', 'metron_series'].includes(namespace)
-              ? 'source.showNamespace'
-              : 'source.workNamespace';
-    return [providerLabels[reference.provider], this.i18n.t(kind), reference.external_id].join(
-      ' · ',
-    );
+    return externalReferenceLabel(reference, this.i18n);
   }
   protected readonly canApply = computed(() => {
     const preview = this.preview();

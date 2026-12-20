@@ -632,3 +632,67 @@
       auto;
   }
 }
+.catalog-heading-actions {
+  position: relative;
+}
+
+.csv-trigger svg {
+  width: 0.85rem;
+  flex: none;
+}
+
+@media (width > 36rem) {
+  .csv-menu {
+    position: relative;
+  }
+}
+
+.catalog-success p {
+  margin: 0;
+}
+
+.csv-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + 0.4rem);
+  z-index: 4;
+  width: min(17rem, calc(100vw - 3rem));
+  padding: 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  box-shadow: 0 0.5rem 1.3rem rgb(0 0 0 / 18%);
+}
+
+.csv-panel :is(a, button) {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: start;
+  gap: 0.5rem;
+}
+
+.csv-panel svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: none;
+}
+
+.csv-scopes {
+  border-block: 1px solid var(--border);
+  margin-block: 0.25rem;
+  padding-block: 0.25rem;
+}
+
+@media (width <= 36rem) {
+  .csv-heading-actions {
+    gap: 0.3rem;
+  }
+
+  .csv-heading-actions :is(.csv-trigger, .saga-entry, .catalog-button) {
+    padding-inline: 0.55rem;
+  }
+
+  .csv-heading-actions .saga-entry svg {
+    display: none;
+  }
+}

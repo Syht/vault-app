@@ -358,12 +358,23 @@ impl ExternalOfferedFields {
     }
 
     pub(crate) fn value<'a>(&'a self, field: ExternalFieldCode) -> Option<ExternalFieldValue<'a>> {
+        self.offered_slot(field).flatten()
+    }
+
+    pub(crate) fn supports_field(&self, field: ExternalFieldCode) -> bool {
+        self.offered_slot(field).is_some()
+    }
+
+    fn offered_slot<'a>(
+        &'a self,
+        field: ExternalFieldCode,
+    ) -> Option<Option<ExternalFieldValue<'a>>> {
         use ExternalFieldCode as Field;
         use ExternalFieldValue as Value;
         use ExternalOfferedDetails as Details;
 
         let names = |names: &'a [String]| (!names.is_empty()).then_some(Value::Names(names));
-        match (field, &self.details) {
+        Some(match (field, &self.details) {
             (Field::Title, _) => Some(Value::Text(&self.title)),
             (Field::OriginalTitle, _) => self.original_title.as_deref().map(Value::Text),
             (Field::ReleaseDate, _) => self.release_date.map(Value::Date),
@@ -412,8 +423,8 @@ impl ExternalOfferedFields {
             }
             (Field::Format, Details::Manga { format, .. }) => format.map(Value::MangaFormat),
             (Field::Format, Details::Comics { format, .. }) => format.map(Value::ComicsFormat),
-            _ => None,
-        }
+            _ => return None,
+        })
     }
 
     pub(crate) fn values(
@@ -1148,20 +1159,7 @@ impl VerifiedPreview {
     }
 
     pub(crate) fn validate_rights(&self) -> Result<(), ExternalError> {
-        let allowed = !self.sources.is_empty()
-            && self
-                .sources
-                .iter()
-                .all(|source| match source.reference.provider {
-                    ExternalProvider::OpenLibrary => open_library::rights_allowed(source),
-                    ExternalProvider::Tvmaze => tvmaze::rights_allowed(source),
-                    ExternalProvider::Wikidata => wikidata::rights_allowed(source),
-                    ExternalProvider::Tmdb => tmdb::rights_allowed(source),
-                    ExternalProvider::MyAnimeList => my_anime_list::rights_allowed(source),
-                    ExternalProvider::Metron => metron::rights_allowed(source),
-                    ExternalProvider::MangaUpdates => manga_updates::rights_allowed(source),
-                    ExternalProvider::Bnf => bnf::rights_allowed(source),
-                });
+        let allowed = !self.sources.is_empty() && self.sources.iter().all(source_rights_allowed);
         if !allowed {
             return Err(ExternalError::RightsUnavailable);
         }
@@ -1204,6 +1202,19 @@ impl VerifiedPreview {
             resolution,
             enrichment: None,
         })
+    }
+}
+
+pub(crate) fn source_rights_allowed(source: &ExternalSource) -> bool {
+    match source.reference.provider {
+        ExternalProvider::OpenLibrary => open_library::rights_allowed(source),
+        ExternalProvider::Tvmaze => tvmaze::rights_allowed(source),
+        ExternalProvider::Wikidata => wikidata::rights_allowed(source),
+        ExternalProvider::Tmdb => tmdb::rights_allowed(source),
+        ExternalProvider::MyAnimeList => my_anime_list::rights_allowed(source),
+        ExternalProvider::Metron => metron::rights_allowed(source),
+        ExternalProvider::MangaUpdates => manga_updates::rights_allowed(source),
+        ExternalProvider::Bnf => bnf::rights_allowed(source),
     }
 }
 

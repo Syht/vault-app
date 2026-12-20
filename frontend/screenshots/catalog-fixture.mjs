@@ -598,7 +598,7 @@ export function initializeFixture({
         case 'check_daily_backup':
           return null;
         case 'get_app_version':
-          return { version: '0.4.0' };
+          return { version: '0.5.0' };
         case 'read_cover': {
           const { media_id, scope, revision, expected } = args.request;
           if (scope === 'personal') checkProfile(expected);

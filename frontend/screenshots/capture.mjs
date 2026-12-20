@@ -20,6 +20,7 @@ import { captureRandomSelection } from './random-selection.mjs';
 import { captureSagas } from './sagas.mjs';
 import { capturePortability } from './portability.mjs';
 import { captureEnrichment } from './enrichment.mjs';
+import { captureCsvImport } from './csv-import.mjs';
 
 const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const assets = resolve(frontend, process.env.VAULT_SCREENSHOT_ASSETS ?? 'dist/vault-app/browser');
@@ -45,6 +46,12 @@ const screenshotPaths = {
   ordering: '../.agent/screenshots/l82',
   sagas: '../.agent/screenshots/l83',
   random: '../.agent/screenshots/l84',
+  'csv-import':
+    process.argv[3] === 'menu'
+      ? '../.agent/screenshots/lot11-menu'
+      : process.argv[3] === 'export'
+        ? '../.agent/screenshots/lot11-export'
+        : '../.agent/screenshots/lot11-final',
 };
 const output = resolve(
   frontend,
@@ -78,6 +85,7 @@ if (
     'dashboard',
     'discovery',
     'enrichment',
+    'csv-import',
     'internationalization',
     'appearance',
     'ergonomics',
@@ -88,7 +96,7 @@ if (
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, comments, collections, covers, dashboard, discovery, enrichment, internationalization, ergonomics, portability, ordering, sagas, random or appearance',
+    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, comments, collections, covers, dashboard, discovery, enrichment, csv-import, internationalization, ergonomics, portability, ordering, sagas, random or appearance',
   );
 await readFile(join(assets, 'index.html'));
 await mkdir(output, { recursive: true });
@@ -140,6 +148,8 @@ try {
     await captureCollections(browser, base, output);
   } else if (suite === 'enrichment') {
     await captureEnrichment(browser, base, output);
+  } else if (suite === 'csv-import') {
+    await captureCsvImport(browser, base, output);
   } else if (suite === 'comments') {
     await captureComments(browser, base, output);
   } else if (suite === 'random') {
