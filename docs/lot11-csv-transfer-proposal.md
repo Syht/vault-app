@@ -1,6 +1,6 @@
-# Lot 11 — Shared catalog CSV transfer proposal
+# Lot 11 — CSV import and export
 
-[Issue #80](https://github.com/Syht/vault-app/issues/80). Target Vault 0.5.0. The owner approved the initial decisions at 13/13, export at 5/5 and revised decisions at 4/4. The design below is proposed for approval before implementation.
+[Issue #80](https://github.com/Syht/vault-app/issues/80). Target Vault 0.5.0. The owner approved the initial decisions at 13/13, export at 5/5 and revised decisions at 4/4. The final technical decisions were accepted at 11/11. Vault 0.5.0 starts on `feature/lot11-csv-import-export`.
 
 ## CSV v1
 
@@ -17,7 +17,7 @@ Required columns are `media_type` and `title`. Use the existing Vault media code
 | MANGA | format, authors, illustrators, chapters_count, volume_count, demographic |
 | COMICS | format, writers, volume_count, illustrators, colorists, publisher |
 
-Use JSON arrays of strings for lists, preserving contributor order and allowing punctuation in names. Use `variable` or integer minutes for episode duration. Require the Vault format code for manga and comics. Reject duplicate headers and nonempty fields incompatible with the row type. Flag unknown headers before preview to catch spelling errors. Export the stable union of columns, with blank inapplicable cells. Manual files may omit unused columns.
+Accept pipe-delimited lists and JSON arrays of strings. Export lists as JSON arrays, preserving contributor order and allowing punctuation in names. Use `variable` or integer minutes for episode duration. Require the Vault format code for manga and comics. Reject duplicate headers and nonempty fields incompatible with the row type. Flag unknown headers before preview to catch spelling errors. Export the stable union of columns, with blank inapplicable cells. Manual files may omit unused columns.
 
 Minimal example:
 
@@ -56,4 +56,6 @@ Use three steps: choose file, review rows, confirm. Show counts and filter rows 
 
 Share the source-neutral parts of Lot 10 comparison and application rules; keep verified provider preview and CSV transfer trust checks separate. Reuse native picker and file handling, `MediaInput`, validation, identity candidates, source validation, saga append and the SQLite worker. Parse bounded files outside the write transaction. Confirm selected rows in one transaction after rechecking relevant catalog, reference and saga state. A stale plan opens a new review. A failed write rolls back the selected batch. No supplier requests occur in the transaction. Reuse existing tables and portable v2; model transfer warnings as preview/session state. If a durable historical-source indicator distinct from existing verification timestamps is required in Sources, seek approval for a model change before implementation.
 
-Proposed limits: 10 MiB and 5,000 rows per import, with concise row and column diagnostics. Decide whether exports beyond the import limits use multiple directly reimportable parts or a higher validated limit before committing to the format. Approve an established Rust CSV parser separately, as it is not currently in the lockfile. Confirm JSON list syntax for manual files, the name-only saga homonym policy and historical-provenance presentation before implementation.
+Import and export share hard limits of 10 MiB and 5,000 works. Reject an oversized export before publishing any file. Keep all six offline templates available in the application. Retain the formula interpretation notice without altering literal values. The native SQLite 11 and portable v2 formats carry forward. The feature starts with Rust and typed IPC, then Angular integration. Review transaction integrity independently and qualify Windows and Android natively at the integrated Lot 11 milestone.
+
+The previous design called for separate approval of an established Rust CSV parser. The dependency selection is tracked independently of the approved file and import semantics.
