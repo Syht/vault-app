@@ -1,2 +1,2 @@
-media_type;title;release_date;directors;duration
-FILM;The Glass Lighthouse;2024-04-04;Avery Quinn;117
+media_type;title;original_title;description;release_date;end_date;release_state;genres;directors;duration;sagas
+FILM;The Glass Lighthouse;Le Phare de verre;A keeper investigates a light beneath the waves.;2024-04-04;;COMPLETE;ADVENTURE|MYSTERY;Avery Quinn;117;Meridian Stories

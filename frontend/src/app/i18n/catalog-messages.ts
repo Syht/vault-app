@@ -1,10 +1,11 @@
 import type { TranslationOf } from './message-types';
 
 export const catalogEn = {
+  'catalog.csvTemplateOptionalColumns': 'You can leave optional columns blank or remove them.',
   'catalog.csvDropHint': 'Drop a CSV file here',
   'catalog.csvDropInvalid': 'Drop one CSV file at a time.',
   'catalog.csvDownloadTemplate': 'Download CSV',
-  'catalog.csvCopyTemplate': 'Copy template',
+  'catalog.csvCopyTemplate': 'Copy',
   'catalog.csvTemplateReadFailed': 'Could not open the template.',
   'catalog.csvTemplateCopied': 'Template copied.',
   'catalog.csvTemplateCopyFailed': 'Copy failed. Select and copy the text manually.',
@@ -479,10 +480,12 @@ export const catalogEn = {
 } as const;
 
 export const catalogFr = {
+  'catalog.csvTemplateOptionalColumns':
+    'Les colonnes facultatives peuvent être laissées vides ou supprimées.',
   'catalog.csvDropHint': 'Déposez un fichier CSV ici',
   'catalog.csvDropInvalid': 'Déposez un seul fichier CSV à la fois.',
   'catalog.csvDownloadTemplate': 'Télécharger le CSV',
-  'catalog.csvCopyTemplate': 'Copier le modèle',
+  'catalog.csvCopyTemplate': 'Copier',
   'catalog.csvTemplateReadFailed': 'Impossible d’ouvrir le modèle.',
   'catalog.csvTemplateCopied': 'Modèle copié.',
   'catalog.csvTemplateCopyFailed':

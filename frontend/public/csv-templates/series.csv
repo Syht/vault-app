@@ -1,2 +1,2 @@
-media_type;title;release_date;creators;seasons_count;episodes_count
-SERIES;Night Dispatch;2023;Morgan Lee;2;16
+media_type;title;original_title;description;release_date;end_date;release_state;genres;seasons_count;episodes_count;creators;episode_duration;sagas
+SERIES;Night Dispatch;Courrier de nuit;Dispatchers trace a series of unusual calls.;2023-02;2024-10;COMPLETE;DRAMA|MYSTERY;2;16;Morgan Lee;43;Meridian Stories

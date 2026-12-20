@@ -60,6 +60,54 @@ fn query() -> CatalogQuery {
 }
 
 #[test]
+fn csv_import_full_manual_templates_support_selective_enrichment() {
+    let db = TestDatabase::new();
+    let profiles = db.start().unwrap();
+    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../frontend/public/csv-templates");
+    for kind in ["BOOK", "FILM", "SERIES", "ANIME", "MANGA", "COMICS"] {
+        let bytes = fs::read(directory.join(format!("{}.csv", kind.to_ascii_lowercase()))).unwrap();
+        let rows = parse(&bytes, None).unwrap();
+        let expected = rows[0].work.as_ref().unwrap().input.clone();
+        let local = work(&expected.title, kind);
+        let (plan, initial) = preview(
+            &profiles,
+            &[CsvWork {
+                input: local,
+                sagas: vec![],
+                sources: vec![],
+            }],
+        );
+        apply(&profiles, plan, vec![create_row(&initial[0])]).unwrap();
+        let (plan, review) = catalog_job(&profiles, |reply| Job::ReviewCsv(rows, reply)).unwrap();
+        let row = &review[0];
+        let candidate = &row.candidates[0];
+        let fields: Vec<_> = candidate
+            .fields
+            .iter()
+            .filter(|field| !field.proposed.is_null() && field.current != field.proposed)
+            .map(|field| serde_json::json!({"field": field.field, "mode": "replace"}))
+            .collect();
+        let target = candidate.id.clone();
+        let action = serde_json::json!({"kind": "enrich", "target": target, "fields": fields});
+        let saga = &row.sagas[0];
+        let target_saga = saga.candidates.first().map(|saga| &saga.id);
+        apply(
+            &profiles,
+            Arc::new(plan),
+            vec![decision(
+                row.line,
+                action,
+                serde_json::json!([{"index": 0, "target": target_saga}]),
+            )],
+        )
+        .unwrap();
+        let actual = catalog_job(&profiles, |reply| Job::GetMedia(target, reply)).unwrap();
+        assert_eq!(actual.input, expected, "{kind}");
+    }
+}
+
+#[test]
 fn csv_import_round_trips_all_media_types_and_appends_sagas() {
     let db = TestDatabase::new();
     let profiles = db.start().unwrap();

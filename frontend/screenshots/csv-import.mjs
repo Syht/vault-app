@@ -10,11 +10,13 @@ function installCsvFixture(theme) {
 }
 
 async function captureCsvFollowup(browser, base, output) {
-  for (const [width, height] of [
+  const dialogOnly = process.argv[3] === 'dialog';
+  const viewports = [
     [1440, 960],
     [390, 844],
     [320, 740],
-  ]) {
+  ];
+  for (const [width, height] of viewports) {
     for (const theme of ['dark', 'light']) {
       const windows = width === 1440;
       const page = await browser.newPage({
@@ -39,12 +41,13 @@ async function captureCsvFollowup(browser, base, output) {
         await page.getByRole('button', { name: 'Livre' }).click();
         const dialog = page.getByRole('dialog', { name: 'CSV' });
         await dialog
-          .getByRole('button', { name: 'Copier le modèle' })
+          .getByRole('button', { name: 'Copier', exact: true })
           .and(dialog.locator('button:enabled'))
           .waitFor();
         const content = await dialog.getByRole('textbox').inputValue();
-        assert.match(content, /^media_type;title;/);
-        await dialog.getByRole('button', { name: 'Copier le modèle' }).click();
+        assert.match(content, /^media_type;title;original_title;description;.*;sagas\n/);
+        assert.ok(await dialog.getByRole('textbox').evaluate((element) => element.readOnly));
+        await dialog.getByRole('button', { name: 'Copier', exact: true }).click();
         await dialog.getByText('Modèle copié.').waitFor();
         assert.equal(
           (await page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n'),
@@ -52,8 +55,18 @@ async function captureCsvFollowup(browser, base, output) {
         );
         await dialog.getByRole('button', { name: 'Télécharger le CSV' }).click();
         await dialog.getByText('CSV enregistré.').waitFor();
+        const download = dialog.getByRole('button', { name: 'Télécharger le CSV' });
+        const copy = dialog.getByRole('button', { name: 'Copier', exact: true });
+        assert.equal(await download.getAttribute('title'), 'Télécharger le CSV');
+        assert.equal((await download.innerText()).trim(), '');
+        const downloadBox = await download.boundingBox();
+        const copyBox = await copy.boundingBox();
+        assert.ok(
+          Math.abs(downloadBox.y + downloadBox.height / 2 - copyBox.y - copyBox.height / 2) <= 1,
+        );
         await capture('modele');
         await dialog.getByRole('button', { name: 'Fermer' }).click();
+        await dialog.waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: 'Film', exact: true }).click();
         await dialog
           .getByRole('button', { name: 'Télécharger le CSV' })
@@ -64,7 +77,19 @@ async function captureCsvFollowup(browser, base, output) {
         });
         await dialog.getByRole('button', { name: 'Télécharger le CSV' }).click();
         await dialog.getByRole('alert').getByText('Impossible d’enregistrer le CSV.').waitFor();
-        await dialog.getByRole('button', { name: 'Fermer' }).click();
+        await page.mouse.click(2, 2);
+        await dialog.waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: 'Exemple de catalogue mixte' }).click();
+        await dialog
+          .getByRole('button', { name: 'Copier', exact: true })
+          .and(dialog.locator('button:enabled'))
+          .waitFor();
+        assert.match(await dialog.getByRole('textbox').inputValue(), /sagas;vault_transfer/);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        if (windows) await page.keyboard.press('Escape');
+        else await dialog.getByRole('button', { name: 'Fermer' }).click();
+        await dialog.waitFor({ state: 'hidden' });
+        if (dialogOnly) continue;
         if (!windows) continue;
 
         assert.equal(
@@ -313,7 +338,8 @@ function hookCsv(followup = false) {
 }
 
 export async function captureCsvImport(browser, base, output) {
-  if (process.argv[3] === 'followup') return captureCsvFollowup(browser, base, output);
+  if (['followup', 'dialog'].includes(process.argv[3]))
+    return captureCsvFollowup(browser, base, output);
   const exportOnly = process.argv[3] === 'export';
   const menuOnly = process.argv[3] === 'menu';
   for (const [width, height, theme] of [

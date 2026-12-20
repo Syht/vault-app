@@ -21,30 +21,64 @@ import { I18n } from '../i18n/i18n';
               stroke-width="2"
               aria-hidden="true"
             >
-              <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" />
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <path d="M3 9h18M10 3v18" />
             </svg>
             {{ i18n.t(template.label) }}
           </button>
         </li>
       }
     </ul>
-    <dialog #preview class="dialog dialog-wide" aria-label="CSV" (close)="reset()">
-      <h2>{{ title() }}</h2>
-      <textarea #content readonly rows="8" [value]="csv()" [attr.aria-label]="title()"></textarea>
+    <dialog #preview class="dialog dialog-wide" closedby="any" aria-label="CSV" (close)="reset()">
+      <div class="dialog-heading">
+        <h2>{{ title() }}</h2>
+        <button
+          type="button"
+          class="icon-button dialog-close"
+          [attr.aria-label]="i18n.t('catalog.csvCloseTemplates')"
+          (click)="preview.close()"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <p class="template-hint">{{ i18n.t('catalog.csvTemplateOptionalColumns') }}</p>
+      <textarea
+        #content
+        class="vault-input"
+        readonly
+        rows="8"
+        [value]="csv()"
+        [attr.aria-label]="title()"
+      ></textarea>
       @if (message(); as feedback) {
         <p [attr.role]="failed() ? 'alert' : 'status'">{{ i18n.t(feedback) }}</p>
       }
       <div class="dialog-actions">
-        <button type="button" class="secondary" (click)="preview.close()" [disabled]="saving()">
-          {{ i18n.t('catalog.csvCloseTemplates') }}
-        </button>
         <button
           type="button"
-          class="secondary bordered-control"
+          class="secondary bordered-control icon-button"
+          [attr.aria-label]="i18n.t('catalog.csvDownloadTemplate')"
+          [attr.title]="i18n.t('catalog.csvDownloadTemplate')"
           (click)="download()"
           [disabled]="!csv() || saving()"
         >
-          {{ i18n.t('catalog.csvDownloadTemplate') }}
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" />
+          </svg>
         </button>
         <button
           type="button"
@@ -76,7 +110,18 @@ import { I18n } from '../i18n/i18n';
     textarea {
       box-sizing: border-box;
       width: 100%;
-      font-family: monospace;
+      font:
+        0.875rem/1.5 ui-monospace,
+        Consolas,
+        monospace;
+      overflow-wrap: anywhere;
+      resize: vertical;
+    }
+    .template-hint {
+      color: var(--muted);
+    }
+    .dialog-actions {
+      flex-wrap: nowrap;
     }
   `,
 })

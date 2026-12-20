@@ -34,7 +34,7 @@ FILM;Les Archives des marées;2024-04-04;COMPLETE;"[""ADVENTURE"",""MYSTERY""]";
 SERIES;Person of Interest;2011-09-22;COMPLETE;"[""DRAMA""]";;;5;43;;"{""version"":1,""sources"":[{""reference"":{""provider"":""tvmaze"",""namespace"":""show"",""external_id"":""4""},""canonical_url"":""https://www.tvmaze.com/shows/4/person-of-interest"",""verified_at"":""2026-12-20T12:00:00Z"",""attributions"":[{""field"":""release_date"",""source_url"":""https://www.tvmaze.com/shows/4/person-of-interest"",""rights_policy"":""CC-BY-SA-4.0"",""credit"":""TVmaze"",""modified"":false}]}]}"
 ```
 
-The example illustrates the wire shape; date, attribution and provenance in a real export come from the stored record. Provide downloadable templates for each media type and a mixed example when implementing.
+The six bundled manual templates list the common and type-specific CSV columns plus `sagas`. Leave optional cells blank or omit optional columns, including `end_date` for standalone works. Keep `media_type`, `title`, and `format` for manga and comics. The advanced mixed template includes the optional `vault_transfer` column. Verification timestamps, attributions and provenance in actual Vault exports come from the stored record. The template viewer and native download use the same bundled files.
 
 ## Export and sagas
 

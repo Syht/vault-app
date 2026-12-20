@@ -1,2 +1,2 @@
-media_type;title;release_date;authors;page_count
-BOOK;The Paper Observatory;2024;Avery Quinn|Morgan Lee;248
+media_type;title;original_title;description;release_date;end_date;release_state;genres;authors;edition;page_count;sagas
+BOOK;The Paper Observatory;Observatoire de papier;An archivist maps forgotten constellations.;2024;;COMPLETE;MYSTERY;Avery Quinn|Morgan Lee;Paperback;248;Meridian Stories

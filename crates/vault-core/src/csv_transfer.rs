@@ -446,7 +446,46 @@ mod tests {
             let bytes = std::fs::read(directory.join(format!("{name}.csv"))).unwrap();
             let rows = parse(&bytes, None).unwrap();
             assert!(!rows.is_empty(), "{name}");
-            assert!(rows.iter().all(|row| row.work.is_ok()), "{name}: {rows:?}");
+            let works: Vec<_> = rows
+                .into_iter()
+                .map(|row| {
+                    assert!(!row.invalid_transfer, "{name}");
+                    row.work.unwrap_or_else(|error| panic!("{name}: {error:?}"))
+                })
+                .collect();
+            if name != "mixed" {
+                let expected = COMMON
+                    .iter()
+                    .copied()
+                    .chain(
+                        DETAILS
+                            .iter()
+                            .find(|(kind, _)| kind.eq_ignore_ascii_case(name))
+                            .unwrap()
+                            .1
+                            .iter()
+                            .copied(),
+                    )
+                    .chain(["sagas"]);
+                let header = std::str::from_utf8(&bytes).unwrap().lines().next().unwrap();
+                assert_eq!(
+                    header.split(';').collect::<Vec<_>>(),
+                    expected.collect::<Vec<_>>(),
+                    "{name}"
+                );
+            } else {
+                assert!(works.iter().any(|work| !work.sources.is_empty()));
+            }
+            let exported = encode(&works).unwrap();
+            let restored: Vec<_> = parse(&exported.bytes, None)
+                .unwrap()
+                .into_iter()
+                .map(|row| {
+                    assert!(!row.invalid_transfer, "{name}");
+                    row.work.unwrap()
+                })
+                .collect();
+            assert_eq!(restored, works, "{name}");
         }
     }
     use super::*;
