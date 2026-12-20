@@ -632,3 +632,17 @@
       auto;
   }
 }
+.csv-tools,
+.csv-export-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.4rem 0.75rem;
+}
+
+.csv-export summary {
+  min-height: 2.75rem;
+  align-content: center;
+  cursor: pointer;
+  color: var(--accent);
+}

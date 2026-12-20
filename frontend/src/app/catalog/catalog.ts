@@ -74,6 +74,7 @@ import { WorkPicker } from './work-picker';
 import { WorkCollections } from './work-collections';
 import { CatalogOrdering } from './catalog-ordering';
 import { CatalogClient } from './catalog-client';
+import { CsvTemplates } from './csv-templates';
 import { LibraryTracking } from './library-tracking';
 import { RatingSummary } from './rating-summary';
 import { consumptionLabel, consumptionStatuses, progressLabel } from './tracking-display';
@@ -179,6 +180,7 @@ const fields: Record<MediaType, Field[]> = {
 @Component({
   selector: 'app-catalog',
   imports: [
+    CsvTemplates,
     RouterLink,
     PendingIndicator,
     MediaPortrait,
@@ -213,15 +215,6 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly quickFeedback = signal<CatalogFeedbackKey | ''>('');
   protected readonly feedback = signal<CatalogFeedbackKey | ''>('');
   protected readonly exportingCsv = signal(false);
-  protected readonly csvTemplates = [
-    { file: 'book', label: 'catalog.csvBook' },
-    { file: 'film', label: 'catalog.csvFilm' },
-    { file: 'series', label: 'catalog.csvSeries' },
-    { file: 'anime', label: 'catalog.csvAnime' },
-    { file: 'manga', label: 'catalog.csvManga' },
-    { file: 'comics', label: 'catalog.csvComics' },
-    { file: 'mixed', label: 'catalog.csvMixed' },
-  ] as const;
   protected readonly csvExportStatus = signal<CsvExportResult | 'failed' | null>(null);
 
   protected async exportCsv(filtered: boolean): Promise<void> {

@@ -87,6 +87,14 @@ function hookCsv() {
       ],
     },
     { line: 4, input: null, error: 'release_date', candidates: [], sagas: [], sources: [] },
+    {
+      line: 5,
+      input: work('Les Lumières du soir'),
+      batch_duplicate: true,
+      candidates: [],
+      sagas: [],
+      sources: [],
+    },
   ].map((row) => ({
     error: null,
     source_issue: null,
@@ -94,9 +102,31 @@ function hookCsv() {
     batch_duplicate: false,
     ...row,
   }));
+  let previews = 0;
   native.invoke = async (command, args) => {
-    if (command === 'prepare_catalog_csv')
-      return { token: 'csv-fixture', source_name: 'catalogue-partage.csv', rows };
+    if (command === 'export_catalog_csv') {
+      (globalThis.fixtureCsvExports ??= []).push(args.request.query.title);
+      return {
+        saved: true,
+        count: args.request.query.title ? 1 : 3,
+        spreadsheet_warning: false,
+        saga_name_collision: false,
+      };
+    }
+    if (command === 'prepare_catalog_csv') {
+      const fileRows =
+        previews++ === 0
+          ? rows
+          : [
+              ...rows,
+              ...Array.from({ length: 26 }, (_, index) => ({
+                ...rows[0],
+                line: index + 6,
+                input: work(`Volume ${index + 1}`),
+              })),
+            ];
+      return { token: 'csv-fixture', source_name: 'catalogue-partage.csv', rows: fileRows };
+    }
     if (command === 'apply_catalog_csv') {
       globalThis.fixtureCsvDecisions = args.decisions;
       return args.decisions.length;
@@ -123,9 +153,8 @@ export async function captureCsvImport(browser, base, output) {
     try {
       await page.addInitScript(initializeFixture);
       await page.addInitScript(installCsvFixture, theme);
-      await page.goto(`${base}catalog`);
+      await page.goto(`${base}catalog?title=Archives`);
       await page.evaluate(hookCsv);
-      await page.getByRole('link', { name: 'Importer un catalogue CSV' }).click();
       const capture = async (name) => {
         await page.evaluate(() => document.fonts.ready);
         assert.ok(
@@ -135,9 +164,25 @@ export async function captureCsvImport(browser, base, output) {
         if (width >= 390 && theme === 'dark')
           await page.screenshot({ path: join(output, `${width}-${name}.png`) });
       };
-      await page.getByRole('heading', { name: 'Choisir un fichier' }).waitFor();
+      const importLink = page.getByRole('link', { name: 'Importer un catalogue CSV' });
+      await importLink.scrollIntoViewIfNeeded();
+      await capture('catalogue');
+      await page.locator('.csv-export summary').click();
+      await page
+        .getByRole('button', { name: 'Exporter les résultats filtrés en CSV' })
+        .scrollIntoViewIfNeeded();
+      await capture('export');
+      await page.getByRole('button', { name: 'Exporter les résultats filtrés en CSV' }).click();
+      await page.getByRole('button', { name: 'Exporter le catalogue en CSV' }).click();
+      assert.deepEqual(await page.evaluate(() => globalThis.fixtureCsvExports), ['Archives', null]);
+      await importLink.click();
+      await page.getByRole('heading', { name: 'Choisir un fichier CSV' }).waitFor();
       await capture('fichier');
-      await page.getByRole('button', { name: 'Choisir un fichier CSV' }).click();
+      await page.locator('app-csv-templates summary').click();
+      assert.equal(await page.locator('app-csv-templates a[download]').count(), 7);
+      await page.locator('app-csv-templates a[download]').last().scrollIntoViewIfNeeded();
+      await capture('modeles');
+      await page.getByRole('button', { name: 'Parcourir les fichiers' }).click();
       const row = page.locator('.review-row').filter({ hasText: 'La Station du nord' });
       await row.locator('summary').click();
       await row.getByRole('combobox', { name: 'Action', exact: true }).selectOption('existing');
@@ -149,15 +194,48 @@ export async function captureCsvImport(browser, base, output) {
         await row.getByRole('combobox', { name: /Modification de la liste/ }).inputValue(),
         'complement',
       );
+      await row.locator('summary').click();
+      assert.equal(
+        await page
+          .locator('.row-status')
+          .allTextContents()
+          .then((items) => items.map((item) => item.trim()).join('|')),
+        'À créer|À enrichir|Invalide|À vérifier',
+      );
+      await page.evaluate(() => scrollTo(0, 0));
+      await capture('verification');
+      await row.locator('summary').click();
+      const comparison = row.locator('.fields');
+      await comparison.evaluate((node) => node.scrollIntoView({ block: 'start' }));
+      const checkboxAtRight = await comparison
+        .locator('.field')
+        .first()
+        .evaluate((field) => {
+          const label = field.querySelector('.field-name span').getBoundingClientRect();
+          const box = field.querySelector('input').getBoundingClientRect();
+          return box.left > label.left && box.top < label.bottom;
+        });
+      assert.equal(checkboxAtRight, true);
       await capture('comparaison');
-      await row.getByRole('heading', { name: 'Sources transférées' }).scrollIntoViewIfNeeded();
-      if (width < 1440) await capture('sources-et-saga');
-      await page.getByRole('button', { name: 'Passer à la confirmation' }).click();
+      assert.equal(
+        await row.getByRole('combobox', { name: 'Chroniques des marées' }).inputValue(),
+        'saga',
+      );
+      await row
+        .getByRole('heading', { name: 'Sources transférées' })
+        .evaluate((node) => node.scrollIntoView({ block: 'start' }));
+      await capture('sources-et-saga');
+      await page.getByRole('combobox', { name: 'Afficher les lignes' }).selectOption('review');
+      await page
+        .getByRole('button', { name: 'Exclure 1 ligne filtrée sur toutes les pages' })
+        .click();
+      await page.getByRole('button', { name: 'Continuer', exact: true }).click();
       await page.getByRole('heading', { name: 'Confirmer l’import' }).waitFor();
       await page.evaluate(() => scrollTo(0, 0));
       await capture('confirmation');
-      await page.getByRole('button', { name: 'Appliquer l’import' }).click();
+      await page.getByRole('button', { name: 'Importer 2 œuvres' }).click();
       await page.getByText('Lignes importées : 2.').waitFor();
+      await capture('bilan');
       const decisions = await page.evaluate(() => globalThis.fixtureCsvDecisions);
       assert.equal(decisions.length, 2);
       assert.deepEqual(
@@ -165,6 +243,12 @@ export async function captureCsvImport(browser, base, output) {
         ['release_date', 'seasons_count', 'genres'],
       );
       assert.deepEqual(decisions[1].sagas, [{ index: 0, target: 'saga' }]);
+      await page.getByRole('button', { name: 'Parcourir les fichiers' }).click();
+      await page.getByRole('button', { name: 'Suivante' }).click();
+      await page.getByRole('button', { name: 'Exclure 29 lignes sur toutes les pages' }).click();
+      await page.getByRole('option', { name: 'Exclues (29)' }).waitFor({ state: 'attached' });
+      await page.getByRole('combobox', { name: 'Afficher les lignes' }).selectOption('excluded');
+      await page.locator('.review-row', { hasText: 'Les Archives des marées' }).waitFor();
       assert.deepEqual(errors, []);
       assert.deepEqual(await page.evaluate(() => globalThis.fixtureUnexpected), []);
     } finally {

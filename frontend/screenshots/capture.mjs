@@ -46,7 +46,7 @@ const screenshotPaths = {
   ordering: '../.agent/screenshots/l82',
   sagas: '../.agent/screenshots/l83',
   random: '../.agent/screenshots/l84',
-  'csv-import': '../.agent/screenshots/lot11',
+  'csv-import': '../.agent/screenshots/lot11-retouches',
 };
 const output = resolve(
   frontend,

@@ -306,44 +306,47 @@
       </div>
     </section>
     @if (!library) {
-      <a
-        class="secondary bordered-control"
-        routerLink="/catalog/import"
-        queryParamsHandling="preserve"
-      >
-        {{ i18n.t('catalog.csvImport') }}
-      </a>
-      <details>
-        <summary>{{ i18n.t('catalog.csvTemplates') }}</summary>
-        <ul>
-          @for (template of csvTemplates; track template.file) {
-            <li>
-              <a [href]="'csv-templates/' + template.file + '.csv'" download>{{
-                i18n.t(template.label)
-              }}</a>
-            </li>
-          }
-        </ul>
-      </details>
-      <div class="catalog-heading-actions">
-        <button
-          type="button"
+      <div class="csv-tools">
+        <a
           class="secondary bordered-control"
-          [disabled]="exportingCsv()"
-          (click)="exportCsv(false)"
+          routerLink="/catalog/import"
+          queryParamsHandling="preserve"
         >
-          {{ i18n.t('catalog.csvExportAll') }}
-        </button>
-        @if (filterCount) {
+          {{ i18n.t('catalog.csvImport') }}
+        </a>
+        @if (query.title || filterCount) {
+          <details class="csv-export">
+            <summary>{{ i18n.t('catalog.csvExportScope') }}</summary>
+            <div class="csv-export-options">
+              <button
+                type="button"
+                class="secondary bordered-control"
+                [disabled]="exportingCsv()"
+                (click)="exportCsv(false)"
+              >
+                {{ i18n.t('catalog.csvExportAll') }}
+              </button>
+              <button
+                type="button"
+                class="secondary bordered-control"
+                [disabled]="exportingCsv()"
+                (click)="exportCsv(true)"
+              >
+                {{ i18n.t('catalog.csvExportFiltered') }}
+              </button>
+            </div>
+          </details>
+        } @else {
           <button
             type="button"
             class="secondary bordered-control"
             [disabled]="exportingCsv()"
-            (click)="exportCsv(true)"
+            (click)="exportCsv(false)"
           >
-            {{ i18n.t('catalog.csvExportFiltered') }}
+            {{ i18n.t('catalog.csvExportAll') }}
           </button>
         }
+        <app-csv-templates />
       </div>
       @if (csvExportStatus(); as status) {
         <div class="notice" role="status">

@@ -16,6 +16,7 @@ import type {
   ReleaseState,
 } from '../native/generated/contracts';
 import { CatalogClient } from './catalog-client';
+import { CsvTemplates } from './csv-templates';
 import { externalFieldLabel, externalReferenceLabel } from './external-display';
 import { mediaLabel, publicationLabel } from './media-display';
 
@@ -30,7 +31,7 @@ type RowChoice = {
 type Filter = 'all' | 'ready' | 'invalid' | 'review' | 'excluded';
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, CsvTemplates],
   templateUrl: './catalog-import.html',
   styleUrl: './catalog-import.scss',
 })
@@ -101,6 +102,30 @@ export class CatalogImport {
     ),
   );
   protected readonly readyCount = computed(() => this.groups().ready.length);
+  protected readonly step = computed(() =>
+    this.confirming() || this.saved() !== null ? 3 : this.preview() ? 2 : 1,
+  );
+  protected readonly steps = [
+    'catalog.csvStepFile',
+    'catalog.csvStepReview',
+    'catalog.csvStepConfirm',
+  ] as const;
+  protected readonly totals = computed(() => {
+    const groups = this.groups();
+    const create = groups.ready.filter((row) => this.choice(row).action === 'create').length;
+    return {
+      create,
+      enrich: groups.ready.length - create,
+      review: groups.review.length,
+      invalid: groups.invalid.length,
+      excluded: groups.excluded.length,
+    };
+  });
+  protected readonly excludable = computed(() =>
+    this.groups()[this.filter()].filter(
+      (row) => !row.error && this.choice(row).action !== 'ignore',
+    ),
+  );
   protected readonly canConfirm = computed(
     () => !this.busy() && this.readyCount() > 0 && this.groups().review.length === 0,
   );
@@ -183,7 +208,13 @@ export class CatalogImport {
   }
 
   protected statusText(row: CsvReviewRow): string {
-    return this.i18n.t(`catalog.csvStatus_${this.status(row)}`);
+    const status = this.status(row);
+    if (status === 'ready') {
+      return this.i18n.t(
+        this.choice(row).action === 'create' ? 'catalog.csvToCreate' : 'catalog.csvToEnrich',
+      );
+    }
+    return this.i18n.t(`catalog.csvStatus_${status}`);
   }
 
   protected lineText(line: number): string {
@@ -196,7 +227,7 @@ export class CatalogImport {
 
   protected excludeFiltered(): void {
     const choices = new Map(this.choices());
-    for (const row of this.groups()[this.filter()]) {
+    for (const row of this.excludable()) {
       if (!row.error)
         choices.set(row.line, { ...this.choice(row), action: 'ignore', acknowledge: true });
     }
