@@ -146,6 +146,7 @@
 
     <section
       class="catalog-filters"
+      [class.library-collection-filters]="library && !collectionId"
       [attr.aria-label]="
         library ? i18n.t('catalog.libraryFilters') : i18n.t('catalog.catalogFilters')
       "
@@ -161,9 +162,11 @@
           [placeholder]="
             compactSearch()
               ? i18n.t('catalog.searchCompact')
-              : library
-                ? i18n.t('catalog.searchMyLibrary')
-                : i18n.t('catalog.searchWorksShort')
+              : collectionId
+                ? i18n.t('collection.searchInside')
+                : library
+                  ? i18n.t('catalog.searchMyLibrary')
+                  : i18n.t('catalog.searchWorksShort')
           "
           [value]="searchText()"
           (input)="searchTitle($any($event.target).value)"
@@ -258,7 +261,7 @@
         <label>
           {{ i18n.t('saga.filter') }}
           <select
-            class="saga-filter-select"
+            class="named-filter-select"
             [attr.aria-label]="i18n.t('saga.filter')"
             [title]="selectedSagaName()"
             [value]="query.saga_id ?? ''"
@@ -276,6 +279,7 @@
           <label>
             {{ i18n.t('collection.filter') }}
             <select
+              class="named-filter-select"
               [attr.aria-label]="i18n.t('collection.filter')"
               [value]="query.collection_id ?? ''"
               (change)="setQuery('collection_id', $any($event.target).value)"
@@ -487,14 +491,14 @@
             @if (collectionId) {
               <button
                 type="button"
-                class="icon-button quick-add"
+                class="icon-button quick-add collection-remove"
                 [disabled]="collectionBusy()"
                 [attr.aria-label]="i18n.t('collection.remove') + ' · ' + item.input.title"
                 [title]="i18n.t('collection.remove')"
                 (click)="removeCollectionWork(item)"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                  <path d="m6 6 12 12M18 6 6 18" />
+                  <path d="M5 12h14" />
                 </svg>
               </button>
             } @else if (!library && !item.in_my_library) {

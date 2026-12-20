@@ -18,7 +18,7 @@ export function validCollectionName(value: string): boolean {
 @Component({
   selector: 'app-collection-editor',
   templateUrl: './collection-editor.html',
-  styleUrl: './sagas.scss',
+  styleUrls: ['./sagas.scss', './collection-editor.scss'],
 })
 export class CollectionEditor {
   readonly collections = input.required<CollectionSummary[]>();

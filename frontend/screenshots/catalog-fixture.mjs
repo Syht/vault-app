@@ -4,6 +4,7 @@ export function initializeFixture({
   dashboard = null,
   discovery = false,
   sagaReview = false,
+  collectionPolish = false,
 } = {}) {
   const day = (value) => {
     if (!value) return null;
@@ -230,6 +231,13 @@ export function initializeFixture({
     addMembership(works[4].id, { status: 'DROPPED', progress: { kind: 'chapter', chapter: 8 } });
     otherRatings.set(works[0].id, 16);
     otherRatings.set(works[1].id, 18);
+  }
+  if (collectionPolish) {
+    addMembership(works[1].id, {
+      status: 'FINISHED',
+      rating_half_points: 16,
+      personal_comment: 'Une excellente découverte, à revoir avec des amis.',
+    });
   }
   if (dashboard === 'empty') membership.clear();
   if (dashboard === 'inactive') {
