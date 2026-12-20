@@ -51,7 +51,7 @@ Vault `0.3.0` groups two independently integrated increments under the [Lot 9 mi
 | L9.1 | Personal comments in work details. The owner definitively accepted the graphical and functional results (8/8), including the tracking heading and editor focus retouches. Integrated in [PR #89](https://github.com/Syht/vault-app/pull/89). | [#78](https://github.com/Syht/vault-app/issues/78) · [Validation](validation.md#l91-personal-comments) |
 | L9.2 | Personal collections and collection filters, including random selection. Definitively accepted by the owner at 11/11 for the functional and graphical review and 6/6 for the final retouches, with no outstanding feedback. Integrated in [PR #92](https://github.com/Syht/vault-app/pull/92). | [#79](https://github.com/Syht/vault-app/issues/79) · [Validation](validation.md#l92-personal-collections) |
 
-The [integrated native qualification](validation.md#lot-9-integrated-native-qualification) uses candidate `d2b18da` on `chore/lot9-final-qualification`. The five-scenario owner recipe on Windows and physical Android is pending. The milestone remains open. Frontend budget warnings remain scheduled for the [Lot 12 audit](lot12-technical-plan.md).
+The owner definitively accepted Vault `0.3.0` on Windows and physical Android, with **5/5** scenarios passed and no defects or remarks. The acceptance applies to the standalone Windows EXE and signed Android ARM64 APK built from `d2b18da`. The [validation record](validation.md#lot-9-integrated-native-qualification) contains the candidate hashes. The GitHub milestone is scheduled to close after the documentation PR merges. Frontend budget warnings remain scheduled for the [Lot 12 audit](lot12-technical-plan.md).
 
 ## Later delivery
 
