@@ -714,7 +714,7 @@ The correction retains Vault 0.4.0, SQLite 11 and portable format v2. The owner 
 
 The two candidates built from `10abdbe` reused the integrated frontend bundle. On native Windows and the Android 17 emulator, the exact owner fixture was restored and Better Call Saul was enriched using live TVmaze. One confirmation saved the new reference, its verified cover and the precise date on the same work. Readback and cold relaunch confirmed the matching cover provenance and date attribution. SQLite 11 integrity and foreign-key checks passed on both stores. The Windows executable is x64 and reports 0.4.0. The APK passed signature scheme v2 verification with one development signer and contains only the ARM64 native ABI.
 
-The regenerated kit replaces the earlier binaries. The archive is byte-identical to the original portable v2 fixture. The four earlier scenarios are retained and a fifth verifies simultaneous application of a provider cover and its new reference. Owner acceptance on Windows and physical Android remains pending.
+The regenerated kit replaces the earlier binaries. The archive is byte-identical to the original portable v2 fixture. The four earlier scenarios are retained and a fifth verifies simultaneous application of a provider cover and its new reference.
 
 | File | SHA-256 |
 | --- | --- |
@@ -722,3 +722,15 @@ The regenerated kit replaces the earlier binaries. The archive is byte-identical
 | `Vault-Lot10-Android-ARM64.apk` | `b0240d33c2d6f2ac3518f5b50dd924f3d2ab2868787a32118e4fb58285efe1ca` |
 | `fixtures/recette-lot10-v2.vault` | `74284fe27f628b6981c7d60a4739fe4d0bbaac6b051ee1f8956bf368e816634a` |
 | `RECETTE.md` | `b6c45efd7246562cf87f0705a1a9361b41d1aa6f60ac1d84524c5b890ee052a2` |
+
+### Final Lot 10 owner acceptance
+
+The owner definitively accepted **5/5 scenarios** on Windows and physical Android, with no defects or remarks. This acceptance applies to the Windows EXE and signed Android ARM64 APK built from `10abdbe5956ebfcb0775987726b55f1ac7a91b8e`, identified by the regenerated-candidate SHA-256 hashes above.
+
+1. Known reference, external search and cancellation.
+2. Selective enrichment, provenance, preservation of personal data and persistence.
+3. Offline confirmation of a verified preview on physical Android.
+4. Portable Windows → physical Android → Windows transfer with a safety backup.
+5. Simultaneous application of a provider cover, its new reference and a precise date, validating the [#96](https://github.com/Syht/vault-app/issues/96) correction.
+
+The documentation closeout reuses the automated, independent review and technical native evidence above. One PR integrates the fix and qualification record. The kit remains available until merge. The owner will create the `v0.4.0` tag manually on the integrated commit.
