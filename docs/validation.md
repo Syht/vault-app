@@ -672,7 +672,7 @@ The owner definitively accepted the final refinements at **4/4**, with no furthe
 
 ## Lot 10 integrated native qualification
 
-The acceptance candidates use `ce66407398de31c291575822e838ca27fce8e9e5`, the integrated [PR #95](https://github.com/Syht/vault-app/pull/95) revision. Its committed tree matches the reviewed feature head `2768882`. The branch is `chore/lot10-final-qualification`. Vault is 0.4.0 with SQLite 11 and portable format v2. The Windows standalone keeps isolated data in `vault-lot10-data` beside the executable. Android uses the `com.syht.vault.acceptance.lot10` package sandbox.
+The initial acceptance candidates used `ce66407398de31c291575822e838ca27fce8e9e5`, the integrated [PR #95](https://github.com/Syht/vault-app/pull/95) revision. Its committed tree matches the reviewed feature head `2768882`. The branch is `chore/lot10-final-qualification`. Vault is 0.4.0 with SQLite 11 and portable format v2. The Windows standalone keeps isolated data in `vault-lot10-data` beside the executable. Android uses the `com.syht.vault.acceptance.lot10` package sandbox.
 
 ### Reused evidence
 
@@ -685,9 +685,9 @@ The feature-level automated tests, independent review and visual acceptance abov
 - The APK passed signature scheme v2 verification with one local development signer. It declares only the ARM64 ABI and version 0.4.0 (version code 4000). The Android emulator installed it and started with no profiles. Both packaged WebViews loaded `main-JU3BY7OJ.js`.
 - The Android emulator restored the enriched Windows archive and retrieved a verified offer for the known Better Call Saul reference from live TVmaze. Confirmation succeeded after airplane mode and Wi-Fi disablement removed the active default network. After relaunch, the Android changes and both profiles' data remained intact. The Android v2 backup restored over matching profiles on Windows, produced a safety backup and preserved the changes and provenance after relaunch. The technical transfers used app-private local backup inventories. Physical Android interactions and external file pickers remain for owner acceptance.
 
-### Owner acceptance kit
+### Original acceptance kit
 
-The kit in `.agent/artifacts/lot10/` contains the following files. The portable v2 fixture has two profiles with distinct tracking, a collection, an ordered saga and a TVmaze reference and shared cover on Breaking Bad. The exact fixture restored into fresh Windows storage with a clean SQLite 11 integrity and foreign-key check. The recipe covers Windows and physical Android, including native file pickers and the conditional cover failure.
+The original kit at `ce66407` contained the files below. The portable v2 fixture has two profiles with distinct tracking, a collection, an ordered saga and a TVmaze reference and shared cover on Breaking Bad. The fixture restored into fresh Windows storage with a clean SQLite 11 integrity and foreign-key check.
 
 | File | SHA-256 |
 | --- | --- |
@@ -696,7 +696,7 @@ The kit in `.agent/artifacts/lot10/` contains the following files. The portable 
 | `fixtures/recette-lot10-v2.vault` | `74284fe27f628b6981c7d60a4739fe4d0bbaac6b051ee1f8956bf368e816634a` |
 | `RECETTE.md` | `957ae6a952ca4a9d212ddd8418ea99e8bd68a78cc599217b9517144c8d1e742b` |
 
-Owner acceptance and disposition of the cover defect are pending. The milestone remains open.
+The cover defect blocked owner acceptance of the original kit.
 
 ### Cover provenance correction
 
@@ -708,4 +708,17 @@ The five targeted enrichment tests passed on Windows. The new SQLite regression 
 
 A disposable standalone Windows release replayed the failing scenario through real WebView2 IPC and live TVmaze. On Better Call Saul, a previously unlinked work from the Lot 10 fixture, one confirmation saved the new reference, its provider cover and the selected precise date. Native readback verified the same work ID, the date attribution and the stored cover provenance. SQLite 11 integrity and foreign-key checks passed. Core Clippy with warnings denied and rustfmt passed.
 
-The correction retains Vault 0.4.0, SQLite 11 and portable format v2. Both owner candidates will be regenerated after integration. The integrated recipe will add the simultaneous cover and new reference case before owner acceptance.
+The correction retains Vault 0.4.0, SQLite 11 and portable format v2. The owner consolidated the fix and Lot 10 closeout on `chore/lot10-final-qualification`. The corrective commit is `10abdbe5956ebfcb0775987726b55f1ac7a91b8e`. The original feature evidence applies to the unchanged frontend, and the five SQLite tests and independent review apply to the recovered correction. The closure PR will carry `Closes #96` after owner acceptance.
+
+### Regenerated owner candidates
+
+The two candidates built from `10abdbe` reused the integrated frontend bundle. On native Windows and the Android 17 emulator, the exact owner fixture was restored and Better Call Saul was enriched using live TVmaze. One confirmation saved the new reference, its verified cover and the precise date on the same work. Readback and cold relaunch confirmed the matching cover provenance and date attribution. SQLite 11 integrity and foreign-key checks passed on both stores. The Windows executable is x64 and reports 0.4.0. The APK passed signature scheme v2 verification with one development signer and contains only the ARM64 native ABI.
+
+The regenerated kit replaces the earlier binaries. The archive is byte-identical to the original portable v2 fixture. The four earlier scenarios are retained and a fifth verifies simultaneous application of a provider cover and its new reference. Owner acceptance on Windows and physical Android remains pending.
+
+| File | SHA-256 |
+| --- | --- |
+| `Vault-Lot10-Windows.exe` | `de72780d4c907a16a1808938b306216acb310bebc7f654c1dba6941ce4dc4b4b` |
+| `Vault-Lot10-Android-ARM64.apk` | `b0240d33c2d6f2ac3518f5b50dd924f3d2ab2868787a32118e4fb58285efe1ca` |
+| `fixtures/recette-lot10-v2.vault` | `74284fe27f628b6981c7d60a4739fe4d0bbaac6b051ee1f8956bf368e816634a` |
+| `RECETTE.md` | `b6c45efd7246562cf87f0705a1a9361b41d1aa6f60ac1d84524c5b890ee052a2` |
