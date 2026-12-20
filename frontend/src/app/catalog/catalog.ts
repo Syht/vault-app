@@ -39,6 +39,8 @@ import type {
   LibraryCreationCover,
   LibraryAddResult,
   CatalogQuery,
+  CollectionChange,
+  CollectionSummary,
   LibraryQuery,
   ConsumptionStatus,
   TrackingChange,
@@ -66,6 +68,9 @@ import { PendingIndicator } from '../pending-indicator';
 import { CoverEditor } from './cover-editor';
 import { ContributorInput } from './contributor-input';
 import { MediaPortrait } from './media-portrait';
+import { CollectionEditor } from './collection-editor';
+import { WorkPicker } from './work-picker';
+import { WorkCollections } from './work-collections';
 import { CatalogOrdering } from './catalog-ordering';
 import { CatalogClient } from './catalog-client';
 import { LibraryTracking } from './library-tracking';
@@ -183,6 +188,9 @@ const fields: Record<MediaType, Field[]> = {
     WorkDiscovery,
     WorkSources,
     CatalogOrdering,
+    CollectionEditor,
+    WorkPicker,
+    WorkCollections,
   ],
   templateUrl: './catalog.html',
   styleUrls: ['./catalog.scss', './catalog-form.scss'],
@@ -206,8 +214,72 @@ export class Catalog implements OnInit, OnDestroy {
   protected library = false;
   protected readonly pendingAdds = signal(new Set<string>());
   protected get listPath(): string {
-    return this.library ? '/library' : '/catalog';
+    return this.collectionId
+      ? '/collections/' + this.collectionId
+      : this.library
+        ? '/library'
+        : '/catalog';
   }
+  protected collectionId: string | null = null;
+  protected readonly collections = signal<CollectionSummary[]>([]);
+  protected get collection(): CollectionSummary | undefined {
+    return this.collections().find(({ id }) => id === this.collectionId);
+  }
+  protected readonly collectionBusy = signal(false);
+  protected readonly workEntry = (work: Media): string => work.my_tracking!.entry_id;
+
+  protected readonly findCollectionWorks = (title: string, page: number, size: number) => {
+    const expected = this.native.activeContext();
+    if (!expected || !this.collectionId || this.contextKey !== this.currentContextKey()) {
+      return Promise.reject(new Error('Collection context unavailable'));
+    }
+    return this.client.listLibrary(
+      {
+        title,
+        page,
+        size,
+        media_type: null,
+        genre: null,
+        status: null,
+        exclude_collection_id: this.collectionId,
+      },
+      expected,
+    );
+  };
+
+  protected readonly appendCollectionWorks = (entry_ids: string[]): Promise<boolean> =>
+    this.collectionId
+      ? this.changeCollection({ action: 'add', collection_id: this.collectionId, entry_ids })
+      : Promise.resolve(false);
+
+  protected readonly changeCollection = async (change: CollectionChange): Promise<boolean> => {
+    const expected = this.native.activeContext();
+    const context = this.currentContextKey();
+    const seq = this.sequence;
+    const current = () => seq === this.sequence && context === this.currentContextKey();
+    if (!expected || context !== this.contextKey || this.collectionBusy()) return false;
+    this.collectionBusy.set(true);
+    try {
+      await this.client.changeCollection(expected, change);
+      if (!current()) return false;
+      if (change.action === 'delete') await this.router.navigate(['/collections']);
+      else await this.loadRoute(false);
+      return true;
+    } catch (error) {
+      if (current()) this.fail(error);
+      return false;
+    } finally {
+      this.collectionBusy.set(false);
+    }
+  };
+
+  protected removeCollectionWork(work: Media): void {
+    const entry_id = work.my_tracking?.entry_id;
+    if (this.collectionId && entry_id) {
+      void this.changeCollection({ action: 'remove', collection_id: this.collectionId, entry_id });
+    }
+  }
+
   protected get formBackLink(): string[] {
     const id = this.route.snapshot.paramMap.get('id');
     return this.library && this.view === 'edit' && id ? [this.listPath, id] : [this.listPath];
@@ -410,7 +482,7 @@ export class Catalog implements OnInit, OnDestroy {
   protected progressLabel(progress: Parameters<typeof progressLabel>[1]): string {
     return progressLabel(this.i18n, progress);
   }
-  protected query: CatalogQuery & { status: ConsumptionStatus | null } = {
+  protected query: CatalogQuery & { status: ConsumptionStatus | null; collection_id?: string } = {
     status: null,
     title: null,
     media_type: null,
@@ -557,6 +629,7 @@ export class Catalog implements OnInit, OnDestroy {
       this.query.missing_release_state,
       this.query.genre,
       this.query.saga_id,
+      this.query.collection_id,
       this.query.status,
     ].filter(Boolean).length;
   }
@@ -570,6 +643,7 @@ export class Catalog implements OnInit, OnDestroy {
       missing_release_state: false,
       genre: null,
       saga_id: undefined,
+      collection_id: undefined,
       status: null,
       page: 0,
     };
@@ -702,14 +776,15 @@ export class Catalog implements OnInit, OnDestroy {
     this.titleTimer = undefined;
   }
   protected setQuery(
-    key: 'title' | 'media_type' | 'release_state' | 'genre' | 'status' | 'saga_id',
+    key:
+      'title' | 'media_type' | 'release_state' | 'genre' | 'status' | 'saga_id' | 'collection_id',
     value: string,
     replaceUrl = false,
   ): void {
     const missingStatus =
       key === 'release_state' ? value === 'missing' : this.query.missing_release_state;
     const filter =
-      key === 'saga_id'
+      key === 'saga_id' || key === 'collection_id'
         ? value || undefined
         : key === 'release_state' && missingStatus
           ? null
@@ -736,8 +811,19 @@ export class Catalog implements OnInit, OnDestroy {
   private libraryQuery(
     { title, media_type, genre, saga_id, page, size }: CatalogQuery,
     status: ConsumptionStatus | null,
+    collectionFilter?: string,
   ): LibraryQuery {
-    return { title, media_type, genre, page, size, status, ...(saga_id ? { saga_id } : {}) };
+    const collection_id = this.collectionId ?? collectionFilter;
+    return {
+      title,
+      media_type,
+      genre,
+      page,
+      size,
+      status,
+      ...(saga_id ? { saga_id } : {}),
+      ...(collection_id ? { collection_id } : {}),
+    };
   }
 
   protected async pickRandom(): Promise<void> {
@@ -755,22 +841,20 @@ export class Catalog implements OnInit, OnDestroy {
     this.picking.set(true);
     this.errorMessage.set(null);
     try {
-      const { status, ...query } = queryAtStart;
+      const { status, collection_id, ...query } = queryAtStart;
       const id = this.library
         ? expected &&
-          (await this.client.pickLibrary({ query: this.libraryQuery(query, status), expected }))
+          (await this.client.pickLibrary({
+            query: this.libraryQuery(query, status, collection_id),
+            expected,
+          }))
         : await this.client.pickCatalog({ query });
       if (!current()) return;
       if (!id) {
         await this.loadRoute(false);
         return;
       }
-      const document = this.host.nativeElement.ownerDocument;
-      const state = { randomListScroll: document.scrollingElement?.scrollTop ?? 0 };
-      this.location.replaceState(this.router.url, '', {
-        ...(this.location.getState() as object),
-        ...state,
-      });
+      const state = this.saveListPosition();
       await this.router.navigate([this.listPath, id], {
         queryParamsHandling: 'preserve',
         state,
@@ -780,6 +864,32 @@ export class Catalog implements OnInit, OnDestroy {
     } finally {
       this.picking.set(false);
     }
+  }
+
+  protected workUrl(id: string): string {
+    return this.router.serializeUrl(
+      this.router.createUrlTree([this.listPath, id], {
+        queryParamsHandling: 'preserve',
+      }),
+    );
+  }
+
+  protected openWork(event: MouseEvent, id: string): void {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+    const state = this.collectionId ? this.saveListPosition() : undefined;
+    void this.router.navigate([this.listPath, id], { queryParamsHandling: 'preserve', state });
+  }
+
+  private saveListPosition(): { randomListScroll: number } {
+    const document = this.host.nativeElement.ownerDocument;
+    const state = { randomListScroll: document.scrollingElement?.scrollTop ?? 0 };
+    this.location.replaceState(this.router.url, '', {
+      ...(this.location.getState() as object),
+      ...state,
+    });
+    return state;
   }
 
   protected get pageCount(): number {
@@ -856,6 +966,8 @@ export class Catalog implements OnInit, OnDestroy {
       missing_release_state:
         !this.library && p.get('missing_release_state') === 'true' && !p.get('release_state'),
       genre: p.get('genre'),
+      collection_id:
+        this.library && !this.collectionId ? (p.get('collection_id') ?? undefined) : undefined,
       ...(p.has('saga_id') ? { saga_id: p.get('saga_id') ?? undefined } : {}),
       page: Math.min(adjustedPage, Math.floor(2147483647 / size)),
       size,
@@ -870,7 +982,8 @@ export class Catalog implements OnInit, OnDestroy {
         typeof navigationInfo === 'string' &&
         navigationInfo.endsWith(':cover-ignored'),
     );
-    this.library = path?.startsWith('library') ?? false;
+    this.collectionId = this.route.snapshot.paramMap.get('collectionId');
+    this.library = !!this.collectionId || (path?.startsWith('library') ?? false);
     const info = this.router.lastSuccessfulNavigation()?.extras.info;
     this.feedback.set(
       showFeedback && typeof info === 'string' && info.startsWith('library:')
@@ -884,7 +997,9 @@ export class Catalog implements OnInit, OnDestroy {
         ? 'new'
         : path?.endsWith('/:id/edit')
           ? 'edit'
-          : path === 'catalog/:id' || path === 'library/:id'
+          : path === 'catalog/:id' ||
+              path === 'library/:id' ||
+              path === 'collections/:collectionId/:id'
             ? 'detail'
             : 'list';
     const scroller = this.host.nativeElement.ownerDocument.scrollingElement;
@@ -923,14 +1038,33 @@ export class Catalog implements OnInit, OnDestroy {
       return;
     }
     this.loading.set(true);
+    this.collections.set([]);
     try {
+      const expected = this.native.activeContext();
+      if (expected && (this.collectionId || (this.library && this.view === 'list'))) {
+        const collections = await this.client.listCollections(expected);
+        if (!current()) return;
+        this.collections.set(collections);
+        if (this.collectionId && !this.collection) {
+          await this.router.navigate(['/collections'], { replaceUrl: true });
+          return;
+        }
+      }
       if (this.view === 'list') {
         this.results.set(null);
         this.readQuery();
-        const { status, ...query } = this.query;
-        const expected = this.native.activeContext();
+        const { status, collection_id, ...query } = this.query;
+        if (collection_id && !this.collections().some(({ id }) => id === collection_id)) {
+          this.query = { ...this.query, collection_id: undefined, page: 0 };
+          await this.navigateQuery(true);
+          return;
+        }
         const result = this.library
-          ? expected && (await this.client.listLibrary(this.libraryQuery(query, status), expected))
+          ? expected &&
+            (await this.client.listLibrary(
+              this.libraryQuery(query, status, collection_id),
+              expected,
+            ))
           : await this.client.list(query);
         if (!result) return;
         if (current()) {

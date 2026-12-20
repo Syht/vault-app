@@ -2,6 +2,8 @@ import { Injectable } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CatalogPage,
+  CollectionSummary,
+  CollectionChange,
   ReadSortRequest,
   ReplaceSortRequest,
   SortKey,
@@ -52,6 +54,15 @@ export class CatalogClient {
   }
   changeSaga(request: ChangeSagaRequest): Promise<string> {
     return invoke('change_saga', { request });
+  }
+  listCollections(
+    expected: ProfileContext,
+    entry_id: string | null = null,
+  ): Promise<CollectionSummary[]> {
+    return invoke('list_collections', { request: { expected, entry_id } });
+  }
+  changeCollection(expected: ProfileContext, change: CollectionChange): Promise<void> {
+    return invoke('change_collection', { request: { expected, change } });
   }
   list(query: CatalogQuery): Promise<CatalogPage> {
     return invoke('list_catalog', { request: { query } });

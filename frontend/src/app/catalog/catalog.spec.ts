@@ -64,6 +64,7 @@ describe('catalog', () => {
     },
   };
   const client = {
+    listCollections: vi.fn().mockResolvedValue([]),
     listSagas: vi.fn().mockResolvedValue([]),
     genres: vi.fn(),
     list: vi.fn(),

@@ -1,0 +1,61 @@
+<dialog
+  #dialog
+  class="dialog"
+  aria-labelledby="collection-editor-title"
+  (cancel)="busy() && $event.preventDefault()"
+>
+  <h2 id="collection-editor-title">
+    {{
+      i18n.t(deleting() ? 'collection.delete' : item() ? 'collection.edit' : 'collection.create')
+    }}
+  </h2>
+  @if (failed()) {
+    <p role="alert">{{ i18n.t('collection.failed') }}</p>
+  }
+  @if (deleting() && item(); as collection) {
+    <p>{{ i18n.t('collection.confirmDelete') }}</p>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" [disabled]="busy()" (click)="deleting.set(false)">
+        {{ i18n.t('catalog.cancel') }}
+      </button>
+      <button
+        type="button"
+        class="danger"
+        [disabled]="busy()"
+        (click)="submit({ action: 'delete', collection_id: collection.id })"
+      >
+        {{ i18n.t('collection.delete') }}
+      </button>
+    </div>
+  } @else {
+    <form class="editor" (submit)="save($event)">
+      <label class="saga-name-label">
+        {{ i18n.t('collection.name') }}
+        <input
+          #input
+          class="vault-input"
+          [value]="name()"
+          (input)="name.set(input.value)"
+          [disabled]="busy()"
+          autofocus
+        />
+      </label>
+      @if (duplicate()) {
+        <p role="status">{{ i18n.t('collection.duplicate') }}</p>
+      }
+      <div class="dialog-actions">
+        @if (item()) {
+          <button type="button" class="danger" [disabled]="busy()" (click)="deleting.set(true)">
+            {{ i18n.t('collection.delete') }}
+          </button>
+        }
+        <button type="button" class="secondary" [disabled]="busy()" (click)="dialog.close()">
+          {{ i18n.t('catalog.cancel') }}
+        </button>
+        <button type="submit" class="primary" [disabled]="busy() || !valid()">
+          {{ i18n.t('catalog.saveAction') }}
+        </button>
+      </div>
+    </form>
+  }
+</dialog>

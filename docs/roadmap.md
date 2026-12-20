@@ -48,8 +48,8 @@ Vault `0.3.0` opens Lot 9 on `feature/lot9-personal-comments`. The two increment
 
 | Increment | Scope | Issue |
 | --- | --- | --- |
-| L9.1 | Personal comments in work details. The owner definitively accepted the graphical and functional results (8/8), including the tracking heading and editor focus retouches. Independent integration PR into `main` prepared. Native qualification follows L9.2. | [#78](https://github.com/Syht/vault-app/issues/78) · [Validation](validation.md#l91-personal-comments) |
-| L9.2 | Personal collections and collection filters, including random selection. | [#79](https://github.com/Syht/vault-app/issues/79) |
+| L9.1 | Personal comments in work details. The owner definitively accepted the graphical and functional results (8/8), including the tracking heading and editor focus retouches. Integrated in [PR #89](https://github.com/Syht/vault-app/pull/89). Native qualification follows L9.2. | [#78](https://github.com/Syht/vault-app/issues/78) · [Validation](validation.md#l91-personal-comments) |
+| L9.2 | Personal collections and collection filters, including random selection. Implemented on its dedicated branch, pending owner graphical and functional acceptance. | [#79](https://github.com/Syht/vault-app/issues/79) · [Validation](validation.md#l92-personal-collections) |
 
 Integrated native Windows and Android qualification follows L9.2.
 

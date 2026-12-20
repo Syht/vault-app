@@ -269,6 +269,8 @@ pub struct DashboardMediaTypeCount {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryQuery {
+    pub collection_id: Option<String>,
+    pub exclude_collection_id: Option<String>,
     pub genre: Option<String>,
     pub saga_id: Option<String>,
     pub title: Option<String>,

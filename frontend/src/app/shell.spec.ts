@@ -38,7 +38,7 @@ describe('application navigation', () => {
     const links = Array.from(view.querySelectorAll('.sidebar nav a')).map((link) =>
       link.textContent?.trim(),
     );
-    expect(links).toEqual(['Dashboard', 'My library', 'Catalog']);
+    expect(links).toEqual(['Dashboard', 'My library', 'Collections', 'Catalog']);
     await fixture.whenStable();
     const button = view.querySelector<HTMLButtonElement>('.menu-toggle')!;
     button.closest('header')!.style.display = 'flex';

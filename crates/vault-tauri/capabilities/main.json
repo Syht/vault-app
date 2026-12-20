@@ -38,6 +38,8 @@
     "allow-delete-media",
     "allow-list-genres",
     "allow-list-library",
+    "allow-list-collections",
+    "allow-change-collection",
     "allow-pick-library",
     "allow-get-dashboard",
     "allow-provider-credential-configured",

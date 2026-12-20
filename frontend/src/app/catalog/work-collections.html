@@ -1,0 +1,132 @@
+<section aria-labelledby="work-collections-title">
+  <div class="collection-heading">
+    <h3 id="work-collections-title">{{ i18n.t('collection.title') }}</h3>
+    <button
+      type="button"
+      class="secondary icon-button"
+      [disabled]="busy()"
+      (click)="open(association)"
+      [title]="i18n.t('collection.add')"
+      [attr.aria-label]="i18n.t('collection.add')"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+    </button>
+  </div>
+  @if (failed() && !association.open) {
+    <p role="alert">{{ i18n.t('collection.failed') }}</p>
+  }
+  @if (associated().length) {
+    <ul class="collection-chips">
+      @for (collection of associated(); track collection.id) {
+        <li class="compact-chip">
+          <a [routerLink]="['/collections', collection.id]">{{ collection.name }}</a>
+          <button
+            type="button"
+            class="secondary icon-button"
+            [disabled]="busy()"
+            [title]="i18n.t('collection.remove')"
+            [attr.aria-label]="i18n.t('collection.remove') + ' · ' + collection.name"
+            (click)="
+              change({ action: 'remove', collection_id: collection.id, entry_id: entryId() })
+            "
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</section>
+<dialog
+  #association
+  class="dialog dialog-wide saga-picker"
+  aria-labelledby="collection-association-title"
+  (cancel)="busy() && $event.preventDefault()"
+>
+  <h2 id="collection-association-title">{{ i18n.t('collection.add') }}</h2>
+  <label class="search-field">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="m21 21-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0" />
+    </svg>
+    <input
+      #query
+      type="search"
+      class="vault-input"
+      [value]="search()"
+      (input)="search.set(query.value)"
+      [attr.aria-label]="i18n.t('collection.searchOrCreate')"
+      [placeholder]="i18n.t('collection.searchOrCreate')"
+    />
+  </label>
+  @if (failed()) {
+    <p role="alert">{{ i18n.t('collection.failed') }}</p>
+  }
+  <ul class="saga-rows picker-results">
+    @for (collection of available(); track collection.id) {
+      <li class="saga-row">
+        <button
+          type="button"
+          class="secondary summary-link"
+          [disabled]="busy()"
+          [title]="i18n.t('collection.add')"
+          [attr.aria-label]="i18n.t('collection.add') + ' · ' + collection.name"
+          (click)="
+            change(
+              { action: 'add', collection_id: collection.id, entry_ids: [entryId()] },
+              association
+            )
+          "
+        >
+          <span class="work-copy">
+            <strong>{{ collection.name }}</strong>
+            <span class="muted">{{
+              i18n.t('catalog.count', { count: collection.work_count })
+            }}</span>
+          </span>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+      </li>
+    }
+  </ul>
+  <div class="dialog-actions">
+    <button type="button" class="secondary" [disabled]="busy()" (click)="association.close()">
+      {{ i18n.t('catalog.cancel') }}
+    </button>
+    @if (canCreate()) {
+      <button
+        type="button"
+        class="primary"
+        [disabled]="busy()"
+        (click)="change({ action: 'create', name: search(), entry_id: entryId() }, association)"
+      >
+        {{ i18n.t('collection.createNamed', { name: search().trim() }) }}
+      </button>
+    }
+  </div>
+</dialog>

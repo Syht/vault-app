@@ -35,9 +35,18 @@
         {{ i18n.t(message) }}
       }
     </p>
-    <div class="catalog-heading">
+    @if (collectionId) {
+      <a routerLink="/collections" class="back-link">← {{ i18n.t('collection.back') }}</a>
+    }
+    <div class="catalog-heading" [class.collection-heading]="!!collectionId">
       <h1 #listHeading tabindex="-1">
-        {{ library ? i18n.t('catalog.myLibrary') : i18n.t('catalog.catalog') }}
+        {{
+          collectionId
+            ? collection?.name
+            : library
+              ? i18n.t('catalog.myLibrary')
+              : i18n.t('catalog.catalog')
+        }}
       </h1>
       <div class="catalog-heading-actions">
         @if (!library) {
@@ -56,16 +65,85 @@
             {{ i18n.t('saga.title') }}</a
           >
         }
-        <a
-          class="primary catalog-button"
-          [routerLink]="library ? '/library/new' : '/catalog/new'"
-          queryParamsHandling="preserve"
-        >
-          <span aria-hidden="true" class="plus">+</span>
-          {{ library ? i18n.t('catalog.addAWork') : i18n.t('catalog.newWork') }}
-        </a>
+        @for (
+          scope of collectionId && orderingContext()
+            ? [
+                collectionId +
+                  ':' +
+                  orderingContext()!.profile_id +
+                  ':' +
+                  orderingContext()!.generation,
+              ]
+            : [];
+          track scope
+        ) {
+          <app-collection-editor
+            #collectionEditor
+            [collections]="collections()"
+            [apply]="changeCollection"
+          />
+          <app-work-picker
+            #collectionPicker
+            [find]="findCollectionWorks"
+            [apply]="appendCollectionWorks"
+            [key]="workEntry"
+            searchPlaceholder="collection.searchLibrary"
+            failureMessage="collection.failed"
+          />
+          @if (collection; as activeCollection) {
+            <button
+              type="button"
+              class="secondary bordered-control icon-button collection-control"
+              [title]="i18n.t('collection.edit')"
+              [attr.aria-label]="i18n.t('collection.edit')"
+              [disabled]="loading() || collectionBusy()"
+              (click)="collectionEditor.open(activeCollection)"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path
+                  d="m15 5 4 4M21.174 6.812a2.828 2.828 0 0 0-4-4L3.842 16.173a2 2 0 0 0-.5.878l-1.32 4.491a.5.5 0 0 0 .62.62l4.49-1.32a2 2 0 0 0 .878-.5z"
+                />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="primary icon-button collection-control"
+              [title]="i18n.t('saga.addWorks')"
+              [attr.aria-label]="i18n.t('saga.addWorks')"
+              [disabled]="loading() || collectionBusy()"
+              (click)="collectionPicker.open()"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          }
+        }
+        @if (!collectionId) {
+          <a
+            class="primary catalog-button"
+            [routerLink]="library ? '/library/new' : '/catalog/new'"
+            queryParamsHandling="preserve"
+          >
+            <span aria-hidden="true" class="plus">+</span>
+            {{ library ? i18n.t('catalog.addAWork') : i18n.t('catalog.newWork') }}
+          </a>
+        }
       </div>
     </div>
+
     <section
       class="catalog-filters"
       [attr.aria-label]="
@@ -106,7 +184,12 @@
           <span class="filter-count">{{ number(filterCount) }}</span>
         }
       </button>
-      <div id="secondary-filters" class="secondary-filters" [class.expanded]="filtersOpen">
+      <div
+        id="secondary-filters"
+        class="secondary-filters"
+        [class.expanded]="filtersOpen"
+        [class.collection-filters]="library && !collectionId"
+      >
         <label>
           {{ i18n.t('catalog.type') }}
           <select
@@ -189,6 +272,25 @@
             }
           </select>
         </label>
+        @if (library && !collectionId) {
+          <label>
+            {{ i18n.t('collection.filter') }}
+            <select
+              [attr.aria-label]="i18n.t('collection.filter')"
+              [value]="query.collection_id ?? ''"
+              (change)="setQuery('collection_id', $any($event.target).value)"
+            >
+              <option value="" [selected]="!query.collection_id">
+                {{ i18n.t('collection.all') }}
+              </option>
+              @for (collection of collections(); track collection.id) {
+                <option [value]="collection.id" [selected]="query.collection_id === collection.id">
+                  {{ collection.name }}
+                </option>
+              }
+            </select>
+          </label>
+        }
         <button
           type="button"
           class="secondary clear-filters"
@@ -290,7 +392,7 @@
     />
     @if (results(); as page) {
       @if (page.items.length === 0 && !loading()) {
-        @if (library && !query.title?.trim() && !query.media_type && !query.status) {
+        @if (library && !collectionId && !query.title?.trim() && !filterCount) {
           <section class="library-empty" aria-labelledby="library-empty-heading">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
               <path d="M4 4h4v16H4zm5 0h4v16H9zm5 1 4-1 4 15-4 1z" />
@@ -307,12 +409,16 @@
           </p>
         }
       }
-      <ul class="catalog-results" [class.grid]="grid" [class.quick-actions]="!library">
+      <ul
+        class="catalog-results"
+        [class.grid]="grid"
+        [class.quick-actions]="!library || !!collectionId"
+      >
         @for (item of page.items; track item.id) {
           <li>
             <a
-              [routerLink]="[listPath, item.id]"
-              queryParamsHandling="preserve"
+              [href]="workUrl(item.id)"
+              (click)="openWork($event, item.id)"
               class="catalog-card"
               [attr.data-work-id]="item.id"
             >
@@ -378,7 +484,20 @@
                 </svg>
               }
             </a>
-            @if (!library && !item.in_my_library) {
+            @if (collectionId) {
+              <button
+                type="button"
+                class="icon-button quick-add"
+                [disabled]="collectionBusy()"
+                [attr.aria-label]="i18n.t('collection.remove') + ' · ' + item.input.title"
+                [title]="i18n.t('collection.remove')"
+                (click)="removeCollectionWork(item)"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+              </button>
+            } @else if (!library && !item.in_my_library) {
               <button
                 type="button"
                 class="icon-button quick-add"
@@ -441,7 +560,13 @@
         ←
         {{
           i18n.t(
-            fromSaga ? 'saga.back' : library ? 'catalog.backToMyLibrary' : 'catalog.backToCatalog'
+            fromSaga
+              ? 'saga.back'
+              : collectionId
+                ? 'collection.return'
+                : library
+                  ? 'catalog.backToMyLibrary'
+                  : 'catalog.backToCatalog'
           )
         }}
       </a>
@@ -468,7 +593,7 @@
           </a>
           <a
             class="primary"
-            [routerLink]="[listPath, 'new']"
+            [routerLink]="[library ? '/library' : '/catalog', 'new']"
             queryParamsHandling="preserve"
             [attr.aria-label]="addLabel"
             [attr.title]="addLabel"
@@ -556,7 +681,9 @@
             [unavailable]="loading()"
             [save]="saveTracking"
             [checkWarnings]="checkTrackingWarnings"
-          />
+          >
+            <app-work-collections [entryId]="tracking.entry_id" />
+          </app-library-tracking>
         }
         @if (info.description) {
           <section class="detail-section">
@@ -622,7 +749,7 @@
             @if (workSagas().length) {
               <ul class="work-saga-list">
                 @for (saga of workSagas(); track saga.id) {
-                  <li class="work-saga-chip compact-chip">
+                  <li class="compact-chip">
                     <a [routerLink]="['/catalog/sagas', saga.id]" [title]="saga.name">{{
                       saga.name
                     }}</a>

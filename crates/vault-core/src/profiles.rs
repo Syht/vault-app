@@ -121,6 +121,11 @@ enum Job {
         reply: oneshot::Sender<Reply>,
     },
     ChangeSaga(SagaChange, oneshot::Sender<Result<(), FoundationError>>),
+    ListCollections(
+        ProfileContext,
+        Option<uuid::Uuid>,
+        oneshot::Sender<Result<Vec<foundation::CollectionSummary>, FoundationError>>,
+    ),
     ListSagas(
         Option<uuid::Uuid>,
         Option<String>,
@@ -239,6 +244,20 @@ impl Job {
                     None,
                     TransactionBehavior::Immediate,
                     |transaction, _| foundation::apply_saga(transaction, change),
+                );
+                let _ = reply.send(result);
+            }
+            Self::ListCollections(context, entry, reply) => {
+                let result = store.with_profile_context(
+                    Some(Some(&context)),
+                    TransactionBehavior::Deferred,
+                    |transaction, profile| {
+                        foundation::list_collections(
+                            transaction,
+                            profile.ok_or(ProfileError::StaleContext)?,
+                            entry,
+                        )
+                    },
                 );
                 let _ = reply.send(result);
             }
@@ -701,6 +720,15 @@ impl Profiles {
 
     pub async fn change_saga(&self, change: SagaChange) -> Result<(), FoundationError> {
         self.catalog_request(|reply| Job::ChangeSaga(change, reply))
+            .await
+    }
+
+    pub async fn list_collections(
+        &self,
+        expected: ProfileContext,
+        entry: Option<uuid::Uuid>,
+    ) -> Result<Vec<foundation::CollectionSummary>, FoundationError> {
+        self.catalog_request(|reply| Job::ListCollections(expected, entry, reply))
             .await
     }
 

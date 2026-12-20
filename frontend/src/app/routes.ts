@@ -34,6 +34,24 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', component: App, canActivate: [initialDestination] },
   { path: 'profiles', component: App },
   { path: 'dashboard', component: Dashboard, canActivate: [hasProfile] },
+  {
+    path: 'collections',
+    loadComponent: () => import('./catalog/collections').then((module) => module.Collections),
+    canActivate: [hasProfile],
+  },
+  {
+    path: 'collections/:collectionId/:id/edit',
+    component: Catalog,
+    canActivate: [hasProfile],
+    canDeactivate: [canLeaveCatalogDraft],
+  },
+  { path: 'collections/:collectionId', component: Catalog, canActivate: [hasProfile] },
+  {
+    path: 'collections/:collectionId/:id',
+    component: Catalog,
+    canActivate: [hasProfile],
+    canDeactivate: [(catalog: Catalog) => catalog.canLeaveTracking()],
+  },
   { path: 'library', component: Catalog, canActivate: [hasProfile] },
   {
     path: 'library/new',

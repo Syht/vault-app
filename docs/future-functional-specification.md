@@ -26,7 +26,7 @@ Remove book literary series, film saga and comics cycle from work metadata. Publ
 
 ## Random selection
 
-L8.4 implements [random selection in Catalog and My library](functional-overview.md#works-and-catalog). The action includes every available filter, regardless of sorting or pagination. Lot 9 collection filters will be part of the same eligibility rules when delivered.
+L8.4 implements [random selection in Catalog and My library](functional-overview.md#works-and-catalog). The action includes every available filter, regardless of sorting or pagination. L9.2 applies the Collection filter to the same eligibility rules.
 
 ## Personal comments
 
@@ -34,7 +34,7 @@ L9.1 implements [personal comments](functional-overview.md#personal-comments) us
 
 ## Personal collections
 
-Allow a profile to group works from its personal library into named collections. A work can belong to multiple collections. Keep these memberships personal and independent of catalog genres, statuses and sagas. Provide collection filters and include them in the random selection contract. Use the navigation order Dashboard, My Library, Collections, Catalog. Collections is a top-level sidebar entry with the Lucide `folders` icon and a dedicated page for the active profile. Opening a collection reuses the library grid, list, search, filters, sorting and random selection. Use the existing library sort preference across collections. Provide a collection filter in My Library and manage memberships from work details. A collection can be renamed, stay empty or be deleted independently of its entries. Removing a work from the library removes all memberships of that entry.
+L9.2 delivers [personal collections](functional-overview.md#personal-collections). A profile can group works from its personal library into named collections. A work can belong to multiple collections. Keep these memberships personal and independent of catalog genres, statuses and sagas. Provide collection filters and include them in the random selection contract. Use the navigation order Dashboard, My Library, Collections, Catalog. Collections is a top-level sidebar entry with the Lucide `folders` icon and a dedicated page for the active profile. Opening a collection reuses the library grid, list, search, filters, sorting and random selection. Use the existing library sort preference across collections. Provide a collection filter in My Library and manage memberships from work details. A collection can be renamed, stay empty or be deleted independently of its entries. Removing a work from the library removes all memberships of that entry.
 
 ## External enrichment of an existing work
 

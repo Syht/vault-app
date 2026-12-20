@@ -84,7 +84,7 @@
             class="primary icon-button"
             [attr.aria-label]="i18n.t('saga.addWork')"
             [title]="i18n.t('saga.addWork')"
-            (click)="openPicker(picker, workSearch)"
+            (click)="picker.open()"
           >
             <svg
               viewBox="0 0 24 24"
@@ -339,116 +339,7 @@
       </div>
     </form>
   </dialog>
-  <dialog
-    #picker
-    class="dialog dialog-wide saga-picker"
-    aria-labelledby="saga-work-picker"
-    (cancel)="busy() && $event.preventDefault()"
-  >
-    <h2 id="saga-work-picker">{{ i18n.t('saga.addWorks') }}</h2>
-    <label class="search-field"
-      ><svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="m21 21-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0" /></svg
-      ><input
-        #workSearch
-        class="vault-input"
-        type="search"
-        [attr.aria-label]="i18n.t('catalog.searchWorks')"
-        [placeholder]="i18n.t('saga.searchWorksPlaceholder')"
-        (input)="lookup(workSearch.value, 0)"
-    /></label>
-    @if (failed()) {
-      <p role="alert">{{ i18n.t('saga.failed') }}</p>
-    }
-    <ul class="saga-rows picker-results" [attr.aria-busy]="pickerBusy()">
-      @for (work of pickerItems(); track work.id) {
-        <li class="saga-row">
-          <label class="pick-row" [class.selected]="picked().has(work.id)">
-            <ng-container
-              [ngTemplateOutlet]="workIdentity"
-              [ngTemplateOutletContext]="{ $implicit: work }"
-            />
-            <input
-              class="vault-checkbox"
-              type="checkbox"
-              [checked]="picked().has(work.id)"
-              (change)="toggle(work.id, $any($event.target).checked)"
-            />
-          </label>
-        </li>
-      } @empty {
-        @if (!pickerBusy()) {
-          <li>{{ i18n.t('saga.noWorks') }}</li>
-        }
-      }
-    </ul>
-    @if (pickerPage() || pickerHasNext()) {
-      <div class="dialog-actions">
-        <button
-          type="button"
-          class="secondary icon-button"
-          [disabled]="pickerBusy() || !pickerPage()"
-          [attr.aria-label]="i18n.t('catalog.previous')"
-          [title]="i18n.t('catalog.previous')"
-          (click)="lookup(workSearch.value, pickerPage() - 1)"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m15 18-6-6 6-6" />
-          </svg>
-        </button>
-        <span>{{ pageLabel() }}</span>
-        <button
-          type="button"
-          class="secondary icon-button"
-          [disabled]="pickerBusy() || !pickerHasNext()"
-          [attr.aria-label]="i18n.t('catalog.next')"
-          [title]="i18n.t('catalog.next')"
-          (click)="lookup(workSearch.value, pickerPage() + 1)"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </button>
-      </div>
-    }
-    <div class="dialog-actions">
-      <button type="button" class="secondary" [disabled]="busy()" (click)="picker.close()">
-        {{ i18n.t('catalog.cancel') }}
-      </button>
-      <button
-        type="button"
-        class="primary"
-        [disabled]="busy() || !picked().size"
-        (click)="append(picker)"
-      >
-        {{ i18n.t('saga.addSelected', { count: picked().size }) }}
-      </button>
-    </div>
-  </dialog>
+  <app-work-picker #picker [find]="findWorks" [apply]="appendWorks" />
   <dialog
     #deletion
     class="dialog"

@@ -126,3 +126,9 @@ Angular opens the selected detail in the originating view and preserves its quer
 The existing tracking update command accepts an explicit nullable comment. The profile generation and library-entry ownership checks run inside the write transaction. The core delegates validation and persistence to the L8.1 personal change, which checks NUL and the Unicode scalar limit, then maps whitespace-only input to null. The response reads the comment through the active profile's library row. Portable v2 already captures and restores this field. SQLite remains at schema 11.
 
 Angular renders the stored comment as text and preserves line breaks. The tracking queue binds saves to the editor session and entry, so a queued request or late response from a previous editor cannot affect a newly opened editor. Native dialog cancellation discards the local draft. The textarea counts Unicode scalars without a UTF-16 length attribute, and the collapsed view measures the rendered text against four lines.
+
+### L9.2 personal collections
+
+Collection reads and writes carry the active profile and generation. SQLite constrains both sides of each membership to the same profile. The profile worker reuses the L8.1 writer and wraps create-and-associate and batch addition in a single transaction. Name normalization and ownership remain authoritative in Rust. The schema remains at 11 and portable archives at v2.
+
+The library list and draw bind collection membership in their shared eligibility SQL. The work picker uses the same library query with the selected collection excluded. Collection routes reuse Catalog's library presentation, saved sort and layout, with their own URL criteria and return path. On a stale or inaccessible collection route, navigation returns to Collections. Both sagas and collections use the same paginated work picker with their respective search and apply callbacks.

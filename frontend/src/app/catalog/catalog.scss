@@ -502,8 +502,7 @@
 }
 .catalog-heading-actions,
 .work-saga-heading,
-.work-saga-list,
-.work-saga-chip {
+.work-saga-list {
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -523,7 +522,7 @@
   white-space: nowrap;
 }
 
-:is(.saga-entry, .work-saga-heading, .work-saga-chip, .saga-result) svg {
+:is(.saga-entry, .work-saga-heading, .saga-result) svg {
   inline-size: 1rem;
   flex: none;
 }
@@ -545,17 +544,6 @@
   padding: 0;
   margin: 0;
   flex-wrap: wrap;
-}
-
-.work-saga-chip {
-  gap: 0;
-  max-inline-size: 100%;
-  min-inline-size: 0;
-  padding-inline-start: 0.55rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--hover-surface);
-  font-size: 0.75rem;
 }
 
 .saga-options {
@@ -603,4 +591,25 @@
 
 .saga-option:has(:checked) {
   background: var(--hover-surface);
+}
+
+.collection-control svg {
+  inline-size: 1.05rem;
+}
+
+.catalog-heading.collection-heading {
+  flex-wrap: nowrap;
+  h1 {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .catalog-heading-actions {
+    flex: none;
+  }
+}
+
+@media (width > 36rem) {
+  .secondary-filters.collection-filters {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  }
 }

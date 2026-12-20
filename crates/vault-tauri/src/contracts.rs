@@ -441,6 +441,10 @@ pub struct UpdateMediaRequest {
 #[derive(Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryQuery {
+    #[ts(optional = nullable)]
+    pub collection_id: Option<String>,
+    #[ts(optional = nullable)]
+    pub exclude_collection_id: Option<String>,
     pub genre: Option<String>,
     #[ts(optional)]
     pub saga_id: Option<String>,
@@ -502,6 +506,48 @@ pub enum ChangeSagaRequest {
     Delete {
         saga_id: String,
     },
+}
+#[derive(Serialize, Deserialize, TS)]
+pub struct CollectionSummary {
+    pub id: String,
+    pub name: String,
+    pub work_count: u32,
+    pub contains_entry: bool,
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ListCollectionsRequest {
+    pub expected: ProfileContext,
+    pub entry_id: Option<String>,
+}
+#[derive(Deserialize, TS)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CollectionChange {
+    Create {
+        name: String,
+        entry_id: Option<String>,
+    },
+    Rename {
+        collection_id: String,
+        name: String,
+    },
+    Delete {
+        collection_id: String,
+    },
+    Add {
+        collection_id: String,
+        entry_ids: Vec<String>,
+    },
+    Remove {
+        collection_id: String,
+        entry_id: String,
+    },
+}
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeCollectionRequest {
+    pub expected: ProfileContext,
+    pub change: CollectionChange,
 }
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
@@ -845,6 +891,10 @@ pub fn typescript_contract() -> String {
         ChangeSagaRequest::decl(&c),
         WorkSagaChanges::decl(&c),
         ListLibraryRequest::decl(&c),
+        CollectionSummary::decl(&c),
+        ListCollectionsRequest::decl(&c),
+        CollectionChange::decl(&c),
+        ChangeCollectionRequest::decl(&c),
         LibraryMediaRequest::decl(&c),
         CreateLibraryMediaRequest::decl(&c),
         LibraryAddOutcome::decl(&c),
