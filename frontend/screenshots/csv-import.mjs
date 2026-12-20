@@ -177,6 +177,124 @@ async function captureCsvFollowup(browser, base, output) {
   }
 }
 
+async function captureRecipeFeedback(browser, base, output) {
+  for (const [width, height] of [
+    [1440, 960],
+    [390, 844],
+    [320, 740],
+  ]) {
+    const windows = width === 1440;
+    const page = await browser.newPage({
+      ...(windows
+        ? { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+        : devices['Pixel 7']),
+      viewport: { width, height },
+      deviceScaleFactor: 1,
+    });
+    try {
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await page.addInitScript(initializeFixture);
+      await page.addInitScript(installCsvFixture, 'dark');
+      await page.goto(`${base}collections`);
+      const collections = page.locator('.collections-page');
+      const search = collections.getByRole('searchbox');
+      const results = collections.locator('ul.saga-rows');
+      await results.waitFor();
+      const capture = async (label) => {
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        if (width >= 390) await page.screenshot({ path: join(output, `${width}-${label}.png`) });
+      };
+      assert.equal((await search.boundingBox()).width, (await results.boundingBox()).width);
+      const collectionsWidth = (await collections.boundingBox()).width;
+      if (windows) await capture('collections');
+      await page.goto(`${base}catalog`);
+      assert.equal((await page.locator('.catalog-page').boundingBox()).width, collectionsWidth);
+      await page.evaluate(hookCsv);
+      const selector = page.getByRole('dialog', { name: 'Modèles CSV' });
+      const preview = page.getByRole('dialog', { name: 'CSV', exact: true });
+      const showTemplates = async () => {
+        await page.getByRole('button', { name: 'CSV', exact: true }).click();
+        await page.getByRole('button', { name: 'Modèles CSV', exact: true }).click();
+      };
+      await showTemplates();
+      await selector.getByRole('button', { name: 'Livre' }).click();
+      const copy = preview.getByRole('button', { name: 'Copier', exact: true });
+      const download = preview.getByRole('button', { name: 'Télécharger le CSV' });
+      await copy.and(preview.locator('button:enabled')).waitFor();
+      const geometry = async () =>
+        Promise.all([preview.boundingBox(), copy.boundingBox(), download.boundingBox()]);
+      const before = await geometry();
+      await copy.click();
+      await preview.getByRole('status').getByText('Modèle copié.').waitFor();
+      assert.deepEqual(await geometry(), before);
+      await capture('modale');
+      await download.click();
+      await preview.getByRole('status').getByText('CSV enregistré.').waitFor();
+      assert.deepEqual(await geometry(), before);
+      await page.evaluate(() => {
+        globalThis.fixtureTemplateError = true;
+      });
+      await download.click();
+      await preview.getByRole('alert').getByText('Impossible d’enregistrer le CSV.').waitFor();
+      assert.deepEqual(await geometry(), before);
+      if (windows) await page.keyboard.press('Escape');
+      else await page.mouse.click(2, 2);
+      await preview.waitFor({ state: 'hidden' });
+      assert.ok(await selector.isVisible());
+      await page.mouse.click(2, 2);
+      await selector.waitFor({ state: 'hidden' });
+      await showTemplates();
+      if (windows) await page.keyboard.press('Escape');
+      else await selector.getByRole('button', { name: 'Fermer' }).click();
+      await selector.waitFor({ state: 'hidden' });
+
+      await page.getByRole('button', { name: 'CSV', exact: true }).click();
+      await page.getByRole('link', { name: 'Importer un catalogue' }).click();
+      const browse = page.getByRole('button', { name: 'Parcourir les fichiers' });
+      await browse.click();
+      const footer = page.locator('.review-footer');
+      const status = footer.getByRole('status');
+      const proceed = footer.getByRole('button', { name: 'Continuer' });
+      const checkAligned = async () => {
+        const [text, button] = await Promise.all([status.boundingBox(), proceed.boundingBox()]);
+        assert.ok(Math.abs(text.y + text.height / 2 - button.y - button.height / 2) <= 1);
+        assert.ok(text.x + text.width <= button.x);
+      };
+      await status.getByText('3 lignes à traiter').waitFor();
+      await checkAligned();
+      assert.equal(
+        await footer.evaluate((element) => getComputedStyle(element).position),
+        'sticky',
+      );
+      await page.getByRole('button', { name: 'Exclure 3 lignes à traiter' }).click();
+      await status.getByText('1 œuvre prête').waitFor();
+      await checkAligned();
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const [last, bar] = await Promise.all([
+        page.locator('.review-row').last().boundingBox(),
+        footer.boundingBox(),
+      ]);
+      assert.ok(last.y + last.height <= bar.y + 1);
+      await capture('bandeau');
+      await proceed.click();
+      await page.getByRole('button', { name: 'Importer 1 œuvre' }).click();
+      await page.getByText('Lignes importées : 1.').waitFor();
+      if (!windows)
+        await page.evaluate(() => {
+          globalThis.fixtureCancelPicker = true;
+        });
+      await page.getByRole('button', { name: 'Importer un autre fichier' }).click();
+      await browse.waitFor();
+      await browse.and(page.locator('button:enabled')).waitFor();
+      assert.equal(await page.evaluate(() => globalThis.fixtureCsvPickerCalls), windows ? 1 : 2);
+      assert.equal(await page.getByText('Déposez un fichier CSV ici').isVisible(), windows);
+      assert.equal(await page.locator('.review-footer').count(), 0);
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 function hookCsv(followup = false) {
   const native = globalThis.__TAURI_INTERNALS__;
   const invoke = native.invoke.bind(native);
@@ -315,6 +433,8 @@ function hookCsv(followup = false) {
       };
     }
     if (command === 'prepare_catalog_csv') {
+      globalThis.fixtureCsvPickerCalls = (globalThis.fixtureCsvPickerCalls ?? 0) + 1;
+      if (globalThis.fixtureCancelPicker) return null;
       const fileRows =
         previews++ === 0
           ? rows
@@ -338,6 +458,7 @@ function hookCsv(followup = false) {
 }
 
 export async function captureCsvImport(browser, base, output) {
+  if (process.argv[3] === 'recipe-feedback') return captureRecipeFeedback(browser, base, output);
   if (['followup', 'dialog'].includes(process.argv[3]))
     return captureCsvFollowup(browser, base, output);
   const exportOnly = process.argv[3] === 'export';
@@ -555,6 +676,9 @@ export async function captureCsvImport(browser, base, output) {
       );
       assert.deepEqual(decisions[1].sagas, [{ index: 0, target: 'saga' }]);
       await page.getByRole('button', { name: 'Importer un autre fichier' }).click();
+      if (await page.evaluate(() => /Windows/i.test(navigator.userAgent))) {
+        await page.getByRole('button', { name: 'Parcourir les fichiers' }).click();
+      }
       await page.getByRole('button', { name: 'Suivante' }).click();
       await page.getByRole('button', { name: 'Exclure 29 lignes à traiter', exact: true }).click();
       await page.getByRole('option', { name: 'Exclues (29)' }).waitFor({ state: 'attached' });

@@ -349,13 +349,20 @@ select {
   gap: 0.5rem;
 }
 
-footer {
+.review-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   position: sticky;
   bottom: 0;
   background: var(--surface);
   padding-block: 0.5rem;
   border-top: 1px solid var(--border);
   justify-content: space-between;
+}
+
+.review-footer button {
+  flex-shrink: 0;
 }
 
 @media (max-width: 36rem) {

@@ -46,7 +46,7 @@
           type="button"
           class="secondary bordered-control"
           [disabled]="busy()"
-          (click)="chooseFile()"
+          (click)="startAnotherImport()"
         >
           {{ i18n.t('catalog.csvAnotherFile') }}
         </button>
@@ -417,7 +417,7 @@
           </button>
         </nav>
       }
-      <footer class="actions">
+      <footer class="review-footer">
         <div role="status">
           <p>{{ i18n.t('catalog.csvReady', { count: readyCount() }) }}</p>
           @if (unresolved().length) {

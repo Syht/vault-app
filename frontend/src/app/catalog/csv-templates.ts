@@ -58,10 +58,19 @@ import { I18n } from '../i18n/i18n';
         [value]="csv()"
         [attr.aria-label]="title()"
       ></textarea>
-      @if (message(); as feedback) {
-        <p [attr.role]="failed() ? 'alert' : 'status'">{{ i18n.t(feedback) }}</p>
-      }
       <div class="dialog-actions">
+        <div class="template-feedback">
+          <div role="status">
+            @if (!failed() && message(); as feedback) {
+              {{ i18n.t(feedback) }}
+            }
+          </div>
+          <div role="alert">
+            @if (failed() && message(); as feedback) {
+              {{ i18n.t(feedback) }}
+            }
+          </div>
+        </div>
         <button
           type="button"
           class="secondary bordered-control icon-button"
@@ -122,6 +131,22 @@ import { I18n } from '../i18n/i18n';
     }
     .dialog-actions {
       flex-wrap: nowrap;
+      margin-block-start: 0.75rem;
+    }
+    .dialog-actions button {
+      flex-shrink: 0;
+    }
+    .template-feedback {
+      flex: 1;
+      min-inline-size: 0;
+      max-block-size: 2.75rem;
+      overflow: auto;
+      overflow-wrap: anywhere;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+    .template-feedback [role='alert'] {
+      color: var(--danger-text);
     }
   `,
 })

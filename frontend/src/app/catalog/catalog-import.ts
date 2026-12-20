@@ -184,6 +184,14 @@ export class CatalogImport {
     await this.chooseFile(file);
   }
 
+  protected async startAnotherImport(): Promise<void> {
+    if (this.busy()) return;
+    this.saved.set(null);
+    this.error.set(null);
+    this.selectFilter('all');
+    if (!this.windowsDrop) await this.chooseFile();
+  }
+
   protected async chooseFile(file?: File): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
