@@ -88,7 +88,12 @@ export class WorkEnrichment implements OnInit, OnDestroy {
   protected readonly coverError = signal(false);
   protected readonly cover = signal<ProposedCover | null>(null);
   protected readonly useCover = signal(false);
-  protected readonly addReferences = signal(false);
+  protected readonly optionalReferences = signal(false);
+  protected readonly addReferences = computed(
+    () =>
+      !!this.preview()?.resolution.new_references.length &&
+      (this.referencesRequired() || this.optionalReferences()),
+  );
   protected readonly addSaga = signal(false);
   protected readonly sagaId = signal('');
   protected readonly identity = signal<IdentityReview | null>(null);
@@ -135,7 +140,6 @@ export class WorkEnrichment implements OnInit, OnDestroy {
   protected readonly referencesRequired = computed(
     () =>
       !!this.preview()?.resolution.new_references.length &&
-      !this.addReferences() &&
       (this.effectiveSelections().length > 0 || this.useCover()),
   );
   protected referenceLabel(reference: ExternalReference): string {
@@ -161,7 +165,6 @@ export class WorkEnrichment implements OnInit, OnDestroy {
       !this.saving() &&
       !this.expired() &&
       this.count() > 0 &&
-      !this.referencesRequired() &&
       (!this.addSaga() || !preview.enrichment?.saga_candidates.length || !!this.sagaId())
     );
   });
@@ -275,7 +278,7 @@ export class WorkEnrichment implements OnInit, OnDestroy {
     this.autoSelectCover = true;
     this.dirty.set(false);
     this.identity.set(null);
-    this.addReferences.set(false);
+    this.optionalReferences.set(false);
     this.addSaga.set(false);
     this.sagaId.set(
       preview.enrichment.saga_candidates.length === 1
@@ -371,7 +374,7 @@ export class WorkEnrichment implements OnInit, OnDestroy {
       this.autoSelectCover = false;
       this.useCover.set(false);
       this.addSaga.set(false);
-      this.addReferences.set(false);
+      this.optionalReferences.set(false);
     }
     this.changed();
   }

@@ -134,10 +134,18 @@ fieldset {
   overflow-wrap: anywhere;
 }
 
-.option-box .vault-choice {
-  justify-content: flex-start;
+.option-choice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   min-height: 2.75rem;
-  padding: 0.55rem 0.65rem;
+  padding-block: 0.25rem;
+}
+
+.option-choice small,
+.clear-selection {
+  color: var(--muted);
 }
 
 .option-box ul {
@@ -172,12 +180,6 @@ fieldset {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-}
-
-.reference-required {
-  flex-basis: 100%;
-  color: var(--warning-text);
-  font-size: 0.85rem;
 }
 
 .selection-count {

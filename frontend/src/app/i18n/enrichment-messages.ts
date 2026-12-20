@@ -20,8 +20,7 @@ export const enrichmentEn = {
   'enrichment.replace': 'Replace list',
   'enrichment.result': 'Resulting list',
   'enrichment.reference': 'Link new external references',
-  'enrichment.referenceRequired':
-    'Select “Link new external references” to apply these changes and keep their provenance.',
+  'enrichment.referenceRequired': 'Required',
   'enrichment.recordNamespace': 'Record',
   'enrichment.cover': 'Cover',
   'enrichment.coverProposed': 'Proposed by {provider}',
@@ -66,8 +65,7 @@ export const enrichmentFr = {
   'enrichment.replace': 'Remplacer la liste',
   'enrichment.result': 'Liste obtenue',
   'enrichment.reference': 'Associer les nouvelles références externes',
-  'enrichment.referenceRequired':
-    'Cochez « Associer les nouvelles références externes » pour appliquer ces modifications et conserver leur provenance.',
+  'enrichment.referenceRequired': 'Requis',
   'enrichment.recordNamespace': 'Notice',
   'enrichment.cover': 'Couverture',
   'enrichment.coverProposed': 'Proposée par {provider}',

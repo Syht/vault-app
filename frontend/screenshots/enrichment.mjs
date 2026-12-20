@@ -5,7 +5,7 @@ import { initializeFixture } from './catalog-fixture.mjs';
 import { makeCovers } from './covers.mjs';
 
 export async function captureEnrichment(browser, base, output) {
-  const polish = process.argv[3] === 'polish';
+  const polish = ['polish', 'final'].includes(process.argv[3]);
   const [cover, currentCover] = await makeCovers(browser);
   const title = 'Les Archives des marées';
   const id = '00000000-0000-4000-8000-000000000102';
@@ -38,7 +38,11 @@ export async function captureEnrichment(browser, base, output) {
         await element.waitFor();
         await page.evaluate(() => document.fonts.ready);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        if (width >= 390 && theme === 'dark') {
+        if (
+          width >= 390 &&
+          theme === 'dark' &&
+          (process.argv[3] !== 'final' || ['comparaison', 'reference-a-confirmer'].includes(label))
+        ) {
           if (alignTop) {
             await element.evaluate((node) => {
               window.scrollBy(0, node.getBoundingClientRect().top - 12);
@@ -119,8 +123,8 @@ export async function captureEnrichment(browser, base, output) {
       };
       if (polish) {
         await visibleActions();
-        assert.equal(await actions.getByRole('button', { name: 'Appliquer' }).isEnabled(), false);
-        assert.match(await actions.innerText(), /conserver leur provenance/);
+        assert.equal(await actions.getByRole('button', { name: 'Appliquer' }).isEnabled(), true);
+        assert.match(await actions.innerText(), /3 modifications sélectionnées/);
         assert.ok(
           await date.evaluate(
             (input) =>
@@ -143,6 +147,34 @@ export async function captureEnrichment(browser, base, output) {
       await capture('comparaison', page.getByRole('heading', { name: 'Enrichir l’œuvre' }));
       await page.getByRole('button', { name: 'Tout désélectionner' }).click();
       await page.getByRole('checkbox', { name: 'Date de sortie', checked: false }).waitFor();
+      const reference = page.getByRole('checkbox', {
+        name: 'Associer les nouvelles références externes',
+      });
+      await page
+        .getByRole('checkbox', {
+          name: 'Associer les nouvelles références externes',
+          checked: false,
+        })
+        .waitFor();
+      assert.ok(await reference.isEnabled());
+      assert.equal(await actions.getByRole('button', { name: 'Appliquer' }).isEnabled(), false);
+      await reference.check();
+      await date.check();
+      await reference.and(page.locator('input:disabled')).waitFor();
+      assert.equal(await reference.isEnabled(), false);
+      await date.uncheck();
+      await reference.and(page.locator('input:enabled')).waitFor();
+      assert.ok(await reference.isEnabled());
+      assert.ok(await reference.isChecked());
+      await reference.uncheck();
+      await actions.getByRole('button', { name: 'Appliquer', disabled: true }).waitFor();
+      assert.equal(await actions.getByRole('button', { name: 'Appliquer' }).isEnabled(), false);
+      const sagaOnly = page.getByRole('checkbox', { name: /Associer à la saga/ });
+      await sagaOnly.check();
+      assert.equal(await reference.isChecked(), false);
+      assert.ok(await reference.isEnabled());
+      await sagaOnly.uncheck();
+
       await page.getByRole('button', { name: 'Champs manquants' }).click();
       await page.getByRole('checkbox', { name: 'Date de sortie', checked: true }).waitFor();
       await page.getByRole('button', { name: 'Toutes les différences' }).click();
@@ -195,9 +227,9 @@ export async function captureEnrichment(browser, base, output) {
         );
         await visibleActions();
       }
-      await page
-        .getByRole('checkbox', { name: 'Associer les nouvelles références externes' })
-        .check();
+      assert.ok(await reference.isChecked());
+      assert.equal(await reference.isEnabled(), false);
+      assert.match(await reference.locator('..').innerText(), /Requis/);
       await page.getByRole('button', { name: /^Appliquer/ }).click();
       const identity = page.getByRole('heading', { name: 'Vérifier l’identité de l’œuvre' });
       if (polish) {
@@ -239,7 +271,7 @@ export async function captureEnrichment(browser, base, output) {
       await page.close();
     }
   }
-  if (polish) return;
+  if (process.argv[3] === 'polish') return;
   const known = await browser.newPage({ viewport: { width: 390, height: 844 } });
   try {
     await known.addInitScript(initializeFixture, { enrichment: true });

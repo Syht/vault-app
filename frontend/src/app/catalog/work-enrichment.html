@@ -38,10 +38,14 @@
         }
         <fieldset [disabled]="saving() || expired() || loading()">
           <div class="selection-actions">
-            <button type="button" class="secondary" (click)="selectFields('missing')">
+            <button
+              type="button"
+              class="secondary bordered-control"
+              (click)="selectFields('missing')"
+            >
               {{ i18n.t('enrichment.missingFields') }}
             </button>
-            <button type="button" class="secondary" (click)="selectFields('all')">
+            <button type="button" class="secondary bordered-control" (click)="selectFields('all')">
               {{ i18n.t('enrichment.differences') }}
             </button>
             <button type="button" class="secondary clear-selection" (click)="selectFields('none')">
@@ -133,17 +137,23 @@
           </button>
           @if (comparison.resolution.new_references.length) {
             <section class="option-box">
-              <label class="vault-choice">
+              <label class="option-choice">
                 <input
                   type="checkbox"
                   class="vault-checkbox"
+                  [disabled]="referencesRequired()"
                   [attr.aria-describedby]="
                     referencesRequired() ? 'enrichment-reference-required' : null
                   "
                   [checked]="addReferences()"
-                  (change)="addReferences.set($any($event.target).checked); changed()"
+                  (change)="optionalReferences.set($any($event.target).checked); changed()"
                 />
                 {{ i18n.t('enrichment.reference') }}
+                @if (referencesRequired()) {
+                  <small id="enrichment-reference-required">{{
+                    i18n.t('enrichment.referenceRequired')
+                  }}</small>
+                }
               </label>
               <ul>
                 @for (
@@ -158,7 +168,7 @@
           @if (sagaName(); as name) {
             @if (!view.saga_already_associated) {
               <section class="option-box">
-                <label class="vault-choice">
+                <label class="option-choice">
                   <input
                     type="checkbox"
                     class="vault-checkbox"
@@ -211,7 +221,7 @@
                   }
                 </div>
               </div>
-              <label class="vault-choice">
+              <label class="option-choice">
                 <input
                   type="checkbox"
                   class="vault-checkbox"
@@ -254,11 +264,6 @@
           </section>
         }
         <footer class="enrichment-actions">
-          @if (referencesRequired()) {
-            <p id="enrichment-reference-required" class="reference-required">
-              {{ i18n.t('enrichment.referenceRequired') }}
-            </p>
-          }
           <span class="selection-count" role="status">{{
             i18n.t('enrichment.selection', { count: count() })
           }}</span>
@@ -273,13 +278,7 @@
             type="button"
             class="primary"
             [disabled]="!canApply() || loading() || !!identity()"
-            [attr.aria-describedby]="
-              referencesRequired()
-                ? 'enrichment-reference-required'
-                : identity()
-                  ? 'enrichment-identity'
-                  : null
-            "
+            [attr.aria-describedby]="identity() ? 'enrichment-identity' : null"
             (click)="apply()"
           >
             {{ i18n.t('enrichment.apply') }}
