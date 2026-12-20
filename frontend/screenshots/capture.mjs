@@ -32,7 +32,10 @@ const screenshotPaths = {
   covers: '../.agent/screenshots/covers',
   dashboard: '../.agent/screenshots/dashboard',
   discovery: '../.agent/screenshots/discovery',
-  enrichment: '../.agent/screenshots/lot10',
+  enrichment:
+    process.argv[3] === 'polish'
+      ? '../.agent/screenshots/lot10-retouches'
+      : '../.agent/screenshots/lot10',
   internationalization: '../.agent/screenshots/l723',
   appearance: '../.agent/screenshots/l73',
   ergonomics: '../.agent/screenshots/l75-ergonomics',

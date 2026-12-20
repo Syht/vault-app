@@ -6,6 +6,7 @@ export function initializeFixture({
   sagaReview = false,
   collectionPolish = false,
   enrichment = false,
+  enrichmentExistingCover = false,
 } = {}) {
   const day = (value) => {
     if (!value) return null;
@@ -301,11 +302,15 @@ export function initializeFixture({
   const archive = works[1];
   if (enrichment) {
     archive.input.title = enrichmentTitle;
+    archive.input.description =
+      'Une archiviste découvre un signal inhabituel dans les relevés de marée.';
     archive.input.genres = ['ADVENTURE'];
     archive.input.release_date = { precision: 'year', year: 2024 };
     archive.input.details.directors = [];
     archive.input.details.duration = 115;
   }
+  const existingEnrichmentCover = enrichmentExistingCover ? { ...covers[1], id: archive.id } : null;
+  if (existingEnrichmentCover) covers.push(existingEnrichmentCover);
   const enrichmentReference = {
     provider: 'tmdb',
     namespace: 'tmdb_movie',
@@ -1010,7 +1015,7 @@ export function initializeFixture({
                     difference: 'identical',
                   },
                 ].map((row) => ({ complement: null, ...row })),
-                shared_cover: null,
+                shared_cover: existingEnrichmentCover?.ref ?? null,
                 saga_candidates: [
                   {
                     id: '00000000-0000-4000-8000-000000000022',
@@ -1046,6 +1051,37 @@ export function initializeFixture({
             };
           }
           archive.input.details.directors = ['Avery Quinn'];
+          if (
+            args.request.selections.some(
+              ({ field, mode }) => field === 'genres' && mode === 'complement',
+            )
+          ) {
+            archive.input.genres = ['ADVENTURE', 'MYSTERY'];
+            const credit = {
+              field: 'genres',
+              source_url: enrichmentSource.canonical_url,
+              rights_policy: 'LicenseRef-TMDB-API-Terms',
+              credit: 'TMDB',
+              modified: true,
+            };
+            const previousUrl = 'https://www.wikidata.org/wiki/Q475693';
+            sourceRecords.set(archive.id, [
+              { ...enrichmentSource, attributions: [credit] },
+              {
+                ...enrichmentSource,
+                reference: { provider: 'wikidata', namespace: 'item', external_id: 'Q475693' },
+                canonical_url: previousUrl,
+                attributions: [
+                  {
+                    ...credit,
+                    source_url: previousUrl,
+                    rights_policy: 'CC0-1.0',
+                    credit: 'Wikidata',
+                  },
+                ],
+              },
+            ]);
+          }
           return { kind: 'saved' };
         }
         case 'open_external_link':

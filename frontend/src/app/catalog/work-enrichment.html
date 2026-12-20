@@ -90,6 +90,7 @@
                 <label class="field-select" [attr.title]="differenceLabel(field)">
                   <input
                     type="checkbox"
+                    class="vault-checkbox"
                     [attr.aria-label]="label"
                     [disabled]="!selectable(field)"
                     [checked]="!!mode"
@@ -99,6 +100,7 @@
                 @if (mode && field.complement && field.current !== null) {
                   <div class="list-options">
                     <select
+                      class="vault-input"
                       [attr.aria-label]="label"
                       [value]="mode"
                       (change)="listMode(field.field, $any($event.target).value)"
@@ -131,9 +133,13 @@
           </button>
           @if (comparison.resolution.new_references.length) {
             <section class="option-box">
-              <label>
+              <label class="vault-choice">
                 <input
                   type="checkbox"
+                  class="vault-checkbox"
+                  [attr.aria-describedby]="
+                    referencesRequired() ? 'enrichment-reference-required' : null
+                  "
                   [checked]="addReferences()"
                   (change)="addReferences.set($any($event.target).checked); changed()"
                 />
@@ -144,7 +150,7 @@
                   reference of comparison.resolution.new_references;
                   track reference.namespace + reference.external_id
                 ) {
-                  <li>{{ reference.external_id }}</li>
+                  <li>{{ referenceLabel(reference) }}</li>
                 }
               </ul>
             </section>
@@ -152,9 +158,10 @@
           @if (sagaName(); as name) {
             @if (!view.saga_already_associated) {
               <section class="option-box">
-                <label>
+                <label class="vault-choice">
                   <input
                     type="checkbox"
+                    class="vault-checkbox"
                     [checked]="addSaga()"
                     (change)="addSaga.set($any($event.target).checked); changed()"
                   />
@@ -164,6 +171,7 @@
                   <label>
                     {{ i18n.t('enrichment.sagaExisting') }}
                     <select
+                      class="vault-input"
                       [value]="sagaId()"
                       (change)="sagaId.set($any($event.target).value); changed()"
                     >
@@ -203,9 +211,10 @@
                   }
                 </div>
               </div>
-              <label>
+              <label class="vault-choice">
                 <input
                   type="checkbox"
+                  class="vault-checkbox"
                   [checked]="useCover()"
                   (change)="useCover.set($any($event.target).checked); changed()"
                 />
@@ -244,7 +253,12 @@
             </button>
           </section>
         }
-        <footer>
+        <footer class="enrichment-actions">
+          @if (referencesRequired()) {
+            <p id="enrichment-reference-required" class="reference-required">
+              {{ i18n.t('enrichment.referenceRequired') }}
+            </p>
+          }
           <span class="selection-count" role="status">{{
             i18n.t('enrichment.selection', { count: count() })
           }}</span>
@@ -255,19 +269,21 @@
             queryParamsHandling="preserve"
             >{{ i18n.t('discovery.cancel') }}</a
           >
-          @if (!identity()) {
-            <button
-              type="button"
-              class="primary"
-              [disabled]="!canApply() || loading()"
-              (click)="apply()"
-            >
-              <span class="desktop-apply">{{ i18n.t('enrichment.apply') }}</span>
-              <span class="mobile-apply">{{
-                i18n.t('enrichment.selectionApply', { count: count() })
-              }}</span>
-            </button>
-          }
+          <button
+            type="button"
+            class="primary"
+            [disabled]="!canApply() || loading() || !!identity()"
+            [attr.aria-describedby]="
+              referencesRequired()
+                ? 'enrichment-reference-required'
+                : identity()
+                  ? 'enrichment-identity'
+                  : null
+            "
+            (click)="apply()"
+          >
+            {{ i18n.t('enrichment.apply') }}
+          </button>
         </footer>
       }
     } @else if (!loading() && search(); as target) {

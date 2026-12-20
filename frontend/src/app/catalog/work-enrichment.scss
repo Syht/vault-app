@@ -96,8 +96,17 @@ fieldset {
   place-items: center;
 }
 
-input[type='checkbox'] {
-  accent-color: var(--accent);
+.vault-checkbox:disabled {
+  opacity: 0.55;
+}
+
+.vault-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+:where(input, select, button, a, .identity) {
+  scroll-margin-block-end: 10rem;
 }
 
 .list-options {
@@ -107,6 +116,11 @@ input[type='checkbox'] {
   align-items: center;
   gap: 0.6rem;
   padding-block-end: 0.65rem;
+}
+
+.list-options select {
+  width: auto;
+  max-width: 100%;
 }
 
 .option-box {
@@ -120,9 +134,10 @@ input[type='checkbox'] {
   overflow-wrap: anywhere;
 }
 
-.option-box label {
+.option-box .vault-choice {
+  justify-content: flex-start;
   min-height: 2.75rem;
-  align-content: center;
+  padding: 0.55rem 0.65rem;
 }
 
 .option-box ul {
@@ -133,7 +148,7 @@ input[type='checkbox'] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
-  max-width: 46rem;
+  max-width: 24rem;
 }
 
 .cover-comparison > div {
@@ -148,8 +163,21 @@ input[type='checkbox'] {
   aspect-ratio: 2 / 3;
 }
 
-footer {
+.enrichment-actions {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
   justify-content: flex-end;
+  padding: 0.5rem 0.65rem max(0.5rem, env(safe-area-inset-bottom));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.reference-required {
+  flex-basis: 100%;
+  color: var(--warning-text);
+  font-size: 0.85rem;
 }
 
 .selection-count {
@@ -157,7 +185,6 @@ footer {
 }
 
 .mobile-label,
-.mobile-apply,
 .unchanged-toggle {
   display: none;
 }
@@ -167,14 +194,11 @@ footer {
     padding-inline: 0.65rem;
   }
   .comparison-heading,
-  .comparison:not(.show-unchanged) .unchanged,
-  .desktop-apply,
-  .selection-count {
+  .comparison:not(.show-unchanged) .unchanged {
     display: none;
   }
 
   .mobile-label,
-  .mobile-apply,
   .unchanged-toggle {
     display: block;
   }
@@ -186,8 +210,8 @@ footer {
 
   .comparison li {
     grid-template-columns: minmax(0, 1fr) 2.75rem;
-    padding: 0.65rem;
-    gap: 0.5rem;
+    padding: 0.25rem 0.65rem 0.65rem;
+    gap: 0.3rem 0.5rem;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--hover-surface);
@@ -195,20 +219,18 @@ footer {
 
   .field-label,
   .field-current,
-  .field-proposed,
-  .list-options {
-    grid-column: 1;
+  .field-proposed {
+    grid-column: 1 / -1;
   }
 
-  .field-current::after {
-    display: block;
-    content: '↓';
-    color: var(--muted);
+  .field-label {
+    grid-column: 1;
+    grid-row: 1;
   }
 
   .field-select {
     grid-column: 2;
-    grid-row: 2 / 4;
+    grid-row: 1;
   }
 
   .list-options {
@@ -216,7 +238,12 @@ footer {
     padding: 0;
   }
 
-  footer {
-    justify-content: space-between;
+  .cover-comparison {
+    max-width: 46rem;
+  }
+
+  .selection-count {
+    flex-basis: 100%;
+    font-size: 0.85rem;
   }
 }

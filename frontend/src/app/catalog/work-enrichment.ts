@@ -132,6 +132,28 @@ export class WorkEnrichment implements OnInit, OnDestroy {
       Number(this.addReferences()) +
       Number(this.addSaga()),
   );
+  protected readonly referencesRequired = computed(
+    () =>
+      !!this.preview()?.resolution.new_references.length &&
+      !this.addReferences() &&
+      (this.effectiveSelections().length > 0 || this.useCover()),
+  );
+  protected referenceLabel(reference: ExternalReference): string {
+    const namespace = reference.namespace;
+    const kind =
+      namespace === 'edition'
+        ? 'source.editionNamespace'
+        : namespace === 'item'
+          ? 'source.itemNamespace'
+          : namespace === 'bnf_record'
+            ? 'enrichment.recordNamespace'
+            : ['show', 'tmdb_tv', 'metron_series'].includes(namespace)
+              ? 'source.showNamespace'
+              : 'source.workNamespace';
+    return [providerLabels[reference.provider], this.i18n.t(kind), reference.external_id].join(
+      ' · ',
+    );
+  }
   protected readonly canApply = computed(() => {
     const preview = this.preview();
     return (
@@ -139,9 +161,7 @@ export class WorkEnrichment implements OnInit, OnDestroy {
       !this.saving() &&
       !this.expired() &&
       this.count() > 0 &&
-      (!preview.resolution.new_references.length ||
-        this.addReferences() ||
-        (!this.effectiveSelections().length && !this.useCover())) &&
+      !this.referencesRequired() &&
       (!this.addSaga() || !preview.enrichment?.saga_candidates.length || !!this.sagaId())
     );
   });
