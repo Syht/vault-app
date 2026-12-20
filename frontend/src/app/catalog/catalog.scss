@@ -624,9 +624,8 @@
   }
 
   .secondary-filters.collection-filters {
-    grid-template-columns: minmax(0, 1.03fr) repeat(2, minmax(0, 1.1fr)) minmax(0, 1.18fr) minmax(
-        0,
-        1.42fr
-      ) auto;
+    grid-template-columns:
+      minmax(0, 1.03fr) repeat(2, minmax(0, 1.1fr)) minmax(0, 1.18fr) minmax(0, 1.42fr)
+      auto;
   }
 }
