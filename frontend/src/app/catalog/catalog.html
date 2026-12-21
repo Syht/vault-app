@@ -1338,7 +1338,8 @@
                           type="button"
                           [attr.aria-label]="i18n.t('catalog.removeGenre', { name: label(g) })"
                           [disabled]="loading()"
-                          (click)="updateGenre(g, false)"
+                          class="tag-remove"
+                          (click)="updateGenre(g, false); genreSummary.focus()"
                         >
                           ×
                         </button>
@@ -1347,7 +1348,7 @@
                   </ul>
                 }
                 <details>
-                  <summary>
+                  <summary #genreSummary>
                     {{ i18n.t('catalog.chooseGenres') }}
                     <span class="selected-count">{{
                       i18n.t('catalog.selectedCount', { count: selectedGenres.length })

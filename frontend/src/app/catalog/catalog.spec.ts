@@ -855,6 +855,7 @@ describe('catalog', () => {
     disclosure.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
     fixture.detectChanges();
     chip!.click();
+    expect(document.activeElement).toBe(disclosure.querySelector('summary'));
     const title = root.querySelector<HTMLInputElement>('input[required]')!;
     title.value = 'Book';
     title.dispatchEvent(new Event('input'));
