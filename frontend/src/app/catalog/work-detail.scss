@@ -1,0 +1,157 @@
+.detail-hero h1:focus-visible {
+  border-radius: 0.25rem;
+}
+.catalog-detail,
+.detail-navigation {
+  max-width: 66rem;
+}
+.detail-hero {
+  display: grid;
+  grid-template-columns: clamp(5rem, 24%, 10rem) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(0.8rem, 3vw, 1.5rem);
+}
+.detail-hero app-media-portrait {
+  border-radius: var(--radius);
+}
+.detail-identity {
+  display: grid;
+  gap: 0.5rem;
+}
+.detail-identity h1 {
+  font-size: clamp(1.35rem, 4vw, 2.5rem);
+}
+.detail-section {
+  margin-top: 1.4rem;
+}
+.detail-section .description {
+  white-space: pre-wrap;
+}
+.detail-section dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+.detail-section dl div {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.detail-section dt {
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+.detail-section dd {
+  margin: 0.18rem 0 0;
+}
+.work-sagas {
+  margin-block-start: 0.65rem;
+}
+
+.work-saga-heading h2 {
+  margin: 0;
+}
+
+.work-saga-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  flex-wrap: wrap;
+}
+
+.saga-association form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.saga-result {
+  width: 100%;
+}
+
+.saga-create-named {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.work-action-group p,
+.work-management > p {
+  color: var(--muted);
+}
+
+.detail-navigation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.detail-navigation .back-link {
+  justify-self: start;
+}
+.detail-shortcuts {
+  display: flex;
+  gap: 0.5rem;
+}
+.detail-shortcuts a {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+}
+.detail-shortcuts .secondary {
+  border: 1px solid var(--border);
+}
+.detail-shortcuts svg {
+  width: 1.15rem;
+}
+
+.work-management {
+  display: grid;
+  gap: 0.875rem;
+}
+.work-management > h2 {
+  margin-bottom: 0;
+}
+.work-management > .catalog-success {
+  padding: 0.625rem;
+}
+.work-actions {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.work-action-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.625rem 0.75rem;
+}
+.work-action-group + .work-action-group {
+  border-top: 1px solid var(--border);
+}
+.work-action-group h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.work-action-group p {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+}
+.work-action-group .danger {
+  border: 1px solid var(--border);
+}
+.work-action-group .primary {
+  color: var(--primary-text);
+}
+.work-action-group .danger[aria-disabled='true'] {
+  background: transparent;
+  color: var(--muted);
+}
+.work-action-group svg {
+  width: 1.15rem;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

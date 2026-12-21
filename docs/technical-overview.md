@@ -6,16 +6,22 @@ Vault 0.5.0 uses SQLite schema **11** and writes portable archives **v2**. Earli
 
 | Boundary | Start here | Responsibility |
 | --- | --- | --- |
-| Angular | [main.ts](../frontend/src/main.ts) → [routes](../frontend/src/app/routes.ts) → [Catalog](../frontend/src/app/catalog/catalog.ts) | Bootstrap Shell or Recovery, resolve views, coordinate catalog and library state. Follow the event binding into the component and the relevant client. |
+| Angular | [main.ts](../frontend/src/main.ts) → [routes](../frontend/src/app/routes.ts) → [Catalog](../frontend/src/app/catalog/catalog.ts) or [WorkDetail](../frontend/src/app/catalog/work-detail.ts) | Bootstrap Shell or Recovery, resolve views, coordinate catalog and library state. Follow the event binding into the component and the relevant client. |
 | WebView → IPC | [CatalogClient](../frontend/src/app/catalog/catalog-client.ts) → [native.rs](../crates/vault-tauri/src/native.rs) | Search by the literal command name. Check the payload against [Rust contracts](../crates/vault-tauri/src/contracts.rs) and [generated TypeScript](../frontend/src/app/native/generated/contracts.ts). Regenerate from Rust. |
 | Native host | [main.rs](../crates/vault-tauri/src/main.rs) → [lib.rs](../crates/vault-tauri/src/lib.rs) → [storage](../crates/vault-tauri/src/native/storage.rs) | Resolve and lock local storage, start the worker and register handlers. Match new commands to [build.rs](../crates/vault-tauri/build.rs) and the [main capability](../crates/vault-tauri/capabilities/main.json). Recovery has a separate capability. |
 | Rust → SQLite | [Profiles](../crates/vault-core/src/profiles.rs) → [Store](../crates/vault-core/src/profiles/store.rs) → [catalog persistence](../crates/vault-core/src/catalog/store.rs) | Follow the queued job to its worker arm, context checks and transaction. Check [startup validation](../crates/vault-core/src/profiles/schema.rs) alongside the [schema](../crates/vault-core/src/profiles/schema.sql). |
 
 ### Change personal tracking
 
-1. Trace the edit in [LibraryTracking](../frontend/src/app/catalog/library-tracking.ts) through its save queue to `Catalog.saveTracking`. `CatalogClient.updateTracking` sends `update_library_tracking` with `request: { entry_id, expected, change }`. The entry ID belongs to one membership. The expected context includes the active profile and generation.
+The three detail routes mount [WorkDetail](../frontend/src/app/catalog/work-detail.ts) with a typed origin. Catalog handles lists and forms. The owner accepted this boundary in L12.4b **9/9**. A path change reloads detail once. A successful navigation refreshes return scroll and notices separately, so a query change leaves the tracking panel and timer intact. A profile or generation change invalidates pending responses even on the same URL. See the [A1 ownership map](lot12-work-detail.md#l124b-ownership-after-extraction). Use the [router tests](../frontend/src/app/catalog/work-detail.routes.spec.ts) to exercise actual guards with deferred client responses.
+
+1. Trace the edit in [LibraryTracking](../frontend/src/app/catalog/library-tracking.ts) through its save queue to `WorkDetail.saveTracking`. `CatalogClient.updateTracking` sends `update_library_tracking` with `request: { entry_id, expected, change }`. The entry ID belongs to one membership. The expected context includes the active profile and generation.
 2. Follow the handler through `Profiles::update_library_tracking` and `with_library_context` to `catalog/store.rs`. Check ownership and the specific change variant. For ratings, 9/10 persists as 18 half-points. Check the cross-profile mean as well as the private value.
 3. On return the page checks the operation, context and entry again and merges only `my_tracking` and `average_rating_hundredths`. Test a delayed response after a profile switch or removal and re-add, plus restart persistence.
+
+### Measure routed page loading
+
+L12.5 resumes from integrated L12.4. Compare the first access to Catalog and WorkDetail and their behavior offline. Keep the existing initial bundle warning and the cost of the two scoped style inclusions visible in the [validation record](validation.md#l124b-routed-work-detail-108).
 
 ### Change a CSV field
 
@@ -173,4 +179,4 @@ Angular renders the stored comment as text and preserves line breaks. The tracki
 
 Collection reads and writes carry the active profile and generation. SQLite constrains both sides of each membership to the same profile. The profile worker reuses the L8.1 writer and wraps create-and-associate and batch addition in a single transaction. Name normalization and ownership remain authoritative in Rust. The schema remains at 11 and portable archives at v2.
 
-The library list and draw bind collection membership in their shared eligibility SQL. The work picker uses the same library query with the selected collection excluded. Collection routes reuse Catalog's library presentation, saved sort and layout, with their own URL criteria and return path. On a stale or inaccessible collection route, navigation returns to Collections. Both sagas and collections use the same paginated work picker with their respective search and apply callbacks.
+The library list and draw bind collection membership in their shared eligibility SQL. The work picker uses the same library query with the selected collection excluded. Collection lists reuse Catalog's library presentation, saved sort and layout, with their own URL criteria and return path. On a stale or inaccessible collection route, navigation returns to Collections. Both sagas and collections use the same paginated work picker with their respective search and apply callbacks.

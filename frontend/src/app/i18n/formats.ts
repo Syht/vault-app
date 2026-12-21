@@ -64,3 +64,13 @@ export function normalizeDecimalInput(value: string): string | null {
   if (!/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(input)) return null;
   return input.replace(',', '.');
 }
+
+export function localCalendarDate(): PartialDate {
+  const now = new Date();
+  return {
+    precision: 'day',
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+    day: now.getDate(),
+  };
+}

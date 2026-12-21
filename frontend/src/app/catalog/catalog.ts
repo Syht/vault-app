@@ -1,14 +1,15 @@
+import { fields, type Field } from './catalog-fields';
 import { normalizedSagaName, trimSagaName } from './saga-name';
 import { Location } from '@angular/common';
 import { I18n } from '../i18n/i18n';
 import {
+  localCalendarDate,
   formatCalendarDate,
   formatNumber,
   parsePartialDate,
   partialDateIso,
 } from '../i18n/formats';
 import { ipcErrorCode } from '../i18n/ipc-error';
-import type { StaticMessageKey } from '../i18n/messages';
 import { combineLatest, Subscription } from 'rxjs';
 import {
   Component,
@@ -30,7 +31,6 @@ import type {
   CsvExportResult,
   EpisodeDuration,
   FieldWarning,
-  TrackingProgress,
   WarningCode,
   IdentityAction,
   IdentityCandidate,
@@ -39,13 +39,11 @@ import type {
   ConfirmIdentityCover,
   CoverScope,
   LibraryCreationCover,
-  LibraryAddResult,
   CatalogQuery,
   CollectionChange,
   CollectionSummary,
   LibraryQuery,
   ConsumptionStatus,
-  TrackingChange,
   Media,
   MediaDetails,
   MediaInput,
@@ -62,7 +60,6 @@ import type {
   ExternalReference,
   ExternalSource,
   SagaSummary,
-  ChangeSagaRequest,
   WorkSagaChanges,
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
@@ -72,11 +69,9 @@ import { ContributorInput } from './contributor-input';
 import { MediaPortrait } from './media-portrait';
 import { CollectionEditor } from './collection-editor';
 import { WorkPicker } from './work-picker';
-import { WorkCollections } from './work-collections';
 import { CatalogOrdering } from './catalog-ordering';
 import { CatalogClient } from './catalog-client';
 import { CsvTemplates } from './csv-templates';
-import { LibraryTracking } from './library-tracking';
 import { RatingSummary } from './rating-summary';
 import { consumptionLabel, consumptionStatuses, progressLabel } from './tracking-display';
 import { CatalogLayoutPreference } from './catalog-layout-preference';
@@ -90,6 +85,10 @@ import {
 } from './external-display';
 import { discoveryError } from './external-feedback';
 import {
+  addedMessage,
+  catalogErrorKey,
+  type CatalogFeedbackKey,
+  publicationFormatLabel,
   mediaLabel,
   primaryMetadata,
   publicationField,
@@ -99,19 +98,6 @@ import {
 import { ExternalReview, WorkDiscovery } from './work-discovery';
 import { WorkSources } from './work-sources';
 
-type CatalogFeedbackKey =
-  | 'catalog.existingWorkConfirmedInTheSharedCatalog'
-  | 'catalog.workCreatedAndAddedToYourLibrary'
-  | 'catalog.existingWorkAddedToYourLibrary'
-  | 'catalog.thisWorkIsAlreadyInYourLibrary'
-  | 'catalog.workRemovedFromYourLibrary';
-
-type Field = {
-  key: string;
-  label: StaticMessageKey;
-  kind?: 'integer' | 'contributors' | 'enum';
-  options?: readonly string[];
-};
 type ReviewChange = { label: string; before: string | null; after: string | null };
 type ReviewRenewal = {
   reason: ExternalReconfirmationReason;
@@ -120,64 +106,6 @@ type ReviewRenewal = {
 };
 const types: MediaType[] = ['BOOK', 'FILM', 'SERIES', 'ANIME', 'MANGA', 'COMICS'];
 const states: ReleaseState[] = ['UPCOMING', 'ONGOING', 'HIATUS', 'COMPLETE', 'CANCELED'];
-const fields: Record<MediaType, Field[]> = {
-  BOOK: [
-    { key: 'authors', label: 'catalog.author', kind: 'contributors' },
-    { key: 'edition', label: 'catalog.edition' },
-    { key: 'page_count', label: 'catalog.pages', kind: 'integer' },
-  ],
-  FILM: [
-    { key: 'directors', label: 'catalog.director', kind: 'contributors' },
-    { key: 'duration', label: 'catalog.durationMinutes', kind: 'integer' },
-  ],
-  SERIES: [
-    { key: 'seasons_count', label: 'catalog.seasons', kind: 'integer' },
-    { key: 'episodes_count', label: 'catalog.episodes', kind: 'integer' },
-    { key: 'creators', label: 'catalog.creator', kind: 'contributors' },
-  ],
-  ANIME: [
-    { key: 'studios', label: 'catalog.studio', kind: 'contributors' },
-    { key: 'seasons_count', label: 'catalog.seasons', kind: 'integer' },
-    { key: 'episodes_count', label: 'catalog.episodes', kind: 'integer' },
-    {
-      key: 'source_material',
-      label: 'catalog.adaptedFrom',
-      kind: 'enum',
-      options: [
-        'ORIGINAL',
-        'MANGA',
-        'LIGHT_NOVEL',
-        'NOVEL_OR_SHORT_STORY',
-        'VISUAL_NOVEL',
-        'VIDEO_GAME',
-        'WEBTOON',
-        'COMICS',
-        'FILM',
-        'TV_SERIES',
-        'OTHER_SOURCE',
-      ],
-    },
-  ],
-  MANGA: [
-    { key: 'authors', label: 'catalog.mangaka', kind: 'contributors' },
-    { key: 'illustrators', label: 'catalog.illustrator', kind: 'contributors' },
-    { key: 'chapters_count', label: 'catalog.chapters', kind: 'integer' },
-    { key: 'volume_count', label: 'catalog.volumes', kind: 'integer' },
-    {
-      key: 'demographic',
-      label: 'catalog.demographic',
-      kind: 'enum',
-      options: ['SHONEN', 'SEINEN', 'SHOJO', 'JOSEI', 'KODOMO'],
-    },
-  ],
-  COMICS: [
-    { key: 'writers', label: 'catalog.scenarist', kind: 'contributors' },
-    { key: 'volume_count', label: 'catalog.volumes', kind: 'integer' },
-    { key: 'illustrators', label: 'catalog.illustrator', kind: 'contributors' },
-    { key: 'colorists', label: 'catalog.colorist', kind: 'contributors' },
-    { key: 'publisher', label: 'catalog.publisher' },
-  ],
-};
 @Component({
   selector: 'app-catalog',
   imports: [
@@ -185,7 +113,6 @@ const fields: Record<MediaType, Field[]> = {
     RouterLink,
     PendingIndicator,
     MediaPortrait,
-    LibraryTracking,
     RatingSummary,
     CoverEditor,
     ContributorInput,
@@ -194,10 +121,9 @@ const fields: Record<MediaType, Field[]> = {
     CatalogOrdering,
     CollectionEditor,
     WorkPicker,
-    WorkCollections,
   ],
   templateUrl: './catalog.html',
-  styleUrls: ['./catalog.scss', './catalog-form.scss'],
+  styleUrls: ['./catalog-shared.scss', './catalog.scss', './catalog-form.scss'],
 })
 export class Catalog implements OnInit, OnDestroy {
   private readonly native = inject(NativeClient);
@@ -214,7 +140,6 @@ export class Catalog implements OnInit, OnDestroy {
   private readonly layout = inject(CatalogLayoutPreference);
   protected readonly i18n = inject(I18n);
   protected readonly quickFeedback = signal<CatalogFeedbackKey | ''>('');
-  protected readonly feedback = signal<CatalogFeedbackKey | ''>('');
   protected readonly exportingCsv = signal(false);
   protected readonly csvExportStatus = signal<CsvExportResult | 'failed' | null>(null);
   protected readonly csvMenuOpen = signal(false);
@@ -395,7 +320,6 @@ export class Catalog implements OnInit, OnDestroy {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector = inject(Injector);
   private readonly discovery = viewChild(WorkDiscovery);
-  private readonly detailHeading = viewChild<ElementRef<HTMLElement>>('detailHeading');
   private readonly randomButton = viewChild<ElementRef<HTMLButtonElement>>('randomButton');
   private readonly listHeading = viewChild<ElementRef<HTMLElement>>('listHeading');
   private readonly formHeading = viewChild<ElementRef<HTMLElement>>('formHeading');
@@ -413,7 +337,6 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly types = types;
   protected readonly states = states;
   protected readonly picking = signal(false);
-  protected randomReturnState: { randomListScroll?: number } = {};
   protected readonly loading = signal(false);
   private readonly errorMessage = signal<(() => string) | null>(null);
   protected error(): string {
@@ -422,14 +345,11 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly genres = signal<string[]>([]);
   protected readonly sagas = signal<SagaSummary[]>([]);
   protected readonly workSagas = signal<SagaSummary[]>([]);
-  protected readonly sagaSearch = signal('');
   protected selectedSagaName(): string {
     return (
       this.sagas().find(({ id }) => id === this.query.saga_id)?.name ?? this.i18n.t('saga.all')
     );
   }
-  protected readonly sagaBusy = signal(false);
-  protected readonly sagaFailed = signal(false);
   protected readonly draftNewSaga = signal('');
   protected readonly draftSagaSelection = signal<Record<string, boolean>>({});
   protected readonly draftSagaSearch = signal('');
@@ -447,23 +367,6 @@ export class Catalog implements OnInit, OnDestroy {
     decision?: IdentityDecision;
     candidates: SagaSummary[];
   } | null>(null);
-  protected readonly matchingWorkSagas = computed(() => {
-    const linked = new Set(this.workSagas().map(({ id }) => id));
-    const search = normalizedSagaName(this.sagaSearch());
-    return this.sagas().filter(
-      ({ id, name }) => !linked.has(id) && normalizedSagaName(name).includes(search),
-    );
-  });
-  protected readonly homonymousSagas = computed(() => {
-    const name = normalizedSagaName(this.sagaSearch());
-    return name ? this.sagas().filter((saga) => normalizedSagaName(saga.name) === name) : [];
-  });
-  protected get fromSaga(): string | null {
-    return this.route.snapshot.queryParamMap.get('from_saga');
-  }
-
-  protected readonly newSagaName = computed(() => trimSagaName(this.sagaSearch()));
-
   protected draftSagaSelected(id: string): boolean {
     return this.draftSagaSelection()[id] ?? this.workSagas().some((saga) => saga.id === id);
   }
@@ -484,48 +387,8 @@ export class Catalog implements OnInit, OnDestroy {
     return add.length || remove.length || create ? { add, remove, create } : undefined;
   }
 
-  protected openSagaAssociation(dialog: HTMLDialogElement): void {
-    this.sagaSearch.set('');
-    this.sagaFailed.set(false);
-    dialog.showModal();
-  }
-
-  protected createWorkSaga(dialog: HTMLDialogElement, work: Media): void {
-    const name = this.newSagaName();
-    if (name)
-      void this.changeWorkSaga(work, { action: 'create', name, work_ids: [work.id] }, dialog);
-  }
-
-  protected async changeWorkSaga(
-    work: Media,
-    change: ChangeSagaRequest,
-    dialog?: HTMLDialogElement,
-  ): Promise<void> {
-    if (this.sagaBusy()) return;
-    const operation = this.sequence;
-    this.sagaBusy.set(true);
-    this.sagaFailed.set(false);
-    try {
-      await this.client.changeSaga(change);
-      const [all, linked] = await Promise.all([
-        this.client.listSagas(),
-        this.client.listSagas(work.id),
-      ]);
-      if (operation === this.sequence) {
-        this.sagas.set(all);
-        this.workSagas.set(linked);
-        dialog?.close();
-      }
-    } catch {
-      if (operation === this.sequence) this.sagaFailed.set(true);
-    } finally {
-      this.sagaBusy.set(false);
-    }
-  }
   protected readonly results = signal<CatalogPage | null>(null);
   protected readonly media = signal<Media | null>(null);
-  protected readonly sources = signal<ExternalSource[]>([]);
-  protected readonly sourcesError = signal(false);
   protected readonly newForm = signal(false);
   protected readonly externalReview = signal<ExternalReview | null>(null);
   protected readonly confirmationSuspended = signal(false);
@@ -541,7 +404,7 @@ export class Catalog implements OnInit, OnDestroy {
   protected number(value: number, options?: Intl.NumberFormatOptions): string {
     return formatNumber(value, this.i18n.language(), options);
   }
-  protected view: 'list' | 'detail' | 'new' | 'edit' = 'list';
+  protected view: 'list' | 'new' | 'edit' = 'list';
   protected get grid(): boolean {
     return this.layout.grid();
   }
@@ -754,9 +617,7 @@ export class Catalog implements OnInit, OnDestroy {
     return [];
   }
   protected formatLabel(format: MangaFormat | ComicsFormat): string {
-    return format === 'SERIES'
-      ? this.i18n.t('catalog.serialPublicationFormat')
-      : this.label(format);
+    return publicationFormatLabel(format, this.i18n);
   }
 
   protected get formatBlocked(): boolean {
@@ -789,51 +650,6 @@ export class Catalog implements OnInit, OnDestroy {
         break;
     }
     return [...new Set([this.primaryMetadata(details), secondary].filter(Boolean))].join(' · ');
-  }
-  protected detailFields(details: MediaDetails): { label: string; value: string }[] {
-    const values = details as unknown as Record<string, string | string[] | number | null>;
-    const primaryFields: Record<MediaType, string> = {
-      BOOK: 'authors',
-      FILM: 'directors',
-      SERIES: 'creators',
-      ANIME: 'studios',
-      MANGA: 'authors',
-      COMICS: 'writers',
-    };
-    const result = fields[details.media_type].flatMap((field) => {
-      if (field.key === primaryFields[details.media_type]) return [];
-      const value = values[field.key];
-      if (value === null || value === undefined || value === '') return [];
-      const label = this.i18n.t(field.key === 'duration' ? 'catalog.duration' : field.label);
-      const text = Array.isArray(value) ? value.join(', ') : String(value);
-      if (!text) return [];
-      const formatted =
-        field.kind === 'enum'
-          ? this.fieldOption(text)
-          : field.key === 'duration'
-            ? this.i18n.t('catalog.minuteCount', { count: Number(value) })
-            : typeof value === 'number'
-              ? this.number(value)
-              : text;
-      return [{ label, value: formatted }];
-    });
-    if ('format' in details) {
-      result.unshift({
-        label: this.i18n.t('catalog.format'),
-        value: this.formatLabel(details.format),
-      });
-    }
-    if ('episode_duration' in details && details.episode_duration) {
-      const duration = details.episode_duration;
-      result.push({
-        label: this.i18n.t('catalog.episodeDuration'),
-        value:
-          duration.kind === 'variable'
-            ? this.i18n.t('catalog.variableDuration')
-            : this.i18n.t('catalog.minuteCount', { count: duration.minutes }),
-      });
-    }
-    return result;
   }
   protected searchTitle(value: string): void {
     this.searchText.set(value);
@@ -1050,37 +866,18 @@ export class Catalog implements OnInit, OnDestroy {
   private async loadRoute(showFeedback = true): Promise<void> {
     const path = this.route.snapshot.routeConfig?.path;
     const navigationInfo = this.router.lastSuccessfulNavigation()?.extras.info;
-    this.coverIgnored.set(
-      showFeedback &&
-        typeof navigationInfo === 'string' &&
-        navigationInfo.endsWith(':cover-ignored'),
-    );
     this.collectionId = this.route.snapshot.paramMap.get('collectionId');
     this.library = !!this.collectionId || (path?.startsWith('library') ?? false);
-    const info = this.router.lastSuccessfulNavigation()?.extras.info;
-    this.feedback.set(
-      showFeedback && typeof info === 'string' && info.startsWith('library:')
-        ? this.addedMessage(info.split(':')[1])
-        : showFeedback && typeof info === 'string' && info.startsWith('catalog:reused')
-          ? 'catalog.existingWorkConfirmedInTheSharedCatalog'
-          : '',
-    );
     this.view =
       path === 'catalog/new' || path === 'library/new'
         ? 'new'
         : path?.endsWith('/:id/edit')
           ? 'edit'
-          : path === 'catalog/:id' ||
-              path === 'library/:id' ||
-              path === 'collections/:collectionId/:id'
-            ? 'detail'
-            : 'list';
+          : 'list';
     const scroller = this.host.nativeElement.ownerDocument.scrollingElement;
     const { randomListScroll } = (this.location.getState() ?? {}) as {
       randomListScroll?: number;
     };
-    this.randomReturnState =
-      this.view === 'detail' && typeof randomListScroll === 'number' ? { randomListScroll } : {};
     this.errorMessage.set(null);
     this.media.set(null);
     this.workSagas.set([]);
@@ -1089,8 +886,6 @@ export class Catalog implements OnInit, OnDestroy {
     this.draftSagaSelection.set({});
     this.externalSagaChoice.set(null);
     this.draftBaseline = null;
-    this.sources.set([]);
-    this.sourcesError.set(false);
     this.genreSearch = '';
     const seq = ++this.sequence;
     const context = this.currentContextKey();
@@ -1101,7 +896,7 @@ export class Catalog implements OnInit, OnDestroy {
         if (current()) this.sagas.set(items);
       })
       .catch(() => {
-        if (current()) this.sagaFailed.set(true);
+        // Saga suggestions are optional on lists and forms.
       });
     if (this.view === 'new') {
       this.reset();
@@ -1186,32 +981,10 @@ export class Catalog implements OnInit, OnDestroy {
               if (current()) this.workSagas.set(items);
             })
             .catch(() => {
-              if (current()) this.sagaFailed.set(true);
+              // Saga suggestions are optional on lists and forms.
             });
-          if (this.view === 'edit') {
-            this.fromMedia(result);
-            this.draftBaseline = this.draftSnapshot(false);
-          } else {
-            if (showFeedback) {
-              afterNextRender(
-                () => {
-                  const document = this.host.nativeElement.ownerDocument;
-                  if (current() && document.activeElement === document.body) {
-                    this.detailHeading()?.nativeElement.focus({ preventScroll: true });
-                  }
-                },
-                { injector: this.injector },
-              );
-            }
-            void this.native.listExternalSources(result.id).then(
-              (sources) => {
-                if (current()) this.sources.set(sources);
-              },
-              () => {
-                if (current()) this.sourcesError.set(true);
-              },
-            );
-          }
+          this.fromMedia(result);
+          this.draftBaseline = this.draftSnapshot(false);
         }
       }
     } catch (e: unknown) {
@@ -1737,31 +1510,6 @@ export class Catalog implements OnInit, OnDestroy {
     return this.i18n.t(`catalog.warning.${code}`);
   }
 
-  private localDate(): PartialDate {
-    const now = new Date();
-    return {
-      precision: 'day',
-      year: now.getFullYear(),
-      month: now.getMonth() + 1,
-      day: now.getDate(),
-    };
-  }
-
-  protected readonly checkTrackingWarnings = async (
-    progress: TrackingProgress,
-  ): Promise<string[]> => {
-    const input = this.media()?.input;
-    if (!input) return [];
-    const warnings = await this.client.validateDraft({
-      input,
-      local_date: this.localDate(),
-      progress,
-    });
-    return warnings
-      .filter(({ code }) => code === 'progress_above_published')
-      .map(({ field }) => field);
-  };
-
   protected async validateWarnings(): Promise<void> {
     if (!this.newForm() && this.view !== 'edit') return;
     if (this.externalReview()?.preview.resolution.target) return;
@@ -1772,7 +1520,7 @@ export class Catalog implements OnInit, OnDestroy {
       this.releaseState && this.allowedStates.includes(this.releaseState)
         ? this.releaseState
         : null;
-    const date = this.localDate();
+    const date = localCalendarDate();
     // Only the inputs involved in advisory rules can invalidate this result.
     const counts = this.formFields
       .filter(({ key }) => key.endsWith('_count'))
@@ -1859,7 +1607,6 @@ export class Catalog implements OnInit, OnDestroy {
   }
 
   protected readonly coverEditor = viewChild(CoverEditor);
-  protected readonly coverIgnored = signal(false);
 
   protected async save(decision?: IdentityDecision): Promise<void> {
     if (this.coverEditor()?.busy()) return;
@@ -2172,43 +1919,6 @@ export class Catalog implements OnInit, OnDestroy {
     const choice = this.externalSagaChoice();
     if (choice) void this.saveExternal(choice.review, choice.input, choice.decision, id);
   }
-  protected requestDelete(dialog: HTMLDialogElement, restriction: HTMLElement): void {
-    if (this.loading()) return;
-    if (this.media()?.referenced_by_library) {
-      restriction.focus();
-    } else {
-      dialog.showModal();
-    }
-  }
-
-  protected async remove(dialog: HTMLDialogElement): Promise<void> {
-    const id = this.media()?.id;
-    if (!id || this.loading() || this.media()?.referenced_by_library) return;
-    const operation = this.sequence;
-    dialog.close();
-    this.loading.set(true);
-    try {
-      await this.client.delete(id);
-      if (operation === this.sequence)
-        await this.router.navigate([this.listPath], { queryParamsHandling: 'preserve' });
-    } catch (e: unknown) {
-      if (operation === this.sequence) this.fail(e);
-    } finally {
-      if (operation === this.sequence) this.loading.set(false);
-    }
-  }
-  private addedMessage(outcome: unknown): CatalogFeedbackKey | '' {
-    switch (outcome) {
-      case 'created':
-        return 'catalog.workCreatedAndAddedToYourLibrary';
-      case 'reused':
-        return 'catalog.existingWorkAddedToYourLibrary';
-      case 'already_present':
-        return 'catalog.thisWorkIsAlreadyInYourLibrary';
-      default:
-        return '';
-    }
-  }
   protected async quickAdd(item: Media): Promise<void> {
     const expected = this.native.activeContext();
     const context = this.currentContextKey();
@@ -2247,7 +1957,7 @@ export class Catalog implements OnInit, OnDestroy {
           // A new filter or page may have read the catalog before the addition committed.
           void this.loadRoute(false);
         }
-        this.quickFeedback.set(this.addedMessage(result.outcome));
+        this.quickFeedback.set(addedMessage(result.outcome));
       }
     } catch (error: unknown) {
       if (current()) this.fail(error);
@@ -2259,77 +1969,6 @@ export class Catalog implements OnInit, OnDestroy {
           return remaining;
         });
       }
-    }
-  }
-  private readonly trackingPanel = viewChild(LibraryTracking);
-
-  canLeaveTracking(): Promise<boolean> | boolean {
-    if (this.contextKey !== this.currentContextKey()) return true;
-    return this.trackingPanel()?.flushBeforeLeaving() ?? true;
-  }
-
-  protected readonly saveTracking = async (
-    entryId: string,
-    change: TrackingChange,
-  ): Promise<boolean> => {
-    const expected = this.native.activeContext();
-    const context = this.currentContextKey();
-    const operation = this.sequence;
-    const current = () =>
-      operation === this.sequence &&
-      context === this.currentContextKey() &&
-      this.media()?.my_tracking?.entry_id === entryId;
-    if (!expected || context !== this.contextKey || !current()) return false;
-    if (this.loading()) throw new Error('Membership operation in progress');
-    const work = await this.client.updateTracking(entryId, expected, change);
-    if (!current()) return false;
-    this.media.update(
-      (currentWork) =>
-        currentWork && {
-          ...currentWork,
-          my_tracking: work.my_tracking,
-          average_rating_hundredths: work.average_rating_hundredths,
-        },
-    );
-    return true;
-  };
-
-  protected acceptCover(work: Media): void {
-    this.media.update((currentWork) =>
-      currentWork?.id === work.id &&
-      currentWork.my_tracking?.entry_id === work.my_tracking?.entry_id
-        ? { ...currentWork, personal_cover: work.personal_cover }
-        : currentWork,
-    );
-  }
-
-  protected async changeMembership(dialog?: HTMLDialogElement): Promise<void> {
-    const item = this.media();
-    const expected = this.native.activeContext();
-    const context = this.currentContextKey();
-    if (!item || !expected || this.loading() || context !== this.contextKey) return;
-    if (dialog) dialog.close();
-    const operation = this.sequence;
-    const current = () => operation === this.sequence && context === this.currentContextKey();
-    this.loading.set(true);
-    this.errorMessage.set(null);
-    this.feedback.set('');
-    try {
-      const result: LibraryAddResult | undefined = dialog
-        ? await this.client.removeFromLibrary(item.id, expected).then(() => undefined)
-        : await this.client.add(item.id, expected);
-      if (!current()) return;
-      const media = await this.client.get(item.id);
-      if (current()) {
-        this.media.set(media);
-        this.feedback.set(
-          result ? this.addedMessage(result.outcome) : 'catalog.workRemovedFromYourLibrary',
-        );
-      }
-    } catch (e: unknown) {
-      if (current()) this.fail(e);
-    } finally {
-      if (current()) this.loading.set(false);
     }
   }
   private fail(error: unknown): void {
@@ -2363,30 +2002,6 @@ export class Catalog implements OnInit, OnDestroy {
         return;
       }
     }
-    if (code === 'cover_token_unavailable') {
-      this.errorMessage.set(() =>
-        this.i18n.t('catalog.theCoverSelectionExpiredChooseTheImageAgainAndRetry'),
-      );
-      return;
-    }
-    const media = this.media();
-    if (code === 'media_referenced' && media) {
-      this.media.set({ ...media, referenced_by_library: true });
-    }
-    this.errorMessage.set(() =>
-      code === 'media_referenced'
-        ? this.i18n.t('catalog.thisWorkCannotBeDeletedWhileReferencedByALibrary')
-        : code === 'stale_context'
-          ? this.i18n.t('catalog.theActiveProfileChangedOpenTheWorkAgainToContinue')
-          : code === 'review_required' || code === 'review_expired'
-            ? this.i18n.t('catalog.decisionUnavailable')
-            : code === 'busy'
-              ? this.i18n.t('catalog.vaultIsBusyPleaseTryAgain')
-              : code === 'missing_media'
-                ? this.i18n.t('catalog.thisWorkIsNoLongerAvailable')
-                : code === 'invalid_field'
-                  ? this.i18n.t('catalog.checkTheWorkInformationAndTryAgain')
-                  : this.i18n.t('catalog.couldNotCompleteTheRequestPleaseTryAgain'),
-    );
+    this.errorMessage.set(() => this.i18n.t(catalogErrorKey(code)));
   }
 }

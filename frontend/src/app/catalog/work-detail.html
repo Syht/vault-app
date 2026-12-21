@@ -1,0 +1,494 @@
+<main class="page catalog-page" [class.mobile-device]="mobileDevice" [attr.aria-busy]="loading()">
+  @if (error(); as message) {
+    <p role="alert" class="notice">{{ i18n.t(message) }}</p>
+  }
+  <nav class="detail-navigation">
+    <a
+      [routerLink]="fromSaga ? ['/catalog/sagas', fromSaga] : listPath"
+      queryParamsHandling="preserve"
+      [state]="randomReturnState()"
+      [info]="media() ? 'detail:return:' + media()!.id : undefined"
+      class="back-link"
+    >
+      ←
+      {{
+        i18n.t(
+          fromSaga
+            ? 'saga.back'
+            : collectionId
+              ? 'collection.return'
+              : library
+                ? 'catalog.backToMyLibrary'
+                : 'catalog.backToCatalog'
+        )
+      }}
+    </a>
+    @if (media(); as item) {
+      @let editLabel = i18n.t('catalog.editWork');
+      @let addLabel = i18n.t(library ? 'catalog.addAWork' : 'catalog.newWork');
+      <div class="detail-shortcuts">
+        <a
+          class="secondary"
+          [routerLink]="[listPath, item.id, 'enrich']"
+          [state]="randomReturnState()"
+          queryParamsHandling="preserve"
+          [attr.aria-label]="i18n.t('enrichment.title')"
+          [attr.title]="i18n.t('enrichment.title')"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M9.937 15.5A2 2 0 0 0 8.5 14.063L2 12.5l6.5-1.563A2 2 0 0 0 9.937 9.5L11.5 3l1.563 6.5a2 2 0 0 0 1.437 1.437L21 12.5l-6.5 1.563a2 2 0 0 0-1.437 1.437L11.5 22zM20 2v4m-2-2h4M4 20v2m-1-1h2"
+            />
+          </svg>
+        </a>
+        <a
+          class="secondary"
+          [routerLink]="[listPath, item.id, 'edit']"
+          queryParamsHandling="preserve"
+          [attr.aria-label]="editLabel"
+          [attr.title]="editLabel + ' · ' + i18n.t('catalog.sharedCatalog')"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          >
+            <path d="m15 6 3 3m-12 9 1-4L16 5a2.1 2.1 0 0 1 3 3l-9 9-4 1Z" />
+          </svg>
+        </a>
+        <a
+          class="primary"
+          [routerLink]="[library ? '/library' : '/catalog', 'new']"
+          queryParamsHandling="preserve"
+          [attr.aria-label]="addLabel"
+          [attr.title]="addLabel"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </a>
+      </div>
+    }
+  </nav>
+  @if (media(); as item) {
+    @let info = item.input;
+    @let details = detailFields(info.details);
+    <article class="catalog-detail">
+      <header class="detail-hero">
+        <div class="detail-cover">
+          @if (item.my_tracking; as entry) {
+            <app-cover-editor
+              [target]="{ kind: 'edit_personal', entry_id: entry.entry_id }"
+              [type]="info.details.media_type"
+              [media]="item"
+              [disabled]="loading()"
+              (updated)="acceptCover($event)"
+            />
+          } @else {
+            <app-media-portrait
+              [type]="info.details.media_type"
+              [mediaId]="item.id"
+              [shared]="item.shared_cover"
+              [personal]="item.personal_cover"
+              [eager]="true"
+            />
+          }
+        </div>
+        <div class="detail-identity">
+          <p class="card-context">
+            {{ label(info.details.media_type, i18n) }}
+            @if (info.release_date; as date) {
+              · {{ date.year }}
+            }
+          </p>
+          <h1 #detailHeading tabindex="-1">{{ info.title }}</h1>
+          @if (info.release_state; as state) {
+            <p>
+              <span class="status-pill" [attr.data-status]="state">{{
+                stateLabel(
+                  i18n,
+                  state,
+                  info.details.media_type,
+                  'format' in info.details ? info.details.format : null
+                )
+              }}</span>
+            </p>
+          }
+          @if (item.average_rating_hundredths; as average) {
+            <app-rating-summary kind="shared" [value]="average" [detailed]="true" />
+          }
+          @if (item.in_my_library) {
+            <p class="membership">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="m8 12 3 3 5-6" />
+              </svg>
+              {{ i18n.t('catalog.inMyLibrary') }}
+            </p>
+          }
+          @if (primaryMetadata(info.details, i18n); as metadata) {
+            <p class="primary-metadata">{{ metadata }}</p>
+          }
+        </div>
+      </header>
+      @if (item.my_tracking; as tracking) {
+        <app-library-tracking
+          class="detail-section"
+          [tracking]="tracking"
+          [mediaType]="info.details.media_type"
+          [format]="'format' in info.details ? info.details.format : null"
+          [seasonsCount]="'seasons_count' in info.details ? info.details.seasons_count : null"
+          [unavailable]="loading()"
+          [save]="saveTracking"
+          [checkWarnings]="checkTrackingWarnings"
+        >
+          <app-work-collections [entryId]="tracking.entry_id" />
+        </app-library-tracking>
+      }
+      @if (info.description) {
+        <section class="detail-section">
+          <h2>{{ i18n.t('catalog.description') }}</h2>
+          <p class="description">{{ info.description }}</p>
+        </section>
+      }
+      <section class="detail-section">
+        <h2>{{ i18n.t('catalog.details') }}</h2>
+        <dl>
+          @if (info.original_title && info.original_title !== info.title) {
+            <div>
+              <dt>{{ i18n.t('catalog.originalTitle') }}</dt>
+              <dd>{{ info.original_title }}</dd>
+            </div>
+          }
+          @if (info.release_date; as date) {
+            <div>
+              <dt>{{ dateLabel(i18n, info.details.media_type) }}</dt>
+              <dd>
+                <time [attr.datetime]="partialDateIso(date)">{{
+                  displayDate(date, i18n.language())
+                }}</time>
+              </dd>
+            </div>
+          }
+          @if (info.end_date; as date) {
+            <div>
+              <dt>{{ i18n.t('catalog.endDate') }}</dt>
+              <dd>
+                <time [attr.datetime]="partialDateIso(date)">{{
+                  displayDate(date, i18n.language())
+                }}</time>
+              </dd>
+            </div>
+          }
+          @for (field of details; track field.label) {
+            <div>
+              <dt>{{ field.label }}</dt>
+              <dd>{{ field.value }}</dd>
+            </div>
+          }
+        </dl>
+        <div class="work-sagas" [attr.aria-label]="i18n.t('saga.title')">
+          <div class="work-saga-heading">
+            <h2>{{ i18n.t('saga.title') }}</h2>
+            <button
+              type="button"
+              class="secondary icon-button"
+              [attr.aria-label]="i18n.t('saga.associate')"
+              [title]="i18n.t('saga.associate')"
+              (click)="openSagaAssociation(associateSaga)"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          </div>
+          @if (workSagas().length) {
+            <ul class="work-saga-list">
+              @for (saga of workSagas(); track saga.id) {
+                <li class="compact-chip">
+                  <a [routerLink]="['/catalog/sagas', saga.id]" [title]="saga.name">{{
+                    saga.name
+                  }}</a>
+                  <button
+                    type="button"
+                    class="secondary icon-button"
+                    [attr.aria-label]="i18n.t('saga.remove') + ' · ' + saga.name"
+                    [title]="i18n.t('saga.remove')"
+                    [disabled]="sagaBusy()"
+                    (click)="
+                      changeWorkSaga(item, {
+                        action: 'remove',
+                        saga_id: saga.id,
+                        work_id: item.id,
+                      })
+                    "
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m18 6-12 12M6 6l12 12" />
+                    </svg>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+          @if (sagaFailed() && !associateSaga.open) {
+            <p role="alert">{{ i18n.t('saga.failed') }}</p>
+          }
+          <dialog
+            #associateSaga
+            class="dialog dialog-wide saga-association"
+            aria-labelledby="associate-saga-title"
+            (cancel)="sagaBusy() && $event.preventDefault()"
+          >
+            <h2 id="associate-saga-title">{{ i18n.t('saga.associate') }}</h2>
+            @if (sagaFailed()) {
+              <p role="alert">{{ i18n.t('saga.failed') }}</p>
+            }
+            <form (submit)="$event.preventDefault(); createWorkSaga(associateSaga, item)">
+              <label class="search-field"
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m21 21-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0" /></svg
+                ><input
+                  type="search"
+                  maxlength="255"
+                  [attr.aria-label]="i18n.t('saga.searchOrCreate')"
+                  [placeholder]="i18n.t('saga.searchOrCreate')"
+                  [value]="sagaSearch()"
+                  (input)="sagaSearch.set($any($event.target).value)"
+              /></label>
+              <ul class="saga-options">
+                @for (saga of matchingWorkSagas(); track saga.id) {
+                  <li>
+                    <button
+                      type="button"
+                      class="secondary vault-choice saga-result"
+                      [disabled]="sagaBusy()"
+                      (click)="
+                        changeWorkSaga(
+                          item,
+                          { action: 'append', saga_id: saga.id, work_ids: [item.id] },
+                          associateSaga
+                        )
+                      "
+                    >
+                      <span class="saga-result-copy"
+                        ><strong>{{ saga.name }}</strong
+                        ><span>{{
+                          i18n.t('catalog.count', { count: saga.work_count })
+                        }}</span></span
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 5v14M5 12h14" />
+                      </svg>
+                    </button>
+                  </li>
+                } @empty {
+                  @if (!newSagaName()) {
+                    <li>{{ i18n.t('saga.empty') }}</li>
+                  }
+                }
+              </ul>
+              @if (homonymousSagas().length) {
+                <p>{{ i18n.t('saga.duplicate') }}</p>
+              }
+              <div class="dialog-actions">
+                <button
+                  type="button"
+                  class="secondary"
+                  [disabled]="sagaBusy()"
+                  (click)="associateSaga.close()"
+                >
+                  {{ i18n.t('catalog.cancel') }}
+                </button>
+                @if (newSagaName()) {
+                  <button type="submit" class="primary saga-create-named" [disabled]="sagaBusy()">
+                    {{ i18n.t('saga.createNamed', { name: newSagaName() }) }}
+                  </button>
+                }
+              </div>
+            </form>
+          </dialog>
+        </div>
+      </section>
+      @if (info.genres.length) {
+        <section class="detail-section">
+          <h2>{{ i18n.t('catalog.genres') }}</h2>
+          <ul class="genre-tags">
+            @for (genre of info.genres; track genre) {
+              <li>{{ label(genre, i18n) }}</li>
+            }
+          </ul>
+        </section>
+      }
+      @if (sources().length || sourcesError() || item.shared_cover?.provenance) {
+        <section class="detail-section" [attr.aria-label]="i18n.t('catalog.sources')">
+          <details class="sources-disclosure">
+            <summary>{{ i18n.t('catalog.sources') }}</summary>
+            @if (sourcesError()) {
+              <p role="alert">{{ i18n.t('catalog.couldNotLoadTheSavedSourcesForThisWork') }}</p>
+            } @else {
+              <app-work-sources [sources]="sources()" />
+            }
+            @if (item.shared_cover?.provenance; as origin) {
+              <p>
+                {{ coverCredit(origin.credit, origin.rights_policy) }}
+                <span class="source-url">{{ origin.source_url }}</span>
+              </p>
+            }
+          </details>
+        </section>
+      }
+      <section class="detail-section work-management" aria-labelledby="work-management-heading">
+        <h2 id="work-management-heading">{{ i18n.t('catalog.manageWork') }}</h2>
+        <div class="work-actions">
+          <div class="work-action-group">
+            <h3>{{ i18n.t('catalog.personalLibrary') }}</h3>
+            @if (item.in_my_library) {
+              @let removeLabel = i18n.t('catalog.removeFromMyLibrary');
+              <button
+                type="button"
+                class="icon-button danger"
+                [attr.aria-label]="removeLabel"
+                [attr.title]="removeLabel"
+                [disabled]="loading()"
+                (click)="removeEntry.showModal()"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                  <path d="M7 12h10" />
+                </svg>
+              </button>
+            } @else {
+              @let addLabel = i18n.t('catalog.addToMyLibrary');
+              <button
+                type="button"
+                class="icon-button primary"
+                [attr.aria-label]="addLabel"
+                [attr.title]="addLabel"
+                [disabled]="loading()"
+                (click)="changeMembership()"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </button>
+            }
+          </div>
+          <div class="work-action-group">
+            <div>
+              <h3>{{ i18n.t('catalog.sharedCatalog') }}</h3>
+              <p
+                #deleteRestriction
+                tabindex="-1"
+                id="delete-restriction"
+                [hidden]="!item.referenced_by_library"
+              >
+                {{ i18n.t('catalog.inALibrary') }}
+              </p>
+            </div>
+            @let deleteLabel = i18n.t('catalog.deleteFromCatalog');
+            <button
+              type="button"
+              class="icon-button danger"
+              [attr.aria-label]="deleteLabel"
+              [attr.title]="deleteLabel"
+              [disabled]="loading()"
+              [attr.aria-disabled]="item.referenced_by_library ? true : null"
+              [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
+              (click)="requestDelete(confirm, deleteRestriction)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        @if (coverIgnored()) {
+          <p role="status">
+            {{ i18n.t('catalog.theSelectedCoverWasNotAppliedToTheExistingWorkOrLibraryEntry') }}
+          </p>
+        }
+        @if (feedback(); as message) {
+          <p role="status" class="catalog-success">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m8 12 3 3 5-6" />
+            </svg>
+            {{ i18n.t(message) }}
+          </p>
+        }
+      </section>
+    </article>
+    <dialog #removeEntry class="dialog" aria-labelledby="remove-entry-title">
+      <h2 id="remove-entry-title">{{ i18n.t('catalog.removeFromMyLibraryAction') }}</h2>
+      <p>{{ i18n.t('catalog.thisWorkWillRemainInTheSharedCatalog') }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" autofocus (click)="removeEntry.close()">
+          {{ i18n.t('catalog.cancel') }}
+        </button>
+        <button type="button" class="destructive" (click)="changeMembership(removeEntry)">
+          {{ i18n.t('catalog.removeWork') }}
+        </button>
+      </div>
+    </dialog>
+    <dialog #confirm class="dialog" aria-labelledby="delete-work-title">
+      <h2 id="delete-work-title">{{ i18n.t('catalog.deleteThisWork') }}</h2>
+      <p>{{ i18n.t('catalog.thisWorkWillBePermanentlyRemovedFromTheSharedCatalog') }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" autofocus (click)="confirm.close()">
+          {{ i18n.t('catalog.cancel') }}
+        </button>
+        <button type="button" class="destructive" (click)="remove(confirm)">
+          {{ i18n.t('catalog.deleteAction') }}
+        </button>
+      </div>
+    </dialog>
+  }
+</main>
+<app-pending-indicator [pending]="loading()" />

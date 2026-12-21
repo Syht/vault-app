@@ -60,11 +60,13 @@ Status, progress and rating can be changed independently. Progress is optional a
 
 | Type | Progress |
 | --- | --- |
-| Book | Page |
-| Comics | Volume |
-| Manga | Chapter |
-| Anime and series | Season and episode |
-| Film | No progress field |
+| Book and film | No progress field |
+| Serialized comics | Volume |
+| Serialized manga | Chapter |
+| Standalone album and one-shot | Existing progress is dormant until the work returns to series format |
+| Anime and series | Season and episode. A single season defaults to season 1 unless a different season is already recorded. |
+
+See the [Lot 7 tracking decision](lot7-functional-specification.md) for the removal of page tracking and the preservation of dormant positions across profiles.
 
 Progress positions are whole numbers from 1 to 2,147,483,647. Catalog totals do not cap them. Season and episode save and clear together. The first valid edit fills an empty counterpart with 1 and preserves a value already entered. Vault leaves rollover and status changes to the user.
 

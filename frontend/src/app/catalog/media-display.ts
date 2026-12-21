@@ -1,3 +1,4 @@
+import type { IpcError } from '../native/generated/contracts';
 import type { I18n } from '../i18n/i18n';
 import { catalogEn } from '../i18n/catalog-messages';
 import type {
@@ -65,5 +66,51 @@ export function primaryMetadata(details: MediaDetails, i18n: I18n): string | nul
       return details.authors.join(', ') || null;
     case 'COMICS':
       return details.writers.join(', ') || null;
+  }
+}
+
+export function publicationFormatLabel(format: MangaFormat | ComicsFormat, i18n: I18n): string {
+  return format === 'SERIES' ? i18n.t('catalog.serialPublicationFormat') : mediaLabel(format, i18n);
+}
+
+export type CatalogFeedbackKey =
+  | 'catalog.existingWorkConfirmedInTheSharedCatalog'
+  | 'catalog.workCreatedAndAddedToYourLibrary'
+  | 'catalog.existingWorkAddedToYourLibrary'
+  | 'catalog.thisWorkIsAlreadyInYourLibrary'
+  | 'catalog.workRemovedFromYourLibrary';
+
+export function addedMessage(outcome: unknown): CatalogFeedbackKey | '' {
+  switch (outcome) {
+    case 'created':
+      return 'catalog.workCreatedAndAddedToYourLibrary';
+    case 'reused':
+      return 'catalog.existingWorkAddedToYourLibrary';
+    case 'already_present':
+      return 'catalog.thisWorkIsAlreadyInYourLibrary';
+    default:
+      return '';
+  }
+}
+
+export function catalogErrorKey(code: IpcError['code'] | null) {
+  switch (code) {
+    case 'media_referenced':
+      return 'catalog.thisWorkCannotBeDeletedWhileReferencedByALibrary';
+    case 'stale_context':
+      return 'catalog.theActiveProfileChangedOpenTheWorkAgainToContinue';
+    case 'review_required':
+    case 'review_expired':
+      return 'catalog.decisionUnavailable';
+    case 'busy':
+      return 'catalog.vaultIsBusyPleaseTryAgain';
+    case 'missing_media':
+      return 'catalog.thisWorkIsNoLongerAvailable';
+    case 'invalid_field':
+      return 'catalog.checkTheWorkInformationAndTryAgain';
+    case 'cover_token_unavailable':
+      return 'catalog.theCoverSelectionExpiredChooseTheImageAgainAndRetry';
+    default:
+      return 'catalog.couldNotCompleteTheRequestPleaseTryAgain';
   }
 }
