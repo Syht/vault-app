@@ -1,14 +1,14 @@
-# L12.4a — Work detail before extraction
+# L12.4a–b — Routed work detail
 
 [Issue #108](https://github.com/Syht/vault-app/issues/108) · [A1 decision](lot12-technical-plan.md#ten-accepted-decisions) · [Evidence and replay](lot12-regression.md#l124a-work-detail-reference) · [Results](validation.md#l124a-work-detail-characterization-108)
 
-This is a proposal for owner review. The application is still the integrated L12.3 tree at `6856cfd`. Only the direction of A1 is approved. The independent Architect and the coordinator recommend a single routed page for the three origins. The Architect examined ownership, navigation, stale responses and style boundaries in read-only mode. The coordinator tested the current routes. Review of the eventual implementation remains separate.
+Historical record at `6856cfd`, characterized in `dd14e4d` and documented in `8ac8979`. The owner approved all eight decisions **8/8** without reservations, including the routed page, four steps, characterization and its limits, A1-D3/D2/D1 in that order, stronger asynchronous isolation and the separate 252 and 24 comparisons. The independent Architect and the coordinator recommend a single routed page for the three origins. The Architect examined ownership, navigation, stale responses and style boundaries in read-only mode. The coordinator tested the current routes. See [the implemented boundary](#l124b-ownership-after-extraction) and [validation](validation.md#l124b-routed-work-detail-108) for L12.4b.
 
-## Where the state lives today
+## Ownership at 6856cfd
 
 Paths below refer to [routes.ts](../frontend/src/app/routes.ts) and [catalog/](../frontend/src/app/catalog/) at that revision. The useful unit of analysis is a lifetime. For example, a profile can change without a route change, and removing and re-adding a work changes the entry even when both the profile and URL stay the same.
 
-| Owner today | Lifetime, dependencies and boundary for A1 |
+| Original owner | Lifetime, dependencies and boundary for A1 |
 | --- | --- |
 | Router and shell | `hasProfile` reads native profile state. Missing profile, unavailable IPC or failed guard read leads to Profiles. Dashboard and deep links enter through the same routes. Catalog has three lists (`catalog`, `library`, `collections/:collectionId`), three details (append `/:id`), three edits (append `/edit` to detail) and two creations (`catalog/new`, `library/new`). Collections index, sagas, CSV import and three enrichment routes already have separate owners. Preserve specific paths before generic identifiers, guards and history. |
 | Catalog initialization and teardown | `catalog.ts` 365–391, 587–629, 1050–1222. Each instance requests genres, observes its host and window, subscribes to router starts and combined URL/query changes and reacts to a serialized active context. Non-imperative navigation cancels title debounce. Resize, search timers, subscriptions, pending adds and outstanding discard decisions are cleaned up on destruction. A new component for detail must work both on first activation and on parameter reuse. |
@@ -36,21 +36,21 @@ R numbers refer to the [existing matrix](lot12-regression.md#visual-scenario-mat
 | Personal changes | Add/remove reloads the same work in place. Re-add uses a distinct entry. Collection links, comment, progress and old rating must not follow it. Shared delete requires confirmation and zero references. A newly reported reference restores the focusable restriction. Successful delete returns to the filtered list. | Route removal, re-add during rating, stale add failure, blocked and successful deletion. R4-11 and real core ownership tests cover durable outcomes. |
 | Queue and navigation | Serialize distinct tracking writes, preserve newer input, merge the confirmed mean, retain failed progress for retry. The leave guard flushes valid progress, including a newer draft, and can refuse navigation. It does not generally drain rating, comment or status work. Pending operations can commit natively after the view is gone. | R4-01/02/11/12, `library-tracking.spec.ts`, Route all three guards, failure and retry, pending rating after departure, queued status and changed profile. A1-D3 below qualifies query-only changes. |
 | Simultaneous changes | A rating and a personal cover removal can complete in either order. Never install a whole returned Media snapshot over the other change. Personal cover precedes shared on detail. Editing uses the shared cover. | Route both completion orders, R5-01/02, cover editor and portrait tests. Real picker and interrupted save remain native checks. |
-| Stale reads, profiles and errors | Reject late work, collection, saga and source results. Invalidate personal data even when only generation changes. Source read failure remains local and does not hide the rest of the work. Stale profile or entry must not receive an old response. | Route pending reads, reordered successes/errors, old collection redirect, new profile during write, changed generation during read. R1-11 and R3-12 complement these. A1-D1 and D2 below remain open. |
+| Stale reads, profiles and errors | Reject late work, collection, saga and source results. Invalidate personal data even when only generation changes. Source read failure remains local and does not hide the rest of the work. Stale profile or entry must not receive an old response. | Route pending reads, reordered successes/errors, old collection redirect, new profile during write, changed generation during read. R1-11 and R3-12 complement these. A1-D1 and D2 below describe the original exceptions. |
 | Sagas, collections and sources | Keep shared immediate saga actions distinct from staged form choices and personal collections. Display linked works, duplicates, credits, modified fields and provenance. Preserve selective enrichment. | R6-01–05/11/12, R3-05, R5-06/12, source spec and enrichment journey. No legacy saga replay until #100. |
 | Accessibility and layout | Preserve responsive grid, dimensions, focus outline, names, disabled state, keyboard rating, modal cancel, Escape and focus restoration. Preserve absence of optional sections, pending indicator and status/alert regions. | R2–R6, browser checks Escape and visible focus after delete cancellation and keyboard card return. Angular dialog stubs do not test browser focus. No extension of dismissal rules to other dialogs. |
 
 ## Existing defects and decisions
 
-The following diagnostics use the real Angular route configuration and controlled promises on unchanged `6856cfd`. They assert the desired result. Only the specific observed failure calls Vitest `skip(reason)` after the setup and observations run. A different failure remains visible. Remove each exception when its correction is authorized and verified. None is a passing guarantee.
+The diagnostics on unchanged `6856cfd` used the real Angular router and controlled promises. The L12.4a tests reported each exact reproduced failure as skipped. L12.4b removed those three conditional skips, preserved the assertions and passed them before extraction and on the final candidate.
 
-| ID | Reproduction and impact | Proposed disposition for owner decision |
+| ID | Reproduction and impact | Accepted resolution |
 | --- | --- | --- |
-| A1-D1 | Fail linked sagas for `/catalog/one`, then successfully load `/catalog/two` on the same route. A new saga link and the old error coexist. `sagaFailed` survives the load. | Clear the old error on a new detail context if approved. This changes a visible error state outside the 252 images. |
-| A1-D2 | Navigate from `/catalog/one?genre=DRAMA` to `/catalog/two?genre=ACTION`. Two `get(two)` calls follow one `get(one)`. URL and query emissions both enter the combined subscription. The latest sequence wins, but IPC is duplicated. | If approved, process one coherent snapshot per navigation, while keeping independent profile reloads. Do not deduplicate across a generation change or explicit refresh. |
-| A1-D3 | Open `/library/one?genre=DRAMA` at S2E4. Type 5 without blur. Before 500 ms, navigate programmatically to the same path with `genre=ACTION`. Hold **all** subsequent media reads until the busy render, then return S2E4. The panel is destroyed, the pending timer is cancelled and 4 replaces 5 without a write. Immediate responses can mask this. | Highest priority. If approved, preserve the current panel and draft for a query-only change to the same origin, collection, work and profile generation. Refresh the return URL independently. Prove the later flush writes 5 once. No ordinary UI trigger or persisted data loss has been demonstrated. |
+| A1-D1 | Fail linked sagas for `/catalog/one`, then successfully load `/catalog/two` on the same route. A new saga link and the old error coexist. `sagaFailed` survives the load. | The new detail context clears the old error and rejects late responses. This changes a visible error state outside the 252 images. |
+| A1-D2 | Navigate from `/catalog/one?genre=DRAMA` to `/catalog/two?genre=ACTION`. Two `get(two)` calls follow one `get(one)`. URL and query emissions both enter the combined subscription. The latest sequence wins, but IPC is duplicated. | The detail processes one path snapshot per navigation and retains independent profile, generation and explicit refreshes. |
+| A1-D3 | Open `/library/one?genre=DRAMA` at S2E4. Type 5 without blur. Before 500 ms, navigate programmatically to the same path with `genre=ACTION`. Hold **all** subsequent media reads until the busy render, then return S2E4. The panel is destroyed, the pending timer is cancelled and 4 replaces 5 without a write. Immediate responses can mask this. | The panel and draft survive query changes in the same context. Return information updates independently and episode 5 saves once at the original 500 ms deadline. No ordinary UI trigger or persisted data loss has been demonstrated. |
 
-## Proposed implementation after approval
+## Approved extraction sequence
 
 Use one standalone `WorkDetail` page under `frontend/src/app/catalog/`. Keep the existing eager loading mode. Specify the origin on each existing detail route via a small typed route-data value (`catalog`, `library`, `collection`). Read IDs from the active route and derive list and form destinations from origin. Keep query, navigation info and history state distinct. No URL, contract, store, dependency, custom route reuse or resolver change is needed. A resolver would delay page activation and move its loading/error state. A presentation-only child would keep the mixed resets and require forwarding the guard through another component.
 
@@ -63,4 +63,50 @@ Use one standalone `WorkDetail` page under `frontend/src/app/catalog/`. Keep the
 
 **Style constraints.** Emulated encapsulation prevents Catalog rules from following a routed sibling. Preserve the block host, minimum width, `.page.catalog-page`, mobile class, pending sibling, and global form, focus and dialog rules in `styles.scss`. Check mixed selectors in `catalog.scss` (host, hero, 66rem cap, cover grid, sections, genre and saga controls) and `catalog-form.scss` (navigation, 2.75rem shortcuts, management, shared source disclosure). Move detail-only declarations. Include common rules at the original cascade position for both owners, without global leakage, extra wrappers or importing entire form styles into the new page. Check mobile breakpoints and both themes with the baseline Indigo palette. No chip, saga or modal redesign.
 
-**Approval boundary.** Validate the matrix and page strategy first. Decide separately whether to authorize narrow fixes for A1-D1–D3 or track them outside the extraction. The recommendation is to isolate approved fixes from the mechanical moves, with their own before/after probes. Keep all other observed navigation differences, the progress-only guard, the eager route strategy and the existing 252 images. No acceptance, extraction, new UI work or Git submission is implied.
+## L12.4b ownership after extraction
+
+[Routes](../frontend/src/app/routes.ts) keep the same order, URLs, activation checks and eager detail loading. `detailRoute` requires a `WorkDetailOrigin`. Catalog still owns the three lists, two creation and three edit routes. Each page now has one exit policy. Catalog no longer switches between editing a draft and coordinating a live personal entry.
+
+| Change to trace | Current path and lifetime |
+| --- | --- |
+| Open, reuse or leave a detail | [WorkDetail](../frontend/src/app/catalog/work-detail.ts) subscribes to path parameters. It checks access to the collection before loading the work, then loads sources and linked sagas. A sequence and captured profile ID/generation protect results, failures, redirect, focus and busy state. A profile effect reloads without replaying a creation notice. Destruction advances the sequence and releases the subscription. The original one-time genre check can surface a failure only in its initial context. |
+| Return or enrich | The typed origin and collection ID determine `listPath`. `from_saga` overrides Back. RouterLink preserves the query. A separate effect observes successful navigation, reads browser history and refreshes the scroll signal on both links, plus transient confirmations and ignored-cover notices. Query changes never restart the media read or progress timer. Browser Back retains its history semantics. Catalog restores the original list position and focus, including an ordinary collection opening. |
+| Save personal data | LibraryTracking owns the draft, 500 ms timer, validation, intent queue and retry. `canLeaveTracking` delegates to `flushBeforeLeaving` for valid progress. `saveTracking` checks the current entry and operation before and after IPC and merges tracking and mean only. Removing and re-adding creates another entry even with an unchanged URL. A pending native write can finish after departure. The guard does not drain unrelated rating, comment or status work. |
+| Change a cover or collection | CoverEditor owns selection and the personal write. `acceptCover` checks context, work and entry and merges only the personal cover, independently of the order of tracking and cover responses. WorkCollections remains scoped to the entry inside tracking. WorkSources presents the page's source results. |
+| Associate a saga | The detail mutates immediately, increments a saga revision on success and refreshes both sets. Earlier list reads cannot win that race. A superseded operation cannot close the next dialog or release its busy state. The form still stages changes. Both paths use the A2 name rules. |
+| Modify an existing work | Catalog reads the editable work and linked sagas, captures its baseline, stages shared cover changes and handles identity and field-loss confirmations. Its draft guard stays independent. Save returns to detail. Cancelling a catalog edit returns to its list, while library and collection edits return to detail. Discovery and the separate WorkEnrichment guard retain their original owners. |
+
+### Structural comparison
+
+Count physical LF lines and TypeScript call expressions within each component file, using the same scope as the baseline above. Count the shared SCSS source once.
+
+| Measure | Catalog before | Catalog now | WorkDetail now |
+| --- | ---: | ---: | ---: |
+| Routes / modes / exit policies | 11 / 4 / 2 | 8 / 3 / 1 | 3 / 1 / 1 |
+| TypeScript / template lines | 2,392 / 2,064 | 2,007 / 1,580 | 471 / 494 |
+| Main route load method | 173 | 130 | 42 |
+| `signal` / `computed` / `effect` | 40 / 6 / 1 | 33 / 3 / 1 | 13 / 3 / 2 |
+| `viewChild` / subscriptions / `afterNextRender` | 12 / 2 / 7 | 10 / 2 / 6 | 2 / 1 / 1 |
+| Private SCSS lines | 698 + 356 | 485 + 265 | 157 |
+
+The two page files add 86 TypeScript lines in aggregate. [Field descriptors](../frontend/src/app/catalog/catalog-fields.ts) add 68, `media-display.ts` grows from 69 to 116 lines, `formats.ts` from 66 to 76 and `routes.ts` shrinks by five. The net increase across those production TypeScript files is 206 lines. Templates add ten. [Common styles](../frontend/src/app/catalog/catalog-shared.scss) add 146 lines for 1,053 SCSS lines overall, formerly 1,054. Both pages apply them before their private styles.
+
+A maintainer can trace the tracking guard, request and merge in one page and one child. Loading a detail no longer initializes draft, search, resize or list state. The cost is two component lifecycles, explicit navigation and context checks, and [scoped CSS embedded for both components](validation.md#l124b-routed-work-detail-108). Catalog still combines lists and long forms. Both pages read works and sagas for different purposes. Sharing those orchestration paths would couple immediate mutations to draft staging again. The common descriptors, display rules, dates and error mapping remain pure functions or data. No store, resolver, additional service or new dependency was introduced.
+
+## L12.4b implementation and final acceptance
+
+The owner accepted the candidate **9/9**, without reservations, on `main-5VWL2QRY.js` from the working tree based on `8ac8979`. See the [nine decisions and validation record](validation.md#l124b-routed-work-detail-108).
+
+The seven implementation steps remain traceable in the archived checkpoints and validation logs.
+
+1. Preserve pending progress across query changes (A1-D3).
+2. Eliminate duplicate detail reads (A1-D2).
+3. Clear stale saga failures (A1-D1).
+4. Share field definitions and display helpers (B1).
+5. Isolate detail loading and scoped styles (B2).
+6. Switch all three routes to WorkDetail (B3).
+7. Stabilize asynchronous behavior, navigation and review findings (B4).
+
+For Git delivery, keep `dd14e4d` and `8ac8979` and add two commits. Group the corrections, extraction and tests in the first. Record the documentation and validation in the second. The archived technical checkpoints document the sequence of work.
+
+The owner accepted the residual size of Catalog, scoped CSS duplication and initial bundle warning. L12.5 will take fresh loading measurements on the integrated L12.4 candidate, including the first Catalog and WorkDetail visits and their offline behavior.

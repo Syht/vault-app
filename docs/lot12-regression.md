@@ -281,9 +281,9 @@ The first run also differed at **R2-08, 390 light** (1,883 pixels in the first s
 
 **Supplemental reference.** The opt-in [workDetail journey](../frontend/screenshots/regression.mjs) uses the same fixed clock, Windows Chromium, viewport/theme combinations, production assets from `6856cfd` and simulated IPC. The default nine groups remain unchanged. The existing book and film views are R3-02 and R3-05. The additional full-page images use Camille with tracking in English. A1-03 shows City of Lanterns at episode 4, A1-04 Glass Garden with a single season and empty episode, A1-05 Paper Horizon at chapter 8 and A1-06 The Night Courier as an untracked standalone album. Each checks contributor and viewport containment. Additional actions verify keyboard Escape and focus after cancelling deletion, then keyboard return to the second result on page index 1 with title `e`, genre DRAMA, saved title sort and list layout. No write to shared or personal data is expected.
 
-Two final runs `a1base` and `a1repeat` matched **24/24** in pixels and indexed state. Retain `.agent/screenshots/regression/a1base/` through L12.6, separately from the five previous sets. Its 25-entry `SHA256SUMS.txt` digest is `b5956d92598f2f4180eac075860c15517e713c78122b9f9b01b2130ed1cf4278`. Verify the manifest and entries as in [Replay](#replay) before use. The repeat is disposable after verification.
+Two final runs `a1base` and `a1repeat` matched **24/24** in pixels and indexed state. Retain `.agent/native-validation/lot12-evidence/108-l12.4a/visual/` through L12.6, separately from the five previous sets. Its 25-entry `SHA256SUMS.txt` digest is `b5956d92598f2f4180eac075860c15517e713c78122b9f9b01b2130ed1cf4278`. Verify the manifest and entries as in [Replay](#replay) before use. The repeat is disposable after verification.
 
-For L12.4b, first verify the five archived sets and supplemental hashes. Build the new candidate as in Replay, without an asset override. Run the default matrix and the supplement separately from the repository root with fresh output names.
+For L12.4b, first verify all six archived sets and the nested visual manifest. Build the new candidate as in Replay, without an asset override. Run the default matrix and the supplement separately from the repository root with fresh output names.
 
 ```powershell
 $evidence = '.agent/native-validation/lot12-evidence'
@@ -295,8 +295,44 @@ node frontend/screenshots/compare.mjs "$evidence/106-l12.3b/a2repeat" "$images/$
 if ($LASTEXITCODE) { throw 'Investigate the 252-case comparison' }
 node frontend/screenshots/capture.mjs regression "$run-detail" workDetail
 if ($LASTEXITCODE) { throw 'Incomplete detail capture' }
-node frontend/screenshots/compare.mjs "$images/a1base" "$images/$run-detail" "$images/$run-detail-diff" workDetail
+node frontend/screenshots/compare.mjs "$evidence/108-l12.4a/visual" "$images/$run-detail" "$images/$run-detail-diff" workDetail
 if ($LASTEXITCODE) { throw 'Investigate the 24-case comparison' }
 ```
 
-Keep the original comparison and cumulative ledger for L12.6. No image replacement, tolerance, mask or legacy saga script change. See [current validation](validation.md#l124a-work-detail-characterization-108).
+Keep the original comparison and cumulative ledger for L12.6. No image replacement, tolerance, mask or legacy saga script change. See [current validation](validation.md#l124b-routed-work-detail-108).
+
+## L12.4b approved differences
+
+The owner accepted a **8/8** at `8ac8979`. The sixth immutable archive `108-l12.4a/` contains 37 entries, including the original visual manifest, index, captures, harness, lockfile, routed tests, logs, failed probes, repeat result and replay notes. Its outer SHA-256 manifest digest is `7eb0f1c49e3c999277caea845e8e40d8fe2e1d9d36216765f975a0e78dfef3ad`. Retain all six through L12.6 acceptance.
+
+| Case on integrated L12.3 | Approved difference before implementation |
+| --- | --- |
+| A1-D3, same detail with changed query | Keep the current tracking panel, intent, retry state and original 500 ms deadline. Update return links without replacing the user's input with a stale value. Real context changes retain their guards. |
+| A1-D2, new work and query together | Issue one media read per effective navigation. Keep profile, generation, explicit and membership refreshes. No visual difference intended. |
+| A1-D1, failed saga read then successful work | Remove the obsolete alert on the new detail. Preserve a genuine current failure and reject late results. Only the stale alert and its occupied space should disappear. |
+
+These cases are additional functional probes outside the numbered images. Expect zero differences across both accepted visual sets. The subsequent extraction permits no further change.
+
+## L12.4b comparison ledger
+
+**Accepted candidate (9/9).** The final build `main-5VWL2QRY.js` uses the L12.4a capture script unchanged. `a1reviewed` matches **252/252** against `106-l12.3b/a2repeat`. `a1revieweddetail` matches **24/24** against `108-l12.4a/visual`. Each PNG also matches byte for byte and the parsed indices are equal, regardless of key insertion order. Both runs cover the three widths and two themes. The direct original-tag comparison exited 1 with the exact same 252 result rows as `106-l12.3b/a2repeat-diff/results.json`. The 228 unchanged cases, 18 B1 cases (R5-03/04/07) and six D1 cases (R7-05) constitute the entire cumulative register. A2 and A1 add no numbered image change.
+
+**Investigated intermediate differences.** Each row below had identical indexed geometry. The ranges are inclusive device pixels. Separate diagnostic captures on the verified original `regression-v0.5.0/browser` reproduced both complete PNG hashes for each row. Neither the later match nor the prior R2-08 diagnosis was used as a waiver.
+
+| Run and case | Different pixels and bounds | Original build reproduction, intermediate → reference SHA-256 prefixes |
+| --- | --- | --- |
+| `fixed` · R6-05, 320 dark | 109, x 261–271 y 231–242 | `probe1/probe0` → `probe2`, `09ba4a41` → `a40240de` |
+| `a1final` · R2-08, 390 light | 1,883, x 33–355 y 274–367 | `sortpaint` → `sortsame`, `c7312098` → `fb26696b` |
+| `a1final` · R2-08, 390 dark | 1,884, x 33–355 y 274–367 | `sortpaint` → `sortsame`, `10aeb2fd` → `1d486e63` |
+
+- R6-05 changes only the native search clear icon. Painting an empty search before filling the final value reproduces the first variant. Painting the populated value before the last fill reproduces the second. The final text, create action and input rectangle (x 33.59, y 214.70, 252.81 × 44.38) agree. The unchanged `fixedagain` run then matched all 42 relationships cases.
+- R2-08 affects the first sort row. Adding release date, painting it and then adding title reproduces both intermediate frames. Dispatching both changes in one task reproduces both references. The first row measures 322.81 × 99.38 at x 33.59, y 267.69 for both schedules and themes. The earlier `a1candidate` run matched 252 + 24 before review. `a1final` was the first review fix, with 250/252 and 24/24. The final reactive version was captured independently.
+- No threshold, reference, mask, production timing or historical saga script change. Investigate every future difference individually.
+
+**Retention.** Keep `.agent/native-validation/lot12-evidence/108-l12.4b/` separate through L12.6 acceptance. Its 201-entry manifest has SHA-256 `fc9e3d01ee965d02edc2257fc933ecad093cc460bd9719458d5d2638b361e8e1`. See `RUN.md` for input hashes, checkpoints, diagnostic scripts, logs, differences, candidate indices, image lists and reconstruction. Byte-identical PNGs are backed by the two verified archives above. Use the candidate's own index and verify every file against its `images.txt`. For a fresh original comparison use the default run above and `node frontend/screenshots/compare.mjs "$evidence/regression-v0.5.0/visual" "$images/$run" "$images/$run-tag"`. Inspect all rows, including geometry-only differences. Keep all six earlier archives intact.
+
+### R3-05 shared average at 320 px
+
+During final review the owner observed `8,50 / 10 Moyenne partagée` extending beyond the right border on the French film detail *Les Archives des marées*. The byte-identical R3-05 images from L12.3 and L12.4b establish that the presentation defect predates A1. Track the correction in [#109](https://github.com/Syht/vault-app/issues/109) with #100 and #101 in L12.4c. Retain the diagnostic copy at `.agent/native-validation/lot12-r3-05/R3-05-320-light.png` with its SHA-256 manifest. The seven evidence sets retain their original contents.
+
+The L12.4c check covers the detail border and inner spacing, natural label wrapping, the star and numeric value as a visual group, current font size and current layout where space is sufficient. Verify French and English at 1440, 390 and 320 px in both themes, across work types and representative average values of different widths. Record the approved correction as a separate visual difference under the strict protocol.
