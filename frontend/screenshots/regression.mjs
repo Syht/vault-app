@@ -470,7 +470,41 @@ async function csv({ page, fixture, go, shot }) {
   await page.getByText('Lignes importées : 1.').waitFor();
   assert.equal(await page.evaluate(() => globalThis.fixtureCsvDecisions.length), 1);
   await shot('R7-04');
-  // D1 diagnostic. The original UI loses the review even on an early Busy.
+  // R7-05 originally lost the review on Busy. Only a confirmed live token permits retry.
+  await go('catalog/import');
+  await page.evaluate(hookCsv);
+  await page.evaluate(() => {
+    const native = globalThis.__TAURI_INTERNALS__;
+    const invoke = native.invoke.bind(native);
+    globalThis.csvAttempts = [];
+    native.invoke = async (command, args) => {
+      if (command === 'apply_catalog_csv') {
+        globalThis.csvAttempts.push(structuredClone(args));
+        if (globalThis.csvAttempts.length <= 2) throw { code: 'csv_preview_busy' };
+      }
+      return invoke(command, args);
+    };
+  });
+  await browse.click();
+  await page.getByRole('button', { name: 'Exclure 3 lignes à traiter' }).click();
+  await footer.getByRole('button', { name: 'Continuer' }).click();
+  await apply.click();
+  const retry = page.getByRole('button', { name: 'Réessayer l’import' });
+  await retry.waitFor();
+  await page.getByRole('alert').filter({ hasText: 'temporairement occupé' }).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await shot('R7-05');
+  assert.equal(await page.evaluate(() => globalThis.csvAttempts.length), 1);
+  await retry.click();
+  await retry.waitFor();
+  assert.equal(await page.evaluate(() => globalThis.csvAttempts.length), 2);
+  await retry.press('Enter');
+  await page.getByText('Lignes importées : 1.').waitFor();
+  const attempts = await page.evaluate(() => globalThis.csvAttempts);
+  assert.deepEqual(attempts, Array(3).fill(attempts[0]));
+  assert.equal(attempts[0].decisions.length, 1);
+
+  // The undifferentiated Busy may follow consumption. It must still discard the token.
   await go('catalog/import');
   await page.evaluate(hookCsv);
   await page.evaluate(() => {
@@ -486,7 +520,8 @@ async function csv({ page, fixture, go, shot }) {
   await footer.getByRole('button', { name: 'Continuer' }).click();
   await apply.click();
   await page.locator('.csv-import > [role=alert]').waitFor();
-  await shot('R7-05');
+  assert.ok(await browse.isVisible());
+  assert.equal(await retry.count(), 0);
   assert.equal(await footer.count(), 0);
   await go('catalog?title=Archive');
   await page.evaluate(hookCsv);

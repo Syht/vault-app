@@ -6,6 +6,7 @@ const ipcErrorCodes = {
   internal: true,
   invalid_request: true,
   busy: true,
+  csv_preview_busy: true,
   unavailable: true,
   incompatible: true,
   corrupt: true,

@@ -78,12 +78,16 @@
           type="button"
           class="secondary bordered-control"
           [disabled]="busy()"
-          (click)="confirming.set(false)"
+          (click)="error.set(null); confirming.set(false)"
         >
           {{ i18n.t('catalog.csvBackToReview') }}
         </button>
         <button type="button" class="primary" [disabled]="!canConfirm()" (click)="apply()">
-          {{ i18n.t('catalog.csvApply', { count: readyCount() }) }}
+          {{
+            error() === 'catalog.csvPreviewBusy'
+              ? i18n.t('catalog.csvRetry')
+              : i18n.t('catalog.csvApply', { count: readyCount() })
+          }}
         </button>
       </div>
     } @else {
