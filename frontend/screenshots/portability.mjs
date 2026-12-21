@@ -43,64 +43,7 @@ export async function capturePortability(browser, base, output) {
     for (const theme of ['light', 'dark']) {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
       try {
-        await page.addInitScript(
-          ({ theme, language }) => {
-            localStorage.setItem('vault.theme', theme);
-            localStorage.setItem('vault.language', language);
-            const query = new URLSearchParams(location.search);
-            const empty = query.has('empty');
-            const recovery = query.has('recovery');
-            const profile = { id: '00000000-0000-4000-8000-000000000001', name: 'Camille Martin' };
-            const backups = ['manual', 'safety', 'daily'].map((kind, index) => ({
-              kind,
-              id: String(index),
-              bytes: 1300000 + index * 1000000,
-              modified_ms: 1797595200000 - index * 3600000,
-            }));
-            const preview = (confirmation) => ({
-              token: 'fixture',
-              source_name: 'vault-decembre.vault',
-              exported_at: '2026-12-18T12:00:00Z',
-              profiles: ['Camille Martin', 'Alex Morgan'],
-              works: 124,
-              library_entries: 137,
-              covers: 69,
-              confirmation,
-            });
-            globalThis.isTauri = true;
-            globalThis.__TAURI_INTERNALS__ = {
-              async invoke(command, args) {
-                switch (command) {
-                  case 'get_profile_state':
-                    return {
-                      profiles: empty ? [] : [profile],
-                      active: empty ? null : { profile_id: profile.id, generation: '1' },
-                    };
-                  case 'get_app_version':
-                    return { version: '0.5.0' };
-                  case 'get_dashboard':
-                    return { recent: [], status_counts: [], media_type_counts: [] };
-                  case 'get_daily_backup_preferences':
-                    return { enabled: true, retention: 3 };
-                  case 'list_local_backups':
-                    return backups;
-                  case 'prepare_portable_import':
-                    return preview(recovery ? 'recovery' : 'empty_installation');
-                  case 'prepare_local_restore':
-                    return preview('overlapping_profiles');
-                  case 'export_portable':
-                    (globalThis.portableExports ??= []).push(args.source);
-                    return true;
-                  case 'check_daily_backup':
-                    return null;
-                  default:
-                    throw new Error(`Unexpected fixture command ${command}`);
-                }
-              },
-            };
-          },
-          { theme, language },
-        );
+        await installPortability(page, theme, language);
         const capture = async (scene) => {
           assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -193,4 +136,65 @@ export async function capturePortability(browser, base, output) {
       }
     }
   }
+}
+
+export async function installPortability(page, theme, language) {
+  await page.addInitScript(
+    ({ theme, language }) => {
+      localStorage.setItem('vault.theme', theme);
+      localStorage.setItem('vault.language', language);
+      const query = new URLSearchParams(location.search);
+      const empty = query.has('empty');
+      const recovery = query.has('recovery');
+      const profile = { id: '00000000-0000-4000-8000-000000000001', name: 'Camille Martin' };
+      const backups = ['manual', 'safety', 'daily'].map((kind, index) => ({
+        kind,
+        id: String(index),
+        bytes: 1300000 + index * 1000000,
+        modified_ms: 1797595200000 - index * 3600000,
+      }));
+      const preview = (confirmation) => ({
+        token: 'fixture',
+        source_name: 'vault-decembre.vault',
+        exported_at: '2026-12-18T12:00:00Z',
+        profiles: ['Camille Martin', 'Alex Morgan'],
+        works: 124,
+        library_entries: 137,
+        covers: 69,
+        confirmation,
+      });
+      globalThis.isTauri = true;
+      globalThis.__TAURI_INTERNALS__ = {
+        async invoke(command, args) {
+          switch (command) {
+            case 'get_profile_state':
+              return {
+                profiles: empty ? [] : [profile],
+                active: empty ? null : { profile_id: profile.id, generation: '1' },
+              };
+            case 'get_app_version':
+              return { version: '0.5.0' };
+            case 'get_dashboard':
+              return { recent: [], status_counts: [], media_type_counts: [] };
+            case 'get_daily_backup_preferences':
+              return { enabled: true, retention: 3 };
+            case 'list_local_backups':
+              return backups;
+            case 'prepare_portable_import':
+              return preview(recovery ? 'recovery' : 'empty_installation');
+            case 'prepare_local_restore':
+              return preview('overlapping_profiles');
+            case 'export_portable':
+              (globalThis.portableExports ??= []).push(args.source);
+              return true;
+            case 'check_daily_backup':
+              return null;
+            default:
+              throw new Error(`Unexpected fixture command ${command}`);
+          }
+        },
+      };
+    },
+    { theme, language },
+  );
 }

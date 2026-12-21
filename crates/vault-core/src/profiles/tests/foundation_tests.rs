@@ -1433,3 +1433,17 @@ fn collection_memberships_are_scoped_atomic_and_filter_library_draws() {
     .unwrap();
     assert_eq!(list(&first, None).unwrap()[0].work_count, 0);
 }
+
+#[test]
+fn saga_matching_keeps_rust_whitespace_and_nfc_semantics() {
+    use crate::profiles::foundation::normalized_name;
+    assert_eq!(normalized_name("  E\u{301}TE\u{301}\t A  "), "été a");
+    assert_eq!(
+        normalized_name("Veilleurs\u{85}du large"),
+        "veilleurs du large"
+    );
+    assert_eq!(
+        normalized_name("Veilleurs\u{feff}du large"),
+        "veilleurs\u{feff}du large"
+    );
+}

@@ -1,0 +1,174 @@
+# Vault 0.5.0 regression reference
+
+[L12.2a · #104](https://github.com/Syht/vault-app/issues/104) follows [PR #103](https://github.com/Syht/vault-app/pull/103). This is the intermediate review of the [Lot 12 protocol](validation.md#lot-12-regression-protocol). Owner acceptance of the reference and coverage is pending. No application change or L12.2b work is included.
+
+## Scope and evidence
+
+All original cases use `v0.5.0` at `f3e4aa18f23893f0678c011f3993c96e2ba79d7e`. The test tools are on `feature/104-regression-baseline-and-validation` based on `2d8ae06914ecef5e26a0245e86604fee24b4762f`. Only documentation changed between the two commits. The second capture is an independent replay of the same original. There is no application candidate yet.
+
+- **Visual cases** below run on Windows in headless Chromium against the tag's production Angular assets with simulated IPC. Every ID maps to six `visual/<ID>-<width>-<theme>.png` files and entries in `visual/index.json`. The index records route, theme, language, palette, viewport, document size, scroll, focused element, control rectangles, client and scroll widths, position and disabled state. Geometry is measured at viewport size even for full-page PNGs.
+- **Fixture scope** starts a fresh browser context per journey, width and theme. Unless indicated otherwise Camille Martin is active, Alex Morgan is inactive and the six-type catalog comes from [catalog-fixture.mjs](../frontend/screenshots/catalog-fixture.mjs). Generated landscapes include a distinct personal book cover. The shell uses the portability fixture. Relationships and CSV use French, other journeys English. Navigation within a loaded page retains simulated mutations. A full navigation rebuilds fixture state. No browser case writes SQLite or contacts a provider.
+- **Functional cases** use Angular tests, simulated browser interactions or the real Rust core as indicated. The populated SQLite and portable fixtures have their own synthetic identities. They are independent of the UI examples. The [capture journeys](../frontend/screenshots/regression.mjs) contain the exact actions and assertions. Expected outcomes also include the recorded view and geometry, even when a test makes no explicit assertion about a label.
+- **Candidate record** for every replay must name the candidate commit and any working diff, groups and IDs, environment, commands, actual result, evidence directory, intended differences and owner disposition. Preserve each run separately. Missing checks, unexpected failures and unexplained deltas block the affected scope. At L12.6 run the entire matrix directly against the original and reconcile cumulative changes.
+
+## Original coverage and remaining gaps
+
+Unless qualified, source locations below are relative to `frontend/src/app` and `crates/vault-core/src/profiles`. The inventory describes risk coverage, not line coverage. The visual matrix and the two new Rust cases extend the original tests.
+
+| Domain | Existing protection exercised | Added protection and remaining risk |
+| --- | --- | --- |
+| R1 | `app.spec.ts`, `shell.spec.ts`, `dashboard.spec.ts`, `theme-preference.spec.ts` and `tests.rs` cover first profile, stale selection, language, appearance, menu, totals and persisted active profile. | Welcome, general settings, empty and populated Dashboard plus restart in the data replay. Cold offline launch and real OS preferences still need native checks. |
+| R2 | `catalog/catalog.spec.ts` covers route criteria, delayed genres, debouncing, clearing on failure and paging. `tests/foundation_tests.rs` covers SQL ordering and filters. `catalog/store.rs` in core covers random offsets. | Paired list/grid captures, sort draft, page changes, single pending draw and exact return. Simulated sorting cannot establish SQL order. Keep real filters, random and filtered export tests together. |
+| R3 | `routes.spec.ts`, `catalog/catalog.spec.ts` and `tests/identity_tests.rs` cover failed edit load, contributor order, dirty navigation guards, identity and dormant progress. | Three origins, deep link, focus, cancellation, removed fields and reuse. Extend pending write, profile switch and draft cases before extracting routed detail. |
+| R4 | `catalog/library-tracking.spec.ts`, `tests.rs` and `tests/foundation_tests.rs` cover status, independent updates, membership lifecycle, progress, ratings and comments. | Keyboard rating, comment cancellation, shared film with different ratings, covers and comments on restart. Native input, interrupted save and IME behavior remain risks. |
+| R5 | `catalog/work-discovery.spec.ts`, `catalog/catalog.spec.ts`, cover specs, `tests/external_tests.rs` and `tests/cover_tests.rs` cover stale results, outages, staged cover replacement, enrichment, rights and attribution. | Local and external selection, credits, cover precedence, keyboard radio focus and measured overflow. No live service or native picker qualification. |
+| R6 | Genre and contributor tests in `catalog/catalog.spec.ts` and real saga, collection and ordering tests in `tests/foundation_tests.rs`. Existing scripts exercise selected themes, sizes and modal actions. | Paired hover, focus, homonym, destructive confirmation and nested dismissals. Keep touch, long labels, locked controls and each shared consumer in scope when updating #100 and #101. |
+| R7 | `tests/csv_import_tests.rs`, `csv_catalog_capture_uses_filters_without_ui_pagination` and `frontend/screenshots/csv-import.mjs` cover transfer, enrichment, homonyms, duplicates and rollback. | Nested templates, review decisions, sticky footer, success, filtered export and Busy loss. The simulated refusal cannot distinguish native token consumption. Add timed backup overlap, late Busy, expired token and double submission before D1. |
+| R8 | `tests.rs` and `tests/portability_tests.rs` cover schema rejection, lock recovery, legacy backups, safety publication, rollback and pruning. | A fixed original DB and backup now survive cross-revision replay. Recovery, preview and settings use simulated IPC. Native daily scheduling, interruption and cross-device transfer remain separate checks. |
+
+## Visual scenario matrix
+
+Each row names the group used for targeted replay. Unless a mutation is stated, the action must leave catalog and personal data unchanged. Mutations here are simulated only.
+
+| ID | Group and starting point | Action and expected result |
+| --- | --- | --- |
+| R1-01 | shell · empty installation | Open Welcome. Profile creation and import are available. |
+| R1-02 | shell · Profiles with Camille | Open Settings, General via the mobile menu where collapsed. Show language and appearance controls without changing preferences. |
+| R1-03 | dashboard · populated | Open Dashboard. Recent titles include season 2 episode 4, covers, totals and navigation. |
+| R1-04 | empty · no entries | Open Dashboard. Show the empty library invitation without invented progress. |
+| R2-01 | lists · Catalog with 70 extra works | Select grid. Show cards and page controls with shared metadata. |
+| R2-02 | lists · same catalog | Switch to list. Preserve the first work and adapt page capacity. |
+| R2-03 | lists · Catalog title UnknownXYZ | Show no results, zero cards and disabled draw. |
+| R2-04 | lists · Library with tracking | Select grid. Show only memberships with personal ratings and progress. |
+| R2-05 | lists · same library | Switch to list. Keep the same works and personal indicators. |
+| R2-06 | lists · Library after rating | Expand filters where necessary. Choose Action. Query contains `genre=ACTION` and displays the resulting subset. |
+| R2-07 | lists · populated Catalog list | Next page changes the first ID. Capture the bottom controls. Previous restores the first ID. |
+| R2-08 | relationships · Catalog | Open Sort. Add release date then title. Show two ordered criteria. Apply displays active chips in the catalog scope. |
+| R2-09 | draw · Library filtered to two in-progress works | Trigger by keyboard. Hold IPC pending. Disable the draw, ignore a second click and send one filtered request. |
+| R2-10 | draw · chosen last matching work | Focus detail heading. Browser Back on narrow widths or the Library link on desktop restores URL, IDs, order and draw focus. |
+| R3-01 | lists · Catalog filtered to science fiction | Enter on first card. Focus detail heading. Back restores genre and focus to the originating work. |
+| R3-02 | lists · Library book | Open A Map of Distant Shores. Show personal cover, tracking and 8.5 rating before the change. |
+| R3-03 | coversAndEditing · manga edit by ID | Select one-shot and save. Review removal of chapters and volumes before any write. |
+| R3-04 | discovery · manual Dune with upcoming year 2000 | Warn about past start, review matching title, reuse Dune without creating a duplicate. |
+| R3-05 | relationships · À regarder avec des amis | Open Les Archives des marées. Two memberships and existing comment are visible. Return to the same collection after R4-02. |
+| R4-01 | lists · R3-02 | ArrowRight changes 8.5 to 9.0. Preserve rating focus and surrounding tracking controls. |
+| R4-02 | relationships · R3-05 | Replace comment draft in dialog. Cancel preserves the original and discards the draft. |
+| R5-01 | coversAndEditing · direct Library book URL | Open personal options over the 360 px wide cover. Escape hides Replace. Editing exposes the 240 px wide shared image instead. |
+| R5-02 | coversAndEditing · after cancelling edit | Remove the personal cover. The shared image becomes visible on the same detail. |
+| R5-03 | discovery · Catalog creation | Search Dune locally. Find the existing book and author. Record the measured B1 overflow. |
+| R5-04 | discovery · new Dune search | Search online and expand result filters. Show local Dune and Open Library results together. B1 applies. |
+| R5-05 | discovery · Dune Messiah | Select edition OL27071040M and preview. Add to library is selected by default. Change publication status to complete. |
+| R5-06 | discovery · confirmed preview | Create and show Dune Messiah with the Sources region. |
+| R5-07 | discovery · R5-03 | Right arrow selects Film with visible focus and no local match. Left arrow restores Book. B1 applies. |
+| R6-01 | coversAndEditing · edit Library book | Focus Remove Maya Lowell and hover first genre removal. Show distinct contributor and genre controls. Cancel leaves both intact. |
+| R6-02 | relationships · Collections | Open À regarder avec des amis. Two cards remain while hovering the collection removal button. |
+| R6-03 | relationships · same collection | Manage and request deletion. Cancel the confirmation, then the editor. Collection and both memberships remain. |
+| R6-04 | relationships · Catalog book La Carte des rivages lointains | Show two linked sagas. Hover unlink without navigating or deleting. Original appearance is distinct from the #100 target. |
+| R6-05 | relationships · same work | Open association. Search Veilleurs du large. Existing homonym and explicit creation are distinct. See A2 below for separator probes. |
+| R7-01 | csv · Catalog CSV menu | Open Book template over the selector. Escape closes only the preview, then the selector. |
+| R7-02 | csv · import catalogue-partage.csv | Four rows, three requiring decisions. Footer is sticky. |
+| R7-03 | csv · after excluding unresolved rows | Continue to confirmation for exactly one work. No earlier application. |
+| R7-04 | csv · apply confirmation | Send one decision. Display one imported row. |
+| R7-05 | csv · fresh import, same exclusions | Simulate Busy at apply. The tag displays an error, returns to file selection and loses review choices. Known D1 defect. |
+| R7-06 | csv · Catalog filtered to Archive | Filtered export is enabled and passes the title criterion to simulated IPC. |
+| R8-01 | shell · empty Welcome | Activate import with Enter. Empty-installation preview disables profile creation. Cancel returns focus to Import. |
+| R8-02 | shell · corrupt database recovery | Preview recovery. Restore stays disabled until typing VAULT. No restore is submitted here. |
+| R8-03 | shell · Settings, portability | Inspect the first local backup, focus preview heading and cancel back to the same button. |
+
+## Complementary functional and data cases
+
+These IDs have no separate image requirement. For cases using existing tests, follow the named suite and assertions on the original and the affected revision. The archived logs and corresponding test sources establish the original results.
+
+| ID | Input and action | Expected result and evidence |
+| --- | --- | --- |
+| R1-11 | Welcome with no profiles, submit a first name, then select another profile and restart | Selection completes before navigation. Active identity survives reopening. See `app.spec.ts`, `persists_profiles_and_last_selection_in_a_real_file`. |
+| R1-12 | Change language with invalid draft, change theme from either header, dismiss settings | Draft and translated error survive. Theme is global. Escape closes the drawer. See app, theme and shell specs. |
+| R2-11 | Use scoped sort and filters with records outside the first page, then draw and return | SQL filters before paging, includes matching rows on other pages and preserves separate profile sort scopes. Browser restores criteria, layout and scroll. See foundation tests, `catalog/store.rs` random tests and `random` browser suite. |
+| R3-11 | Enter each type, change dates, format or eligible fields, decline a dirty navigation, retry identity confirmation | Incompatible inputs fail without writes. Preserve drafts and dormant progress. Never reuse consumed review. See core `catalog/tests.rs`, `tests/identity_tests.rs` and catalog spec. Full Rust/Angular parity is still to be tested before A2. |
+| R3-12 | Change profile during add or external review | Ignore pending response or suspend reuse, never associate the work to the new context. See `catalog/catalog.spec.ts`. |
+| R4-11 | Add shared work, queue distinct tracking updates, delete library entry | Preserve unrelated fields, recompute shared average and remove only that entry’s personal state. See `tests.rs` and `tests/foundation_tests.rs`. |
+| R4-12 | Save a series progress change, fail a pending write and retry | Apply only confirmed tracking changes and expose errors. See `library-tracking.spec.ts` and `tracking_uses_type_specific_positions_and_keeps_fields_independent`. |
+| R5-11 | Provider outage or stale preview, replace a pending automatic image with a file | Local search and manual fallback remain available. No stale cover is saved. Retain draft on refresh. See catalog, cover and discovery specs. |
+| R5-12 | Enrich selected fields with verified source and cover, then reject changed provider rights | Keep historical credit and untouched fields. Invalid rights leave DB unchanged. See `tests/external_tests.rs` and `tests/cover_tests.rs`. |
+| R6-11 | Compare accented decomposed name, tab, U+0085 and U+FEFF, then review identical saga names | Rust collapses U+0085 and retains U+FEFF, with lowercase NFC. UI does the reverse for these separators. See new `saga_matching_keeps_rust_whitespace_and_nfc_semantics` and the R6-05 journey. |
+| R6-12 | Reorder a saga with a failing update, delete another saga or remove a collection member | Roll back failed reorder. Unlink without deleting shared works. See foundation tests. |
+| R7-11 | Drop mixed CSV, resolve cross-page duplicates and toggle selective enrichment | Exclusions recompute earlier conflicts, field choices survive action changes and duplicate references block until resolved. See `csv-import followup` on desktop. |
+| R7-12 | Export filtered results, reimport six types with saga order and attribution, introduce late reference conflict | Whole filtered selection independent of pagination. No transfer of personal state. Preserve existing library and historical credit. Roll back entire conflicting batch. See core CSV tests and `tests/csv_import_tests.rs`. |
+| R8-11 | Open a disposable copy of the original populated file twice | Schema 11 on input, no reset, Beta remains active, original data and both JPEGs preserved. |
+| R8-12 | Prepare original v2, preview and restore to a fresh installation, reopen twice and re-export | Empty destination confirmation, no automatic active profile, same logical dataset and JPEGs after restoration. Both paths check integrity and foreign keys. |
+| R8-13 | Hold external write lock, invalidate preview, fail safety publication and fail mid-replacement | Surface Busy and recover. Reject stale preview. Preserve destination on failure and recover previous data from safety copy where published. See `maps_external_write_lock_to_busy_and_recovers` and portability tests. |
+
+### Data oracle
+
+The original tag's `fixture` in [portability_tests.rs](../crates/vault-core/src/profiles/tests/portability_tests.rs) creates the six works, profiles, shared saga order, source, library, personal data and sort keys. A separate export-only test appended in a second isolated tag copy selects Beta, adds Alpha to the same film with a different comment and rating, adds the comic to Beta's collection and makes the personal JPEG distinct. The original implementation creates the database and writes the backup using `PortableSnapshot`. The archive retains that helper and the exact pair. Regeneration would produce new UUIDs and timestamps.
+
+- `data/vault.sqlite3` (217,088 bytes) and `data/portable.vault` (6,927 bytes) contain one book, film, series, anime, manga and comic. Alpha has an in-progress film, 8 half-points and “Alpha only”. Beta has the same film finished, 15 half-points and a two-line comment, plus a standalone comic retaining dormant volume 3.
+- Two Homonym sagas include one empty and one ordered Comics → Book → Film. Each profile has an À revoir collection, empty for Alpha and containing both entries for Beta. Collection membership is a set. Beta's catalog sort is descending title, Library sort descending personal rating then ascending film director. The film has a TMDB reference, modified title attribution and credited shared image. See `data/logical.json` for independent SQL readings.
+- `replay_frozen_database_and_portable_backup` compares each recaptured dataset and each prepared re-export against the original v2 dataset including foundation metadata. It compares stored JPEG bytes directly to the copied database. It checks the input schema independently and compares opened versions with a fresh current database. Installation preferences, active selection and credentials are outside portable data. An equivalent logical re-export need not have identical archive bytes.
+
+## Results and known failures
+
+- Checked all 295 source blobs against the Git tree, including the second extraction up to its appended export test. The locked production build succeeded with pre-existing warnings for the initial bundle (765.97 kB against 500 kB) and `catalog.scss` (11.22 kB against 10 kB). npm reported a deprecated transitive resolver and four blocked install scripts. No dependencies or settings changed.
+- Original Angular tests passed, 158 in 16 files. Rust release core passed 179 tests, including the 177 existing cases and both additions on unchanged application sources with the opt-in fixture supplied. Cargo formatting, core release Clippy with test targets and warnings denied, and Prettier on the five screenshot files passed. The focused read-only review identified a future schema-version false alarm. The replay now checks version 11 on input and the fresh installation's schema after open. The final Rust run includes this adjustment.
+- Original Playwright `random`, `csv-import followup` and `portability` passed. Original `discovery` failed at `discovery.mjs:24` on desktop results. Original `sagas` stopped at `sagas.mjs:147` expecting two `.work-saga-chip` elements. The tag uses `.work-saga-list li.compact-chip`. R6-04 independently finds both actual entries. Later steps in those two old scripts remain unverified. Neither original assertion was removed. Reconcile the stale test selector when taking up #100.
+- The four Windows suites with stale 7/9 schema checks remain blocked per the [audit](lot12-technical-audit.md). No E1 repair, E2 handover work, B1 fix, new Tauri suite run, CI, native package, Windows acceptance or physical Android qualification is claimed here. The real database checks use the Rust core on Windows. The browser does not validate Tauri transport, the system picker, WebView2 or Android.
+- **No intended application difference in L12.2a.** R5-03, R5-04 and R5-07 are the only cases with document overflow, 18 configurations in total. Actual widths are 2037, 642 and 525 px at 1440, 390 and 320 px in both themes. For B1 separately record each affected case, including full-page width and hidden radio bounds, and verify visible keyboard focus and ordinary fields. Preserve the failing original assertion and rerun its entire journey. Unrelated differences block acceptance.
+- R7-05 records D1 without demonstrating a real overlap. R6-11 records A2. Expected changes must be documented before those corrections. Keep the approved #100 and #101 design images in the separate L12.1 archive. They are future targets, never substitutes for the tag. No automatic update or approval of different output is allowed.
+
+### Comparator qualification
+
+All six configurations use Chromium 160.0.8195.19 with Playwright 1.66.0 on Windows 11 build 26300, system UI fonts, Node 26.15.0, npm 12.2.3 and Rust 1.100.1 MSVC. Use 1440 × 900, 390 × 844 and 320 × 740 at DPR 1 in light and dark, indigo, browser locale en-US, UTC at 2026-12-19 12:00, reduced motion, animations disabled, hidden caret and a mouse at the origin except named hovers. Narrow captures use the same mouse input model to expose B1. The original random suite also exercises simulated touch. Record OS, browser and font changes before attributing differences to the application.
+
+1. Exploratory pairs differed in 39 and 43 images. Diagnostics showed small edge changes, a 97 px scroll shift on provider review and desktop page sizes changing during the 180 ms resize delay. Software rendering alone did not remove the variability. Use sRGB, no GPU or partial rasterization, one raster thread, explicit list settling, local search results after debounce and heading focus before resetting provider review scroll. Wait for fonts, decoded images and layout. After those controls one pair still showed “Searching” instead of “No results” at R5-07 despite equal geometry. Require the exact empty result and two consecutive identical frames within a bounded capture. Frame selection never reads the reference.
+2. Final independent tag runs A and B matched on **252 of 252** PNGs byte-for-byte, with zero changed pixels and identical recorded state. An additional targeted capture of `discovery lists relationships` matched **138 of 138**. Each comparison checks the declared image inventory, browser, clock, dimensions, decoded pixels and indexed state. There is no tolerance, mask or ignored region.
+3. On a disposable copy of `empty`, inverting one red channel at (5, 5) in R1-04 at 320 light produced exactly one changed pixel. Incrementing only document width for 390 dark yielded zero changed pixels and failed geometry. Four untouched pairs passed. Exit status was 1. A subset passed as the whole matrix and a request to reuse the original run name each failed with exit 1. The archived probe includes the one-pixel difference image.
+4. Saved results are evidence of repeatability in this environment. Pixel equality cannot detect unexercised behavior. Compare geometry, dialogs, focus, clipping, target sizes, sticky controls and shared consumers as well. If a capture becomes unstable, diagnose with two new original runs and retain any anomalous result. Never loosen thresholds or regenerate a reference to clear a failure.
+
+## Replay
+
+Keep the separate, Git-ignored, read-only set `.agent/native-validation/lot12-evidence/regression-v0.5.0/` through **L12.6 acceptance**, including after integration. The 355 manifest entries cover the production assets, fixtures, original images, scenario definitions, tool sources, environment, logs, repeat hashes and comparison reports. `RUN.md` explains the original export and negative probe. `checks/stable.json`, `checks/targeted.json` and `checks/probe.json` record the final comparisons. The [L12.1 archive](lot12-measurements.md#evidence-retention) retains its own 43 verified entries. Neither set is recoverable from a clone alone. Read-only attributes protect against accidental writes. The pinned digest detects changes.
+
+Run from repository root in PowerShell. Verify before every use and before cleanup. If anything is missing or changed, stop and recover from verified originals.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$ref = (Resolve-Path '.agent/native-validation/lot12-evidence/regression-v0.5.0').Path
+$manifest = Join-Path $ref 'SHA256SUMS.txt'
+if ((Get-FileHash -LiteralPath $manifest).Hash -ne 'c9a00ce5b694ce83234250ea35cfccdeb9e8783fab3a2cb89a71c8836cc9d46b') {
+  throw 'Unexpected reference manifest'
+}
+foreach ($line in Get-Content -LiteralPath $manifest) {
+  $sha, $name = $line -split '  ', 2
+  if ((Get-FileHash -LiteralPath (Join-Path $ref $name)).Hash -ne $sha) {
+    throw "Reference mismatch in $name"
+  }
+}
+```
+
+For the data replay the test reads the originals and operates on disposable storage. The test is opt-in because the original pair stays local. A normal green suite alone does not count as a replay.
+
+```powershell
+$env:VAULT_REGRESSION_DIR = Join-Path $ref 'data'
+cargo test --locked --release -p vault-core replay_frozen_database_and_portable_backup -- --ignored
+if ($LASTEXITCODE) { throw 'Data replay failed' }
+Remove-Item Env:VAULT_REGRESSION_DIR
+```
+
+For an independent original capture use the verified `browser` directory as `VAULT_SCREENSHOT_ASSETS` with the frozen tooling and tag CSP. It was built from `git archive v0.5.0` with `npm --prefix frontend ci --offline --no-audit --no-fund` and `npm --prefix frontend run build`. Match the installed Chromium and fonts recorded in `visual/index.json` and `provenance/fonts.txt`. For an actual candidate use its own fresh production build. Clear any asset override first so the comparison cannot silently target the old build.
+
+```powershell
+Remove-Item Env:VAULT_SCREENSHOT_ASSETS -ErrorAction SilentlyContinue
+npm --prefix frontend run build
+if ($LASTEXITCODE) { throw 'Candidate build failed' }
+$run = 'candidate-' + (Get-Date -Format yyyyMMdd-HHmmss)
+$groups = @()
+node frontend/screenshots/capture.mjs regression $run @groups
+if ($LASTEXITCODE) { throw 'Incomplete capture' }
+$actual = ".agent/screenshots/regression/$run"
+node frontend/screenshots/compare.mjs "$ref/visual" $actual "$actual-diff" @groups
+if ($LASTEXITCODE) { throw 'Review differences or comparison failure' }
+```
+
+For a targeted pass set `$groups` to the same explicit names for both commands, for example `@('discovery', 'lists', 'relationships')`. All groups are `shell`, `dashboard`, `empty`, `lists`, `draw`, `coversAndEditing`, `discovery`, `relationships` and `csv`. Leave the array empty for the full L12.6 comparison. Use fresh output names. A failed journey leaves no complete index. A successful comparison writes `results.json`. Pixel differences also produce a magenta difference PNG. For geometry-only differences compare the two indexed states. Preserve the candidate, logs and differences for review. Never copy a candidate into the reference directory.
+
+Use `npm --prefix frontend run test -- --watch=false` and `cargo test --locked --release -p vault-core` for the complementary suites. For the existing browser checks use `node frontend/screenshots/capture.mjs` followed by `random`, `csv-import followup`, `portability`, `sagas` or `discovery` separately. Run these with current assets in isolated storage. Before changing the harness for an approved correction, retain the original expectation and document the new case-specific assertion, observed difference and disposition separately. No development manual recipe is required for unchanged application code. Integrated Windows and physical Android checks including offline restart and transfer remain due in L12.6.

@@ -19,6 +19,8 @@ npm run screenshots -- csv-import
 
 `npm run screenshots` runs the catalog and profiles suites and writes their captures to the ignored `.agent/screenshots/catalog-and-profiles/` directory. The script serves the current `dist/vault-app/browser` build locally; rebuild after changes. To use an alternate existing browser build, set `VAULT_SCREENSHOT_ASSETS` to its path (relative to `frontend` or absolute).
 
+Use `npm run screenshots -- regression <fresh-name> [journey...]` for paired regression captures with simulated IPC. The [R1–R8 guide](../../docs/lot12-regression.md#replay) lists journey names, fixed conditions, integrity checks and the `compare.mjs` command. The run writes a new directory under `.agent/screenshots/regression/`. It never refreshes an existing reference.
+
 The `library` suite writes to `.agent/screenshots/library/`. It exercises library navigation from Dashboard, the active profile link, both creation forms, the shared layout preference, quick add in the grid and list, and personal removal with shared deletion protection. Captures cover desktop and mobile widths in both themes.
 
 The `tracking` suite writes to `.agent/screenshots/tracking/`. It captures the Catalog and My library in grid and list layouts, plus book, series and film tracking details, at desktop and mobile widths in both themes. The suite also captures the open and closed mobile filter panels and the tracking panel in mobile landscape. It exercises keyboard rating, status changes and filtering, and automatic progress saves through typing and the stepper.
