@@ -29,6 +29,12 @@ Only `apply_catalog_csv` can report `csv_preview_busy`. After checking decision 
 
 On any other failure discard the UI token. After an uncertain response a new file review is the reconciliation step. Preparation shares the operation guard and reads current matches through the same serial SQLite worker. If a reply receiver disappears after admission, the queued write still precedes that read. A delayed request arriving after replacement cannot claim the old token. Explicit review and confirmation are required again. No durable operation receipt is inferred from a failed IPC response.
 
+### Change publication eligibility or saga matching
+
+- `MediaDetails` in `crates/vault-core/src/catalog.rs` owns `is_serialized`, `allows_release_state` and `allows_end_date`. `catalog/validation.rs` checks eligibility, then compares the earliest start and latest end for overlapping partial dates. Save, identity review, warnings, external confirmation, enrichment, CSV and portable validation use `normalize_input`. Keep chronology in Rust.
+- `catalog/identity.rs` compares the stored input with the proposed one. A forbidden field alone does not establish a loss. Check the original value and whether the proposal removed or replaced it. In `frontend/src/app/catalog/catalog.ts` the form also warns about unsaved values, including zero counts. Run both publication matrices when changing controls or validation.
+- For saga search and homonyms, mirror `profiles/foundation.rs` (`normalized_name`) in `frontend/src/app/catalog/saga-name.ts`. Collapse Unicode White_Space to one internal space, lowercase, then NFC. U+0085 separates words and U+FEFF is significant, even at the edges. Trim only outer Unicode whitespace for submission. Keep display spelling and internal spacing. CSV and external suggestions use Rust matching. Keep title identity separate in `catalog/titles.rs`.
+
 ### Choose checks
 
 Use the [commands](development-environment.md#checks) and the [regression matrix](lot12-regression.md). Start with affected tests, then include shared consumers.

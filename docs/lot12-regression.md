@@ -84,13 +84,13 @@ These IDs have no separate image requirement. For cases using existing tests, fo
 | R1-11 | Welcome with no profiles, submit a first name, then select another profile and restart | Selection completes before navigation. Active identity survives reopening. See `app.spec.ts`, `persists_profiles_and_last_selection_in_a_real_file`. |
 | R1-12 | Change language with invalid draft, change theme from either header, dismiss settings | Draft and translated error survive. Theme is global. Escape closes the drawer. See app, theme and shell specs. |
 | R2-11 | Use scoped sort and filters with records outside the first page, then draw and return | SQL filters before paging, includes matching rows on other pages and preserves separate profile sort scopes. Browser restores criteria, layout and scroll. See foundation tests, `catalog/store.rs` random tests and `random` browser suite. |
-| R3-11 | Enter each type, change dates, format or eligible fields, decline a dirty navigation, retry identity confirmation | Incompatible inputs fail without writes. Preserve drafts and dormant progress. Never reuse consumed review. See core `catalog/tests.rs`, `tests/identity_tests.rs` and catalog spec. Full Rust/Angular parity is still to be tested before A2. |
+| R3-11 | Enter each type, change dates, format or eligible fields, decline a dirty navigation, retry identity confirmation | Incompatible inputs fail without writes. Preserve drafts and dormant progress. Never reuse consumed review. See core `catalog/tests.rs`, `tests/identity_tests.rs` and catalog spec. See the A2 matrix below for publication eligibility. |
 | R3-12 | Change profile during add or external review | Ignore pending response or suspend reuse, never associate the work to the new context. See `catalog/catalog.spec.ts`. |
 | R4-11 | Add shared work, queue distinct tracking updates, delete library entry | Preserve unrelated fields, recompute shared average and remove only that entry’s personal state. See `tests.rs` and `tests/foundation_tests.rs`. |
 | R4-12 | Save a series progress change, fail a pending write and retry | Apply only confirmed tracking changes and expose errors. See `library-tracking.spec.ts` and `tracking_uses_type_specific_positions_and_keeps_fields_independent`. |
 | R5-11 | Provider outage or stale preview, replace a pending automatic image with a file | Local search and manual fallback remain available. No stale cover is saved. Retain draft on refresh. See catalog, cover and discovery specs. |
 | R5-12 | Enrich selected fields with verified source and cover, then reject changed provider rights | Keep historical credit and untouched fields. Invalid rights leave DB unchanged. See `tests/external_tests.rs` and `tests/cover_tests.rs`. |
-| R6-11 | Compare accented decomposed name, tab, U+0085 and U+FEFF, then review identical saga names | Rust collapses U+0085 and retains U+FEFF, with lowercase NFC. UI does the reverse for these separators. See new `saga_matching_keeps_rust_whitespace_and_nfc_semantics` and the R6-05 journey. |
+| R6-11 | Compare accented decomposed name, tab, U+0085 and U+FEFF, then review identical saga names | Rust collapses U+0085 and retains U+FEFF, with lowercase NFC. The original UI does the reverse for these separators. See new `saga_matching_keeps_rust_whitespace_and_nfc_semantics` and the R6-05 journey. |
 | R6-12 | Reorder a saga with a failing update, delete another saga or remove a collection member | Roll back failed reorder. Unlink without deleting shared works. See foundation tests. |
 | R7-11 | Drop mixed CSV, resolve cross-page duplicates and toggle selective enrichment | Exclusions recompute earlier conflicts, field choices survive action changes and duplicate references block until resolved. See `csv-import followup` on desktop. |
 | R7-12 | Export filtered results, reimport six types with saga order and attribution, introduce late reference conflict | Whole filtered selection independent of pagination. No transfer of personal state. Preserve existing library and historical credit. Roll back entire conflicting batch. See core CSV tests and `tests/csv_import_tests.rs`. |
@@ -250,3 +250,27 @@ All 246 unaffected PNG files and their indexed state match the accepted B1 evide
 Additional full-page captures cover both languages, both themes and all sizes. Returning to review clears the temporary message and preserves the payload. Suppressing the simulated success response displays an uncertainty warning and removes the retry action. The supplemental images are separate from the numbered comparison. See [validation](validation.md#l123a-csv-confirmation-106) and the local boards in `.agent/screenshots/L12.3a/`. Keep `.agent/native-validation/lot12-evidence/106-l12.3a/` separate from previous evidence for the cumulative L12.6 check.
 
 Replaying the **original** `079c1dd` CSV journey separately against the candidate (generic `busy` in both runs) gave 30/36 identical pairs. The six R7-05 differences are the revised refusal text and its wrapping. Controls below the alert moved down one line (23.19 CSS px) at 320 and 1440, with identical geometry at 390. File selection remains required. These are alternate observations of the same six IDs, not six additional cases. The original snapshots remain immutable.
+
+## L12.3b change register
+
+Expected before application edits (#106)
+
+- R3-11: no expected change. Characterize eight type/format combinations × six states, date validity and actual loss of values separately.
+- R6-11: align both Angular saga comparisons with Rust. U+0085 separates words and trims at the edges. U+FEFF stays significant everywhere, including creation and association. Only comparison keys collapse internal whitespace, lowercase and normalize to NFC. No title, persisted name, ordering or CSV format changes.
+- R6-05: invert only the two separator probes before the ordinary association capture. The existing homonym should appear for U+0085 and disappear for U+FEFF. No new pixel differences expected. Keep B1 and D1 separate.
+
+### A2 observations pending owner acceptance
+
+The publication matrices use BOOK, FILM, SERIES, ANIME, MANGA (SERIES / ONE_SHOT) and COMICS (SERIES / STANDALONE_ALBUM). Each tests six states with and without a populated end date. SERIES, ANIME and both SERIES formats are serialized.
+
+| State | Serialized | Other |
+| --- | --- | --- |
+| Absent, COMPLETE, CANCELED | Allowed, end optional | Allowed, no end |
+| UPCOMING | Allowed, no end | Allowed, no end |
+| ONGOING, HIATUS | Allowed, no end | Invalid state, no end |
+
+Rust checks submission errors including state precedence and overlapping date bounds. Angular checks visible controls and warnings about populated drafts. Rust identity review distinguishes a replacement from a discarded value, including zero counts and separately dormant progress. R6-11 now matches the two Rust separator cases in search, draft and association. The R6-05 ordinary frames remain unchanged after the probes.
+
+Both complete captures used the same production build and the unchanged strict comparator. The second matched all 252 L12.3a cases. Against `v0.5.0`, 228 were identical, 18 were accepted B1 (R5-03/04/07) and six were accepted D1 (R7-05). No A2 visual change is proposed.
+
+The first run also differed at **R2-08, 390 light** (1,883 pixels in the first sort criterion, equal indexed geometry). Two fresh `relationships` runs with frozen scripts and original assets matched 42/42 each. A local timing probe on the original build reproduced **both** PNGs byte-for-byte. Changing both criteria in one task yielded the reference. Painting after adding the first criterion, then adding the second yielded the anomalous image. The first row had the same bounding rectangle in both. This is pre-existing rendering variability. Keep both runs and the diagnostic under `106-l12.3b`. Future mismatches still require investigation. No reference, threshold or mask changed.

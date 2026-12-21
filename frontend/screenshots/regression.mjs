@@ -424,9 +424,9 @@ async function relationships({ page, fixture, go, shot }) {
   const search = dialog.getByRole('searchbox');
   const homonym = dialog.getByText(/portent déjà ce nom/);
   await search.fill('Veilleurs\u0085du large');
-  await homonym.waitFor({ state: 'detached' });
-  await search.fill('Veilleurs\ufeffdu large');
   await homonym.waitFor();
+  await search.fill('Veilleurs\ufeffdu large');
+  await homonym.waitFor({ state: 'detached' });
   await search.fill('Veilleurs du large');
   await dialog.getByRole('button', { name: 'Créer « Veilleurs du large »' }).waitFor();
   await shot('R6-05');
