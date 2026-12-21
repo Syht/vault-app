@@ -215,10 +215,12 @@ Recorded on `079c1dd` before application edits for [#106](https://github.com/Syh
 
 | Case | Expected change | Disposition |
 | --- | --- | --- |
-| R7-05 · confirmed temporary refusal | The original generic Busy simulation loses the review. Exercise a confirmed reusable refusal separately. Stay on confirmation with the file, decisions, exclusions and counts intact. Announce the temporary condition inline with a manual retry, with no automatic submission. Check return to the same review page and filters. | Verified in six configurations, pending owner acceptance |
-| R7-05 · generic Busy or uncertain response | Retain the original generic Busy test as a non-retryable case. Require a fresh review after a consumed preview. For ambiguous outcomes explain the need to check current data before another write. Remove any unsupported claim that the batch was rolled back. | Verified separately, pending owner acceptance |
+| R7-05 · confirmed temporary refusal | The original generic Busy simulation loses the review. Exercise a confirmed reusable refusal separately. Stay on confirmation with the file, decisions, exclusions and counts intact. Announce the temporary condition inline with a manual retry, with no automatic submission. Check return to the same review page and filters. | Accepted in all six configurations |
+| R7-05 · generic Busy or uncertain response | Retain the original generic Busy test as a non-retryable case. Require a fresh review after a consumed preview. For ambiguous outcomes explain the need to check current data before another write. Remove any unsupported claim that the batch was rolled back. | Accepted separately, including the uncertain-result message |
 
 Keep the successful, unblocked path and all unrelated screens unchanged. Expose both messages in English and French. Verify focus, visible actions and overflow. Compare the new state separately from the original failure screen.
+
+The owner accepted D1 **6/6**, including the six R7-05 differences and vertical scrolling at 320 px. The existing wrap in the French review step label is outside D1.
 
 ### D1 characterization before application changes
 

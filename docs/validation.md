@@ -887,7 +887,7 @@ No CI result or integrated native acceptance is claimed. Keep the legacy saga sc
 
 ### L12.3a CSV confirmation (#106)
 
-[Issue #106](https://github.com/Syht/vault-app/issues/106) uses one branch and one PR for D1 and A2. D1 is awaiting owner acceptance. A2 has not started. Results below apply to `079c1dd` plus the L12.3a working diff. See the [pre-change diagnosis and visual record](lot12-regression.md#l123a-intended-differences) and [recovery sequence](technical-overview.md#recover-from-a-csv-refusal).
+[Issue #106](https://github.com/Syht/vault-app/issues/106) uses one branch and one PR for D1 and A2. The owner accepted D1 **6/6**, including the six intentional R7-05 differences and vertical scrolling at 320 px. A2 awaits explicit authorization. Results below apply to the validated D1 changes at `034de26`. Keep the four local evidence sets separate through L12.6 acceptance. See the [pre-change diagnosis and visual record](lot12-regression.md#l123a-intended-differences) and [recovery sequence](technical-overview.md#recover-from-a-csv-refusal).
 
 | Condition | Required result and evidence |
 | --- | --- |
@@ -909,3 +909,5 @@ The local evidence directory `.agent/native-validation/lot12-evidence/106-l12.3a
 Run `node frontend/screenshots/capture.mjs csv-import` and then each of `followup`, `recipe-feedback`, `dialog`, `export` and `menu` as a single extra argument. All six passed with simulated IPC. The [full regression procedure](lot12-regression.md#replay) requires individual review of the 18 accepted B1 differences and six D1 differences.
 
 Focused independent review found no blocking issue in token consumption, concurrent admission, rollback, uncertain results or decision preservation. It was a read-only review. Native Windows and physical Android integrated acceptance remains due in L12.6.
+
+**Commit split check.** An isolated archive of `7ee411b` failed the production Angular build with TS1360. The generated union includes `csv_preview_busy` and `ipc-error.ts` checks the keys exhaustively. Moving only `frontend/src/app/i18n/ipc-error.ts` from the second commit to the first in the isolated copy fixed the build. `cargo check --locked -p vault-tauri` and `export-contracts --check` passed on that copy. The partial profile message map already has a generic fallback. The CSV translations belong with the interface in the second commit. The cumulative code after the adjusted second commit matches `0d01d4d` and passed the production Angular build. The existing history remains in place.
