@@ -830,16 +830,23 @@ pub(crate) fn update_library_tracking(
 }
 
 pub(crate) fn read_media(connection: &Connection, id: Uuid) -> Result<Media, CatalogError> {
-    let mut item = connection
-        .query_row(
-            &format!("SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} WHERE m.id = ?1"),
-            [id.as_bytes().as_slice()],
-            read_row,
-        )
-        .optional()?
-        .ok_or(CatalogError::MissingMedia)?;
-    read_related_media(connection, std::slice::from_mut(&mut item))?;
-    Ok(item.1)
+    prepare_media_reader(connection)?(id)
+}
+
+pub(crate) fn prepare_media_reader(
+    connection: &Connection,
+) -> Result<impl FnMut(Uuid) -> Result<Media, CatalogError> + '_, CatalogError> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT {MEDIA_FIELDS} {MEDIA_SOURCE} {COVER_JOINS} WHERE m.id = ?1"
+    ))?;
+    Ok(move |id: Uuid| {
+        let mut item = statement
+            .query_row([id.as_bytes().as_slice()], read_row)
+            .optional()?
+            .ok_or(CatalogError::MissingMedia)?;
+        read_related_media(connection, std::slice::from_mut(&mut item))?;
+        Ok(item.1)
+    })
 }
 
 fn read_related_media(

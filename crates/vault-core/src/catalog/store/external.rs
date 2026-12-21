@@ -470,15 +470,21 @@ pub(crate) fn read_sources(
     connection: &Connection,
     id: Uuid,
 ) -> Result<Vec<ExternalSource>, CatalogError> {
-    let mut sources = Vec::new();
-    {
-        let mut statement = connection.prepare(
-            "SELECT r.id, r.provider, r.namespace, r.external_id, r.canonical_url, r.verified_at,
+    prepare_source_reader(connection)?(id)
+}
+
+pub(crate) fn prepare_source_reader(
+    connection: &Connection,
+) -> Result<impl FnMut(Uuid) -> Result<Vec<ExternalSource>, CatalogError> + '_, CatalogError> {
+    let mut statement = connection.prepare(
+        "SELECT r.id, r.provider, r.namespace, r.external_id, r.canonical_url, r.verified_at,
                     a.field_code, a.source_url, a.rights_policy, a.credit, a.modified
              FROM external_reference r LEFT JOIN field_attribution a ON a.reference_id = r.id
              WHERE r.media_id = ?1
              ORDER BY r.provider, r.granularity DESC, r.external_id, r.namespace, a.field_code",
-        )?;
+    )?;
+    Ok(move |id: Uuid| {
+        let mut sources = Vec::new();
         let mut rows = statement.query([id.as_bytes().as_slice()])?;
         let mut current_id = None;
         while let Some(row) = rows.next()? {
@@ -509,6 +515,6 @@ pub(crate) fn read_sources(
                 });
             }
         }
-    }
-    Ok(sources)
+        Ok(sources)
+    })
 }

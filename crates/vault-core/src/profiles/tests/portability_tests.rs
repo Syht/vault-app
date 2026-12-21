@@ -495,6 +495,86 @@ fn sqlite_failure_mid_replacement_rolls_back_after_safety_publication() {
 }
 
 #[test]
+fn capture_rebinds_work_and_source_reads_and_propagates_decode_errors() {
+    let db = TestDatabase::new();
+    fixture(&db);
+    let mut connection = schema::open_existing(&db.path).unwrap();
+    let transaction = connection.transaction().unwrap();
+    transaction.execute_batch(
+        "INSERT INTO external_reference
+         (media_id, provider, namespace, external_id, granularity, canonical_url)
+         SELECT media_id, provider, namespace, '100', granularity, 'https://www.themoviedb.org/movie/100'
+         FROM external_reference WHERE id = 42;
+         INSERT INTO field_attribution SELECT reference_id, 'director', source_url, rights_policy,
+             credit, 0 FROM field_attribution WHERE reference_id = 42;",
+    ).unwrap();
+    // UUID ordering can put the only work with sources last in a full capture.
+    {
+        let work_id = |kind: &str| {
+            transaction
+                .query_row(
+                    "SELECT id FROM media WHERE media_type = ?1",
+                    [kind],
+                    |row| Ok(Uuid::from_bytes(row.get(0)?)),
+                )
+                .unwrap()
+        };
+        let film = work_id("FILM");
+        let book = work_id("BOOK");
+        let mut read_media = catalog::prepare_media_reader(&transaction).unwrap();
+        let mut read_sources = catalog::external::prepare_source_reader(&transaction).unwrap();
+        let first = read_media(film).unwrap();
+        let sources = read_sources(film).unwrap();
+        assert_eq!(first.id, film.to_string());
+        assert_eq!(sources.len(), 2);
+        assert_eq!(sources[1].attributions.len(), 2);
+        assert_eq!(read_media(book).unwrap().id, book.to_string());
+        assert!(read_sources(book).unwrap().is_empty());
+        assert_eq!(read_media(film).unwrap(), first);
+        assert_eq!(read_sources(film).unwrap(), sources);
+    }
+    let capture = || PortableDataset::capture(&transaction, DATE.into());
+    let original = capture().unwrap();
+    let data = serde_json::to_value(&original).unwrap();
+    let works = data["works"].as_array().unwrap();
+    assert_eq!(works.len(), 6);
+    for pair in works.windows(2) {
+        assert!(pair[0]["id"].as_str().unwrap() < pair[1]["id"].as_str().unwrap());
+    }
+    for work in works {
+        let sources = work["sources"].as_array().unwrap();
+        if work["metadata"]["details"]["media_type"] == "FILM" {
+            assert_eq!(sources.len(), 2);
+            assert_eq!(sources[0]["reference"]["external_id"], "100");
+            assert_eq!(sources[0]["attributions"], serde_json::json!([]));
+            assert_eq!(sources[1]["reference"]["external_id"], "123");
+            let fields = &sources[1]["attributions"];
+            assert_eq!(fields[0]["field"], "director");
+            assert_eq!(fields[1]["field"], "title");
+        } else {
+            assert!(sources.is_empty());
+        }
+    }
+    transaction
+        .execute(
+            "UPDATE external_reference SET provider = 'unknown' WHERE id = 42",
+            [],
+        )
+        .unwrap();
+    assert!(matches!(
+        capture(),
+        Err(crate::portability::DatasetError::Catalog(_))
+    ));
+    transaction
+        .execute(
+            "UPDATE external_reference SET provider = 'tmdb' WHERE id = 42",
+            [],
+        )
+        .unwrap();
+    assert_eq!(capture().unwrap(), original);
+}
+
+#[test]
 fn daily_publication_uses_captured_bytes_and_rejects_invalid_replacement() {
     use crate::portability::{BackupDirectory, DailyStamp};
 
