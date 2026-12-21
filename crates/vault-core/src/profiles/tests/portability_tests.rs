@@ -495,6 +495,128 @@ fn sqlite_failure_mid_replacement_rolls_back_after_safety_publication() {
 }
 
 #[test]
+fn daily_publication_uses_captured_bytes_and_rejects_invalid_replacement() {
+    use crate::portability::{BackupDirectory, DailyStamp};
+
+    let db = TestDatabase::new();
+    let (original, captured_bytes, _) = fixture(&db);
+    let backups = BackupDirectory::open(db.directory.join("backups")).unwrap();
+    let mut connection = schema::open_existing(&db.path).unwrap();
+    let capture = |connection: &mut Connection| {
+        PortableSnapshot::capture(connection, backups.path(), DATE.into()).unwrap()
+    };
+    let first = capture(&mut connection);
+    let identity = first.content_fingerprint().unwrap();
+    let stamp = DailyStamp::new("2026-12-18", identity.clone()).unwrap();
+
+    // A write can commit after the worker returns but before publication.
+    for table in ["personal_cover", "media_cover"] {
+        connection
+            .execute(&format!("UPDATE {table} SET revision = randomblob(16)"), [])
+            .unwrap();
+    }
+    assert_eq!(
+        capture(&mut connection).content_fingerprint().unwrap(),
+        identity
+    );
+    connection
+        .execute("UPDATE personal_cover SET jpeg = x'00'", [])
+        .unwrap();
+    let path = first.publish_daily(backups.path(), &stamp).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    assert_eq!(bytes, captured_bytes);
+    assert_eq!(prepare(&bytes, &db.directory).dataset(), &original);
+    drop(first);
+
+    let invalid = capture(&mut connection);
+    let changed = invalid.content_fingerprint().unwrap();
+    assert_ne!(identity, changed);
+    let next = DailyStamp::new("2026-12-19", changed).unwrap();
+    assert!(matches!(
+        invalid.publish_daily(backups.path(), &next),
+        Err(ArchiveError::Dataset(_))
+    ));
+    drop(invalid);
+    assert_eq!(backups.list().unwrap().len(), 1);
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn daily_retention_orders_stamped_and_legacy_archives_by_mtime_then_id() {
+    use crate::portability::BackupDirectory;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    let db = TestDatabase::new();
+    let (original, bytes, _) = fixture(&db);
+    let backups = BackupDirectory::open(db.directory.join("backups")).unwrap();
+    let fingerprint = "a".repeat(64);
+    let mut paths = Vec::new();
+    // The highest ID has an older mtime. The two stamped peers share a date.
+    for (number, day, seconds) in [
+        (4, Some("2026-12-19"), 0),
+        (1, Some("2026-12-18"), 10),
+        (3, Some("2026-12-18"), 10),
+        (2, None, 10),
+    ] {
+        let id = Uuid::from_u128(0x00000000_0000_4000_8000_000000000000 + number);
+        let name = match day {
+            Some(day) => format!("daily-{day}-{fingerprint}-{id}.vault"),
+            None => format!("daily-{id}.vault"),
+        };
+        let path = backups.path().join(name);
+        fs::write(&path, &bytes).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_secs(1_800_000_000 + seconds))
+            .unwrap();
+        paths.push(path);
+    }
+    backups.prune_daily(2).unwrap();
+    assert!(!paths[0].exists());
+    assert!(!paths[1].exists());
+    for path in &paths[2..] {
+        let kept = fs::read(path).unwrap();
+        assert_eq!(kept, bytes);
+        assert_eq!(prepare(&kept, &db.directory).dataset(), &original);
+    }
+    backups.prune_daily(1).unwrap();
+    assert!(paths[2].exists());
+    assert!(!paths[3].exists());
+}
+
+#[test]
+fn interrupted_backup_cleanup_and_retention_preserve_completed_files() {
+    use crate::portability::{BackupDirectory, BackupKind};
+
+    let db = TestDatabase::new();
+    let backups = BackupDirectory::open(db.directory.join("backups")).unwrap();
+    let interrupted = backups.path().join(format!("prepare-{}", Uuid::new_v4()));
+    fs::create_dir(&interrupted).unwrap();
+    fs::write(interrupted.join("backup.partial"), b"unfinished").unwrap();
+    for _ in 0..8 {
+        fs::write(
+            backups
+                .path()
+                .join(format!("daily-{}.vault", Uuid::new_v4())),
+            [],
+        )
+        .unwrap();
+    }
+    backups.clean_interrupted_work().unwrap();
+    assert!(!interrupted.exists());
+    assert!(backups.prune_daily(4).is_err());
+    assert_eq!(backups.list().unwrap().len(), 8);
+    for keep in [7, 5, 3, 2, 1] {
+        backups.prune_daily(keep).unwrap();
+        let files = backups.list().unwrap();
+        assert_eq!(files.len(), keep);
+        assert!(files.iter().all(|file| file.kind == BackupKind::Daily));
+    }
+}
+
+#[test]
 fn daily_content_identity_changes_for_each_l81_aggregate() {
     let source = TestDatabase::new();
     fixture(&source);
@@ -517,6 +639,12 @@ fn daily_content_identity_changes_for_each_l81_aggregate() {
         "DELETE FROM collection_member",
         "DELETE FROM personal_collection",
         "DELETE FROM profile_sort_criterion",
+        "UPDATE field_attribution SET modified = 0",
+        "DELETE FROM external_reference",
+        "DELETE FROM personal_cover",
+        "DELETE FROM media_cover",
+        "UPDATE library_entry SET rating_half_points = 8",
+        "UPDATE profile SET name = name || ' updated'",
     ] {
         connection.execute(sql, []).unwrap();
         let current = fingerprint(&mut connection, DATE);
