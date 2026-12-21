@@ -8,6 +8,7 @@ export async function captureDiscovery(browser, base, output) {
   for (const [mode, width, height] of [
     ['desktop', 1440, 900],
     ['mobile', 390, 844],
+    ['compact', 320, 740],
   ]) {
     for (const theme of ['light', 'dark']) {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
@@ -52,7 +53,7 @@ export async function captureDiscovery(browser, base, output) {
         await capture('format-change', true);
 
         await page.goto(base + 'library');
-        if (mode === 'mobile') await page.getByRole('button', { name: /^Filters/ }).click();
+        if (mode !== 'desktop') await page.getByRole('button', { name: /^Filters/ }).click();
         const genre = page.getByLabel('Genre filter');
         await genre.selectOption('ACTION');
         await page.waitForURL(/genre=ACTION/);
@@ -63,7 +64,29 @@ export async function captureDiscovery(browser, base, output) {
         await page.getByRole('link', { name: 'Add a title' }).click();
         await page.getByRole('heading', { name: 'Add a title' }).waitFor();
         await page.getByRole('button', { name: 'Create manually' }).waitFor();
-        if (mode === 'mobile') {
+        const types = page.getByRole('radio').and(page.locator('[name="discovery-media-type"]'));
+        assert.equal(await types.count(), 6);
+        for (const type of await types.all()) {
+          const box = await type.boundingBox();
+          assert.deepEqual([box.width, box.height], [1, 1]);
+        }
+        assert.ok(
+          (await page.getByRole('searchbox', { name: 'Title' }).boundingBox()).height >= 44,
+        );
+        assert.ok(await types.first().isChecked());
+        await types.first().press('ArrowRight');
+        assert.ok(await types.nth(1).isChecked());
+        const focused = page.locator('.type-picker input:focus-visible:checked + span');
+        assert.ok(await focused.isVisible());
+        const outline = await focused.evaluate((label) => {
+          const style = getComputedStyle(label);
+          return [style.outlineWidth, style.outlineStyle, style.outlineColor];
+        });
+        assert.deepEqual(outline.slice(0, 2), ['2px', 'solid']);
+        assert.notEqual(outline[2], 'rgba(0, 0, 0, 0)');
+        await page.keyboard.press('ArrowLeft');
+        assert.ok(await types.first().isChecked());
+        if (mode !== 'desktop') {
           const columns = await page
             .locator('.type-picker')
             .evaluate((picker) => getComputedStyle(picker).gridTemplateColumns.split(' ').length);
@@ -293,7 +316,7 @@ export async function captureDiscovery(browser, base, output) {
           }
         }
         await page.goto(base + 'dashboard');
-        if (mode === 'mobile') await page.locator('.menu-toggle').click();
+        if (mode !== 'desktop') await page.locator('.menu-toggle').click();
         await page.locator('#vault-navigation .settings-trigger').click();
         await page.locator('.settings-category[data-category="discovery"]').click();
         await page.getByRole('heading', { name: 'External providers' }).waitFor();
@@ -341,7 +364,7 @@ export async function captureDiscovery(browser, base, output) {
           .evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
         await capture('provider-credentials');
         await page.goto(base + 'dashboard');
-        if (mode === 'mobile') await page.locator('.menu-toggle').click();
+        if (mode !== 'desktop') await page.locator('.menu-toggle').click();
         await page.locator('#vault-navigation .settings-trigger').click();
         await page.locator('.settings-category[data-category="about"]').click();
         await page.getByRole('img', { name: 'TMDB', exact: true }).waitFor();

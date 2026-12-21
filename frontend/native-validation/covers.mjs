@@ -36,18 +36,9 @@ function png(width, height) {
   ]);
 }
 
-export function checkCoverDatabase(databasePath) {
-  const database = new DatabaseSync(databasePath, { readOnly: true });
-  try {
-    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 7);
-    assert.equal(database.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
-    assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
-    assert.equal(database.prepare('SELECT count(*) AS total FROM media_cover').get().total, 1);
-    assert.equal(database.prepare('SELECT count(*) AS total FROM personal_cover').get().total, 0);
-  } finally {
-    database.close();
-  }
-  console.log('SQLite schema v7, image lifecycle, integrity and foreign keys verified');
+export function checkCoverDatabase(database) {
+  assert.equal(database.prepare('SELECT count(*) AS total FROM media_cover').get().total, 1);
+  assert.equal(database.prepare('SELECT count(*) AS total FROM personal_cover').get().total, 0);
 }
 
 export async function checkCoverWebview({ evaluate, phase, validationPath, processId, seedPath }) {
@@ -98,7 +89,7 @@ export async function checkCoverWebview({ evaluate, phase, validationPath, proce
     end_date: null,
     release_state: 'COMPLETE',
     genres: [],
-    details: { media_type: 'BOOK' },
+    details: { media_type: 'BOOK', authors: [], edition: null, page_count: null },
   };
   const state = await result('get_profile_state');
 

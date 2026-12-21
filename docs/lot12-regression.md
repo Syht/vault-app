@@ -1,10 +1,10 @@
 # Vault 0.5.0 regression reference
 
-[L12.2a · #104](https://github.com/Syht/vault-app/issues/104) follows [PR #103](https://github.com/Syht/vault-app/pull/103). This is the intermediate review of the [Lot 12 protocol](validation.md#lot-12-regression-protocol). Owner acceptance of the reference and coverage is pending. No application change or L12.2b work is included.
+[L12.2a · #104](https://github.com/Syht/vault-app/issues/104) follows [PR #103](https://github.com/Syht/vault-app/pull/103). This records the baseline for the [Lot 12 protocol](validation.md#lot-12-regression-protocol). The owner accepted L12.2a at `36e903b` **5/5**, including coverage and the documented limits. The original matrix and findings below describe the pre-change baseline. See [L12.2b](#l122b-differences) for the separate candidate record.
 
 ## Scope and evidence
 
-All original cases use `v0.5.0` at `f3e4aa18f23893f0678c011f3993c96e2ba79d7e`. The test tools are on `feature/104-regression-baseline-and-validation` based on `2d8ae06914ecef5e26a0245e86604fee24b4762f`. Only documentation changed between the two commits. The second capture is an independent replay of the same original. There is no application candidate yet.
+All original cases use `v0.5.0` at `f3e4aa18f23893f0678c011f3993c96e2ba79d7e`. The test tools are on `feature/104-regression-baseline-and-validation` based on `2d8ae06914ecef5e26a0245e86604fee24b4762f`. Only documentation changed between the two commits. The second capture is an independent replay of the same original. The L12.2a baseline contains no application changes.
 
 - **Visual cases** below run on Windows in headless Chromium against the tag's production Angular assets with simulated IPC. Every ID maps to six `visual/<ID>-<width>-<theme>.png` files and entries in `visual/index.json`. The index records route, theme, language, palette, viewport, document size, scroll, focused element, control rectangles, client and scroll widths, position and disabled state. Geometry is measured at viewport size even for full-page PNGs.
 - **Fixture scope** starts a fresh browser context per journey, width and theme. Unless indicated otherwise Camille Martin is active, Alex Morgan is inactive and the six-type catalog comes from [catalog-fixture.mjs](../frontend/screenshots/catalog-fixture.mjs). Generated landscapes include a distinct personal book cover. The shell uses the portability fixture. Relationships and CSV use French, other journeys English. Navigation within a loaded page retains simulated mutations. A full navigation rebuilds fixture state. No browser case writes SQLite or contacts a provider.
@@ -149,9 +149,15 @@ For the data replay the test reads the originals and operates on disposable stor
 
 ```powershell
 $env:VAULT_REGRESSION_DIR = Join-Path $ref 'data'
-cargo test --locked --release -p vault-core replay_frozen_database_and_portable_backup -- --ignored
-if ($LASTEXITCODE) { throw 'Data replay failed' }
-Remove-Item Env:VAULT_REGRESSION_DIR
+$test = 'profiles::tests::portability_tests::replay_frozen_database_and_portable_backup'
+try {
+  $log = cargo test --locked --release -p vault-core $test -- --exact --ignored
+  $log
+  if ($LASTEXITCODE -or $log -notcontains "test $test ... ok" -or
+      -not ($log -match '^test result: ok\. 1 passed;')) { throw 'Missing or failed data replay' }
+} finally {
+  Remove-Item Env:VAULT_REGRESSION_DIR
+}
 ```
 
 For an independent original capture use the verified `browser` directory as `VAULT_SCREENSHOT_ASSETS` with the frozen tooling and tag CSP. It was built from `git archive v0.5.0` with `npm --prefix frontend ci --offline --no-audit --no-fund` and `npm --prefix frontend run build`. Match the installed Chromium and fonts recorded in `visual/index.json` and `provenance/fonts.txt`. For an actual candidate use its own fresh production build. Clear any asset override first so the comparison cannot silently target the old build.
@@ -172,3 +178,33 @@ if ($LASTEXITCODE) { throw 'Review differences or comparison failure' }
 For a targeted pass set `$groups` to the same explicit names for both commands, for example `@('discovery', 'lists', 'relationships')`. All groups are `shell`, `dashboard`, `empty`, `lists`, `draw`, `coversAndEditing`, `discovery`, `relationships` and `csv`. Leave the array empty for the full L12.6 comparison. Use fresh output names. A failed journey leaves no complete index. A successful comparison writes `results.json`. Pixel differences also produce a magenta difference PNG. For geometry-only differences compare the two indexed states. Preserve the candidate, logs and differences for review. Never copy a candidate into the reference directory.
 
 Use `npm --prefix frontend run test -- --watch=false` and `cargo test --locked --release -p vault-core` for the complementary suites. For the existing browser checks use `node frontend/screenshots/capture.mjs` followed by `random`, `csv-import followup`, `portability`, `sagas` or `discovery` separately. Run these with current assets in isolated storage. Before changing the harness for an approved correction, retain the original expectation and document the new case-specific assertion, observed difference and disposition separately. No development manual recipe is required for unchanged application code. Integrated Windows and physical Android checks including offline restart and transfer remain due in L12.6.
+
+## L12.2b differences
+
+Recorded before editing application styles on `36e903b` for B1 in #104. Each row covers 1440 × 900, 390 × 844 and 320 × 740 in both themes. Only the six visually hidden type radios may lose the dimensions of ordinary inputs. Document width must fall from 2037 / 642 / 525 to 1440 / 390 / 320 CSS px respectively. Preserve all visible content at the original viewport, the radio group semantics and normal control dimensions.
+
+| Case | Expected difference and reason |
+| --- | --- |
+| R5-03 | Local book result. Remove the horizontal scroll range caused by the hidden radios. Title field, provider selector, local result and visible type labels stay in place. |
+| R5-04 | Expanded online filters. Remove the overflow and the extra right-hand strip in the full-page PNG. Keep the local work, provider cards and filter fields unchanged. |
+| R5-07 | Film selected with ArrowRight. Reduce only the hidden inputs and document width. Keep the selected label and visible keyboard outline. ArrowLeft must still return to Book. |
+
+No other change is expected. Review any extra differences individually. Keep the original assertion in the Discovery suite and both original archives.
+
+### Observed on the L12.2b candidate
+
+Windows, production Angular assets, Playwright 1.66.0 with headless Chromium 160.0.8195.19, same simulated IPC, clock and capture settings as the original. Candidate `36e903b` plus the #104 working diff. The only application edit excludes `.visually-hidden` from the ordinary catalog input selector in [styles.scss](../frontend/src/styles.scss). The six absolutely positioned radios previously inherited viewport width and a 44 px minimum height. They now occupy 1 × 1 px at unchanged origins. No overflow masking, markup change, tolerance or reference update.
+
+Ran the full capture and comparison commands above with `$run = 'b1'` and all nine groups. The strict comparison returned **1** for exactly the 18 declared differences. The other **234/252** pairs matched in pixels and recorded state. Checked every changed control, document size, focus and PNG extent against the ledger. Both themes gave the same result at each size.
+
+| ID | Observed in each theme at 1440 / 390 / 320 | Owner disposition |
+| --- | --- | --- |
+| R5-03 | Document 2037 → 1440 / 642 → 390 / 525 → 320. Six radio boxes corrected. Viewport PNGs identical. | Accepted in L12.2b for all six configurations |
+| R5-04 | Same document and radio corrections. Only the excess 597 / 252 / 205 px on the right disappeared from the full page. The removed areas account for all 545061 / 262332 / 213405 differing pixels respectively. | Accepted in L12.2b for all six configurations |
+| R5-07 | Same document and radio corrections, including the focused input rectangle. Unchanged label, visible outline and viewport pixels. Keyboard selection and return passed. | Accepted in L12.2b for all six configurations |
+
+The owner accepted L12.2b **6/6** without reservations, including all 18 intentional differences and the 234 unchanged comparisons. Retain the original expectations for cumulative comparison in L12.6.
+
+The original `discovery` journey completed on both original sizes, then passed with the additional compact size and radio assertions through TMDB attribution in all six configurations (156 distinct images). The `covers` and `appearance` journeys also passed, including ordinary cover controls and theme choices. R2 lists, R3 editing, R4 tracking and the other shared consumers in the full matrix showed no unexpected differences. These browser runs use simulated IPC.
+
+Local evidence under `.agent/native-validation/lot12-evidence/104-l12.2b/` contains `b1/`, `b1-diff/`, `deltas.tsv` and validation logs. Compare with the original `regression-v0.5.0/visual/`. Review boards are under `.agent/screenshots/L12.2b/`. Retain the candidate evidence separately through L12.6 acceptance and keep comparing against the original tag. See [Windows and data results](validation.md#l122b-candidate-104).

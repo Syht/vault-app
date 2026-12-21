@@ -1,35 +1,23 @@
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
 
-export function checkL75Database(path) {
-  const database = new DatabaseSync(path, { readOnly: true });
-  try {
-    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 9);
-    assert.equal(database.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
-    assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
-    const profiles = database.prepare('SELECT count(*) AS total FROM profile').get().total;
-    assert.equal(profiles, 2);
-    const rows = database
-      .prepare(
-        `SELECT profile.name, media.title, library_entry.status, library_entry.chapter
-         FROM library_entry
-         JOIN profile ON profile.id = profile_id
-         JOIN media ON media.id = media_id
-         ORDER BY profile.name`,
-      )
-      .all();
-    assert.deepEqual(
-      rows.map(({ name, title, status, chapter }) => [name, title, status, chapter]),
-      [
-        ['L75 profile A', 'Native fantasy series', 'IN_PROGRESS', 14],
-        ['L75 profile B', 'Native fantasy series', 'IN_PROGRESS', 29],
-      ],
-    );
-  } finally {
-    database.close();
-  }
-  console.log(
-    'SQLite schema v9, integrity, foreign keys and per-profile chapter tracking verified',
+export function checkL75Database(database) {
+  const profiles = database.prepare('SELECT count(*) AS total FROM profile').get().total;
+  assert.equal(profiles, 2);
+  const rows = database
+    .prepare(
+      `SELECT profile.name, media.title, library_entry.status, library_entry.chapter
+       FROM library_entry
+       JOIN profile ON profile.id = profile_id
+       JOIN media ON media.id = media_id
+       ORDER BY profile.name`,
+    )
+    .all();
+  assert.deepEqual(
+    rows.map(({ name, title, status, chapter }) => [name, title, status, chapter]),
+    [
+      ['L75 profile A', 'Native fantasy series', 'IN_PROGRESS', 14],
+      ['L75 profile B', 'Native fantasy series', 'IN_PROGRESS', 29],
+    ],
   );
 }
 

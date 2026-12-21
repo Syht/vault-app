@@ -1,8 +1,38 @@
 # Vault architecture
 
-This document describes the delivered Lot 6 baseline. See the [Lot 7 specification](lot7-functional-specification.md) for planned behavior and the [roadmap](roadmap.md) for delivery.
+Vault 0.5.0 uses SQLite schema **11** and writes portable archives **v2**. Earlier lot sections record design history. Start with the [development setup and checks](development-environment.md), [functional guarantees](functional-overview.md), [provider reference](external-providers.md) and [roadmap](roadmap.md).
 
-Vault uses Angular for presentation, Tauri 2 for the native boundary, Rust for application logic, and SQLite for local data. The baseline below describes Lot 6 and the accepted settings increments. The L7.4 section records the v8 catalog model. The [functional reference](functional-overview.md) defines user-visible guarantees. The [provider reference](external-providers.md) covers external search and imports.
+## Find a change
+
+| Boundary | Start here | Responsibility |
+| --- | --- | --- |
+| Angular | [main.ts](../frontend/src/main.ts) → [routes](../frontend/src/app/routes.ts) → [Catalog](../frontend/src/app/catalog/catalog.ts) | Bootstrap Shell or Recovery, resolve views, coordinate catalog and library state. Follow the event binding into the component and the relevant client. |
+| WebView → IPC | [CatalogClient](../frontend/src/app/catalog/catalog-client.ts) → [native.rs](../crates/vault-tauri/src/native.rs) | Search by the literal command name. Check the payload against [Rust contracts](../crates/vault-tauri/src/contracts.rs) and [generated TypeScript](../frontend/src/app/native/generated/contracts.ts). Regenerate from Rust. |
+| Native host | [main.rs](../crates/vault-tauri/src/main.rs) → [lib.rs](../crates/vault-tauri/src/lib.rs) → [storage](../crates/vault-tauri/src/native/storage.rs) | Resolve and lock local storage, start the worker and register handlers. Match new commands to [build.rs](../crates/vault-tauri/build.rs) and the [main capability](../crates/vault-tauri/capabilities/main.json). Recovery has a separate capability. |
+| Rust → SQLite | [Profiles](../crates/vault-core/src/profiles.rs) → [Store](../crates/vault-core/src/profiles/store.rs) → [catalog persistence](../crates/vault-core/src/catalog/store.rs) | Follow the queued job to its worker arm, context checks and transaction. Check [startup validation](../crates/vault-core/src/profiles/schema.rs) alongside the [schema](../crates/vault-core/src/profiles/schema.sql). |
+
+### Change personal tracking
+
+1. Trace the edit in [LibraryTracking](../frontend/src/app/catalog/library-tracking.ts) through its save queue to `Catalog.saveTracking`. `CatalogClient.updateTracking` sends `update_library_tracking` with `request: { entry_id, expected, change }`. The entry ID belongs to one membership. The expected context includes the active profile and generation.
+2. Follow the handler through `Profiles::update_library_tracking` and `with_library_context` to `catalog/store.rs`. Check ownership and the specific change variant. For ratings, 9/10 persists as 18 half-points. Check the cross-profile mean as well as the private value.
+3. On return the page checks the operation, context and entry again and merges only `my_tracking` and `average_rating_hundredths`. Test a delayed response after a profile switch or removal and re-add, plus restart persistence.
+
+### Change a CSV field
+
+1. Start with [csv_transfer.rs](../crates/vault-core/src/csv_transfer.rs). Check `COMMON` or the type-specific `DETAILS`, list and number decoding, `parse` and `encode`. Preserve technical columns, empty values and literal text. Check the [seven templates](../frontend/public/csv-templates) and [template links](../frontend/src/app/catalog/csv-templates.ts).
+2. Follow [CatalogImport](../frontend/src/app/catalog/catalog-import.ts) and CatalogClient through `prepare_catalog_csv` or `prepare_dropped_catalog_csv` in [native portability](../crates/vault-tauri/src/native/portability.rs). Both reach preview. `apply_catalog_csv` takes a token and decisions. `export_catalog_csv` starts from the catalog query.
+3. Trace `Profiles::review_csv` and `confirm_csv` into [csv_import.rs](../crates/vault-core/src/catalog/store/csv_import.rs). Check `prepare`, `compare`, `extra_values` and `select_fields` so preview and applied values agree. `confirm` rechecks decisions inside an immediate transaction. Exercise create, merge, skip, stale review, saga and reference handling and rollback.
+
+### Choose checks
+
+Use the [commands](development-environment.md#checks) and the [regression matrix](lot12-regression.md). Start with affected tests, then include shared consumers.
+
+| Change | Minimum useful evidence |
+| --- | --- |
+| Tracking or profile state | Angular tracking and catalog specs, Rust library and context tests, R3/R4 and Dashboard. For real persistence use the [isolated library runner](../frontend/native-validation/README.md). |
+| CSV | `cargo test --locked -p vault-core csv`, template parsing and six-type round trip, `node frontend/screenshots/capture.mjs csv-import followup` and R7. |
+| IPC or storage | Contract drift, serialization, handler and permissions, native invocation. For stored data include mismatch preservation, transaction tests and the explicit R8 database and archive replay. |
+| Shared styles | Production build, affected journeys, both themes at all three widths and the same controls on other pages. Browser fixtures simulate IPC. |
 
 ## Boundaries and execution
 
@@ -12,7 +42,7 @@ Vault uses Angular for presentation, Tauri 2 for the native boundary, Rust for a
 
 A dedicated blocking worker owns a SQLite connection with foreign keys, bounded pending work and a finite busy timeout. Complete asynchronous provider requests and bounded image processing before entering a short write transaction. Compound writes recheck relevant identity, references and ownership inside the transaction. SQLite constraints protect concurrent attempts and failures roll back the full operation.
 
-Catalog counts and durations range from 0 to 2,147,483,647. Vault rounds optional film amounts to cents with HALF_UP and enforces a maximum of 9,999,999,999,999.99 after rounding. Zero and absent values remain distinct. The Unicode 15.0 title-identity profile keeps code points introduced later inert at normalization boundaries. Fixtures cover nonbreaking whitespace, decomposed accents, Greek final sigma and Turkish I. Use the shared Rust normalization for identity and literal search.
+Page counts and durations must be positive when supplied. Season, episode, chapter and volume counts may be zero. The upper bound is 2,147,483,647. Zero and absent values remain distinct. The Unicode 15.0 title-identity profile keeps code points introduced later inert at normalization boundaries. Fixtures cover nonbreaking whitespace, decomposed accents, Greek final sigma and Turkish I. Use the shared Rust normalization for identity and literal search.
 
 Catalog titles and subtype text fields allow at most 255 Unicode scalar values. The normalized title key must be nonempty and at most 768 scalars. Those fields and the description reject NUL. Catalog and library queries use zero-based pages of 1–100 results, with an offset no greater than 2,147,483,647. Media type, publication and consumption status, episode format, adaptation source and demographic use stable enumerated codes. Genres use a fixed code list. The [catalog model](../crates/vault-core/src/catalog.rs) defines the allowed values.
 
@@ -22,7 +52,7 @@ The production configuration uses platform-local application data. Windows uses 
 
 SQLite uses parameterized SQL, strict tables, explicit foreign keys and checked columns. Rust generates UUID v4 identifiers, stored as 16-byte BLOBs and represented as canonical strings in IPC. Dates are validated calendar dates and timestamps are UTC.
 
-### L7.7 approved portability design
+### L7.7 portability design (historical v1 framing)
 
 Local manual, daily and safety backups use the same unencrypted versioned `.vault` format as portable exports. The logical payload preserves all functional data, including stored covers and provider provenance. Installation preferences and credentials remain in place. The SQLite worker captures a consistent snapshot. Restore validates in private staging, checks the destination again under a mutation gate, publishes and verifies a safety backup, then replaces functional rows in a single SQLite transaction. The gate extends through commit and context invalidation. An empty destination has no profiles, shared catalog works or shared sagas. Every other user-owned row references at least one of these roots.
 
@@ -49,10 +79,10 @@ Closing the desktop window exits the runtime and drains the SQLite worker while 
 | Data | Rule |
 | --- | --- |
 | Profiles | Active profile is persisted. An operation captures the active profile and context generation and validates both atomically before a private mutation. An A → B → A switch still invalidates the first context. Discard stale UI responses. Local profiles are organizational contexts. |
-| Catalog and genres | One media table holds the six variants. SQLite checks prohibit values in subtype columns that do not apply. Stable genre codes are independent of labels and use a separate indexed join. Optional counts and durations are nonnegative integers. Film amounts use exact integer minor units with checked conversion. |
-| Identity | Normalize titles with NFC, whitespace collapsing and locale-independent lowercase, then NFC again. Preserve the supported Unicode behavior, including combining marks and contextual sigma. Match identity on type, normalized title and optional release date. Separate partial unique indexes allow a dated and an undated work to coexist. Search is literal, including percent and underscore, with a stable normalized-title and identifier order. |
+| Catalog and genres | One media table holds the six variants. SQLite checks prohibit values in subtype columns that do not apply. Stable genre codes are independent of labels and use a separate indexed join. See the numeric bounds above. Film budget and box office are no longer input fields. |
+| Identity | Normalize titles with NFC, whitespace collapsing and locale-independent lowercase, then NFC again. Preserve the supported Unicode behavior, including combining marks and contextual sigma. Use identity review for possible matches. Explicit reuse preserves the existing record and a confirmed distinct work can coexist. Search is literal, including percent and underscore, with a stable normalized-title and identifier order. |
 | Library and Dashboard | At most one entry per profile and work. Personal status transitions are unrestricted. Progress is positive, type-specific and optional. Season and episode are set or cleared together. Rating is nullable, stored in integer half-points from 2 to 20, and the shared mean uses all non-null personal ratings with two-place half-up rounding. Dashboard counts and in-progress rows are scoped by active context. The native in-progress limit is 1–12. |
-| Covers | Shared and personal images are separate BLOBs, keyed by work or library entry. A personal cover takes precedence. The native pipeline accepts JPEG or PNG up to 10 MiB and 20 million pixels, normalizes orientation, composites transparency on white and writes bounded JPEG up to 800 × 1200 and 500 KiB. Lists load cover bytes on demand with context and revision checks. |
+| Covers | Shared and personal images are separate BLOBs, keyed by work or library entry. A personal cover takes precedence. The native pipeline accepts JPEG, PNG or WebP up to 10 MiB and 20 million pixels, normalizes orientation, composites transparency on white and writes bounded JPEG up to 800 × 1200 and 500 KiB. Lists load cover bytes on demand with context and revision checks. |
 | Provider data | A global unique provider, namespace and external-ID tuple identifies a reference. Field attribution records source, credit, rights and a latched modified flag. Provenance is readable offline. |
 
 Deleting a profile atomically removes its memberships, tracking and personal covers, recomputes affected means and preserves shared records and the other profiles. The last profile cannot be deleted. A library association prevents catalog deletion. Removing an association leaves its work intact. An eligible catalog deletion cascades to its owned genre links, covers and references.
@@ -81,7 +111,7 @@ Settings keeps the current route mounted and restores focus and scroll when it c
 
 The creation and edit routes use the same discard confirmation and compare the current title form against its baseline. The router restores history position when Back is declined. Successful persistence clears the dirty state before navigation. The confirmation never persists drafts or changes the rules for profile context and verified external imports.
 
-## Lot 7.4 catalog model
+## Lot 7.4 catalog model (historical schema 8)
 
 L7.4 uses the existing SQLite owner and the initial STRICT schema at version 8. An incompatible version or schema fingerprint is refused without modifying the database. The shared media record stores scalar metadata and exact partial-date precision. The series column holds the literary series for a book or the cycle for a standalone comic album. Ordered contributors are stored per title and role with no shared people registry. Each role accepts at most 100 contributors with names of at most 255 Unicode scalars.
 

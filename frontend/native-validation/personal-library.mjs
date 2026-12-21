@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { checkCurrentDatabase } from './database.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkDashboardDatabase, checkDashboardWebview } from './dashboard.mjs';
 import { checkCoverDatabase, checkCoverWebview } from './covers.mjs';
@@ -8,29 +8,20 @@ import { checkL75Database, checkL75Webview } from './l75.mjs';
 const [phase, port, suite, validationPath, processId, coverDatabasePath] = process.argv.slice(2);
 const coverSuite = suite === 'covers' || suite === 'covers-ipc';
 const originalTitle = 'Native 100% library specimen';
-const ownTitle = 'Native personal library book';
+const ownTitle = 'Native personal library manga';
 
-function checkDatabase(databasePath) {
-  const database = new DatabaseSync(databasePath, { readOnly: true });
-  try {
-    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 7);
-    assert.equal(database.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
-    assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
-    assert.deepEqual(
-      database
-        .prepare(
-          `SELECT profile.name, media.title, status, page, rating_half_points
-          FROM library_entry JOIN profile ON profile.id = profile_id JOIN media ON media.id = media_id`,
-        )
-        .all()
-        .map((row) => [row.name, row.title, row.status, row.page, row.rating_half_points]),
-      [['Native profile A', ownTitle, 'IN_PROGRESS', 42, 18]],
-    );
-    assert.equal(database.prepare('SELECT count(*) AS total FROM media').get().total, 2);
-  } finally {
-    database.close();
-  }
-  console.log('SQLite schema v7, integrity, foreign keys and persisted tracking verified');
+function checkDatabase(database) {
+  assert.deepEqual(
+    database
+      .prepare(
+        `SELECT profile.name, media.title, status, chapter, rating_half_points
+        FROM library_entry JOIN profile ON profile.id = profile_id JOIN media ON media.id = media_id`,
+      )
+      .all()
+      .map((row) => [row.name, row.title, row.status, row.chapter, row.rating_half_points]),
+    [['Native profile A', ownTitle, 'IN_PROGRESS', 42, 18]],
+  );
+  assert.equal(database.prepare('SELECT count(*) AS total FROM media').get().total, 2);
 }
 
 async function checkWebview() {
@@ -89,6 +80,8 @@ async function checkWebview() {
       href: location.href,
       title: document.title,
       readyState: document.readyState,
+      language: document.documentElement.lang,
+      heading: document.querySelector('main h1')?.textContent.trim(),
       tauriInternals: typeof window.__TAURI_INTERNALS__,
       invoke: typeof window.__TAURI_INTERNALS__?.invoke,
     }));
@@ -109,6 +102,10 @@ async function checkWebview() {
     'Tauri invoke unavailable',
   );
 
+  // Restart assertions use English labels regardless of the Windows display language.
+  if (phase === 'fresh' && (suite === 'library' || suite === 'dashboard')) {
+    await evaluate(() => localStorage.setItem('vault.language', 'en'));
+  }
   if (suite === 'dashboard') {
     try {
       await checkDashboardWebview({ evaluate, waitFor, phase });
@@ -162,7 +159,7 @@ async function checkWebview() {
       const get = (id) => invoke('get_media', { id });
       const track = (expected, entry_id, change) =>
         invoke('update_library_tracking', { expected, entry_id, change });
-      const progress = (page) => ({ kind: 'progress', progress: { kind: 'page', page } });
+      const progress = (chapter) => ({ kind: 'progress', progress: { kind: 'chapter', chapter } });
       const rate = (rating_half_points) => ({ kind: 'rating', rating_half_points });
       const state = await invoke('get_profile_state');
       const catalog = () =>
@@ -178,15 +175,15 @@ async function checkWebview() {
           'Fallback profile did not survive restart',
         );
         const library = await list(state.active);
-        const [book] = library.items;
+        const [manga] = library.items;
         check(
           library.total === 1 &&
-            book.input.title === ownTitle &&
-            book.my_tracking?.status === 'IN_PROGRESS' &&
-            book.my_tracking.progress?.kind === 'page' &&
-            book.my_tracking.progress.page === 42 &&
-            book.my_tracking.rating_half_points === 17 &&
-            book.average_rating_hundredths === 850,
+            manga.input.title === ownTitle &&
+            manga.my_tracking?.status === 'IN_PROGRESS' &&
+            manga.my_tracking.progress?.kind === 'chapter' &&
+            manga.my_tracking.progress.chapter === 42 &&
+            manga.my_tracking.rating_half_points === 17 &&
+            manga.average_rating_hundredths === 850,
           'Personal tracking or average did not survive restart',
         );
         const all = await catalog();
@@ -215,17 +212,14 @@ async function checkWebview() {
       const input = {
         title: originalTitle,
         description: 'Original shared metadata',
-        release_date: '2024-02-29',
+        release_date: { precision: 'day', year: 2024, month: 2, day: 29 },
         end_date: null,
         release_state: 'COMPLETE',
         genres: [],
         details: {
           media_type: 'FILM',
-          director: null,
-          duration: 0,
-          box_office: null,
-          budget: null,
-          saga: null,
+          directors: [],
+          duration: 90,
         },
       };
       await rejects(
@@ -236,30 +230,58 @@ async function checkWebview() {
       await rejects(
         'create_and_add_to_library',
         {
-          input: { ...input, details: { ...input.details, budget: '-0.001' } },
+          input: { ...input, details: { ...input.details, duration: 0 } },
           expected: a,
         },
         'invalid_field',
       );
       check((await catalog()).total === 0, 'Invalid numeric input created a catalog work');
+      await rejects(
+        'create_and_add_to_library',
+        { input: { ...input, details: { ...input.details, budget: '-0.001' } }, expected: a },
+        'invalid_request',
+      );
       const { id } = await invoke('create_media', { input });
+      await rejects(
+        'update_media',
+        { id, input: { ...input, details: { ...input.details, box_office: '-1' } } },
+        'invalid_request',
+      );
       await rejects(
         'update_media',
         {
           id,
-          input: { ...input, details: { ...input.details, box_office: '-1' } },
+          input: { ...input, details: { ...input.details, duration: -1 } },
         },
         'invalid_field',
       );
       const validated = await invoke('get_media', { id });
       check(
-        validated.input.details.duration === 0 && validated.input.details.box_office === null,
-        'Numeric validation did not preserve zero and absence',
+        validated.input.details.duration === 90 && validated.input.release_date.day === 29,
+        'Failed update changed the film duration or release date',
       );
       const add = (expected) => invoke('add_to_library', { id, expected });
       const createAndAdd = (newInput, expected) =>
         invoke('create_and_add_to_library', { input: newInput, expected });
       const modified = { ...input, description: 'Must not overwrite shared metadata' };
+      const reviewReuse = async (expected) => {
+        await rejects(
+          'create_and_add_to_library',
+          { input: modified, expected },
+          'review_required',
+        );
+        const request = { action: { kind: 'create_library' }, input: modified, expected };
+        const review = await invoke('review_identity', request);
+        check(
+          review.candidates.length === 1 && review.candidates[0].id === id,
+          'Missing duplicate candidate',
+        );
+        return invoke('confirm_identity', {
+          ...request,
+          token: review.token,
+          decision: { kind: 'reuse', id },
+        });
+      };
       const reused = await add(a);
       check(
         reused.outcome === 'reused' &&
@@ -269,45 +291,60 @@ async function checkWebview() {
         'Add did not reuse the work',
       );
       check((await add(a)).outcome === 'already_present', 'Repeat add did not detect membership');
-      const duplicate = await createAndAdd(modified, a);
+      const duplicate = await reviewReuse(a);
       check(
-        duplicate.outcome === 'already_present' &&
-          duplicate.media.id === id &&
-          duplicate.media.input.description === input.description,
+        duplicate.in_my_library &&
+          duplicate.my_tracking.entry_id === reused.media.my_tracking.entry_id &&
+          duplicate.id === id &&
+          duplicate.input.description === input.description,
         'Duplicate changed shared metadata',
       );
 
-      const book = {
+      const manga = {
         ...input,
         title: ownTitle,
-        details: { media_type: 'BOOK', author: null, edition: null, page_count: null },
+        details: {
+          media_type: 'MANGA',
+          format: 'SERIES',
+          authors: [],
+          illustrators: [],
+          chapters_count: 0,
+          volume_count: null,
+          demographic: null,
+        },
       };
-      const created = await createAndAdd(book, a);
+      const created = await createAndAdd(manga, a);
       check(
         created.outcome === 'created' && created.media.id !== id && created.media.in_my_library,
         'Create and add did not create a personal member',
       );
-      const { my_tracking: initialBook } = created.media;
       check(
-        initialBook?.status === 'TO_CONSUME' &&
-          initialBook.progress === null &&
-          initialBook.rating_half_points === null &&
+        created.media.input.details.chapters_count === 0 &&
+          created.media.input.details.volume_count === null,
+        'Numeric validation did not preserve zero and absence',
+      );
+      const { my_tracking: initialManga } = created.media;
+      check(
+        initialManga?.status === 'TO_CONSUME' &&
+          initialManga.progress === null &&
+          initialManga.rating_half_points === null &&
           created.media.average_rating_hundredths === null,
         'New membership did not return empty tracking',
       );
-      const bookEntry = initialBook.entry_id;
+      const mangaEntry = initialManga.entry_id;
       const filmEntry = reused.media.my_tracking.entry_id;
-      const started = await track(a, bookEntry, { kind: 'status', status: 'IN_PROGRESS' });
+      const started = await track(a, mangaEntry, { kind: 'status', status: 'IN_PROGRESS' });
       check(started.my_tracking.status === 'IN_PROGRESS', 'Status update did not return tracking');
-      const advanced = await track(a, bookEntry, progress(42));
+      const advanced = await track(a, mangaEntry, progress(42));
       check(
-        advanced.my_tracking.progress?.kind === 'page' && advanced.my_tracking.progress.page === 42,
-        'Progress update did not return the saved page',
+        advanced.my_tracking.progress?.kind === 'chapter' &&
+          advanced.my_tracking.progress.chapter === 42,
+        'Progress update did not return the saved chapter',
       );
-      const rated = await track(a, bookEntry, rate(17));
+      const rated = await track(a, mangaEntry, rate(17));
       check(
         rated.my_tracking.rating_half_points === 17 &&
-          rated.my_tracking.progress?.page === 42 &&
+          rated.my_tracking.progress?.chapter === 42 &&
           rated.average_rating_hundredths === 850,
         'Rating update did not preserve progress and return the shared average',
       );
@@ -319,7 +356,7 @@ async function checkWebview() {
       await track(a, filmEntry, rate(15));
       const current = await list(a, { status: 'IN_PROGRESS', size: 1 });
       check(
-        current.total === 1 && current.items[0].my_tracking.entry_id === bookEntry,
+        current.total === 1 && current.items[0].my_tracking.entry_id === mangaEntry,
         'The status filter did not scope count and rows to the same entry',
       );
       const filtered = await list(a, { title: '%', media_type: 'FILM', size: 1 });
@@ -350,23 +387,24 @@ async function checkWebview() {
       await rejects('remove_from_library', { id, expected: a }, 'stale_context');
       await rejects(
         'update_library_tracking',
-        { expected: a, entry_id: bookEntry, change: rate(20) },
+        { expected: a, entry_id: mangaEntry, change: rate(20) },
         'stale_context',
       );
       await rejects(
         'update_library_tracking',
-        { expected: b, entry_id: bookEntry, change: rate(20) },
+        { expected: b, entry_id: mangaEntry, change: rate(20) },
         'missing_library_entry',
       );
 
-      const reusedByB = await createAndAdd(modified, b);
+      const reusedByB = await reviewReuse(b);
       check(
-        reusedByB.outcome === 'reused' &&
-          reusedByB.media.id === id &&
-          reusedByB.media.input.description === input.description,
+        reusedByB.in_my_library &&
+          reusedByB.my_tracking.entry_id !== filmEntry &&
+          reusedByB.id === id &&
+          reusedByB.input.description === input.description,
         'Create-or-reuse changed shared metadata',
       );
-      const ratedByB = await track(b, reusedByB.media.my_tracking.entry_id, rate(16));
+      const ratedByB = await track(b, reusedByB.my_tracking.entry_id, rate(16));
       check(
         ratedByB.my_tracking.rating_half_points === 16 &&
           ratedByB.average_rating_hundredths === 775,
@@ -496,7 +534,7 @@ async function checkWebview() {
       await evaluate(() => {
         const status = document.querySelector('main [role="status"]');
         return (
-          status?.textContent.includes('Existing work added to your library.') &&
+          status?.textContent.includes('Existing title added to your library.') &&
           status.getBoundingClientRect().height <= 1
         );
       }),
@@ -537,7 +575,8 @@ async function checkWebview() {
           .querySelector('button[aria-describedby="delete-restriction"]')
           ?.matches('[aria-disabled="true"]:enabled') &&
         [...document.querySelectorAll('main button')].some(
-          (button) => button.textContent.trim() === 'Remove from my library',
+          (button) =>
+            button.getAttribute('aria-label') === 'Remove from library' && !button.disabled,
         ),
       null,
       'Personal removal or blocked shared delete was missing',
@@ -563,6 +602,15 @@ async function checkWebview() {
       null,
       'My tracking did not display the persisted rating',
     );
+    // Chapter 42 exceeds the known total of zero. Its delayed warning has its own live region.
+    await waitFor(
+      () =>
+        document
+          .querySelector('app-library-tracking .field-warning[role="status"]')
+          ?.textContent.includes('Progress exceeds the known published total.'),
+      null,
+      'Missing progress warning for the persisted chapter',
+    );
     await evaluate(() => {
       const rating = document.querySelector('[role="slider"][aria-label="My rating"]');
       rating.focus();
@@ -572,22 +620,29 @@ async function checkWebview() {
       () =>
         document.querySelector('[role="slider"][aria-label="My rating"][aria-valuenow="9"]') &&
         document
-          .querySelector('app-library-tracking [role="status"]')
+          .querySelector('app-library-tracking .visually-hidden[role="status"]')
           ?.textContent.includes('Rating saved.'),
       null,
       'The native rating control did not save its half-point step',
     );
-    console.log('Real Windows tracking rendered the persisted rating and saved a keyboard change');
+    console.log(
+      'Real Windows tracking showed the progress warning, rendered the persisted rating and saved a keyboard change',
+    );
   }
   socket.close();
 }
 
 try {
   if (phase === 'database') {
-    if (suite === 'dashboard') checkDashboardDatabase(validationPath);
-    else if (suite === 'l75') checkL75Database(validationPath);
-    else if (coverSuite) checkCoverDatabase(validationPath);
-    else checkDatabase(validationPath);
+    const check = {
+      library: checkDatabase,
+      covers: checkCoverDatabase,
+      'covers-ipc': checkCoverDatabase,
+      dashboard: checkDashboardDatabase,
+      l75: checkL75Database,
+    };
+    assert.ok(Object.hasOwn(check, suite), 'Unknown validation suite');
+    checkCurrentDatabase(validationPath, check[suite]);
   } else {
     assert.ok(
       ['fresh', 'restart'].includes(phase) && /^\d+$/.test(port),

@@ -642,7 +642,7 @@ button:disabled {
 }
 
 .vault-input,
-.catalog-page input:not([type='checkbox']),
+.catalog-page input:not([type='checkbox'], .visually-hidden),
 .catalog-page select,
 .catalog-page textarea {
   display: block;

@@ -1,15 +1,22 @@
-import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 
-export function checkDashboardDatabase(path) {
-  const database = new DatabaseSync(path, { readOnly: true });
-  try {
-    assert.equal(database.prepare('PRAGMA user_version').get().user_version, 7);
-    assert.equal(database.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
-    assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
-  } finally {
-    database.close();
-  }
+export function checkDashboardDatabase(database) {
+  const rows = database
+    .prepare(
+      `SELECT profile.name, media.title, library_entry.status, library_entry.chapter
+     FROM library_entry JOIN profile ON profile.id = profile_id JOIN media ON media.id = media_id
+     ORDER BY media.title`,
+    )
+    .all();
+  assert.deepEqual(
+    rows.map(({ name, title, status, chapter }) => [name, title, status, chapter]),
+    ['Alpha', 'Beta', 'Gamma', 'Zulu'].map((suffix) => [
+      'Dashboard A',
+      'Check ' + suffix,
+      'IN_PROGRESS',
+      17,
+    ]),
+  );
 }
 
 export async function checkDashboardWebview({ evaluate, waitFor, phase }) {
@@ -56,7 +63,15 @@ export async function checkDashboardWebview({ evaluate, waitFor, phase }) {
           end_date: null,
           release_state: 'COMPLETE',
           genres: [],
-          details: { media_type: 'BOOK', author: null, edition: null, page_count: 100 },
+          details: {
+            media_type: 'MANGA',
+            format: 'SERIES',
+            authors: [],
+            illustrators: [],
+            chapters_count: 100,
+            volume_count: null,
+            demographic: null,
+          },
         },
       });
       const entry_id = media.my_tracking.entry_id;
@@ -68,7 +83,7 @@ export async function checkDashboardWebview({ evaluate, waitFor, phase }) {
       await invoke('update_library_tracking', {
         expected: first,
         entry_id,
-        change: { kind: 'progress', progress: { kind: 'page', page: 17 } },
+        change: { kind: 'progress', progress: { kind: 'chapter', chapter: 17 } },
       });
     }
     for (const limit of [null, 0, 13, 1.5, '3']) {
@@ -98,7 +113,7 @@ export async function checkDashboardWebview({ evaluate, waitFor, phase }) {
     check(
       populated.total === 4 &&
         status(populated, 'IN_PROGRESS') === 4 &&
-        populated.by_media_type.find(({ media_type }) => media_type === 'BOOK')?.count === 4,
+        populated.by_media_type.find(({ media_type }) => media_type === 'MANGA')?.count === 4,
       'Dashboard summary totals do not reconcile',
     );
     check(
@@ -107,7 +122,7 @@ export async function checkDashboardWebview({ evaluate, waitFor, phase }) {
       'Dashboard did not return the first three works in stable order',
     );
     check(
-      populated.in_progress.every((work) => work.my_tracking.progress.page === 17),
+      populated.in_progress.every((work) => work.my_tracking.progress.chapter === 17),
       'Missing exact progress',
     );
     const { active: second } = await invoke('create_profile', {
@@ -134,7 +149,7 @@ export async function checkDashboardWebview({ evaluate, waitFor, phase }) {
     await waitFor(
       () =>
         location.pathname.endsWith('/dashboard') &&
-        document.querySelector('main')?.textContent.includes('Page 17'),
+        document.querySelector('main')?.textContent.includes('Chapter 17'),
       null,
       'Dashboard did not become the populated startup page',
     );
