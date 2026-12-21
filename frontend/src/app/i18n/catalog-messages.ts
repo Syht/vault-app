@@ -159,6 +159,7 @@ export const catalogEn = {
   'saga.edit': 'Edit saga',
   'saga.delete': 'Delete saga',
   'saga.confirmDelete': 'Delete this saga and its associations?',
+  'saga.view': 'View saga',
   'saga.remove': 'Remove association',
   'saga.duplicate': 'Sagas with this name already exist. You can reuse one or create another.',
   'saga.failed': 'The saga operation could not be completed.',
@@ -646,6 +647,7 @@ export const catalogFr = {
   'saga.edit': 'Modifier la saga',
   'saga.delete': 'Supprimer la saga',
   'saga.confirmDelete': 'Supprimer cette saga et ses associations ?',
+  'saga.view': 'Voir la saga',
   'saga.remove': 'Retirer l’association',
   'saga.duplicate':
     'Des sagas portent déjà ce nom. Vous pouvez en réutiliser une ou en créer une autre.',

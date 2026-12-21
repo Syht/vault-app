@@ -156,7 +156,11 @@ export async function captureSagas(browser, base, output) {
           });
         assert.deepEqual(await typography(sagaTitle), await typography(genresTitle));
         const remove = await page.locator('.work-saga-list li button').first().boundingBox();
-        assert.ok(remove.width >= 24 && remove.height >= 24 && remove.height <= 32);
+        if (await page.locator('.work-saga-list .saga-row').count()) {
+          assert.ok(remove.width >= 44 && remove.height >= 44);
+        } else {
+          assert.ok(remove.width >= 24 && remove.height >= 24 && remove.height <= 32);
+        }
       }
       assert.equal(
         await page
