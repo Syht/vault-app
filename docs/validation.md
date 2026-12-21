@@ -938,7 +938,7 @@ At `8ac8979` on `refactor/108-routed-work-detail`, only tests, capture tooling a
 
 ## L12.4b routed work detail (#108)
 
-**Status.** The owner accepted L12.4a **8/8** without reservations. The owner definitively accepted L12.4b **9/9**, without reservations, on `main-5VWL2QRY.js` from the working tree based on `8ac8979`. The independently reviewed candidate awaits submission in one a+b PR. CI and integration remain pending. #100, #101 and [#109](https://github.com/Syht/vault-app/issues/109) belong to L12.4c, followed by read-only dialogs in L12.4d. See [ownership](lot12-work-detail.md#l124b-ownership-after-extraction) and the [comparison ledger](lot12-regression.md#l124b-comparison-ledger).
+**Status.** The owner accepted L12.4a **8/8** without reservations. The owner definitively accepted L12.4b **9/9**, without reservations, on `main-5VWL2QRY.js` from the working tree based on `8ac8979`. [PR #110](https://github.com/Syht/vault-app/pull/110) integrated both steps at `311d061` and closed #108. The tree matches `bc9f5e6`. #100, #101 and [#109](https://github.com/Syht/vault-app/issues/109) belong to L12.4c, followed by read-only dialogs in L12.4d. See [ownership](lot12-work-detail.md#l124b-ownership-after-extraction) and the [comparison ledger](lot12-regression.md#l124b-comparison-ledger).
 
 **Before extraction.** Production sources at `8ac8979` matched integrated `6856cfd`. Rechecked 1,744 previous manifest entries, 37 L12.4a entries and 25 nested visual entries. Each fix retained the diagnostic assertion and removed its conditional skip. The two then one remaining skips below belong to the still-unfixed diagnostics at those checkpoints only.
 
@@ -976,3 +976,14 @@ The original tag and integrated `6856cfd` have identical Catalog SCSS, lockfile 
 9. Keep `dd14e4d` and `8ac8979`. Deliver L12.4b in one application and test commit, then one documentation commit. The owner handles staging, commits and push.
 
 The final documentation check matched all 182 inputs to the accepted candidate manifest and verified 1,982 entries across the seven top-level evidence manifests. The nested visual manifest was verified separately. Production, browser and test results are reused from the matching candidate.
+
+## L12.4c targeted Catalog presentation
+
+The owner definitively accepted L12.4c **8/8** without reservations on `main-HBVVUHHD.js` from `311d061`. Acceptance covers #100, #101 and #109 on `feature/100-catalog-visual-consistency`. The joint integration PR follows L12.4d acceptance. Windows and physical Android acceptance remains at L12.6.
+
+- Windows, Node 24.22.1, Chromium 160.0.8195.19, simulated IPC. Angular 214/214 across 18 files, including 47/47 also run separately on routed details. ESLint, Prettier and production build passed. Existing initial warning at 776.05 kB against 500 kB, up 2.25 kB from L12.4b. No stylesheet warning or budget change.
+- Both saga modes and creation, Collections, Catalog, Library, covers, tracking, Dashboard, comments, enrichment, ordering, random and Discovery completed. The unchanged Library script failed twice before a complete pass. A diagnostic copy reproduced an asynchronous URL change on accepted main at capture.mjs:246. Pagination added `?page=0&size=12` during grid quick add. The button was gone and membership visible. Keep this timing sensitivity visible for future replays. No change to pagination or its assertion.
+- Complementary probes exercised keyboard removal and focus in create and edit, repeated removals, 44 px minimum targets, long contributor names, saga navigation by href, browser return and unlink. Disabled tag captures force the native button disabled property. Routed tests exercise failed homonym removal and pending saga controls. No screen-reader or native runtime qualification claimed.
+- The owner accepted the selector-only repair, saga rows and unchanged association semantics, removal affordances and restored focus, and the 216 rating cases per version. The 46 historical and two supplemental differences against L12.4b are accepted. The cumulative tag comparison has 70 differences, including 24 accepted earlier. Preserve the existing budgets and use integrated L12.4 for L12.5 measurements.
+- The five-commit split isolates the historical selector from the new saga row size assertion. Both saga modes pass independently at each of the two #100 checkpoints.
+- See the [strict comparison register](lot12-regression.md#l124c-change-register). The presentation edits leave command contracts, SQLite, permissions and dependencies unchanged. Coordinator diff review only.

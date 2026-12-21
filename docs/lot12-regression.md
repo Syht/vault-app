@@ -333,6 +333,34 @@ These cases are additional functional probes outside the numbered images. Expect
 
 ### R3-05 shared average at 320 px
 
-During final review the owner observed `8,50 / 10 Moyenne partagée` extending beyond the right border on the French film detail *Les Archives des marées*. The byte-identical R3-05 images from L12.3 and L12.4b establish that the presentation defect predates A1. Track the correction in [#109](https://github.com/Syht/vault-app/issues/109) with #100 and #101 in L12.4c. Retain the diagnostic copy at `.agent/native-validation/lot12-r3-05/R3-05-320-light.png` with its SHA-256 manifest. The seven evidence sets retain their original contents.
+During final review the owner observed `8,50 / 10 Moyenne partagée` extending beyond the right border on the French film detail *Les Archives des marées*. The byte-identical R3-05 images from L12.3 and L12.4b establish that the presentation defect predates A1. Track the correction in [#109](https://github.com/Syht/vault-app/issues/109) with #100 and #101 in L12.4c. Retain the diagnostic copy at `.agent/native-validation/lot12-r3-05/R3-05-320-light.png` with its SHA-256 manifest. The #109 diagnostic remains separate from the [eight evidence sets](lot12-technical-plan.md#evidence-retention).
 
 The L12.4c check covers the detail border and inner spacing, natural label wrapping, the star and numeric value as a visual group, current font size and current layout where space is sufficient. Verify French and English at 1440, 390 and 320 px in both themes, across work types and representative average values of different widths. Record the approved correction as a separate visual difference under the strict protocol.
+
+## L12.4c change register
+
+Before application edits, reconstructed the 252 + 24 immediate references using the L12.4b indices and verified all PNG digests and 182 inputs. Keep the cumulative tag comparison independent. The two L12.1 owner images are design targets. R3-05 is a diagnostic copy. Complementary before captures use main-5VWL2QRY.js with long names, interaction states and forced averages.
+
+- #100 expects only linked WorkDetail sagas to become stacked rows with navigation, translated hint and separate unlink area. Inspect R6-04, R3-05 and underlying content in R6-05 and R4-02, including scroll offsets, downstream sections and focus. Preserve staged choices, personal collection chips, all empty states and dialog behavior.
+- #101 expects only editable genre and contributor buttons to change glyph, hover and focus. Inspect R6-01, R3-03 and creation/editing cases R3-04 and R5-03/04/05/07 for wrapping and vertical movement. Preserve passive genres and unrelated buttons.
+- #109 expects the detailed shared label to wrap only on insufficient space. Inspect R3-01/02/05, R4-01/02, R5-01/02/06, R6-04/05 and A1-03–06 for hero height and downstream shifts. Leave dashboard and list summaries unchanged. Check inner edge, both languages, all six types, 8.50, 10.00 and absent averages separately.
+- Investigate all other changes including R2-08 and the R6-05 search control independently. No masks or threshold changes.
+
+The selector-only repair uses list items within the membership list. Standard (four viewports) and final-review (three) both completed on isolated v0.5.0 scripts with original browser assets and on integrated main, with the old size assertion intact. No further historical saga failure. The first isolated harness launch lacked the CSP file and was repeated with the tag configuration.
+
+### Observed candidate differences
+
+Both themes for every listed width. Values in triples use 1440 / 390 / 320 px. Shifts refer to the final control in document coordinates, before viewport scrolling. All comparisons retain original pixels and layout metadata. Both strict comparators exit 1 for the differences below. The owner definitively accepted L12.4c **8/8** without reservations on `main-HBVVUHHD.js` from `311d061`. This is local acceptance. Integration into `main` is planned through the joint PR after L12.4d acceptance.
+
+| Cases | Issue and observed change | Indirect movement in CSS px |
+| --- | --- | --- |
+| R3-03 and R6-01, all widths (12) | #101 centered glyph and compact hover or focus paint on removable tags | Geometry unchanged, no downstream shift. |
+| R3-01/02, R4-01, R5-01/02, 320 (10) and A1-04, 320 (2 supplemental) | #109 shared label below the value | +23.40625 downstream. Document height rounds to +23 or +24. |
+| R3-05 and R4-02, all widths (12) | #100 one row plus #109 only at 320 | +49.375 / +72.5625 / +95.96875. Comment dialog scroll delta 0 / 0 / +23. Four wide R4-02 results differ in geometry only. |
+| R6-04 and R6-05, all widths (12) | #100 two rows plus #109 only at 320 | +128.75 / +140.34375 / +163.75. Hover scroll delta +14 / +74 / +62. |
+
+The eight cases common to #100 and #109 count once. Immediate matches 206/252 and 22/24. Cumulative matches 182/252. The 70 cumulative differences equal the exact union of the prior 18 B1 and six D1 results and the 46 new historical results. R2-08 matched. R6-05 and R4-02 retain their dialog rectangles. A secondary inspection of the full strict diff found zero changed pixels inside each dialog 12 px from the edges, including search. No comparison mask was applied. Personal collection screens and dialogs R6-02/03 match throughout. Personal tracking, read-only genres and collection chips retain their styling.
+
+The supplemental rating probe ran 216 cases per version (six types, two languages, three widths, two themes, 8.50, 10.00 or absent). At 320 the prior inner overruns were 24.94 and 32.58 px in French, 4.66 and 12.58 px in English. All 144 visible candidate means fit the hero content edge with the star aligned to the number and text at 13.28 px. The other 72 cases had no summary.
+
+Keep the [eight separate evidence sets](lot12-technical-plan.md#evidence-retention) and the separate #109 diagnostic through L12.6 acceptance. The eight top-level manifests cover 2,619 entries. See RUN.md, the full matrices and `review/registre.csv` for each scenario, width, theme, pixel count and movement. The A1 matrix begins at L12.4a and has no tag equivalent.
