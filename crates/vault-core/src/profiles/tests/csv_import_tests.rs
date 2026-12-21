@@ -319,6 +319,55 @@ fn csv_import_resolves_excluded_duplicates_but_keeps_catalog_identity_checks() {
 }
 
 #[test]
+fn csv_import_write_contention_leaves_the_catalog_unchanged() {
+    let db = TestDatabase::new();
+    let profiles = db.start().unwrap();
+    let (plan, rows) = preview(&profiles, &[csv_work("Contended", vec![])]);
+    let connection = db.inspect();
+    connection.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let result = apply(&profiles, plan, vec![create_row(&rows[0])]);
+    connection.execute_batch("ROLLBACK").unwrap();
+    assert!(matches!(
+        result,
+        Err(CatalogError::Storage(ProfileError::Busy))
+    ));
+    assert_eq!(
+        connection
+            .query_row("SELECT count(*) FROM media", [], |row| row.get::<_, u32>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn csv_import_lost_reply_still_commits_and_invalidates_competing_review() {
+    let db = TestDatabase::new();
+    let profiles = db.start().unwrap();
+    let works = [csv_work("Same work", vec![])];
+    let (first, rows) = preview(&profiles, &works);
+    let (competing, other_rows) = preview(&profiles, &works);
+    let (reply, result) = oneshot::channel();
+    drop(result);
+    profiles
+        .admit(Job::ConfirmCsv(first, vec![create_row(&rows[0])], reply))
+        .unwrap();
+
+    // The same worker processes this request after the one whose receiver disappeared.
+    assert!(matches!(
+        apply(&profiles, competing, vec![create_row(&other_rows[0])]),
+        Err(CatalogError::ReviewExpired)
+    ));
+    let (_, fresh) = preview(&profiles, &works);
+    assert_eq!(fresh[0].candidates.len(), 1);
+    assert_eq!(
+        db.inspect()
+            .query_row("SELECT count(*) FROM media", [], |row| row.get::<_, u32>(0))
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
 fn csv_import_late_reference_conflict_rolls_back_the_batch() {
     let db = TestDatabase::new();
     let profiles = db.start().unwrap();

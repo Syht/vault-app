@@ -786,6 +786,7 @@ pub struct FieldWarning {
 #[derive(Serialize, TS)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum IpcError {
+    CsvPreviewBusy,
     Internal,
     InvalidRequest,
     Busy,
