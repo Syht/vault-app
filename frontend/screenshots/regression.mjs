@@ -459,10 +459,22 @@ async function relationships({ page, fixture, go, shot }) {
   await shot('R3-05', true);
   await page.getByRole('button', { name: 'Modifier le commentaire' }).click();
   const comment = page.getByRole('dialog', { name: 'Mon commentaire' });
-  await comment.getByRole('textbox').fill('Draft only');
+  const editor = comment.getByRole('textbox');
+  const original = 'Une excellente découverte, à revoir avec des amis.';
+  // Autofocus can precede Angular's first write to the textarea.
+  await page.waitForFunction(
+    (value) => document.querySelector('.comment-dialog[open] textarea')?.value === value,
+    original,
+  );
+  assert.ok(await editor.evaluate((field) => field === document.activeElement));
+  assert.equal(await editor.inputValue(), original);
+  await editor.fill('Draft only');
+  assert.equal(await editor.inputValue(), 'Draft only');
   await shot('R4-02');
+  assert.equal(await editor.inputValue(), 'Draft only');
   await comment.getByRole('button', { name: 'Annuler' }).click();
-  await page.getByText('Une excellente découverte, à revoir avec des amis.').waitFor();
+  await comment.waitFor({ state: 'hidden' });
+  await page.getByText(original, { exact: true }).waitFor();
   assert.equal(await page.getByText('Draft only').count(), 0);
   await page.getByRole('link', { name: /Retour à la collection/ }).click();
   await remove.waitFor();
