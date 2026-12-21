@@ -19,6 +19,14 @@ $dialog = $null
 while (!$dialog -and [DateTime]::UtcNow -lt $deadline) {
     $dialog = [Windows.Automation.AutomationElement]::RootElement.FindFirst(
         [Windows.Automation.TreeScope]::Children, $condition)
+    if (!$dialog) {
+        # The picker owned by the Tauri window can be nested in its UI Automation tree.
+        $handle = (Get-Process -Id $VaultProcessId).MainWindowHandle
+        if ($handle -ne [IntPtr]::Zero) {
+            $owner = [Windows.Automation.AutomationElement]::FromHandle($handle)
+            $dialog = $owner.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+        }
+    }
     if (!$dialog) { Start-Sleep -Milliseconds 100 }
 }
 if (!$dialog) { throw 'The Vault native file dialog did not open on this desktop.' }
@@ -41,10 +49,18 @@ if ($Selection) {
                 [Windows.Automation.AutomationElement]::ControlTypeProperty,
                 [Windows.Automation.ControlType]::Edit))
     }
-    $name.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($path)
-    $action = Find-DialogControl '1'
-} else {
-    $action = Find-DialogControl '2'
+    $value = $name.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+    $value.SetValue($path)
+    if ($value.Current.Value -ne $path) { throw 'The picker did not accept the fixture path.' }
 }
+# Shell list items can reuse numeric automation IDs. Only invoke the native action button.
+$buttonId = if ($Selection) { '1' } else { '2' }
+$buttonCondition = [Windows.Automation.AndCondition]::new(
+    [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, $buttonId),
+    [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ClassNameProperty, 'Button')
+)
+$action = $dialog.FindFirst([Windows.Automation.TreeScope]::Descendants, $buttonCondition)
 if (!$action) { throw 'The native dialog action is unavailable.' }
 $action.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()

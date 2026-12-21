@@ -4,13 +4,15 @@
 
 Use the repository manifests, lockfiles and Rust toolchain file. Current versions are Node.js 26.15.0, npm 12.2.3, Rust 1.100.1 with rustfmt and Clippy, Angular 22.3.3, Angular CLI/build 22.3.1, TypeScript 6.0.3 and Tauri CLI/API 2.13.0. Install the [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/). Windows uses MSVC and WebView2. Linux uses WebKitGTK development packages. Android needs its SDK, NDK, JDK and Rust target. On Windows check that the intended Node binary precedes IDE-bundled runtimes on PATH.
 
-From the repository root:
+From the repository root check `node --version`, `npm --version`, `rustc -V` and `rustup show active-toolchain`. On Windows use the MSVC Rust host with the Visual Studio C++ build tools and Windows SDK. Check [Node](../frontend/.node-version), [npm and frontend dependencies](../frontend/package.json) and [Rust](../rust-toolchain.toml) when changing machines. Install the locked packages once, then choose the development session or the release build below. The development session runs until stopped.
 
 ```text
 npm --prefix frontend ci
 npm --prefix frontend run tauri:dev
 npm --prefix frontend run tauri -- build --no-bundle -- --locked
 ```
+
+Use `npm --prefix frontend ls --depth=0` and `npm --prefix frontend run tauri -- --version` to check the installed tools. The [dev override](../crates/vault-tauri/tauri.dev.conf.json) uses port 4200. Angular alone does not provide native IPC. For browser comparisons use the [regression guide](lot12-regression.md) with the matching Playwright Chromium installation (`npx playwright install chromium` from `frontend` if missing). For real IPC use the [isolated Windows procedure](../frontend/native-validation/README.md). See the [change paths](technical-overview.md#find-a-change) to select tests.
 
 The development identifier `com.syht.vault.dev` has separate data from the ordinary identifier `com.syht.vault`. Use a separate data directory or app identifier for acceptance builds. Keep disposable copies of incompatible preproduction databases for rejection checks.
 

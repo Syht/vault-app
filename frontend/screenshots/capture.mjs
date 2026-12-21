@@ -25,7 +25,11 @@ import { captureCsvImport } from './csv-import.mjs';
 const frontend = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const assets = resolve(frontend, process.env.VAULT_SCREENSHOT_ASSETS ?? 'dist/vault-app/browser');
 const suite = process.argv[2] ?? 'all';
+const run = process.argv[3];
+if (suite === 'regression' && !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(run ?? ''))
+  throw new Error('Provide a fresh regression run name');
 const screenshotPaths = {
+  regression: '../.agent/screenshots/regression/' + run,
   library: '../.agent/screenshots/library',
   tracking: '../.agent/screenshots/tracking',
   comments: '../.agent/screenshots/l91',
@@ -77,6 +81,7 @@ const styleDirective = /(?:^|;\s*)style-src [^;]+/;
 if (!styleDirective.test(csp)) throw new Error('Production Tauri CSP must define style-src');
 if (
   ![
+    'regression',
     'all',
     'catalog',
     'profiles',
@@ -102,10 +107,13 @@ if (
   ].includes(suite)
 )
   throw new Error(
-    'Choose all, catalog, profiles, responsive, pagination, creation, library, tracking, comments, collections, covers, dashboard, discovery, enrichment, csv-import, internationalization, ergonomics, portability, ordering, sagas, random or appearance',
+    'Choose regression, all, catalog, profiles, responsive, pagination, creation, library, tracking, comments, collections, covers, dashboard, discovery, enrichment, csv-import, internationalization, ergonomics, portability, ordering, sagas, random or appearance',
   );
 await readFile(join(assets, 'index.html'));
-await mkdir(output, { recursive: true });
+if (suite === 'regression') {
+  await mkdir(resolve(output, '..'), { recursive: true });
+  await mkdir(output);
+} else await mkdir(output, { recursive: true });
 const types = {
   '.html': 'text/html',
   '.js': 'application/javascript',
@@ -148,9 +156,23 @@ await new Promise((resolveListen, reject) => {
 });
 let browser;
 try {
-  browser = await chromium.launch();
+  browser = await chromium.launch(
+    suite === 'regression'
+      ? {
+          args: [
+            '--disable-gpu',
+            '--force-color-profile=srgb',
+            '--disable-partial-raster',
+            '--num-raster-threads=1',
+          ],
+        }
+      : {},
+  );
   const base = `http://127.0.0.1:${server.address().port}/`;
-  if (suite === 'collections') {
+  if (suite === 'regression') {
+    const { captureRegression } = await import('./regression.mjs');
+    await captureRegression(browser, base, output, process.argv.slice(4));
+  } else if (suite === 'collections') {
     await captureCollections(browser, base, output);
   } else if (suite === 'enrichment') {
     await captureEnrichment(browser, base, output);

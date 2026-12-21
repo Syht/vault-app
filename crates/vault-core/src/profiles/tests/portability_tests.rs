@@ -661,3 +661,99 @@ fn rejects_film_with_volume_progress_before_restore() {
         ))
     ));
 }
+
+#[test]
+#[ignore = "requires VAULT_REGRESSION_DIR with the verified v0.5.0 fixtures"]
+fn replay_frozen_database_and_portable_backup() {
+    let dir = PathBuf::from(std::env::var_os("VAULT_REGRESSION_DIR").unwrap());
+    let source = TestDatabase::new();
+    let destination = TestDatabase::new();
+    // Never open the reference itself, even for an integrity check.
+    fs::write(&source.path, fs::read(dir.join("vault.sqlite3")).unwrap()).unwrap();
+    let bytes = fs::read(dir.join("portable.vault")).unwrap();
+    assert_eq!(&bytes[8..12], &2_u32.to_be_bytes());
+    let archive = prepare(&bytes, &destination.directory);
+    let covers = |connection: &Connection| {
+        [
+            "SELECT jpeg FROM media_cover",
+            "SELECT jpeg FROM personal_cover",
+        ]
+        .map(|sql| {
+            connection
+                .query_row(sql, [], |row| row.get::<_, Vec<u8>>(0))
+                .unwrap()
+        })
+    };
+    let version = |conn: &Connection| {
+        conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .unwrap()
+    };
+    let input = Connection::open(&source.path).unwrap();
+    assert_eq!(version(&input), 11);
+    let original = covers(&input);
+    drop(input);
+    assert_ne!(original[0], original[1]);
+    let mut store = Store::open(&destination.path).unwrap();
+    let current_version = version(&store.connection);
+    let preview = preview_restore(&mut store, &archive).unwrap();
+    assert_eq!(preview.confirmation, ConfirmationLevel::EmptyInstallation);
+    restore(
+        &mut store,
+        RestoreRequest {
+            archive: archive.clone(),
+            preview,
+            confirmed: preview.confirmation,
+            backup_directory: destination.directory.clone(),
+            exported_at: DATE.into(),
+        },
+    )
+    .unwrap();
+    drop(store);
+    for (db, selected) in [(&source, Some("Beta")), (&destination, None)] {
+        for _ in 0..2 {
+            let mut store = Store::open(&db.path).unwrap();
+            let state = store.get().unwrap();
+            assert_eq!(state.profiles.len(), 2);
+            assert_eq!(
+                state.active.map(|active| state
+                    .profiles
+                    .iter()
+                    .find(|p| p.id == active.profile_id)
+                    .unwrap()
+                    .name
+                    .as_str()),
+                selected
+            );
+            let conn = &mut store.connection;
+            assert_eq!(version(conn), current_version);
+            assert_eq!(
+                conn.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+                    .unwrap(),
+                "ok"
+            );
+            assert!(
+                !conn
+                    .prepare("PRAGMA foreign_key_check")
+                    .unwrap()
+                    .exists([])
+                    .unwrap()
+            );
+            assert_eq!(covers(conn), original);
+            let tx = conn.transaction().unwrap();
+            assert_eq!(
+                &PortableDataset::capture(&tx, DATE.into()).unwrap(),
+                archive.dataset()
+            );
+            drop(tx);
+            let mut round_trip = Vec::new();
+            PortableSnapshot::capture(conn, &db.directory, DATE.into())
+                .unwrap()
+                .write(&mut round_trip)
+                .unwrap();
+            assert_eq!(
+                prepare(&round_trip, &db.directory).dataset(),
+                archive.dataset()
+            );
+        }
+    }
+}

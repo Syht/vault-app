@@ -295,7 +295,7 @@ async function captureRecipeFeedback(browser, base, output) {
   }
 }
 
-function hookCsv(followup = false) {
+export function hookCsv(followup = false) {
   const native = globalThis.__TAURI_INTERNALS__;
   const invoke = native.invoke.bind(native);
   const work = (title) => ({
