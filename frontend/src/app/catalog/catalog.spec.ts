@@ -9,6 +9,7 @@ import {
 } from '@angular/router';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { Sagas } from './sagas';
+import { WorkDetail } from './work-detail';
 import { Catalog } from './catalog';
 import type {
   CatalogQuery,
@@ -60,6 +61,7 @@ describe('catalog', () => {
     paramMap: new BehaviorSubject(convertToParamMap({})),
     queryParamMap,
     snapshot: {
+      data: { origin: 'catalog' },
       routeConfig: { path: 'catalog' },
       queryParamMap: convertToParamMap({}),
       paramMap: convertToParamMap({}),
@@ -318,6 +320,8 @@ describe('catalog', () => {
       work_count: 1,
     }));
     form['sagas'].set(sagas);
+    const detail = TestBed.createComponent(WorkDetail).componentInstance;
+    detail['sagas'].set(sagas);
     for (const [name, matches] of [
       ['E\u0301te\u0301\t du large', true],
       ['Été\u0085du large', true],
@@ -325,12 +329,12 @@ describe('catalog', () => {
     ] as const) {
       form['draftNewSaga'].set(name);
       form['draftSagaSearch'].set(name);
-      form['sagaSearch'].set(name);
+      detail['sagaSearch'].set(name);
       for (const results of [
         form['draftSagaHomonyms'],
         form['filteredDraftSagas'],
-        form['matchingWorkSagas'],
-        form['homonymousSagas'],
+        detail['matchingWorkSagas'],
+        detail['homonymousSagas'],
       ]) {
         expect(results()).toEqual(matches ? sagas : []);
       }
@@ -346,9 +350,10 @@ describe('catalog', () => {
     form['draftNewSaga'].set('');
     form['selectDraftSaga']('existing', true);
     expect(form['draftSagaChanges']()).toEqual({ add: ['existing'], remove: [], create: null });
-    form['sagaSearch'].set(entered);
+    const detail = TestBed.createComponent(WorkDetail).componentInstance;
+    detail['sagaSearch'].set(entered);
     client.changeSaga.mockResolvedValue('new');
-    form['createWorkSaga'](document.createElement('dialog'), work);
+    detail['createWorkSaga'](document.createElement('dialog'), work);
     expect(client.changeSaga).toHaveBeenCalledWith({ action: 'create', name, work_ids: [work.id] });
 
     const editor = TestBed.createComponent(Sagas).componentInstance;
@@ -446,7 +451,7 @@ describe('catalog', () => {
     route.snapshot.routeConfig.path = 'catalog/:id';
     route.snapshot.paramMap = convertToParamMap({ id: work.id });
     client.get.mockResolvedValue(addedWork.media);
-    const fixture = TestBed.createComponent(Catalog);
+    const fixture = TestBed.createComponent(WorkDetail);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -880,7 +885,7 @@ describe('catalog', () => {
         },
       },
     });
-    const fixture = TestBed.createComponent(Catalog);
+    const fixture = TestBed.createComponent(WorkDetail);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -1892,7 +1897,7 @@ describe('catalog', () => {
         attributions: [],
       },
     ]);
-    const fixture = TestBed.createComponent(Catalog);
+    const fixture = TestBed.createComponent(WorkDetail);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();

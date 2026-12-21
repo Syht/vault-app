@@ -1,0 +1,146 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.catalog-page {
+  max-width: none;
+  overflow-wrap: anywhere;
+}
+.catalog-page a {
+  text-decoration: none;
+}
+.catalog-page :where(a, select, textarea, summary, .detail-hero h1):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.catalog-count,
+.card-context,
+.pagination,
+.primary-metadata {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.catalog-results,
+.genre-tags {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.status-pill {
+  display: inline-block;
+  padding: 0.12rem 0.5rem;
+  border-radius: 1rem;
+  color: var(--text);
+  background: color-mix(in srgb, var(--status-tone, var(--status-neutral)) 17%, var(--surface));
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+.status-pill[data-status='COMPLETE'] {
+  --status-tone: var(--status-finished);
+}
+.status-pill[data-status='HIATUS'] {
+  --status-tone: var(--status-paused);
+}
+.status-pill[data-status='CANCELED'] {
+  --status-tone: var(--status-dropped);
+}
+.catalog-detail,
+.form-section {
+  padding: clamp(0.9rem, 3vw, 1.5rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.detail-section h2,
+.form-section h2 {
+  margin-bottom: 0.7rem;
+}
+.genre-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.genre-tags li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  border-radius: 0.45rem;
+  padding: 0.24rem 0.55rem;
+  color: var(--accent);
+  background: var(--active-surface);
+  font-size: 0.85rem;
+}
+.catalog-page .dialog p {
+  margin: 0.75rem 0;
+}
+.membership {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.875rem;
+  color: var(--accent);
+}
+.membership svg,
+.catalog-success svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+  stroke-width: 1.8;
+}
+.catalog-success {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.catalog-success svg,
+.library-empty svg {
+  color: var(--accent);
+}
+.catalog-heading-actions,
+.work-saga-heading,
+.work-saga-list {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+:is(.saga-entry, .work-saga-heading, .saga-result) svg {
+  inline-size: 1rem;
+  flex: none;
+}
+
+.saga-options {
+  display: grid;
+  gap: 0.4rem;
+  max-block-size: min(15rem, 32dvh);
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+
+.saga-result-copy {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.saga-result-copy span {
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 400;
+}
+
+.sources-disclosure summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.sources-disclosure[open] > :is(app-work-sources, p) {
+  display: block;
+  margin-top: 0.65rem;
+}

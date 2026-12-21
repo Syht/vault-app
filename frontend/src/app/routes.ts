@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, CanDeactivateFn, Router, Routes } from '@angular/router';
 import { App } from './app';
 import { Dashboard } from './dashboard';
+import { WorkDetail, type WorkDetailOrigin } from './catalog/work-detail';
 import { Catalog } from './catalog/catalog';
 import { NativeClient } from './native/native-client';
 export const initialDestination: CanActivateFn = async () => {
@@ -30,6 +31,15 @@ const hasProfile: CanActivateFn = async () => {
   }
 };
 const canLeaveCatalogDraft: CanDeactivateFn<Catalog> = (catalog) => catalog.canLeaveDraft();
+function detailRoute(path: string, origin: WorkDetailOrigin) {
+  return {
+    path,
+    component: WorkDetail,
+    data: { origin },
+    canActivate: [hasProfile],
+    canDeactivate: [(page: WorkDetail) => page.canLeaveTracking()],
+  };
+}
 function enrichmentRoute(path: string) {
   return {
     path: path + '/enrich',
@@ -58,12 +68,7 @@ export const routes: Routes = [
     canDeactivate: [canLeaveCatalogDraft],
   },
   { path: 'collections/:collectionId', component: Catalog, canActivate: [hasProfile] },
-  {
-    path: 'collections/:collectionId/:id',
-    component: Catalog,
-    canActivate: [hasProfile],
-    canDeactivate: [(catalog: Catalog) => catalog.canLeaveTracking()],
-  },
+  detailRoute('collections/:collectionId/:id', 'collection'),
   { path: 'library', component: Catalog, canActivate: [hasProfile] },
   {
     path: 'library/new',
@@ -77,12 +82,7 @@ export const routes: Routes = [
     canActivate: [hasProfile],
     canDeactivate: [canLeaveCatalogDraft],
   },
-  {
-    path: 'library/:id',
-    component: Catalog,
-    canActivate: [hasProfile],
-    canDeactivate: [(catalog: Catalog) => catalog.canLeaveTracking()],
-  },
+  detailRoute('library/:id', 'library'),
   { path: 'catalog', component: Catalog, canActivate: [hasProfile] },
   {
     path: 'catalog/import',
@@ -112,11 +112,6 @@ export const routes: Routes = [
     canActivate: [hasProfile],
     canDeactivate: [canLeaveCatalogDraft],
   },
-  {
-    path: 'catalog/:id',
-    component: Catalog,
-    canActivate: [hasProfile],
-    canDeactivate: [(catalog: Catalog) => catalog.canLeaveTracking()],
-  },
+  detailRoute('catalog/:id', 'catalog'),
   { path: '**', redirectTo: 'profiles' },
 ];

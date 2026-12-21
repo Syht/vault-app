@@ -68,7 +68,8 @@ function setup() {
     listCollections: vi
       .fn<CatalogClient['listCollections']>()
       .mockResolvedValue([{ id: 'club', name: 'Club', work_count: 1, contains_entry: true }]),
-    genres: async () => [],
+    genres: vi.fn<CatalogClient['genres']>().mockResolvedValue([]),
+    changeSaga: vi.fn<CatalogClient['changeSaga']>(),
     validateDraft: async () => [],
     list: async () => ({ items: [], total: 0 }),
     readSort: async () => [],
@@ -149,23 +150,149 @@ describe('routed work detail', () => {
     find('[role=slider]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
   }
 
-  // The three A1 diagnostics still run. Only the exact known failures are reported as skipped.
-  it('keeps unsaved progress when only the query changes and reads are delayed', async ({
-    skip,
-  }) => {
+  it('keeps unsaved progress when only the query changes and reads are delayed', async () => {
     await open('/library/one?genre=DRAMA');
     const pending = deferred<Media>();
     api.client.get.mockReturnValue(pending.promise);
     editEpisode();
     await open('/library/one?genre=ACTION');
-    const loading = find('main').getAttribute('aria-busy') === 'true';
+    expect(find('nav a').getAttribute('href')).toBe('/library?genre=ACTION');
     pending.resolve(work('one'));
     await settle();
     expect(find('main').getAttribute('aria-busy')).toBe('false');
     const value = (find('#tracking-episode') as HTMLInputElement).value;
-    if (loading && value === '4' && !api.client.updateTracking.mock.calls.length)
-      skip('Known draft loss on 6856cfd, see #108 A1-D3');
+    expect(api.client.get).toHaveBeenCalledTimes(1);
     expect(value).toBe('5');
+  });
+
+  it('keeps the original autosave deadline and pending intent across consecutive query changes', async () => {
+    await open('/library/one');
+    const pending = deferred<Media>();
+    const progress = { kind: 'episode', season: 2, episode: 5 } as const;
+    api.client.updateTracking.mockReturnValue(pending.promise);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const input = editEpisode();
+      await vi.advanceTimersByTimeAsync(230);
+      await open('/library/one?page=1');
+      await vi.advanceTimersByTimeAsync(269);
+      await open('/library/one?page=2');
+      expect(find('#tracking-episode')).toBe(input);
+      expect(api.client.updateTracking).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(api.client.updateTracking).toHaveBeenCalledExactlyOnceWith('first', alice, {
+        kind: 'progress',
+        progress,
+      });
+      await open('/library/one?page=3');
+      expect(find('fieldset').getAttribute('aria-busy')).toBe('true');
+      pending.resolve(work('one', { ...entry, progress }));
+      await vi.advanceTimersByTimeAsync(550);
+      await settle();
+      expect(input.value).toBe('5');
+      expect(api.client.updateTracking).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('refreshes scroll state without a notice change or manual rendering', async () => {
+    await api.router.navigateByUrl('/library/one', { state: { randomListScroll: 50 } });
+    await settle();
+    await api.router.navigateByUrl('/library/one?page=2', { state: { randomListScroll: 350 } });
+    await harness.fixture.whenStable();
+    find('nav a').click();
+    await vi.waitFor(() => expect(api.router.url).toBe('/library?page=2'));
+    expect(api.router.lastSuccessfulNavigation()?.extras.state?.['randomListScroll']).toBe(350);
+  });
+
+  it('updates the return history and notices without discarding a pending draft', async () => {
+    await api.router.navigateByUrl('/library/one', {
+      state: { randomListScroll: 50 },
+      info: 'library:reused:cover-ignored',
+    });
+    await settle();
+    const notices = () => root().querySelectorAll('.work-management > [role=status]');
+    expect(notices()).toHaveLength(2);
+    const input = editEpisode();
+    await api.router.navigateByUrl('/library/one?page=2', { state: { randomListScroll: 350 } });
+    await settle();
+    expect(notices()).toHaveLength(0);
+    expect(find('#tracking-episode')).toBe(input);
+    expect(input.value).toBe('5');
+    expect(api.client.get).toHaveBeenCalledTimes(1);
+    api.client.updateTracking.mockResolvedValue(
+      work('one', {
+        ...entry,
+        progress: { kind: 'episode', season: 2, episode: 5 },
+      }),
+    );
+    find('nav a').click();
+    await vi.waitFor(() => expect(api.router.url).toBe('/library?page=2'));
+    expect(api.router.lastSuccessfulNavigation()?.extras.state?.['randomListScroll']).toBe(350);
+    expect(api.client.updateTracking).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains the failed draft and retry action after changing the return query', async () => {
+    await open('/library/one');
+    api.client.updateTracking
+      .mockRejectedValueOnce({ code: 'busy' })
+      .mockResolvedValueOnce(
+        work('one', { ...entry, progress: { kind: 'episode', season: 2, episode: 5 } }),
+      );
+    editEpisode().dispatchEvent(new Event('blur'));
+    await settle();
+    const retry = await vi.waitFor(() => find('fieldset [role=alert] + button'));
+    await open('/library/one?page=2');
+    expect(find('fieldset [role=alert] + button')).toBe(retry);
+    retry.click();
+    await settle();
+    expect(api.client.updateTracking.mock.calls[1]).toEqual(
+      api.client.updateTracking.mock.calls[0],
+    );
+    expect(api.client.updateTracking).toHaveBeenCalledTimes(2);
+    expect(root().querySelector('fieldset [role=alert]')).toBeNull();
+  });
+
+  it('does not apply an earlier progress reply over a newer draft on the same detail', async () => {
+    await open('/library/one');
+    const first = deferred<Media>();
+    const progress = { kind: 'episode', season: 2, episode: 5 } as const;
+    api.client.updateTracking
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(work('one', { ...entry, progress }));
+    const input = find('#tracking-episode') as HTMLInputElement;
+    input.value = '3';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    editEpisode();
+    await open('/library/one?page=2');
+    first.resolve(work('one', { ...entry, progress: { ...progress, episode: 3 } }));
+    await settle();
+    expect(input.value).toBe('5');
+    await open('/catalog/two');
+    expect(api.client.updateTracking.mock.calls.map(([, , change]) => change)).toEqual([
+      { kind: 'progress', progress: { ...progress, episode: 3 } },
+      { kind: 'progress', progress },
+    ]);
+  });
+
+  it('cancels the old draft timer when the same profile changes generation', async () => {
+    await open('/library/one');
+    api.client.get.mockResolvedValue(work('one', { ...entry, entry_id: 'new', progress: null }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      editEpisode();
+      api.active.set({ ...alice, generation: '3' });
+      await settle();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(api.client.get).toHaveBeenCalledTimes(2);
+      expect((find('#tracking-episode') as HTMLInputElement).value).toBe('');
+      expect(api.client.updateTracking).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not project a delayed rating onto the next work after leaving', async () => {
@@ -303,15 +430,25 @@ describe('routed work detail', () => {
     expect((find('#tracking-episode') as HTMLInputElement).value).toBe('5');
   });
 
-  it('does not read the same new work twice when id and query change together', async ({
-    skip,
-  }) => {
+  it('does not read the same new work twice when id and query change together', async () => {
     await open('/catalog/one?genre=DRAMA');
     await open('/catalog/two?genre=ACTION');
     expect(find('h1').textContent).toContain('Series two');
     const reads = api.client.get.mock.calls.map(([id]) => id);
-    if (reads.join(',') === 'one,two,two') skip('Known duplicate read on 6856cfd, see #108 A1-D2');
     expect(reads).toEqual(['one', 'two']);
+  });
+
+  it('keeps the active read and refreshes the saga return link on a query-only navigation', async () => {
+    const pending = deferred<Media>();
+    api.client.get.mockReturnValue(pending.promise);
+    await open('/catalog/one');
+    await open('/catalog/one?from_saga=s');
+    pending.resolve(work('one'));
+    await settle();
+    expect(api.client.get).toHaveBeenCalledExactlyOnceWith('one');
+    expect(find('nav a').getAttribute('href')).toBe('/catalog/sagas/s?from_saga=s');
+    await open('/catalog/one?genre=DRAMA');
+    expect(find('nav a').getAttribute('href')).toBe('/catalog?genre=DRAMA');
   });
 
   function stubDialogs() {
@@ -444,7 +581,176 @@ describe('routed work detail', () => {
     expect(api.client.updateTracking).not.toHaveBeenCalled();
   });
 
-  it('does not carry a saga read error into another successful detail', async ({ skip }) => {
+  it('ignores an obsolete genre error while the new work is still loading', async () => {
+    const genres = deferred<string[]>();
+    const next = deferred<Media>();
+    api.client.genres.mockReturnValueOnce(genres.promise);
+    await open('/catalog/one');
+    api.client.get.mockReturnValueOnce(next.promise);
+    await open('/catalog/two');
+    genres.reject({ code: 'busy' });
+    await settle();
+    expect(root().querySelector('[role=alert]')).toBeNull();
+    expect(find('main').getAttribute('aria-busy')).toBe('true');
+    const back = find('nav a');
+    back.focus();
+    next.resolve(work('two'));
+    await settle();
+    expect(document.activeElement).toBe(back);
+    expect(find('h1').textContent).toContain('Series two');
+  });
+
+  it('keeps a current genre failure visible without hiding the work', async () => {
+    api.client.genres.mockRejectedValueOnce({ code: 'busy' });
+    await open('/catalog/one');
+    expect(find('main > [role=alert]').textContent).toBeTruthy();
+    expect(find('h1').textContent).toContain('Series one');
+  });
+
+  it('does not release a newer saga operation or redirect when an old action completes', async () => {
+    const first = deferred<string>();
+    const second = deferred<string>();
+    const saga = { id: 's', name: 'Shared saga', work_count: 2 };
+    api.client.listSagas.mockResolvedValue([saga]);
+    api.client.changeSaga.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    await open('/catalog/one');
+    find('.work-saga-list button').click();
+    await open('/catalog/two');
+    find('.work-saga-list button').click();
+    await settle();
+    expect(api.client.changeSaga.mock.calls).toEqual([
+      [{ action: 'remove', saga_id: 's', work_id: 'one' }],
+      [{ action: 'remove', saga_id: 's', work_id: 'two' }],
+    ]);
+    first.reject({ code: 'busy' });
+    await settle();
+    expect(find('.work-saga-list button').matches(':disabled')).toBe(true);
+    expect(root().querySelector('.work-sagas [role=alert]')).toBeNull();
+    api.client.listSagas.mockResolvedValue([]);
+    second.resolve('s');
+    await vi.waitFor(() => expect(root().querySelector('.work-saga-list')).toBeNull());
+    expect(api.router.url).toBe('/catalog/two');
+  });
+
+  it('does not let the initial linked saga read overwrite a successful association', async () => {
+    const stale = deferred<SagaSummary[]>();
+    const saga = { id: 's', name: 'New saga', work_count: 1 };
+    api.client.listSagas.mockImplementation(async (id) => (id ? stale.promise : [saga]));
+    api.client.changeSaga.mockResolvedValue('s');
+    await open('/catalog/one');
+    stubDialogs();
+    find('.work-saga-heading button').click();
+    await settle();
+    api.client.listSagas.mockResolvedValue([saga]);
+    find('dialog[open] .saga-result').click();
+    await vi.waitFor(() =>
+      expect(root().querySelector('.work-saga-list a')?.textContent).toContain('New saga'),
+    );
+    stale.resolve([]);
+    await settle();
+    expect(find('.work-saga-list a').textContent).toContain('New saga');
+    expect(root().querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('ignores a completed deletion after leaving the detail component', async () => {
+    const deletion = deferred<void>();
+    api.client.delete.mockReturnValueOnce(deletion.promise);
+    api.client.get.mockResolvedValueOnce(work('one', null));
+    await open('/catalog/one');
+    stubDialogs();
+    find('.work-actions button.danger').click();
+    find('dialog[open] .destructive').click();
+    expect(api.client.delete).toHaveBeenCalledExactlyOnceWith('one');
+    await open('/library/two');
+    deletion.resolve();
+    await settle();
+    expect(api.router.url).toBe('/library/two');
+    expect(find('h1').textContent).toContain('Series two');
+  });
+
+  it('does not finish a newer load when an older read fails', async () => {
+    const first = deferred<Media>();
+    const second = deferred<Media>();
+    api.client.get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    await open('/library/one');
+    await open('/library/two');
+    first.reject({ code: 'missing_media' });
+    await settle();
+    expect(find('main').getAttribute('aria-busy')).toBe('true');
+    expect(root().querySelector('[role=alert]')).toBeNull();
+    expect(root().querySelector('article')).toBeNull();
+    second.resolve(work('two'));
+    await settle();
+    expect(find('h1').textContent).toContain('Series two');
+  });
+
+  it('discards a late progress write on a new generation of the same profile and entry', async () => {
+    const pending = deferred<Media>();
+    api.client.updateTracking.mockReturnValueOnce(pending.promise);
+    await open('/library/one');
+    editEpisode().dispatchEvent(new Event('blur'));
+    await settle();
+    expect(api.client.updateTracking).toHaveBeenCalledTimes(1);
+    api.client.get.mockResolvedValue(
+      work('one', { ...entry, progress: { kind: 'episode', season: 2, episode: 9 } }),
+    );
+    api.active.set({ ...alice, generation: '3' });
+    await settle();
+    pending.resolve(
+      work('one', { ...entry, progress: { kind: 'episode', season: 2, episode: 5 } }),
+    );
+    await settle();
+    expect((find('#tracking-episode') as HTMLInputElement).value).toBe('9');
+    expect(api.client.updateTracking).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not carry a pending progress write across removal and re-add', async () => {
+    const pending = deferred<Media>();
+    const fresh = work('one', { ...entry, entry_id: 'new', progress: null });
+    api.client.get
+      .mockResolvedValueOnce(work('one'))
+      .mockResolvedValueOnce(work('one', null))
+      .mockResolvedValueOnce(fresh);
+    api.client.add.mockResolvedValue({ media: fresh, outcome: 'reused', cover_applied: false });
+    api.client.updateTracking.mockReturnValueOnce(pending.promise);
+    await open('/library/one');
+    editEpisode().dispatchEvent(new Event('blur'));
+    await settle();
+    stubDialogs();
+    find('.work-actions button').click();
+    find('dialog[open] .destructive').click();
+    await vi.waitFor(() => expect(root().querySelector('#tracking-status')).toBeNull());
+    find('.work-actions button').click();
+    await vi.waitFor(() => expect(api.client.listCollections).toHaveBeenCalledWith(alice, 'new'));
+    pending.resolve(
+      work('one', { ...entry, progress: { kind: 'episode', season: 2, episode: 5 } }),
+    );
+    await settle();
+    expect((find('#tracking-episode') as HTMLInputElement).value).toBe('');
+    expect(api.client.updateTracking).toHaveBeenCalledExactlyOnceWith('first', alice, {
+      kind: 'progress',
+      progress: { kind: 'episode', season: 2, episode: 5 },
+    });
+  });
+
+  it('ignores a late saga failure without hiding an error on the current work', async () => {
+    const old = deferred<SagaSummary[]>();
+    api.client.listSagas.mockImplementation(async (id) => {
+      if (id === 'one') return old.promise;
+      if (id === 'three') throw { code: 'busy' };
+      return [];
+    });
+    await open('/catalog/one');
+    await open('/catalog/two');
+    old.reject({ code: 'busy' });
+    await settle();
+    expect(root().querySelector('.work-sagas [role=alert]')).toBeNull();
+    await open('/catalog/three');
+    expect(find('h1').textContent).toContain('Series three');
+    expect(find('.work-sagas [role=alert]').textContent).toBeTruthy();
+  });
+
+  it('does not carry a saga read error into another successful detail', async () => {
     api.client.listSagas.mockImplementation(async (id) => {
       if (id === 'one') throw { code: 'busy' };
       return id ? [{ id: 's', name: 'New saga', work_count: 1 }] : [];
@@ -455,7 +761,6 @@ describe('routed work detail', () => {
     await open('/catalog/two');
     expect(find('a[href="/catalog/sagas/s"]').textContent).toContain('New saga');
     const alert = root().querySelector('.work-sagas [role=alert]');
-    if (alert?.textContent === previous) skip('Known stale saga alert on 6856cfd, see #108 A1-D1');
     expect(alert).toBeNull();
   });
 
