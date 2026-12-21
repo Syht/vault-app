@@ -17,6 +17,8 @@ const journeys = {
   empty,
   draw,
 };
+// Supplemental references are opt-in. The original matrix stays at 252 cases.
+const supplemental = { workDetail };
 const sizes = [
   [1440, 900],
   [390, 844],
@@ -30,7 +32,7 @@ export async function captureRegression(browser, base, output, selected) {
   const covers = await makeCovers(browser, true);
   const cases = {};
   for (const group of groups) {
-    assert.ok(Object.hasOwn(journeys, group), group);
+    assert.ok(Object.hasOwn(journeys, group) || Object.hasOwn(supplemental, group), group);
     for (const theme of ['light', 'dark']) {
       await Promise.all(
         sizes.map(async ([width, height]) => {
@@ -98,7 +100,8 @@ export async function captureRegression(browser, base, output, selected) {
           };
           try {
             await page.clock.setFixedTime(new Date(instant));
-            await journeys[group]({
+            const journey = journeys[group] ?? supplemental[group];
+            await journey({
               page,
               theme,
               fixture,
@@ -155,6 +158,63 @@ function layout() {
         ...box(el),
       ]),
   };
+}
+
+async function workDetail({ page, fixture, go, shot, mobile }) {
+  await fixture({ tracking: true });
+  for (const [suffix, title, contributor, unit, value] of [
+    [3, 'City of Lanterns', 'Nina Hale', 'episode', '4'],
+    [4, 'Glass Garden', 'Northlight Studio', 'episode', ''],
+    [5, 'Paper Horizon', 'Kei Morita', 'chapter', '8'],
+    [6, 'The Night Courier', 'Owen Reed', null, null],
+  ]) {
+    await go('catalog/00000000-0000-4000-8000-00000000010' + suffix);
+    await page.getByRole('heading', { name: title, exact: true }).waitFor();
+    await page.locator('article').getByText(contributor, { exact: false }).first().waitFor();
+    if (unit) assert.equal(await page.locator('#tracking-' + unit).inputValue(), value);
+    else assert.equal(await page.getByRole('spinbutton').count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await shot('A1-0' + suffix, true);
+  }
+
+  const remove = page.locator('.work-actions button.danger');
+  await remove.press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.work-actions button.danger:focus-visible').waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
+
+  // A normal card return uses different history state from a random draw.
+  await page.evaluate(() => {
+    localStorage.setItem('vault.catalog.layout', 'list');
+    localStorage.setItem(
+      'vault.fixture.ordering.00000000-0000-4000-8000-000000000001.catalog',
+      JSON.stringify([{ criterion: 'title', direction: 'descending' }]),
+    );
+  });
+  await go('catalog?many=1&title=e&genre=DRAMA&page=1&size=' + (mobile ? 10 : 14));
+  const results = page.locator('.catalog-results:not(.grid)');
+  await results.waitFor();
+  await page.locator('.sort-chip').first().waitFor({ state: 'attached' });
+  const ids = () =>
+    results
+      .locator('[data-work-id]')
+      .evaluateAll((cards) => cards.map((card) => card.dataset.workId));
+  const before = await ids();
+  assert.ok(before.length > 1);
+  const url = page.url();
+  assert.equal(new URL(url).searchParams.get('page'), '1');
+  const card = results.locator('[data-work-id]').nth(1);
+  await card.press('Enter');
+  await page.locator('article h1:focus-visible').waitFor();
+  assert.equal(new URL(page.url()).search, new URL(url).search);
+  await page.getByRole('link', { name: /Back to catalog/ }).press('Enter');
+  await results.locator('[data-work-id]:focus-visible').waitFor();
+  assert.equal(await results.locator(':focus').getAttribute('data-work-id'), before[1]);
+  assert.equal(page.url(), url);
+  assert.deepEqual(await ids(), before);
+  assert.equal(await page.locator('.search-field input').inputValue(), 'e');
+  await page.locator('.sort-chip').first().waitFor({ state: 'attached' });
 }
 
 async function shell({ page, theme, go, shot, mobile }) {
