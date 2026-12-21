@@ -1044,7 +1044,7 @@
                       </button>
                     </li>
                   } @empty {
-                    @if (!sagaSearch().trim()) {
+                    @if (!newSagaName()) {
                       <li>{{ i18n.t('saga.empty') }}</li>
                     }
                   }
@@ -1061,9 +1061,9 @@
                   >
                     {{ i18n.t('catalog.cancel') }}
                   </button>
-                  @if (sagaSearch().trim()) {
+                  @if (newSagaName()) {
                     <button type="submit" class="primary saga-create-named" [disabled]="sagaBusy()">
-                      {{ i18n.t('saga.createNamed', { name: sagaSearch().trim() }) }}
+                      {{ i18n.t('saga.createNamed', { name: newSagaName() }) }}
                     </button>
                   }
                 </div>

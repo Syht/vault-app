@@ -13,10 +13,7 @@ import type {
 import { CatalogClient } from './catalog-client';
 import { mediaLabel } from './media-display';
 import { MediaPortrait } from './media-portrait';
-
-function normalizedName(name: string): string {
-  return name.trim().replace(/\s+/gu, ' ').toLowerCase().normalize('NFC');
-}
+import { normalizedSagaName, trimSagaName } from './saga-name';
 
 @Component({
   imports: [RouterLink, MediaPortrait, NgTemplateOutlet, WorkPicker],
@@ -35,17 +32,19 @@ export class Sagas {
   protected readonly search = signal('');
   protected readonly visibleSagas = computed(() =>
     this.sagas().filter((saga) =>
-      normalizedName(saga.name).includes(normalizedName(this.search())),
+      normalizedSagaName(saga.name).includes(normalizedSagaName(this.search())),
     ),
   );
   protected readonly busy = signal(false);
   protected readonly failed = signal(false);
   protected readonly editor = signal<'create' | 'edit' | null>(null);
   protected readonly name = signal('');
+  protected readonly submittedName = computed(() => trimSagaName(this.name()));
   protected readonly duplicateNames = computed(() =>
     this.sagas().filter(
       (saga) =>
-        saga.id !== this.sagaId() && normalizedName(saga.name) === normalizedName(this.name()),
+        saga.id !== this.sagaId() &&
+        normalizedSagaName(saga.name) === normalizedSagaName(this.name()),
     ),
   );
   protected readonly works = signal<Media[]>([]);
@@ -110,7 +109,7 @@ export class Sagas {
   }
 
   protected async save(): Promise<void> {
-    const name = this.name().trim();
+    const name = this.submittedName();
     if (!name || this.busy()) return;
     const saga_id = this.sagaId();
     const work_ids = this.works().map(({ id }) => id);

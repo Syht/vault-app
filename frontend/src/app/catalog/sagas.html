@@ -45,7 +45,7 @@
             <button type="button" class="secondary" [disabled]="busy()" (click)="editor.set(null)">
               {{ i18n.t('catalog.cancel') }}
             </button>
-            <button type="submit" class="primary" [disabled]="busy() || !name().trim()">
+            <button type="submit" class="primary" [disabled]="busy() || !submittedName()">
               {{ i18n.t('sort.apply') }}
             </button>
           </div>
@@ -333,7 +333,7 @@
         >
           {{ i18n.t('catalog.cancel') }}
         </button>
-        <button type="submit" class="primary" [disabled]="busy() || !name().trim()">
+        <button type="submit" class="primary" [disabled]="busy() || !submittedName()">
           {{ i18n.t('saga.create') }}
         </button>
       </div>

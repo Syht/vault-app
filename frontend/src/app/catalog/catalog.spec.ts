@@ -8,6 +8,7 @@ import {
   Router,
 } from '@angular/router';
 import { BehaviorSubject, Subject } from 'rxjs';
+import { Sagas } from './sagas';
 import { Catalog } from './catalog';
 import type {
   CatalogQuery,
@@ -56,6 +57,7 @@ describe('catalog', () => {
   const queryParamMap = new BehaviorSubject(convertToParamMap({}));
   const route = {
     url,
+    paramMap: new BehaviorSubject(convertToParamMap({})),
     queryParamMap,
     snapshot: {
       routeConfig: { path: 'catalog' },
@@ -65,6 +67,7 @@ describe('catalog', () => {
   };
   const client = {
     listCollections: vi.fn().mockResolvedValue([]),
+    changeSaga: vi.fn(),
     listSagas: vi.fn().mockResolvedValue([]),
     genres: vi.fn(),
     list: vi.fn(),
@@ -264,6 +267,105 @@ describe('catalog', () => {
     const button = root.querySelector<HTMLButtonElement>('[aria-label="Add Book to my library"]')!;
     return { fixture, root, button };
   }
+
+  it('matches the Rust publication eligibility matrix and warns only about populated drafts', () => {
+    const form = TestBed.createComponent(Catalog).componentInstance;
+    for (const [type, format, serial] of [
+      ['BOOK', null, false],
+      ['FILM', null, false],
+      ['SERIES', null, true],
+      ['ANIME', null, true],
+      ['MANGA', 'SERIES', true],
+      ['MANGA', 'ONE_SHOT', false],
+      ['COMICS', 'SERIES', true],
+      ['COMICS', 'STANDALONE_ALBUM', false],
+    ] as const) {
+      form['type'] = type;
+      form['publicationFormat'] = format;
+      for (const [state, needsSerial, permitsEnd] of [
+        [null, false, true],
+        ['UPCOMING', false, false],
+        ['ONGOING', true, false],
+        ['HIATUS', true, false],
+        ['COMPLETE', false, true],
+        ['CANCELED', false, true],
+      ] as const) {
+        form['releaseState'] = state;
+        expect(state === null || form['allowedStates'].includes(state)).toBe(
+          serial || !needsSerial,
+        );
+        expect(form['showEndDate']).toBe(serial && permitsEnd);
+        for (const end of ['', '2025']) {
+          form['endDate'] = end;
+          expect(form['removedFields'].includes('end_date')).toBe(!!end && !(serial && permitsEnd));
+          expect(form['removedFields'].includes('release_state')).toBe(!serial && needsSerial);
+        }
+      }
+    }
+    form['type'] = 'MANGA';
+    form['publicationFormat'] = 'ONE_SHOT';
+    form['values'] = { volume_count: '0', chapters_count: '0' };
+    expect(form['removedFields']).toEqual(
+      expect.arrayContaining(['volume_count', 'chapters_count']),
+    );
+  });
+
+  it('compares saga homonyms in both the draft and the association dialog', () => {
+    const form = TestBed.createComponent(Catalog).componentInstance;
+    const sagas = ['Été du large', 'ÉTÉ  DU LARGE'].map((name, id) => ({
+      name,
+      id: String(id),
+      work_count: 1,
+    }));
+    form['sagas'].set(sagas);
+    for (const [name, matches] of [
+      ['E\u0301te\u0301\t du large', true],
+      ['Été\u0085du large', true],
+      ['Été\ufeffdu large', false],
+    ] as const) {
+      form['draftNewSaga'].set(name);
+      form['draftSagaSearch'].set(name);
+      form['sagaSearch'].set(name);
+      for (const results of [
+        form['draftSagaHomonyms'],
+        form['filteredDraftSagas'],
+        form['matchingWorkSagas'],
+        form['homonymousSagas'],
+      ]) {
+        expect(results()).toEqual(matches ? sagas : []);
+      }
+    }
+  });
+
+  it('keeps entered saga spelling on create and selects a matching id on reuse', async () => {
+    const form = TestBed.createComponent(Catalog).componentInstance;
+    const name = '\ufeffÉté  du large\ufeff';
+    const entered = '\u0085' + name + '\t';
+    form['draftNewSaga'].set(entered);
+    expect(form['draftSagaChanges']()?.create).toBe(name);
+    form['draftNewSaga'].set('');
+    form['selectDraftSaga']('existing', true);
+    expect(form['draftSagaChanges']()).toEqual({ add: ['existing'], remove: [], create: null });
+    form['sagaSearch'].set(entered);
+    client.changeSaga.mockResolvedValue('new');
+    form['createWorkSaga'](document.createElement('dialog'), work);
+    expect(client.changeSaga).toHaveBeenCalledWith({ action: 'create', name, work_ids: [work.id] });
+
+    const editor = TestBed.createComponent(Sagas).componentInstance;
+    const saga = { name: 'Été du large', id: 'existing', work_count: 1 };
+    editor['sagas'].set([saga]);
+    editor['search'].set('E\u0301té\u0085DU');
+    expect(editor['visibleSagas']()).toEqual([saga]);
+    editor['name'].set('Été\u0085du large');
+    expect(editor['duplicateNames']()).toEqual([saga]);
+    editor['name'].set('\u0085');
+    await editor['save']();
+    expect(client.changeSaga).toHaveBeenCalledTimes(1);
+    editor['name'].set(entered);
+    expect(editor['duplicateNames']()).toEqual([]);
+    await editor['save']();
+    expect(client.changeSaga).toHaveBeenLastCalledWith({ action: 'create', name, work_ids: [] });
+  });
 
   function deferAdd() {
     let resolve!: (result: LibraryAddResult) => void;

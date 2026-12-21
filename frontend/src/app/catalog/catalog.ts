@@ -1,3 +1,4 @@
+import { normalizedSagaName, trimSagaName } from './saga-name';
 import { Location } from '@angular/common';
 import { I18n } from '../i18n/i18n';
 import {
@@ -433,12 +434,12 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly draftSagaSelection = signal<Record<string, boolean>>({});
   protected readonly draftSagaSearch = signal('');
   protected readonly filteredDraftSagas = computed(() => {
-    const search = this.normalizedSagaName(this.draftSagaSearch());
-    return this.sagas().filter(({ name }) => this.normalizedSagaName(name).includes(search));
+    const search = normalizedSagaName(this.draftSagaSearch());
+    return this.sagas().filter(({ name }) => normalizedSagaName(name).includes(search));
   });
   protected readonly draftSagaHomonyms = computed(() => {
-    const name = this.normalizedSagaName(this.draftNewSaga());
-    return name ? this.sagas().filter((saga) => this.normalizedSagaName(saga.name) === name) : [];
+    const name = normalizedSagaName(this.draftNewSaga());
+    return name ? this.sagas().filter((saga) => normalizedSagaName(saga.name) === name) : [];
   });
   protected readonly externalSagaChoice = signal<{
     review: ExternalReview;
@@ -448,22 +449,20 @@ export class Catalog implements OnInit, OnDestroy {
   } | null>(null);
   protected readonly matchingWorkSagas = computed(() => {
     const linked = new Set(this.workSagas().map(({ id }) => id));
-    const search = this.normalizedSagaName(this.sagaSearch());
+    const search = normalizedSagaName(this.sagaSearch());
     return this.sagas().filter(
-      ({ id, name }) => !linked.has(id) && this.normalizedSagaName(name).includes(search),
+      ({ id, name }) => !linked.has(id) && normalizedSagaName(name).includes(search),
     );
   });
   protected readonly homonymousSagas = computed(() => {
-    const name = this.normalizedSagaName(this.sagaSearch());
-    return name ? this.sagas().filter((saga) => this.normalizedSagaName(saga.name) === name) : [];
+    const name = normalizedSagaName(this.sagaSearch());
+    return name ? this.sagas().filter((saga) => normalizedSagaName(saga.name) === name) : [];
   });
   protected get fromSaga(): string | null {
     return this.route.snapshot.queryParamMap.get('from_saga');
   }
 
-  private normalizedSagaName(name: string): string {
-    return name.trim().replace(/\s+/gu, ' ').toLowerCase().normalize('NFC');
-  }
+  protected readonly newSagaName = computed(() => trimSagaName(this.sagaSearch()));
 
   protected draftSagaSelected(id: string): boolean {
     return this.draftSagaSelection()[id] ?? this.workSagas().some((saga) => saga.id === id);
@@ -481,7 +480,7 @@ export class Catalog implements OnInit, OnDestroy {
       if (selected && !previous.has(id)) add.push(id);
       if (!selected && previous.has(id)) remove.push(id);
     }
-    const create = this.draftNewSaga().trim() || null;
+    const create = trimSagaName(this.draftNewSaga()) || null;
     return add.length || remove.length || create ? { add, remove, create } : undefined;
   }
 
@@ -492,7 +491,7 @@ export class Catalog implements OnInit, OnDestroy {
   }
 
   protected createWorkSaga(dialog: HTMLDialogElement, work: Media): void {
-    const name = this.sagaSearch().trim();
+    const name = this.newSagaName();
     if (name)
       void this.changeWorkSaga(work, { action: 'create', name, work_ids: [work.id] }, dialog);
   }
@@ -730,16 +729,17 @@ export class Catalog implements OnInit, OnDestroy {
   protected displayDate(date: PartialDate): string {
     return formatCalendarDate(date, this.i18n.language());
   }
+  private get isSerialized(): boolean {
+    return this.type === 'SERIES' || this.type === 'ANIME' || this.publicationFormat === 'SERIES';
+  }
+
   protected get allowedStates(): ReleaseState[] {
-    if (this.type === 'SERIES' || this.type === 'ANIME' || this.publicationFormat === 'SERIES')
-      return states;
+    if (this.isSerialized) return states;
     return states.filter((state) => state !== 'ONGOING' && state !== 'HIATUS');
   }
   protected get showEndDate(): boolean {
-    const serialized =
-      this.type === 'SERIES' || this.type === 'ANIME' || this.publicationFormat === 'SERIES';
     return (
-      serialized &&
+      this.isSerialized &&
       (this.releaseState === null ||
         this.releaseState === 'COMPLETE' ||
         this.releaseState === 'CANCELED')
