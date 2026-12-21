@@ -5,6 +5,13 @@ import { initializeFixture } from './catalog-fixture.mjs';
 import { makeCovers } from './covers.mjs';
 import { hookCsv } from './csv-import.mjs';
 import { installPortability } from './portability.mjs';
+import {
+  dialogs,
+  importDialog,
+  protectedDialogs,
+  dialogRecovery,
+  dialogFocus,
+} from './dialogs.mjs';
 
 const journeys = {
   shell,
@@ -18,7 +25,14 @@ const journeys = {
   draw,
 };
 // Supplemental references are opt-in. The original matrix stays at 252 cases.
-const supplemental = { workDetail };
+const supplemental = {
+  workDetail,
+  dialogs,
+  importDialog,
+  protectedDialogs,
+  dialogRecovery,
+  dialogFocus,
+};
 const sizes = [
   [1440, 900],
   [390, 844],
@@ -39,6 +53,7 @@ export async function captureRegression(browser, base, output, selected) {
           const page = await browser.newPage({
             viewport: { width, height },
             deviceScaleFactor: 1,
+            hasTouch: ['dialogs', 'importDialog'].includes(group) && width < 500,
             locale: 'en-US',
             timezoneId: 'UTC',
             colorScheme: theme,

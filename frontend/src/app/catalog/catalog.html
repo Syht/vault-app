@@ -170,7 +170,7 @@
             class="dialog dialog-wide"
             closedby="any"
             aria-labelledby="catalog-csv-templates"
-            (close)="csvTrigger.focus()"
+            (close)="(csvTrigger.isConnected ? csvTrigger : listHeading).focus()"
           >
             <div class="dialog-heading">
               <h2 id="catalog-csv-templates">{{ i18n.t('catalog.csvTemplates') }}</h2>
@@ -178,6 +178,7 @@
                 type="button"
                 class="icon-button dialog-close"
                 [attr.aria-label]="i18n.t('catalog.csvCloseTemplates')"
+                [title]="i18n.t('catalog.csvCloseTemplates')"
                 (click)="csvTemplates.close()"
               >
                 <svg
