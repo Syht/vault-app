@@ -1,37 +1,54 @@
 # Lot 12 — Code quality, maintainability and performance
 
-Indicative version `0.6.0`. Start after [Lot 11 closes](https://github.com/Syht/vault-app/milestone/13) and before [Vault 1.0.0 Production readiness](https://github.com/Syht/vault-app/milestone/7). See the [roadmap](roadmap.md) and [Lot 12 milestone](https://github.com/Syht/vault-app/milestone/14).
+Indicative version `0.6.0`. Lot 12 follows the closed [Lot 11 milestone](https://github.com/Syht/vault-app/milestone/13) and precedes [Vault 1.0.0 Production readiness](https://github.com/Syht/vault-app/milestone/7). See the [roadmap](roadmap.md) and [Lot 12 milestone](https://github.com/Syht/vault-app/milestone/14).
 
 Vault was developed by AI agents. The goal is to make the project easier for a human developer to understand, take ownership of and evolve. Assess the whole project, then agree on a proportionate set of corrections with the owner.
 
-## Indicative increments
+The owner accepted all ten [L12.1 audit](lot12-technical-audit.md) decisions with no outstanding arbitration. The fixed reference is `v0.5.0` (`f3e4aa1`). The [measurements](lot12-measurements.md) describe that revision. The audit covers architecture, maintainability, interface consistency, performance, defensive controls, test reliability and developer handover. The documentation PR for #91 authorizes no implementation.
 
-| Increment | Scope |
+## Approved increments
+
+| Increment | Scope and acceptance |
 | --- | --- |
-| [L12.1](https://github.com/Syht/vault-app/issues/91) | Read-only technical audit and reproducible baseline measurements. |
-| L12.2 | Architecture, reuse, simplification and code quality. |
-| L12.3 | Performance and resource optimization. |
-| L12.4 | Robustness, defensive security and improvements to tests. |
-| L12.5 | Maintainability documentation, follow-up audit and integrated qualification. |
+| [L12.1](https://github.com/Syht/vault-app/issues/91) | Record the audit, baseline, owner decisions and [regression protocol](validation.md#lot-12-regression-protocol). Preserve the evidence through L12.6. |
+| L12.2 | Freeze the full regression reference before the first application change in the lot. Restore the four Windows suites (E1), update the handover guide (E2) and correct Discovery overflow (B1). |
+| L12.3 | Protect CSV review choices (D1). Handle shared domain rules (A2) separately. |
+| L12.4 | Extract routed work detail progressively (A1). Review #100, #101 and affected read-only dialogs (B2/B3) separately from the extraction. |
+| L12.5 | Investigate backup and startup costs first (C2). Evaluate CSV (C1) and Catalog loading (C4) independently. Retain optimizations only on measured benefit with preserved behavior. |
+| L12.6 | Repeat the audit and comparable measurements against `v0.5.0`, review cumulative functional and visual differences, update documentation and qualify the integrated Windows and physical Android candidates with the owner. |
 
-Reassess L12.2–L12.5 after the audit. Open implementation issues only after the owner has decided which proposals to pursue. Define the detailed audit strategy, model selection and agent organization at kickoff.
+## Functional and visual non-regression
 
-## L12.1 audit scope and evidence
+Preserve Vault 0.5.0 behavior, stored data, usability and appearance throughout all six increments. Only the individually approved corrections below may change the corresponding outcomes. The [regression protocol](validation.md#lot-12-regression-protocol) is mandatory.
 
-- Review readability, conventions, control flow and complexity, and how easily a maintainer can trace representative workflows from Angular through Tauri IPC to Rust and SQLite.
-- Find textual and functional duplication, reimplemented mechanisms, inconsistent reuse and avoidable indirection. Review responsibility boundaries, dependency direction, obsolete implementations, dead code and unused dependencies.
-- Include the work detail saga membership presentation and the split between navigation and removal in [#100](https://github.com/Syht/vault-app/issues/100). Compare Genres and Creators chips, removal controls and hover, keyboard focus and disabled states in [#101](https://github.com/Syht/vault-app/issues/101). Keep implementation subject to post-audit arbitration. The owner reference images are retained locally under `.agent/artifacts/lot12-reference/`.
-- Include read-only dialog conventions in the harmonization audit. Prefer an accessible close icon in the header, dismissal by clicking outside and Escape, and remove redundant footer close buttons. Preserve explicit confirmation and unsaved-change safeguards where dismissal affects data or abandons pending edits.
-- Measure startup, memory, UI responsiveness and the cost of Rust, SQLite, Tauri, IPC and Angular work. Include cover processing and rendering, import and export, and the initial frontend bundle budget overrun.
-- Review error handling, concurrency, data integrity, defensive security and dependency maintenance. Assess the relevance, coverage, reliability and maintainability of tests.
-- Review technical documentation, development setup and the handover path for a human maintainer.
+- **Before application changes**, establish the immutable functional, visual and data reference from `v0.5.0` at `f3e4aa18f23893f0678c011f3993c96e2ba79d7e`. The [L12.1 evidence archive](lot12-measurements.md#evidence-retention) supplies the measurements and selected images. Complete the matrix at the start of L12.2, including a populated schema 11 fixture and a portable v2 archive produced by the tag.
+- **Before refactoring**, add characterization tests for observable behavior that existing checks do not protect. For every increment, test the affected paths and other consumers of shared code. Automate Playwright image comparisons at 1440 × 900, 390 × 844 and 320 × 740 in both themes. Check interactions, accessibility and persisted outcomes too.
+- **At acceptance**, any regression, unexplained difference or missing required check blocks the affected scope. Record and justify each intentional difference individually. Never refresh the original reference to make a check pass. Keep development recipes short and targeted.
+- **In L12.6**, compare the entire integrated candidate directly with the original reference to detect cumulative changes. Reconcile every exception and obtain integrated owner qualification on Windows and physical Android.
 
-Record each finding with its affected files or workflow, reproducible evidence, priority and rationale, expected benefit, regression risk and validation strategy. Separate observed results from hypotheses and record gaps in evidence. Deliver a prioritized set of proposals and the reference measurements for owner arbitration. L12.1 leaves application code unchanged.
+## Ten accepted decisions
+
+The identifiers below map to the [audit findings and validation strategies](lot12-technical-audit.md#decisions-and-sequence). The owner accepted all ten without reservation. Each increment still requires authorization to start.
+
+| Decision | Increment | Scope and limits |
+| --- | --- | --- |
+| 1 · E1 | L12.2 | Maintain one current SQLite schema expectation (11), keep historical cases explicit and prove an unexpected version still fails. Run each of the four suites end to end on isolated Windows release data including persistence, integrity and foreign keys. |
+| 2 · E2 | L12.2 | Document current entry points, supported tool versions and the tracking and CSV change paths. Verify the setup and handover instructions. |
+| 3 · B1 | L12.2 | Narrow the form selector without hiding overflow. Rerun the interrupted Discovery scenario in full and check ordinary controls, keyboard selection and visible focus across all six render configurations. |
+| 4 · D1 | L12.3 | Distinguish refusal before CSV preview consumption from late refusal, expiry or unknown outcome. Keep choices and allow explicit manual retry only for a confirmed reusable token. Otherwise reconcile the outcome and require fresh verification before writing. Cover backup overlap, late refusal, expiry, rollback and double submission with independent review. |
+| 5 · A2 | L12.3 | Separately share Rust eligibility predicates and exercise equivalent format, date, publication state and discarded-field cases across Angular and Rust. Use existing Rust saga whitespace semantics in Angular. Test NFC, U+0085, U+FEFF, homonyms and CSV without rewriting stored names or changing title rules. |
+| 6 · A1 | L12.4 | Characterize Catalog, Library and Collections navigation, then progressively extract routed work detail. Preserve URLs, Back, random return, scroll, filters, focus, drafts, pending writes and profile changes. Require focused independent review and no visual change from extraction. |
+| 7 · B2/B3 | L12.4 | Review [#100](https://github.com/Syht/vault-app/issues/100) saga navigation versus unlinking and [#101](https://github.com/Syht/vault-app/issues/101) genre and contributor removal controls separately, including hover, focus, disabled states and touch targets. Collections stays visually unchanged. Limit close icon, outside dismissal, Escape and redundant footer removal to affected read-only dialogs. Close only the topmost dialog, restore focus and protect confirmations and edits. |
+| 8 · C2 | L12.5 | Alternate comparable runs and let backups finish. Separate startup, wait time, SQLite capture and publication. Check actions during work, first backup, unchanged next day, edits, concurrent CSV, interruption, verification, restore and retention. Preserve daily semantics. |
+| 9 · C1 | L12.5 | Evaluate grouped CSV reads with both sagas and attributed sources. Compare bytes, order, provenance and round trips. Profile import confirmation separately and preserve atomicity and review safeguards. |
+| 10 · C4 | L12.5 | Evaluate deferred Catalog loading and duplicated styles. Measure bundle size, startup, first and repeated Catalog access and offline navigation. Keep Angular budgets unchanged. |
+
+Retain the current architecture and single SQLite worker. A3 and A4 are deferred pending concrete evidence. Broad rewrites, additional caches, parallel SQLite workers and unjustified contract changes remain outside the approved scope. C3 records the observed list and cover performance and carries no optimization commitment.
 
 ## Measurements and delivery
 
 Use representative libraries of different sizes, with documented data composition and distributions. Record the revision, build profile, toolchain, platform and hardware, dataset, scenario, and measurement procedure. Distinguish cold and warm runs where relevant and record variability across repeated runs. Repeat the same measurements for approved optimizations and keep the before and after results comparable. Choose performance targets from the baseline and the owner's priorities.
 
-Preserve accepted functionality, usability and data contracts. Any proposed change to these requires an explicit owner decision. Group the approved work into independent, coherent PRs with a focused validation plan for each. L12.5 compares the resulting code and measurements with L12.1, updates the handover documentation and qualifies the integrated lot.
+Any further change to accepted functionality, appearance, usability or data contracts requires an explicit owner decision. Group the approved work into independent, coherent PRs with a focused validation plan for each. L12.6 compares the resulting code and measurements with L12.1, updates the handover documentation and qualifies the integrated lot.
 
 Production readiness follows Lot 12. It retains production packaging, the final SQLite baseline and full integrated qualification and regression checks on Windows, native Linux and physical Android, with owner manual acceptance.
