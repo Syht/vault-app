@@ -434,9 +434,18 @@ This demonstrates a timing weakness in the full-URL check on both builds. No app
 
 ## C2 regression gates
 
-The [six accepted decisions](lot12-c2.md#owner-decisions) define the following gates for the planned #113 experiments. L12.5b has not started.
+The [L12.5a decisions](lot12-c2.md#owner-decisions) defined these gates for #113. The owner accepted [L12.5b locally, 7/7](lot12-c2-results.md#accepted-decisions). The initial trigger stays in place. Only C was retained. Batch-specific gates apply if C+ is reconsidered.
 
 - **Initial route.** Cover active, absent and changing profiles, empty data, slow or failed routes, cancelled or blocked navigation, short sessions, hidden and visible transitions, resume and local midnight. Keep timer and resume opportunities. Compare Dashboard availability, first Catalog access, profile switch and first changed personal write. Reject missed backup opportunities or displaced stalls.
 - **Capture.** Preserve one coherent read transaction, exact order, associations across scopes, sources and attributions, missing values, JPEG ownership and bytes. Check concurrent changes after capture, SQLite binding limits, batch boundaries and peak memory. Require identical exported bytes at fixed export time and identical content fingerprints. Exercise the [frozen data oracle](#data-oracle), full restore and rollback.
 - **Publication and contention.** Verify resolved IPC results and actual files, including archive integrity, images, interruption recovery and protection of prior valid backups. Keep daily, manual and safety files distinct. Preserve CSV decisions on `csv_preview_busy`, expiry on replay and fresh review after uncertain results. Record the [#114](https://github.com/Syht/vault-app/issues/114) retention failure independently. Its correction requires a separate PR.
 - **Comparison.** Apply the [paired protocol](lot12-measurements.md#l125a--integrated-windows-baseline) and review any regression before retaining a change. Integrated Windows and physical Android qualification remains due at L12.6.
+
+### C2 integrated qualification
+
+At L12.6 on integrated Windows and physical Android, retain the following checks before accepting the affected journeys.
+
+1. Revisit the excluded C pair at 100 works with changed content and an earlier daily backup. Record application visibility at first render, the initial Shell trigger, actual IPC response and the backup inventory **before any explicit fallback call**. The file appeared around 126 seconds and the explicit call could have triggered it. All eight follow-ups published beforehand. The cause remains open.
+2. If the anomaly recurs, preserve timestamps, lifecycle transitions, admission and reply traces, and file state before and after any separate retry. Investigate every potentially missed opportunity before accepting the journey. Verify periodic and resume checks independently.
+3. Switch profiles during capture. Check the selected profile, personal data and first interactions. Compare queue, service and total latency. Three instrumented pairs gave a median paired +127 ms, four uninstrumented pairs −113 ms with mixed signs. No systematic regression was established.
+4. Monitor the JPEG interval (higher in all six instrumented warm 5,000-work unchanged pairs), first personal writes and SQLite COMMIT. Recently copied databases and mechanical storage can affect the measurements. If delays persist, propose a focused comparison on settled copies with and without concurrent publication before any broader investigation.
