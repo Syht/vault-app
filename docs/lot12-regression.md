@@ -84,13 +84,13 @@ These IDs have no separate image requirement. For cases using existing tests, fo
 | R1-11 | Welcome with no profiles, submit a first name, then select another profile and restart | Selection completes before navigation. Active identity survives reopening. See `app.spec.ts`, `persists_profiles_and_last_selection_in_a_real_file`. |
 | R1-12 | Change language with invalid draft, change theme from either header, dismiss settings | Draft and translated error survive. Theme is global. Escape closes the drawer. See app, theme and shell specs. |
 | R2-11 | Use scoped sort and filters with records outside the first page, then draw and return | SQL filters before paging, includes matching rows on other pages and preserves separate profile sort scopes. Browser restores criteria, layout and scroll. See foundation tests, `catalog/store.rs` random tests and `random` browser suite. |
-| R3-11 | Enter each type, change dates, format or eligible fields, decline a dirty navigation, retry identity confirmation | Incompatible inputs fail without writes. Preserve drafts and dormant progress. Never reuse consumed review. See core `catalog/tests.rs`, `tests/identity_tests.rs` and catalog spec. Full Rust/Angular parity is still to be tested before A2. |
+| R3-11 | Enter each type, change dates, format or eligible fields, decline a dirty navigation, retry identity confirmation | Incompatible inputs fail without writes. Preserve drafts and dormant progress. Never reuse consumed review. See core `catalog/tests.rs`, `tests/identity_tests.rs` and catalog spec. See the A2 matrix below for publication eligibility. |
 | R3-12 | Change profile during add or external review | Ignore pending response or suspend reuse, never associate the work to the new context. See `catalog/catalog.spec.ts`. |
 | R4-11 | Add shared work, queue distinct tracking updates, delete library entry | Preserve unrelated fields, recompute shared average and remove only that entry’s personal state. See `tests.rs` and `tests/foundation_tests.rs`. |
 | R4-12 | Save a series progress change, fail a pending write and retry | Apply only confirmed tracking changes and expose errors. See `library-tracking.spec.ts` and `tracking_uses_type_specific_positions_and_keeps_fields_independent`. |
 | R5-11 | Provider outage or stale preview, replace a pending automatic image with a file | Local search and manual fallback remain available. No stale cover is saved. Retain draft on refresh. See catalog, cover and discovery specs. |
 | R5-12 | Enrich selected fields with verified source and cover, then reject changed provider rights | Keep historical credit and untouched fields. Invalid rights leave DB unchanged. See `tests/external_tests.rs` and `tests/cover_tests.rs`. |
-| R6-11 | Compare accented decomposed name, tab, U+0085 and U+FEFF, then review identical saga names | Rust collapses U+0085 and retains U+FEFF, with lowercase NFC. UI does the reverse for these separators. See new `saga_matching_keeps_rust_whitespace_and_nfc_semantics` and the R6-05 journey. |
+| R6-11 | Compare accented decomposed name, tab, U+0085 and U+FEFF, then review identical saga names | Rust collapses U+0085 and retains U+FEFF, with lowercase NFC. The original UI does the reverse for these separators. See new `saga_matching_keeps_rust_whitespace_and_nfc_semantics` and the R6-05 journey. |
 | R6-12 | Reorder a saga with a failing update, delete another saga or remove a collection member | Roll back failed reorder. Unlink without deleting shared works. See foundation tests. |
 | R7-11 | Drop mixed CSV, resolve cross-page duplicates and toggle selective enrichment | Exclusions recompute earlier conflicts, field choices survive action changes and duplicate references block until resolved. See `csv-import followup` on desktop. |
 | R7-12 | Export filtered results, reimport six types with saga order and attribution, introduce late reference conflict | Whole filtered selection independent of pagination. No transfer of personal state. Preserve existing library and historical credit. Roll back entire conflicting batch. See core CSV tests and `tests/csv_import_tests.rs`. |
@@ -208,3 +208,69 @@ The owner accepted L12.2b **6/6** without reservations, including all 18 intenti
 The original `discovery` journey completed on both original sizes, then passed with the additional compact size and radio assertions through TMDB attribution in all six configurations (156 distinct images). The `covers` and `appearance` journeys also passed, including ordinary cover controls and theme choices. R2 lists, R3 editing, R4 tracking and the other shared consumers in the full matrix showed no unexpected differences. These browser runs use simulated IPC.
 
 Local evidence under `.agent/native-validation/lot12-evidence/104-l12.2b/` contains `b1/`, `b1-diff/`, `deltas.tsv` and validation logs. Compare with the original `regression-v0.5.0/visual/`. Review boards are under `.agent/screenshots/L12.2b/`. Retain the candidate evidence separately through L12.6 acceptance and keep comparing against the original tag. See [Windows and data results](validation.md#l122b-candidate-104).
+
+## L12.3a intended differences
+
+Recorded on `079c1dd` before application edits for [#106](https://github.com/Syht/vault-app/issues/106). The three B1 differences above remain separate. Use the original reference at all three widths and in both themes. Browser cases simulate IPC.
+
+| Case | Expected change | Disposition |
+| --- | --- | --- |
+| R7-05 · confirmed temporary refusal | The original generic Busy simulation loses the review. Exercise a confirmed reusable refusal separately. Stay on confirmation with the file, decisions, exclusions and counts intact. Announce the temporary condition inline with a manual retry, with no automatic submission. Check return to the same review page and filters. | Accepted in all six configurations |
+| R7-05 · generic Busy or uncertain response | Retain the original generic Busy test as a non-retryable case. Require a fresh review after a consumed preview. For ambiguous outcomes explain the need to check current data before another write. Remove any unsupported claim that the batch was rolled back. | Accepted separately, including the uncertain-result message |
+
+Keep the successful, unblocked path and all unrelated screens unchanged. Expose both messages in English and French. Verify focus, visible actions and overflow. Compare the new state separately from the original failure screen.
+
+The owner accepted D1 **6/6**, including the six R7-05 differences and vertical scrolling at 320 px. The existing wrap in the French review step label is outside D1.
+
+### D1 characterization before application changes
+
+- [CatalogImport](../frontend/src/app/catalog/catalog-import.ts) holds the review and decisions. [CatalogClient](../frontend/src/app/catalog/catalog-client.ts) invokes `prepare_catalog_csv` or `prepare_dropped_catalog_csv`. [Portability](../crates/vault-tauri/src/native/portability.rs) serializes these operations with backups and restores. A successful review replaces the single pending UUID, monotonic creation instant and in-memory plan. The file name and rows go to Angular. No retry extends the 30-minute lifetime.
+- `apply_catalog_csv` takes the operation guard before checking decision count, converting data, locking the preview and checking UUID and age. Deserialization, admission and validation can fail before consumption. Only `pending.take()` removes the matching plan. A missing, replaced or expired token fails review. Generic `busy` can also originate **after** consumption from [worker admission](../crates/vault-core/src/profiles.rs) or SQLite contention via [error mapping](../crates/vault-tauri/src/native.rs). Angular clears every decision in `finally` and the generic error claims cancellation.
+- [Confirmation](../crates/vault-core/src/catalog/store/csv_import.rs) starts an immediate transaction, recomputes review facts for selected rows, checks identity, targets, fields, sources and sagas and commits once. A failed write must leave no partial batch. A lost receiver does not stop admitted work. Neither a transport error nor the lack of a success response proves rollback. Require a fresh serialized preview against current data and explicit decisions after an uncertain result. Never resend the old request.
+- The two new core tests hold an external writer through confirmation and drop a reply receiver before the worker processes an import. The first returns storage Busy with zero works. The second commits once, rejects a competing stale review and exposes the new match on fresh review. All 18 filtered CSV tests passed before application changes.
+- Windows release executable from L12.2 (same application tree as `079c1dd`), isolated WebView2, synthetic schema 11 copy extended to 1,000 works, daily checks disabled. A dropped one-row film CSV was prepared before starting `create_local_backup`. Two calls starting 20 ms later returned `busy`. Backup completed in about 794 ms. The count was still 1,000. A controlled same-token probe then added one work, replay returned `review_expired` and SQLite had 1,001 works, exactly one addition, integrity OK and no foreign key violations. This direct IPC probe demonstrates a specific ordering. It cannot certify token reuse for a generic Busy response.
+
+### D1 observed differences
+
+Candidate `079c1dd` plus the L12.3a working diff. The initial `csv` capture matched all 36 original pairs. After the change, `regression d1full` with the production build and the same Playwright settings returned 252 pairs. The strict comparison against `v0.5.0` exited 1 as expected. No threshold or reference changed.
+
+| Compared with | Identical | Previously accepted B1 | New D1 |
+| --- | ---: | ---: | ---: |
+| Original `v0.5.0` | 228 | 18 | 6 |
+| Accepted L12.2b (`b1`) | 246 | 0 | 6 |
+
+All 246 unaffected PNG files and their indexed state match the accepted B1 evidence exactly. The six R7-05 pairs now simulate the **confirmed early** refusal instead of an undifferentiated refusal. The original generic Busy path remains a separate assertion in the same journey. It returns to file selection with no direct retry. The changed screen retains step three, file name, one creation, zero enrichments and three exclusions. A second refusal retains the same payload. Enter on the retry button submits once and reaches success.
+
+| Viewport | Changed pixels, light / dark | Observation |
+| --- | ---: | --- |
+| 1440 × 900 | 150664 / 150638 | Alert, summary and both actions visible. |
+| 390 × 844 | 79606 / 79620 | Stacked actions visible. |
+| 320 × 740 | 58972 / 58964 | Document height 866 px. Scroll down for the actions. No horizontal overflow. The step label already wraps on the original. |
+
+Additional full-page captures cover both languages, both themes and all sizes. Returning to review clears the temporary message and preserves the payload. Suppressing the simulated success response displays an uncertainty warning and removes the retry action. The supplemental images are separate from the numbered comparison. See [validation](validation.md#l123a-csv-confirmation-106) and the local boards in `.agent/screenshots/L12.3a/`. Keep `.agent/native-validation/lot12-evidence/106-l12.3a/` separate from previous evidence for the cumulative L12.6 check.
+
+Replaying the **original** `079c1dd` CSV journey separately against the candidate (generic `busy` in both runs) gave 30/36 identical pairs. The six R7-05 differences are the revised refusal text and its wrapping. Controls below the alert moved down one line (23.19 CSS px) at 320 and 1440, with identical geometry at 390. File selection remains required. These are alternate observations of the same six IDs, not six additional cases. The original snapshots remain immutable.
+
+## L12.3b change register
+
+Expected before application edits (#106)
+
+- R3-11: no expected change. Characterize eight type/format combinations × six states, date validity and actual loss of values separately.
+- R6-11: align both Angular saga comparisons with Rust. U+0085 separates words and trims at the edges. U+FEFF stays significant everywhere, including creation and association. Only comparison keys collapse internal whitespace, lowercase and normalize to NFC. No title, persisted name, ordering or CSV format changes.
+- R6-05: invert only the two separator probes before the ordinary association capture. The existing homonym should appear for U+0085 and disappear for U+FEFF. No new pixel differences expected. Keep B1 and D1 separate.
+
+### A2 observations and owner acceptance
+
+The publication matrices use BOOK, FILM, SERIES, ANIME, MANGA (SERIES / ONE_SHOT) and COMICS (SERIES / STANDALONE_ALBUM). Each tests six states with and without a populated end date. SERIES, ANIME and both SERIES formats are serialized.
+
+| State | Serialized | Other |
+| --- | --- | --- |
+| Absent, COMPLETE, CANCELED | Allowed, end optional | Allowed, no end |
+| UPCOMING | Allowed, no end | Allowed, no end |
+| ONGOING, HIATUS | Allowed, no end | Invalid state, no end |
+
+Rust checks submission errors including state precedence and overlapping date bounds. Angular checks visible controls and warnings about populated drafts. Rust identity review distinguishes a replacement from a discarded value, including zero counts and separately dormant progress. R6-11 now matches the two Rust separator cases in search, draft and association. The R6-05 ordinary frames remain unchanged after the probes.
+
+Both complete captures used the same production build and the unchanged strict comparator. The second matched all 252 L12.3a cases. Against `v0.5.0`, 228 were identical, 18 were accepted B1 (R5-03/04/07) and six were accepted D1 (R7-05). The owner accepted the 252 matches against L12.3a and the R6-11 and R6-05 behavior as part of A2 acceptance at **6/6**, without reservations. No A2 visual difference was accepted.
+
+The first run also differed at **R2-08, 390 light** (1,883 pixels in the first sort criterion, equal indexed geometry). Two fresh `relationships` runs with frozen scripts and original assets matched 42/42 each. A local timing probe on the original build reproduced **both** PNGs byte-for-byte. Changing both criteria in one task yielded the reference. Painting after adding the first criterion, then adding the second yielded the anomalous image. The first row had the same bounding rectangle in both. The owner accepted the diagnosis of pre-existing rendering variability. Keep both runs, both renders and the diagnostic under `106-l12.3b` through L12.6 acceptance. Future mismatches still require investigation under the same acceptance criteria. No reference, threshold or mask changed.

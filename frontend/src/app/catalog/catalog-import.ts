@@ -53,10 +53,13 @@ export class CatalogImport {
   } | null>(null);
   protected readonly error = signal<
     | 'catalog.csvReadError'
+    | 'catalog.vaultIsBusyPleaseTryAgain'
     | 'catalog.csvLimit'
     | 'catalog.csvReviewLimit'
     | 'catalog.csvStale'
     | 'catalog.csvWriteError'
+    | 'catalog.csvPreviewBusy'
+    | 'catalog.csvUnconfirmed'
     | 'catalog.csvDropInvalid'
     | null
   >(null);
@@ -207,11 +210,13 @@ export class CatalogImport {
     } catch (error) {
       const field = typeof error === 'object' && error && 'field' in error ? error.field : null;
       this.error.set(
-        field === 'csv_limit'
-          ? 'catalog.csvLimit'
-          : field === 'csv_review_limit'
-            ? 'catalog.csvReviewLimit'
-            : 'catalog.csvReadError',
+        ipcErrorCode(error) === 'busy'
+          ? 'catalog.vaultIsBusyPleaseTryAgain'
+          : field === 'csv_limit'
+            ? 'catalog.csvLimit'
+            : field === 'csv_review_limit'
+              ? 'catalog.csvReviewLimit'
+              : 'catalog.csvReadError',
       );
     } finally {
       this.busy.set(false);
@@ -479,16 +484,24 @@ export class CatalogImport {
     try {
       const { create, enrich, excluded } = this.totals();
       const count = await this.client.applyCsv(preview.token, decisions);
-      this.saved.set({ count, create, enrich, excluded });
+      if (count === decisions.length) this.saved.set({ count, create, enrich, excluded });
+      else this.error.set('catalog.csvUnconfirmed');
     } catch (error) {
-      this.error.set(
-        ipcErrorCode(error) === 'review_expired' ? 'catalog.csvStale' : 'catalog.csvWriteError',
-      );
+      const code = ipcErrorCode(error);
+      if (code === 'csv_preview_busy') {
+        this.error.set('catalog.csvPreviewBusy');
+        return;
+      }
+      // A lost reply can follow a commit. Only a fresh native review can authorize another write.
+      if (code === 'review_expired') this.error.set('catalog.csvStale');
+      else if (code === 'busy' || code === 'invalid_field' || code === 'review_required')
+        this.error.set('catalog.csvWriteError');
+      else this.error.set('catalog.csvUnconfirmed');
     } finally {
-      this.preview.set(null);
-      this.choices.set(new Map());
-      this.confirming.set(false);
       this.busy.set(false);
     }
+    this.preview.set(null);
+    this.choices.set(new Map());
+    this.confirming.set(false);
   }
 }

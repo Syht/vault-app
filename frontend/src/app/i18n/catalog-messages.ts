@@ -55,7 +55,12 @@ export const catalogEn = {
   'catalog.csvStale':
     'The catalog changed or the review expired. Choose the file again to review the current matches.',
   'catalog.csvWriteError':
-    'The import failed and the batch was rolled back. Choose the file again to review your decisions.',
+    'Vault could not complete the import. Choose the file again to review the current matches.',
+  'catalog.csvPreviewBusy':
+    'Vault is temporarily busy. Your choices are saved for this review. Try again in a moment.',
+  'catalog.csvRetry': 'Retry import',
+  'catalog.csvUnconfirmed':
+    'Vault could not confirm the result. The import may have succeeded. Check the catalog and review the file again before importing.',
   'catalog.csvImported': 'Imported {count} rows.',
   'catalog.csvReady': { one: '{count} work ready', other: '{count} works ready' },
   'catalog.csvApply': { one: 'Import {count} work', other: 'Import {count} works' },
@@ -537,7 +542,12 @@ export const catalogFr = {
   'catalog.csvStale':
     'Le catalogue a changé ou l’aperçu a expiré. Choisissez à nouveau le fichier pour vérifier les correspondances.',
   'catalog.csvWriteError':
-    'L’import a échoué et le lot a été annulé. Choisissez à nouveau le fichier pour vérifier vos décisions.',
+    'Vault n’a pas pu terminer l’import. Choisissez à nouveau le fichier pour vérifier les correspondances actuelles.',
+  'catalog.csvPreviewBusy':
+    'Vault est temporairement occupé. Vos choix sont conservés pour cette vérification. Réessayez dans un instant.',
+  'catalog.csvRetry': 'Réessayer l’import',
+  'catalog.csvUnconfirmed':
+    'Vault ne peut pas confirmer le résultat. L’import a peut-être réussi. Contrôlez le catalogue et vérifiez à nouveau le fichier avant de l’importer.',
   'catalog.csvImported': 'Lignes importées : {count}.',
   'catalog.csvReady': { one: '{count} œuvre prête', other: '{count} œuvres prêtes' },
   'catalog.csvApply': { one: 'Importer {count} œuvre', other: 'Importer {count} œuvres' },

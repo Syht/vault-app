@@ -492,3 +492,83 @@ fn sqlite_rejects_invalid_calendar_values_numeric_fields_and_contributor_roles()
     );
     assert!(store::save(&mut conn, None, input(&"𐐀".repeat(255), book())).is_ok());
 }
+
+#[test]
+fn publication_eligibility_matrix() {
+    use ReleaseState::*;
+    let mut one_shot = manga();
+    if let MediaDetails::Manga {
+        format,
+        chapters_count,
+        volume_count,
+        ..
+    } = &mut one_shot
+    {
+        *format = MangaFormat::OneShot;
+        *chapters_count = None;
+        *volume_count = None;
+    }
+    let mut album = comics();
+    if let MediaDetails::Comics {
+        format,
+        volume_count,
+        ..
+    } = &mut album
+    {
+        *format = ComicsFormat::StandaloneAlbum;
+        *volume_count = None;
+    }
+    for (details, serial) in [
+        (book(), false),
+        (
+            MediaDetails::Film {
+                directors: vec![],
+                duration: None,
+            },
+            false,
+        ),
+        (series(), true),
+        (anime(), true),
+        (manga(), true),
+        (one_shot, false),
+        (comics(), true),
+        (album, false),
+    ] {
+        for (state, needs_serial, permits_end) in [
+            (None, false, true),
+            (Some(Upcoming), false, false),
+            (Some(Ongoing), true, false),
+            (Some(Hiatus), true, false),
+            (Some(Complete), false, true),
+            (Some(Canceled), false, true),
+        ] {
+            for end in [None, date("2025")] {
+                let mut data = input("Matrix", details.clone());
+                data.release_state = state;
+                data.end_date = end;
+                data.release_date = date("2025-12-31");
+                let expected = if needs_serial && !serial {
+                    Err(CatalogError::InvalidField("release_state"))
+                } else if end.is_some() && !(serial && permits_end) {
+                    Err(CatalogError::InvalidField("end_date"))
+                } else {
+                    Ok(())
+                };
+                assert_eq!(
+                    validation::normalize_input(&mut data).map(|_| ()),
+                    expected,
+                    "{data:?}"
+                );
+            }
+        }
+    }
+    let mut data = input("Chronology", series());
+    data.release_date = date("2025-03-01");
+    data.end_date = date("2025-02");
+    assert_eq!(
+        validation::normalize_input(&mut data),
+        Err(CatalogError::InvalidField("end_date"))
+    );
+    data.end_date = data.release_date;
+    validation::normalize_input(&mut data).unwrap();
+}

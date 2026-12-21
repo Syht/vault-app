@@ -84,6 +84,24 @@ impl PortabilityState {
         Ok(Operation(&self.busy))
     }
 
+    fn claim_csv(&self, token: Uuid) -> Result<(Operation<'_>, Arc<CsvPlan>), IpcError> {
+        // Serialize the validity check, non-blocking admission and consumption. A competing
+        // confirmation must never see a reusable preview once another caller has claimed it.
+        let mut pending = self.pending_csv.lock().map_err(|_| IpcError::Internal)?;
+        if pending
+            .as_ref()
+            .is_none_or(|value| value.token != token || value.created.elapsed() >= PREVIEW_AGE)
+        {
+            return Err(IpcError::ReviewExpired);
+        }
+        let operation = self.begin().map_err(|error| match error {
+            IpcError::Busy => IpcError::CsvPreviewBusy,
+            other => other,
+        })?;
+        let plan = pending.take().ok_or(IpcError::ReviewExpired)?.plan;
+        Ok((operation, plan))
+    }
+
     fn daily_preferences(&self) -> Result<DailyBackupPreferences, IpcError> {
         let preferences = match fs::read(self.installation.join("daily-backup-v1.json")) {
             Ok(bytes) => serde_json::from_slice::<DailyBackupPreferences>(&bytes)
@@ -434,21 +452,11 @@ pub(super) async fn apply_catalog_csv(
     token: Uuid,
     decisions: Vec<crate::contracts::CsvDecision>,
 ) -> Result<u32, IpcError> {
-    let _operation = state.begin()?;
     if decisions.is_empty() || decisions.len() > csv_transfer::MAX_WORKS {
         return Err(IpcError::InvalidRequest);
     }
     let decisions: Vec<CsvDecision> = super::convert(decisions)?;
-    let plan = {
-        let mut pending = state.pending_csv.lock().map_err(|_| IpcError::Internal)?;
-        if pending
-            .as_ref()
-            .is_none_or(|value| value.token != token || value.created.elapsed() >= PREVIEW_AGE)
-        {
-            return Err(IpcError::ReviewExpired);
-        }
-        pending.take().ok_or(IpcError::ReviewExpired)?.plan
-    };
+    let (_operation, plan) = state.claim_csv(token)?;
     profiles
         .confirm_csv(plan, decisions)
         .await
@@ -883,4 +891,74 @@ fn publish_export(
     selection: FilePath,
 ) -> Result<(), IpcError> {
     super::covers::write_vault_document(app, selection, file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_refusal_requires_a_live_unclaimed_preview() {
+        let directory = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        fs::create_dir(&directory).unwrap();
+        let state = PortabilityState::new(directory.clone());
+        let profiles = Profiles::start(directory.join("vault.sqlite3")).unwrap();
+        let prepare = || {
+            let rows = csv_transfer::parse(b"media_type;title\r\nFILM;Test\r\n", None).unwrap();
+            let preview =
+                tauri::async_runtime::block_on(store_csv_preview(&state, &profiles, rows, None))
+                    .unwrap_or_else(|_| panic!("CSV preview failed"));
+            Uuid::parse_str(&preview.token).unwrap()
+        };
+        let replaced = prepare();
+        let token = prepare();
+        let backup = state
+            .begin()
+            .unwrap_or_else(|_| panic!("Expected admission"));
+        assert!(matches!(
+            state.claim_csv(replaced),
+            Err(IpcError::ReviewExpired)
+        ));
+        for _ in 0..2 {
+            assert!(matches!(
+                state.claim_csv(token),
+                Err(IpcError::CsvPreviewBusy)
+            ));
+        }
+        drop(backup);
+        let (operation, _) = state
+            .claim_csv(token)
+            .unwrap_or_else(|_| panic!("Expected retry"));
+        // Simulate another confirmation arriving while the admitted write is still in flight.
+        assert!(matches!(
+            state.claim_csv(token),
+            Err(IpcError::ReviewExpired)
+        ));
+        drop(operation);
+        assert!(matches!(
+            state.claim_csv(token),
+            Err(IpcError::ReviewExpired)
+        ));
+
+        let expiring = prepare();
+        let backup = state
+            .begin()
+            .unwrap_or_else(|_| panic!("Expected admission"));
+        assert!(matches!(
+            state.claim_csv(expiring),
+            Err(IpcError::CsvPreviewBusy)
+        ));
+        state.pending_csv.lock().unwrap().as_mut().unwrap().created -= PREVIEW_AGE;
+        assert!(matches!(
+            state.claim_csv(expiring),
+            Err(IpcError::ReviewExpired)
+        ));
+        drop(backup);
+        assert!(matches!(
+            state.claim_csv(expiring),
+            Err(IpcError::ReviewExpired)
+        ));
+        profiles.shutdown().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
 }

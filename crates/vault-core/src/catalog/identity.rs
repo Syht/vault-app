@@ -295,19 +295,15 @@ fn rank_dates(left: Option<&PartialDate>, right: Option<&PartialDate>) -> u8 {
 fn removed_fields(before: &MediaInput, after: &MediaInput) -> Vec<String> {
     use super::MediaDetails;
     let mut removed = Vec::new();
-    let end_allowed = after.details.is_serialized()
-        && matches!(
-            after.release_state,
-            None | Some(super::ReleaseState::Complete | super::ReleaseState::Canceled)
-        );
-    if before.end_date.is_some() && after.end_date.is_none() && !end_allowed {
+    if before.end_date.is_some()
+        && after.end_date.is_none()
+        && !after.details.allows_end_date(after.release_state)
+    {
         removed.push("end_date".to_owned());
     }
     if before.details.is_serialized() && !after.details.is_serialized() {
-        if matches!(
-            before.release_state,
-            Some(super::ReleaseState::Ongoing | super::ReleaseState::Hiatus)
-        ) && after.release_state.is_none()
+        if after.release_state.is_none()
+            && !after.details.allows_release_state(before.release_state)
         {
             removed.push("release_state".to_owned());
         }
@@ -331,4 +327,49 @@ fn removed_fields(before: &MediaInput, after: &MediaInput) -> Vec<String> {
         removed.push("progress_dormant".to_owned());
     }
     removed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::removed_fields;
+    use crate::catalog::{MangaFormat, MediaDetails, PartialDate, ReleaseState, tests::input};
+
+    #[test]
+    fn warn_only_for_discarded_values_on_format_change() {
+        let details = |format, count| MediaDetails::Manga {
+            format,
+            authors: vec![],
+            illustrators: vec![],
+            demographic: None,
+            chapters_count: count,
+            volume_count: count,
+        };
+        let mut before = input("Before", details(MangaFormat::Series, Some(0)));
+        let mut after = input("After", details(MangaFormat::OneShot, None));
+        before.release_state = Some(ReleaseState::Hiatus);
+        assert_eq!(
+            removed_fields(&before, &after),
+            ["chapters_count", "volume_count", "progress_dormant"]
+        );
+        after.release_state = None;
+        assert_eq!(
+            removed_fields(&before, &after),
+            [
+                "release_state",
+                "chapters_count",
+                "volume_count",
+                "progress_dormant"
+            ]
+        );
+        before.details = details(MangaFormat::Series, None);
+        before.release_state = None;
+        assert_eq!(removed_fields(&before, &after), ["progress_dormant"]);
+        before.end_date = Some(PartialDate::from_iso("2025").unwrap());
+        assert_eq!(
+            removed_fields(&before, &after),
+            ["end_date", "progress_dormant"]
+        );
+        after.details = before.details.clone();
+        assert!(removed_fields(&before, &after).is_empty());
+    }
 }

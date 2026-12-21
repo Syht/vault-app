@@ -319,6 +319,55 @@ fn csv_import_resolves_excluded_duplicates_but_keeps_catalog_identity_checks() {
 }
 
 #[test]
+fn csv_import_write_contention_leaves_the_catalog_unchanged() {
+    let db = TestDatabase::new();
+    let profiles = db.start().unwrap();
+    let (plan, rows) = preview(&profiles, &[csv_work("Contended", vec![])]);
+    let connection = db.inspect();
+    connection.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let result = apply(&profiles, plan, vec![create_row(&rows[0])]);
+    connection.execute_batch("ROLLBACK").unwrap();
+    assert!(matches!(
+        result,
+        Err(CatalogError::Storage(ProfileError::Busy))
+    ));
+    assert_eq!(
+        connection
+            .query_row("SELECT count(*) FROM media", [], |row| row.get::<_, u32>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn csv_import_lost_reply_still_commits_and_invalidates_competing_review() {
+    let db = TestDatabase::new();
+    let profiles = db.start().unwrap();
+    let works = [csv_work("Same work", vec![])];
+    let (first, rows) = preview(&profiles, &works);
+    let (competing, other_rows) = preview(&profiles, &works);
+    let (reply, result) = oneshot::channel();
+    drop(result);
+    profiles
+        .admit(Job::ConfirmCsv(first, vec![create_row(&rows[0])], reply))
+        .unwrap();
+
+    // The same worker processes this request after the one whose receiver disappeared.
+    assert!(matches!(
+        apply(&profiles, competing, vec![create_row(&other_rows[0])]),
+        Err(CatalogError::ReviewExpired)
+    ));
+    let (_, fresh) = preview(&profiles, &works);
+    assert_eq!(fresh[0].candidates.len(), 1);
+    assert_eq!(
+        db.inspect()
+            .query_row("SELECT count(*) FROM media", [], |row| row.get::<_, u32>(0))
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
 fn csv_import_late_reference_conflict_rolls_back_the_batch() {
     let db = TestDatabase::new();
     let profiles = db.start().unwrap();
@@ -510,4 +559,56 @@ fn csv_import_requires_an_explicit_choice_for_homonymous_sagas() {
     assert_eq!(apply(&profiles, plan, choices).unwrap(), 2);
     let snapshot = catalog_job(&profiles, |reply| Job::CaptureCsvCatalog(query(), reply)).unwrap();
     assert!(snapshot.saga_name_collision);
+}
+
+#[test]
+fn csv_import_reuses_unicode_saga_without_renaming_or_reordering() {
+    let db = TestDatabase::new();
+    let profiles = db.start().unwrap();
+    let mut first = csv_work("First", vec![]);
+    first.sagas = vec!["Été  du large".into()];
+    let (plan, rows) = preview(&profiles, &[first]);
+    let create = decision(
+        rows[0].line,
+        serde_json::json!({"kind":"create"}),
+        serde_json::json!([{"index":0,"target":null}]),
+    );
+    apply(&profiles, plan, vec![create]).unwrap();
+    let mut next = csv_work("Second", vec![]);
+    next.sagas = vec![
+        "E\u{301}TE\u{301}\u{85}du\tlarge".into(),
+        "Été\u{feff}du large".into(),
+    ];
+    let (plan, rows) = preview(&profiles, &[next]);
+    let row = &rows[0];
+    assert_eq!(row.sagas[0].candidates.len(), 1);
+    assert!(row.sagas[1].candidates.is_empty());
+    let id = &row.sagas[0].candidates[0].id;
+    let choice = decision(
+        row.line,
+        serde_json::json!({"kind":"create"}),
+        serde_json::json!([{"index":0,"target":id},{"index":1,"target":null}]),
+    );
+    apply(&profiles, plan, vec![choice]).unwrap();
+    let conn = db.inspect();
+    let mut stmt = conn
+        .prepare(
+            "SELECT s.name, m.title FROM saga s
+         JOIN saga_member sm ON s.id=sm.saga_id
+         JOIN media m ON m.id=sm.media_id ORDER BY s.name, sm.position",
+        )
+        .unwrap();
+    let links = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        links,
+        [
+            ("Été  du large".into(), "First".into()),
+            ("Été  du large".into(), "Second".into()),
+            ("Été\u{feff}du large".into(), "Second".into())
+        ]
+    );
 }

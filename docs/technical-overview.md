@@ -23,6 +23,18 @@ Vault 0.5.0 uses SQLite schema **11** and writes portable archives **v2**. Earli
 2. Follow [CatalogImport](../frontend/src/app/catalog/catalog-import.ts) and CatalogClient through `prepare_catalog_csv` or `prepare_dropped_catalog_csv` in [native portability](../crates/vault-tauri/src/native/portability.rs). Both reach preview. `apply_catalog_csv` takes a token and decisions. `export_catalog_csv` starts from the catalog query.
 3. Trace `Profiles::review_csv` and `confirm_csv` into [csv_import.rs](../crates/vault-core/src/catalog/store/csv_import.rs). Check `prepare`, `compare`, `extra_values` and `select_fields` so preview and applied values agree. `confirm` rechecks decisions inside an immediate transaction. Exercise create, merge, skip, stale review, saga and reference handling and rollback.
 
+### Recover from a CSV refusal
+
+Only `apply_catalog_csv` can report `csv_preview_busy`. After checking decision count and conversion, `PortabilityState::claim_csv` holds the pending-preview mutex while checking the UUID and original 30-minute lifetime, attempting non-blocking admission and consuming a successful claim. A refused claim leaves the plan untouched. Every manual retry repeats those checks. The operation guard spans the worker reply. An unused preview can still expire or be replaced.
+
+On any other failure discard the UI token. After an uncertain response a new file review is the reconciliation step. Preparation shares the operation guard and reads current matches through the same serial SQLite worker. If a reply receiver disappears after admission, the queued write still precedes that read. A delayed request arriving after replacement cannot claim the old token. Explicit review and confirmation are required again. No durable operation receipt is inferred from a failed IPC response.
+
+### Change publication eligibility or saga matching
+
+- `MediaDetails` in `crates/vault-core/src/catalog.rs` owns `is_serialized`, `allows_release_state` and `allows_end_date`. `catalog/validation.rs` checks eligibility, then compares the earliest start and latest end for overlapping partial dates. Save, identity review, warnings, external confirmation, enrichment, CSV and portable validation use `normalize_input`. Keep chronology in Rust.
+- `catalog/identity.rs` compares the stored input with the proposed one. A forbidden field alone does not establish a loss. Check the original value and whether the proposal removed or replaced it. In `frontend/src/app/catalog/catalog.ts` the form also warns about unsaved values, including zero counts. Run both publication matrices when changing controls or validation.
+- For saga search and homonyms, mirror `profiles/foundation.rs` (`normalized_name`) in `frontend/src/app/catalog/saga-name.ts`. Collapse Unicode White_Space to one internal space, lowercase, then NFC. U+0085 separates words and U+FEFF is significant, even at the edges. Trim only outer Unicode whitespace for submission. Keep display spelling and internal spacing. CSV and external suggestions use Rust matching. Keep title identity separate in `catalog/titles.rs`.
+
 ### Choose checks
 
 Use the [commands](development-environment.md#checks) and the [regression matrix](lot12-regression.md). Start with affected tests, then include shared consumers.
