@@ -135,3 +135,15 @@ The release hook ran `npm run build`. [Angular budgets](../frontend/angular.json
 | Catalog component styles | 11.22 | 10 / 12 | 1.22 |
 
 The Catalog stylesheet is a separate budget metric, not an additional download to add to the initial total. Lazy chunks were Catalog import 35.75, enrichment 26.63, sagas 16.00 and collections 7.16 kB. Build succeeded with both budget warnings, an npm environment warning (`global-ignore-file`) and 19 ts-rs attribute warnings. Bundle splitting requires before/after checks of both Dashboard and first Catalog navigation. A single build establishes sizes only.
+
+## Evidence retention
+
+The L12.1 closeout preserved the 0.5.0 evidence in `.agent/native-validation/lot12-evidence/v0.5.0/`. This local directory is ignored by Git and outside routine cleanup. Keep it through **L12.6 acceptance**, including after #91 merges. Verify the SHA-256 manifest before reuse and before removing any original. Never overwrite this archive with candidate results.
+
+- 33 files from `.agent/tmp/l12/` preserve probes, synthetic fixture definitions, parameters, logs and samples. Absolute checkout paths in archived logs and configuration were normalized. `sources.json` records original hashes and the normalized files.
+- Six Discovery diagnostics from `.agent/screenshots/discovery/` record the known overflow with simulated IPC. The two images from `.agent/artifacts/lot12-reference/` describe intended changes for #100 and #101. They do not represent the original appearance of Vault.
+- `RUN.md` gives the local replay commands, tool versions, fixture parameters, run order and expected outputs. All 43 entries in `SHA256SUMS.txt` were verified. The archived and original measurement summaries matched. The manifest SHA-256 is `c1750fc2a8300502a5f8180530b1b6e8c77c64571e2f94b877c4274556dfc924`.
+
+The disposable benchmark databases, portable files and WebView profiles had already been removed after measurement. The archive preserves the samples and generators. Exact UUIDs, timestamps and original database bytes cannot be recovered from them. Establish fresh, immutable compatibility fixtures and the full functional and graphical reference from the tag at the start of L12.2 as specified in the [regression protocol](validation.md#lot-12-regression-protocol). Keep these separately through L12.6.
+
+For L12.5 and L12.6, use separate clean working directories for the tag and candidate. Recheck fixture counts and sizes first. Compare matched runs with completed backups separately from the original interrupted-launch series. Record new source-rich CSV fixtures separately from the original source-free series. Keep local archives, user databases and private logs out of the PR.
