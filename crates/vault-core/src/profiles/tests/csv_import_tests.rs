@@ -560,3 +560,55 @@ fn csv_import_requires_an_explicit_choice_for_homonymous_sagas() {
     let snapshot = catalog_job(&profiles, |reply| Job::CaptureCsvCatalog(query(), reply)).unwrap();
     assert!(snapshot.saga_name_collision);
 }
+
+#[test]
+fn csv_import_reuses_unicode_saga_without_renaming_or_reordering() {
+    let db = TestDatabase::new();
+    let profiles = db.start().unwrap();
+    let mut first = csv_work("First", vec![]);
+    first.sagas = vec!["Été  du large".into()];
+    let (plan, rows) = preview(&profiles, &[first]);
+    let create = decision(
+        rows[0].line,
+        serde_json::json!({"kind":"create"}),
+        serde_json::json!([{"index":0,"target":null}]),
+    );
+    apply(&profiles, plan, vec![create]).unwrap();
+    let mut next = csv_work("Second", vec![]);
+    next.sagas = vec![
+        "E\u{301}TE\u{301}\u{85}du\tlarge".into(),
+        "Été\u{feff}du large".into(),
+    ];
+    let (plan, rows) = preview(&profiles, &[next]);
+    let row = &rows[0];
+    assert_eq!(row.sagas[0].candidates.len(), 1);
+    assert!(row.sagas[1].candidates.is_empty());
+    let id = &row.sagas[0].candidates[0].id;
+    let choice = decision(
+        row.line,
+        serde_json::json!({"kind":"create"}),
+        serde_json::json!([{"index":0,"target":id},{"index":1,"target":null}]),
+    );
+    apply(&profiles, plan, vec![choice]).unwrap();
+    let conn = db.inspect();
+    let mut stmt = conn
+        .prepare(
+            "SELECT s.name, m.title FROM saga s
+         JOIN saga_member sm ON s.id=sm.saga_id
+         JOIN media m ON m.id=sm.media_id ORDER BY s.name, sm.position",
+        )
+        .unwrap();
+    let links = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        links,
+        [
+            ("Été  du large".into(), "First".into()),
+            ("Été  du large".into(), "Second".into()),
+            ("Été\u{feff}du large".into(), "Second".into())
+        ]
+    );
+}

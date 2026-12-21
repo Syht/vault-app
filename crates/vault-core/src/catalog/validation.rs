@@ -4,7 +4,7 @@ use uuid::{Uuid, Variant};
 
 use super::{
     CatalogError, ComicsFormat, EpisodeDuration, GENRES, MangaFormat, MediaDetails, MediaInput,
-    PartialDate, ReleaseState, titles::normalize_title,
+    PartialDate, titles::normalize_title,
 };
 
 pub(crate) fn media_id(value: &str) -> Result<Uuid, CatalogError> {
@@ -34,13 +34,7 @@ pub(crate) fn normalize_input(
         .transpose()?;
     clean_text(&mut input.description, None, "description")?;
 
-    let serialized = input.details.is_serialized();
-    if !serialized
-        && matches!(
-            input.release_state,
-            Some(ReleaseState::Ongoing | ReleaseState::Hiatus)
-        )
-    {
+    if !input.details.allows_release_state(input.release_state) {
         return Err(CatalogError::InvalidField("release_state"));
     }
     let start_bounds = input
@@ -54,11 +48,7 @@ pub(crate) fn normalize_input(
         let (_, latest) = end_date
             .bounds()
             .ok_or(CatalogError::InvalidField("end_date"))?;
-        if !serialized
-            || matches!(
-                input.release_state,
-                Some(ReleaseState::Upcoming | ReleaseState::Ongoing | ReleaseState::Hiatus)
-            )
+        if !input.details.allows_end_date(input.release_state)
             || start_bounds.is_some_and(|(earliest, _)| latest < earliest)
         {
             return Err(CatalogError::InvalidField("end_date"));

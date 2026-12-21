@@ -167,6 +167,18 @@ impl MediaDetails {
         )
     }
 
+    fn allows_release_state(&self, state: Option<ReleaseState>) -> bool {
+        self.is_serialized() || !matches!(state, Some(ReleaseState::Ongoing | ReleaseState::Hiatus))
+    }
+
+    fn allows_end_date(&self, state: Option<ReleaseState>) -> bool {
+        self.is_serialized()
+            && matches!(
+                state,
+                None | Some(ReleaseState::Complete | ReleaseState::Canceled)
+            )
+    }
+
     fn contributor_lists(&mut self) -> Vec<(&'static str, &mut Vec<String>)> {
         match self {
             Self::Book { authors, .. } => vec![("authors", authors)],
