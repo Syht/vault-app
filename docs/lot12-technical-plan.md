@@ -1,8 +1,10 @@
 # Lot 12 — Code quality, maintainability and performance
 
-Indicative version `0.6.0`. Start after [Lot 11 closes](https://github.com/Syht/vault-app/milestone/13) and before [Vault 1.0.0 Production readiness](https://github.com/Syht/vault-app/milestone/7). See the [roadmap](roadmap.md) and [Lot 12 milestone](https://github.com/Syht/vault-app/milestone/14).
+Indicative version `0.6.0`. Lot 12 follows the closed [Lot 11 milestone](https://github.com/Syht/vault-app/milestone/13) and precedes [Vault 1.0.0 Production readiness](https://github.com/Syht/vault-app/milestone/7). See the [roadmap](roadmap.md) and [Lot 12 milestone](https://github.com/Syht/vault-app/milestone/14).
 
 Vault was developed by AI agents. The goal is to make the project easier for a human developer to understand, take ownership of and evolve. Assess the whole project, then agree on a proportionate set of corrections with the owner.
+
+The [L12.1 audit](lot12-technical-audit.md) and [baseline measurements](lot12-measurements.md) are ready for owner arbitration. The proposed sequence remains provisional.
 
 ## Indicative increments
 
