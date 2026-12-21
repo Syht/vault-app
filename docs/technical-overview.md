@@ -23,6 +23,12 @@ Vault 0.5.0 uses SQLite schema **11** and writes portable archives **v2**. Earli
 2. Follow [CatalogImport](../frontend/src/app/catalog/catalog-import.ts) and CatalogClient through `prepare_catalog_csv` or `prepare_dropped_catalog_csv` in [native portability](../crates/vault-tauri/src/native/portability.rs). Both reach preview. `apply_catalog_csv` takes a token and decisions. `export_catalog_csv` starts from the catalog query.
 3. Trace `Profiles::review_csv` and `confirm_csv` into [csv_import.rs](../crates/vault-core/src/catalog/store/csv_import.rs). Check `prepare`, `compare`, `extra_values` and `select_fields` so preview and applied values agree. `confirm` rechecks decisions inside an immediate transaction. Exercise create, merge, skip, stale review, saga and reference handling and rollback.
 
+### Recover from a CSV refusal
+
+Only `apply_catalog_csv` can report `csv_preview_busy`. After checking decision count and conversion, `PortabilityState::claim_csv` holds the pending-preview mutex while checking the UUID and original 30-minute lifetime, attempting non-blocking admission and consuming a successful claim. A refused claim leaves the plan untouched. Every manual retry repeats those checks. The operation guard spans the worker reply. An unused preview can still expire or be replaced.
+
+On any other failure discard the UI token. After an uncertain response a new file review is the reconciliation step. Preparation shares the operation guard and reads current matches through the same serial SQLite worker. If a reply receiver disappears after admission, the queued write still precedes that read. A delayed request arriving after replacement cannot claim the old token. Explicit review and confirmation are required again. No durable operation receipt is inferred from a failed IPC response.
+
 ### Choose checks
 
 Use the [commands](development-environment.md#checks) and the [regression matrix](lot12-regression.md). Start with affected tests, then include shared consumers.
