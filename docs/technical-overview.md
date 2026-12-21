@@ -13,6 +13,8 @@ Vault 0.5.0 uses SQLite schema **11** and writes portable archives **v2**. Earli
 
 ### Change personal tracking
 
+At `6856cfd`, all three detail routes still mount Catalog. The [A1 ownership map](lot12-work-detail.md) distinguishes the current flow from the proposed extraction. Use the [router tests](../frontend/src/app/catalog/work-detail.routes.spec.ts) to exercise actual guards with deferred client responses.
+
 1. Trace the edit in [LibraryTracking](../frontend/src/app/catalog/library-tracking.ts) through its save queue to `Catalog.saveTracking`. `CatalogClient.updateTracking` sends `update_library_tracking` with `request: { entry_id, expected, change }`. The entry ID belongs to one membership. The expected context includes the active profile and generation.
 2. Follow the handler through `Profiles::update_library_tracking` and `with_library_context` to `catalog/store.rs`. Check ownership and the specific change variant. For ratings, 9/10 persists as 18 half-points. Check the cross-profile mean as well as the private value.
 3. On return the page checks the operation, context and entry again and merges only `my_tracking` and `average_rating_hundredths`. Test a delayed response after a profile switch or removal and re-add, plus restart persistence.

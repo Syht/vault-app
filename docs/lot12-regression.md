@@ -274,3 +274,29 @@ Rust checks submission errors including state precedence and overlapping date bo
 Both complete captures used the same production build and the unchanged strict comparator. The second matched all 252 L12.3a cases. Against `v0.5.0`, 228 were identical, 18 were accepted B1 (R5-03/04/07) and six were accepted D1 (R7-05). The owner accepted the 252 matches against L12.3a and the R6-11 and R6-05 behavior as part of A2 acceptance at **6/6**, without reservations. No A2 visual difference was accepted.
 
 The first run also differed at **R2-08, 390 light** (1,883 pixels in the first sort criterion, equal indexed geometry). Two fresh `relationships` runs with frozen scripts and original assets matched 42/42 each. A local timing probe on the original build reproduced **both** PNGs byte-for-byte. Changing both criteria in one task yielded the reference. Painting after adding the first criterion, then adding the second yielded the anomalous image. The first row had the same bounding rectangle in both. The owner accepted the diagnosis of pre-existing rendering variability. Keep both runs, both renders and the diagnostic under `106-l12.3b` through L12.6 acceptance. Future mismatches still require investigation under the same acceptance criteria. No reference, threshold or mask changed.
+
+## L12.4a work detail reference
+
+[The behavior matrix and three existing defects](lot12-work-detail.md) supplement R1–R6 for [#108](https://github.com/Syht/vault-app/issues/108). The application under test is integrated L12.3, `6856cfd`. The Git tree equals the accepted PR head `6129724`. Only documents changed after `f065991` in that PR. All 12 archived non-document source hashes match the integrated blobs, including the original harness. Reuse `106-l12.3b/a2repeat` for the **252** immediately preceding frames and recorded states. This remains separate from the original tag and the B1, D1 and A2 evidence. The archived repeat comparison against D1 has 252 identical results. No new difference is authorized for A1. Retain the R2-08 diagnostic and investigate every discrepancy, including a recurrence.
+
+**Supplemental reference.** The opt-in [workDetail journey](../frontend/screenshots/regression.mjs) uses the same fixed clock, Windows Chromium, viewport/theme combinations, production assets from `6856cfd` and simulated IPC. The default nine groups remain unchanged. The existing book and film views are R3-02 and R3-05. The additional full-page images use Camille with tracking in English. A1-03 shows City of Lanterns at episode 4, A1-04 Glass Garden with a single season and empty episode, A1-05 Paper Horizon at chapter 8 and A1-06 The Night Courier as an untracked standalone album. Each checks contributor and viewport containment. Additional actions verify keyboard Escape and focus after cancelling deletion, then keyboard return to the second result on page index 1 with title `e`, genre DRAMA, saved title sort and list layout. No write to shared or personal data is expected.
+
+Two final runs `a1base` and `a1repeat` matched **24/24** in pixels and indexed state. Retain `.agent/screenshots/regression/a1base/` through L12.6, separately from the five previous sets. Its 25-entry `SHA256SUMS.txt` digest is `b5956d92598f2f4180eac075860c15517e713c78122b9f9b01b2130ed1cf4278`. Verify the manifest and entries as in [Replay](#replay) before use. The repeat is disposable after verification.
+
+For L12.4b, first verify the five archived sets and supplemental hashes. Build the new candidate as in Replay, without an asset override. Run the default matrix and the supplement separately from the repository root with fresh output names.
+
+```powershell
+$evidence = '.agent/native-validation/lot12-evidence'
+$images = '.agent/screenshots/regression'
+$run = 'a1-' + (Get-Date -Format yyyyMMdd-HHmmss)
+node frontend/screenshots/capture.mjs regression $run
+if ($LASTEXITCODE) { throw 'Incomplete default capture' }
+node frontend/screenshots/compare.mjs "$evidence/106-l12.3b/a2repeat" "$images/$run" "$images/$run-diff"
+if ($LASTEXITCODE) { throw 'Investigate the 252-case comparison' }
+node frontend/screenshots/capture.mjs regression "$run-detail" workDetail
+if ($LASTEXITCODE) { throw 'Incomplete detail capture' }
+node frontend/screenshots/compare.mjs "$images/a1base" "$images/$run-detail" "$images/$run-detail-diff" workDetail
+if ($LASTEXITCODE) { throw 'Investigate the 24-case comparison' }
+```
+
+Keep the original comparison and cumulative ledger for L12.6. No image replacement, tolerance, mask or legacy saga script change. See [current validation](validation.md#l124a-work-detail-characterization-108).
