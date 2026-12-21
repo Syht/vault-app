@@ -186,16 +186,18 @@ impl PortableDataset {
             })?
             .collect::<Result<Vec<_>, _>>()?;
         let mut works = Vec::new();
+        let mut read_media = store::prepare_media_reader(connection)?;
+        let mut read_sources = store::external::prepare_source_reader(connection)?;
         let mut statement = connection.prepare("SELECT id FROM media ORDER BY id")?;
         let mut rows = statement.query([])?;
         while let Some(row) = rows.next()? {
             let id = Uuid::from_bytes(row.get(0)?);
-            let work = store::read_media(connection, id)?;
+            let work = read_media(id)?;
             works.push(PortableWork {
                 id: work.id,
                 created_at: work.created_at,
                 metadata: work.input,
-                sources: store::external::read_sources(connection, id)?,
+                sources: read_sources(id)?,
             });
         }
         let library = connection

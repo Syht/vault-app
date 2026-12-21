@@ -350,7 +350,7 @@ The selector-only repair uses list items within the membership list. Standard (f
 
 ### Observed candidate differences
 
-Both themes for every listed width. Values in triples use 1440 / 390 / 320 px. Shifts refer to the final control in document coordinates, before viewport scrolling. All comparisons retain original pixels and layout metadata. Both strict comparators exit 1 for the differences below. The owner definitively accepted L12.4c **8/8** without reservations on `main-HBVVUHHD.js` from `311d061`. This is local acceptance. Integration into `main` is planned through the joint L12.4c–d PR.
+Both themes for every listed width. Values in triples use 1440 / 390 / 320 px. Shifts refer to the final control in document coordinates, before viewport scrolling. All comparisons retain original pixels and layout metadata. Both strict comparators exit 1 for the differences below. The owner definitively accepted L12.4c **8/8** without reservations on `main-HBVVUHHD.js` from `311d061`. [PR #112](https://github.com/Syht/vault-app/pull/112) integrated both steps at `1b8787a`.
 
 | Cases | Issue and observed change | Indirect movement in CSS px |
 | --- | --- | --- |
@@ -398,7 +398,7 @@ Before edits, both CSV dialogs already had header close buttons, native outside 
 
 ### L12.4d results against accepted L12.4c
 
-The owner definitively accepted `main-YJEPFJI7.js` from `86bc6bd` locally **9/9** without reservations. Integration into `main` remains pending. Acceptance covers the six R7-01 and 18 B3-02 through B3-04 differences below. Preserve original references, thresholds and masks and inspect each future difference individually. [Validation and review](validation.md#l124d-read-only-dialogs). The complete strict runs use unmodified comparison rules and separate manifests. Each named case covers 1440, 390 and 320 px in light and dark.
+The owner definitively accepted `main-YJEPFJI7.js` from `86bc6bd` locally **9/9** without reservations. [PR #112](https://github.com/Syht/vault-app/pull/112) integrated L12.4c and L12.4d at `1b8787a` (same tree as `ae78b44`) and closed #100, #101, #109 and #111. Acceptance covers the six R7-01 and 18 B3-02 through B3-04 differences below. Preserve original references, thresholds and masks and inspect each future difference individually. [Validation and review](validation.md#l124d-read-only-dialogs). The complete strict runs use unmodified comparison rules and separate manifests. Each named case covers 1440, 390 and 320 px in light and dark.
 
 | Matrix | Equal | Differences | Scope |
 | --- | ---: | ---: | --- |
@@ -431,3 +431,21 @@ Both L12.4c and L12.4d failed the quick-add check twice before passing on the th
 Plain means `/catalog` and paged means `/catalog?page=0&size=12`. The grid's 180 ms resize timer recalculates page capacity and replaces the query. In delayed light/dark runs the replacement preceded the click by 56/40 ms on L12.4c and 24/34 ms on L12.4d. Catalog reads preceded the single `add_to_library` call. Every activated run lost the add button and showed membership. The no-click controls confirmed that pagination can change independently of the action.
 
 This demonstrates a timing weakness in the full-URL check on both builds. No application defect or B3 regression was observed. It does not establish why the four historical runs failed. For a future harness update, wait for the expected pagination and rendered grid before recording the URL, then retain strict equality and the membership and button checks. No permanent quick-add test change was made. Keep the [separate traces](lot12-technical-plan.md#evidence-retention) and the original failures.
+
+## C2 regression gates
+
+The [L12.5a decisions](lot12-c2.md#owner-decisions) defined these gates for #113. The owner accepted [L12.5b locally, 7/7](lot12-c2-results.md#accepted-decisions). The initial trigger stays in place. Only C was retained. Batch-specific gates apply if C+ is reconsidered.
+
+- **Initial route.** Cover active, absent and changing profiles, empty data, slow or failed routes, cancelled or blocked navigation, short sessions, hidden and visible transitions, resume and local midnight. Keep timer and resume opportunities. Compare Dashboard availability, first Catalog access, profile switch and first changed personal write. Reject missed backup opportunities or displaced stalls.
+- **Capture.** Preserve one coherent read transaction, exact order, associations across scopes, sources and attributions, missing values, JPEG ownership and bytes. Check concurrent changes after capture, SQLite binding limits, batch boundaries and peak memory. Require identical exported bytes at fixed export time and identical content fingerprints. Exercise the [frozen data oracle](#data-oracle), full restore and rollback.
+- **Publication and contention.** Verify resolved IPC results and actual files, including archive integrity, images, interruption recovery and protection of prior valid backups. Keep daily, manual and safety files distinct. Preserve CSV decisions on `csv_preview_busy`, expiry on replay and fresh review after uncertain results. Record the [#114](https://github.com/Syht/vault-app/issues/114) retention failure independently. Its correction requires a separate PR.
+- **Comparison.** Apply the [paired protocol](lot12-measurements.md#l125a--integrated-windows-baseline) and review any regression before retaining a change. Integrated Windows and physical Android qualification remains due at L12.6.
+
+### C2 integrated qualification
+
+At L12.6 on integrated Windows and physical Android, retain the following checks before accepting the affected journeys.
+
+1. Revisit the excluded C pair at 100 works with changed content and an earlier daily backup. Record application visibility at first render, the initial Shell trigger, actual IPC response and the backup inventory **before any explicit fallback call**. The file appeared around 126 seconds and the explicit call could have triggered it. All eight follow-ups published beforehand. The cause remains open.
+2. If the anomaly recurs, preserve timestamps, lifecycle transitions, admission and reply traces, and file state before and after any separate retry. Investigate every potentially missed opportunity before accepting the journey. Verify periodic and resume checks independently.
+3. Switch profiles during capture. Check the selected profile, personal data and first interactions. Compare queue, service and total latency. Three instrumented pairs gave a median paired +127 ms, four uninstrumented pairs −113 ms with mixed signs. No systematic regression was established.
+4. Monitor the JPEG interval (higher in all six instrumented warm 5,000-work unchanged pairs), first personal writes and SQLite COMMIT. Recently copied databases and mechanical storage can affect the measurements. If delays persist, propose a focused comparison on settled copies with and without concurrent publication before any broader investigation.

@@ -147,3 +147,17 @@ The L12.1 closeout preserved the 0.5.0 evidence in `.agent/native-validation/lot
 The disposable benchmark databases, portable files and WebView profiles had already been removed after measurement. The archive preserves the samples and generators. Exact UUIDs, timestamps and original database bytes cannot be recovered from them. [L12.2a](lot12-regression.md) established separate compatibility fixtures and functional and graphical references from the tag under the [regression protocol](validation.md#lot-12-regression-protocol). Keep both sets through L12.6 acceptance.
 
 For L12.5 and L12.6, use separate clean working directories for the tag and candidate. Recheck fixture counts and sizes first. Compare matched runs with completed backups separately from the original interrupted-launch series. Record new source-rich CSV fixtures separately from the original source-free series. Keep local archives, user databases and private logs out of the PR.
+
+## L12.5a · integrated Windows baseline
+
+Use the [C2 protocol, results and limits](lot12-c2.md) for prospective comparisons on integrated L12.4. Keep this historical tag series independent. Preserve the separate local archive at `.agent/native-validation/lot12-evidence/113-l12.5a/` through L12.6 acceptance.
+
+The owner accepted the integrated Windows baseline **6/6 without reservations**. Separate the 105 main launches, overlap and fault scenarios, controls and five original write pairs from the additional 12-process transaction study. Count the ten-minute sequence once. WebView variability, the SATA HDD, recently copied files and internal completion markers limit attribution. Keep the paired deltas distinct from differences of independent medians.
+
+For comparisons following the [L12.5b protocol](lot12-c2-results.md#windows-protocol-and-results), alternate matched revisions with no-change controls on identical frozen inputs. Compare uninstrumented builds for user-visible outcomes and identically instrumented builds for attribution. Check actual IPC results and produced archives. Apply no fixed timing correction. Preserve raw runs, exclusions, order effects and dispersion. Require a reproducible gain beyond control variability and no functional regression.
+
+## L12.5b · paired Windows experiment
+
+The owner accepted [L12.5b locally, 7/7](lot12-c2-results.md#accepted-decisions), retaining C alone. The Windows comparison used the frozen L12.5a fixtures and retained 66 pairs. Keep separate the instrumented worker observations, uninstrumented user timings, unchanged-binary controls and repeated checks within one process. Do not combine them with the historical tag or the 105-launch diagnostic.
+
+At 5,000 works with an older identical backup, the six warm instrumented pairs saved a median 407 ms (76.9%) in the work loop, 341 ms (50.4%) in both capture and worker occupancy and 356 ms (54.4%) waiting for the second profile read. Each result is the median of within-pair changes. Subtracting separate arm medians gives a different statistic. Four additional process pairs with 32 checks on open databases saved a median 582 ms of worker time. See the [full results](lot12-c2-results.md#windows-protocol-and-results) for dispersion, the adverse JPEG intervals, exclusions and contrary observations. No guaranteed end-to-end startup or publication gain follows.
