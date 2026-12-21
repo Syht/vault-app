@@ -5,6 +5,13 @@ import { initializeFixture } from './catalog-fixture.mjs';
 import { makeCovers } from './covers.mjs';
 import { hookCsv } from './csv-import.mjs';
 import { installPortability } from './portability.mjs';
+import {
+  dialogs,
+  importDialog,
+  protectedDialogs,
+  dialogRecovery,
+  dialogFocus,
+} from './dialogs.mjs';
 
 const journeys = {
   shell,
@@ -18,7 +25,14 @@ const journeys = {
   draw,
 };
 // Supplemental references are opt-in. The original matrix stays at 252 cases.
-const supplemental = { workDetail };
+const supplemental = {
+  workDetail,
+  dialogs,
+  importDialog,
+  protectedDialogs,
+  dialogRecovery,
+  dialogFocus,
+};
 const sizes = [
   [1440, 900],
   [390, 844],
@@ -39,6 +53,7 @@ export async function captureRegression(browser, base, output, selected) {
           const page = await browser.newPage({
             viewport: { width, height },
             deviceScaleFactor: 1,
+            hasTouch: ['dialogs', 'importDialog'].includes(group) && width < 500,
             locale: 'en-US',
             timezoneId: 'UTC',
             colorScheme: theme,
@@ -459,10 +474,22 @@ async function relationships({ page, fixture, go, shot }) {
   await shot('R3-05', true);
   await page.getByRole('button', { name: 'Modifier le commentaire' }).click();
   const comment = page.getByRole('dialog', { name: 'Mon commentaire' });
-  await comment.getByRole('textbox').fill('Draft only');
+  const editor = comment.getByRole('textbox');
+  const original = 'Une excellente découverte, à revoir avec des amis.';
+  // Autofocus can precede Angular's first write to the textarea.
+  await page.waitForFunction(
+    (value) => document.querySelector('.comment-dialog[open] textarea')?.value === value,
+    original,
+  );
+  assert.ok(await editor.evaluate((field) => field === document.activeElement));
+  assert.equal(await editor.inputValue(), original);
+  await editor.fill('Draft only');
+  assert.equal(await editor.inputValue(), 'Draft only');
   await shot('R4-02');
+  assert.equal(await editor.inputValue(), 'Draft only');
   await comment.getByRole('button', { name: 'Annuler' }).click();
-  await page.getByText('Une excellente découverte, à revoir avec des amis.').waitFor();
+  await comment.waitFor({ state: 'hidden' });
+  await page.getByText(original, { exact: true }).waitFor();
   assert.equal(await page.getByText('Draft only').count(), 0);
   await page.getByRole('link', { name: /Retour à la collection/ }).click();
   await remove.waitFor();

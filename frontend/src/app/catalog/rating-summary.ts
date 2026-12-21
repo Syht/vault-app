@@ -4,6 +4,7 @@ import { I18n } from '../i18n/i18n';
 
 @Component({
   selector: 'app-rating-summary',
+  host: { '[class.detailed]': 'detailed()' },
   template: `
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
       <path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9z" />
@@ -19,6 +20,13 @@ import { I18n } from '../i18n/i18n';
       color: var(--muted);
       font-size: 0.83rem;
       white-space: nowrap;
+    }
+    :host(.detailed) {
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    :host(.detailed) span {
+      white-space: normal;
     }
     svg {
       align-self: center;

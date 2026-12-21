@@ -741,3 +741,26 @@ button:disabled {
     inline-size: 2rem;
   }
 }
+
+.tag-remove {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.75rem;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--accent);
+  border-radius: 50%;
+}
+.tag-remove:enabled:is(:hover, :focus-visible) {
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--accent) 18%, transparent) 0.72rem,
+    transparent 0.76rem
+  );
+}
+.tag-remove:focus-visible {
+  outline-offset: -3px;
+}

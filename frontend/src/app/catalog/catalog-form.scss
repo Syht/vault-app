@@ -199,15 +199,8 @@
 }
 .removable-tags li {
   padding: 0 0 0 0.55rem;
-}
-.removable-tags button {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  padding: 0;
-  border-radius: 0.45rem;
-}
-.removable-tags button:hover {
-  background: var(--hover-surface);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .genre-picker summary {
   min-height: 2.75rem;

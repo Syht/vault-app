@@ -607,6 +607,29 @@ describe('routed work detail', () => {
     expect(find('h1').textContent).toContain('Series one');
   });
 
+  it('keeps homonyms distinct and retains the association on failed removal', async () => {
+    api.client.listSagas.mockResolvedValue(
+      ['first', 'second'].map((id) => ({ id, name: 'Same title', work_count: 1 })),
+    );
+    api.client.changeSaga.mockRejectedValueOnce({ code: 'busy' });
+    await open('/catalog/one');
+    const link = find('a[href="/catalog/sagas/second"]');
+    expect(link.textContent).toContain('View saga');
+    const remove = find('.work-saga-list li:last-child button');
+    expect(remove.getAttribute('aria-label')).toContain('Same title');
+    remove.click();
+    await settle();
+    expect(api.client.changeSaga).toHaveBeenCalledWith({
+      action: 'remove',
+      saga_id: 'second',
+      work_id: 'one',
+    });
+    expect(api.router.url).toBe('/catalog/one');
+    expect(find('.work-sagas [role=alert]').textContent).toBeTruthy();
+    expect(root().querySelectorAll('.work-saga-list a')).toHaveLength(2);
+    expect(remove.matches(':disabled')).toBe(false);
+  });
+
   it('does not release a newer saga operation or redirect when an old action completes', async () => {
     const first = deferred<string>();
     const second = deferred<string>();

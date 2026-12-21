@@ -5,7 +5,7 @@ import { I18n } from '../i18n/i18n';
 @Component({
   selector: 'app-csv-templates',
   template: `
-    <ul>
+    <ul #choices>
       @for (template of templates; track template.file) {
         <li>
           <button
@@ -29,13 +29,20 @@ import { I18n } from '../i18n/i18n';
         </li>
       }
     </ul>
-    <dialog #preview class="dialog dialog-wide" closedby="any" aria-label="CSV" (close)="reset()">
+    <dialog
+      #preview
+      class="dialog dialog-wide"
+      closedby="any"
+      aria-label="CSV"
+      (close)="onClose(preview, choices)"
+    >
       <div class="dialog-heading">
         <h2>{{ title() }}</h2>
         <button
           type="button"
           class="icon-button dialog-close"
           [attr.aria-label]="i18n.t('catalog.csvCloseTemplates')"
+          [title]="i18n.t('catalog.csvCloseTemplates')"
           (click)="preview.close()"
         >
           <svg
@@ -112,7 +119,8 @@ import { I18n } from '../i18n/i18n';
       margin: 0.25rem 0;
       list-style: none;
     }
-    svg {
+    ul svg,
+    .dialog-actions svg {
       width: 0.9rem;
       flex: none;
     }
@@ -183,7 +191,17 @@ export class CsvTemplates {
     }
   }
 
-  protected reset(): void {
+  protected onClose(dialog: HTMLDialogElement, choices: HTMLUListElement): void {
+    // A queued close event can arrive after another template has opened.
+    if (dialog.open) return;
+    this.reset();
+    const document = dialog.ownerDocument;
+    if (document.activeElement === document.body || dialog.contains(document.activeElement)) {
+      choices.querySelector('button')?.focus();
+    }
+  }
+
+  private reset(): void {
     this.generation++;
     this.csv.set('');
     this.message.set(null);

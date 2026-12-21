@@ -144,7 +144,7 @@ export async function captureSagas(browser, base, output) {
 
       await page.getByRole('link', { name: /La Carte des rivages/ }).click();
       await page.getByRole('link', { name: 'Les Cartographes de l’inconnu' }).waitFor();
-      assert.equal(await page.locator('.detail-section .work-saga-chip').count(), 2);
+      assert.equal(await page.locator('.detail-section .work-saga-list li').count(), 2);
       assert.equal(await page.locator('.catalog-detail .work-sagas').count(), 1);
       if (finalReview) {
         const sagaTitle = page.getByRole('heading', { name: 'Sagas', exact: true });
@@ -155,8 +155,12 @@ export async function captureSagas(browser, base, output) {
             return { fontSize, fontWeight };
           });
         assert.deepEqual(await typography(sagaTitle), await typography(genresTitle));
-        const remove = await page.locator('.work-saga-chip button').first().boundingBox();
-        assert.ok(remove.width >= 24 && remove.height >= 24 && remove.height <= 32);
+        const remove = await page.locator('.work-saga-list li button').first().boundingBox();
+        if (await page.locator('.work-saga-list .saga-row').count()) {
+          assert.ok(remove.width >= 44 && remove.height >= 44);
+        } else {
+          assert.ok(remove.width >= 24 && remove.height >= 24 && remove.height <= 32);
+        }
       }
       assert.equal(
         await page
@@ -191,10 +195,10 @@ export async function captureSagas(browser, base, output) {
         await create.click();
         await association.waitFor({ state: 'hidden' });
         await page
-          .locator('.work-saga-chip')
+          .locator('.work-saga-list li')
           .getByRole('link', { name: 'Les Traversées du levant' })
           .waitFor();
-        assert.equal(await page.locator('.work-saga-chip').count(), 3);
+        assert.equal(await page.locator('.work-saga-list li').count(), 3);
 
         await page.getByRole('button', { name: 'Associer une saga' }).click();
         await sagaName.fill('Veilleurs du large');
@@ -204,10 +208,10 @@ export async function captureSagas(browser, base, output) {
         await association.getByRole('button', { name: 'Créer « Veilleurs du large »' }).click();
         await association.waitFor({ state: 'hidden' });
         const createdHomonym = page
-          .locator('.work-saga-chip')
+          .locator('.work-saga-list li')
           .getByRole('link', { name: 'Veilleurs du large' });
         await createdHomonym.waitFor();
-        assert.equal(await page.locator('.work-saga-chip').count(), 4);
+        assert.equal(await page.locator('.work-saga-list li').count(), 4);
         await createdHomonym.click();
         await page.getByRole('heading', { name: 'Veilleurs du large' }).waitFor();
         await page.locator('.work-link').getByText('La Carte des rivages lointains').waitFor();
@@ -226,7 +230,7 @@ export async function captureSagas(browser, base, output) {
         1,
       );
       await association.getByRole('button', { name: 'Annuler' }).click();
-      assert.equal(await page.locator('.work-saga-chip').count(), 2);
+      assert.equal(await page.locator('.work-saga-list li').count(), 2);
     } finally {
       await page.close();
     }

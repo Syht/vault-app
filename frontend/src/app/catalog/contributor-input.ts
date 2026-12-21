@@ -9,7 +9,7 @@ import { Component, input, output } from '@angular/core';
           >{{ name }}
           <button
             type="button"
-            class="icon-button"
+            class="tag-remove"
             [disabled]="disabled()"
             [attr.aria-label]="removeLabel() + ' ' + name"
             (click)="remove($index, entry)"
@@ -57,9 +57,6 @@ import { Component, input, output } from '@angular/core';
       color: var(--accent);
       overflow-wrap: anywhere;
       font-size: 0.85rem;
-    }
-    .chip button {
-      font-size: 1rem;
     }
     .entry {
       display: flex;

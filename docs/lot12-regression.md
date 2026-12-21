@@ -333,6 +333,101 @@ These cases are additional functional probes outside the numbered images. Expect
 
 ### R3-05 shared average at 320 px
 
-During final review the owner observed `8,50 / 10 Moyenne partagée` extending beyond the right border on the French film detail *Les Archives des marées*. The byte-identical R3-05 images from L12.3 and L12.4b establish that the presentation defect predates A1. Track the correction in [#109](https://github.com/Syht/vault-app/issues/109) with #100 and #101 in L12.4c. Retain the diagnostic copy at `.agent/native-validation/lot12-r3-05/R3-05-320-light.png` with its SHA-256 manifest. The seven evidence sets retain their original contents.
+During final review the owner observed `8,50 / 10 Moyenne partagée` extending beyond the right border on the French film detail *Les Archives des marées*. The byte-identical R3-05 images from L12.3 and L12.4b establish that the presentation defect predates A1. Track the correction in [#109](https://github.com/Syht/vault-app/issues/109) with #100 and #101 in L12.4c. Retain the diagnostic copy at `.agent/native-validation/lot12-r3-05/R3-05-320-light.png` with its SHA-256 manifest. The #109 diagnostic remains separate from the [nine evidence sets](lot12-technical-plan.md#evidence-retention).
 
 The L12.4c check covers the detail border and inner spacing, natural label wrapping, the star and numeric value as a visual group, current font size and current layout where space is sufficient. Verify French and English at 1440, 390 and 320 px in both themes, across work types and representative average values of different widths. Record the approved correction as a separate visual difference under the strict protocol.
+
+## L12.4c change register
+
+Before application edits, reconstructed the 252 + 24 immediate references using the L12.4b indices and verified all PNG digests and 182 inputs. Keep the cumulative tag comparison independent. The two L12.1 owner images are design targets. R3-05 is a diagnostic copy. Complementary before captures use main-5VWL2QRY.js with long names, interaction states and forced averages.
+
+- #100 expects only linked WorkDetail sagas to become stacked rows with navigation, translated hint and separate unlink area. Inspect R6-04, R3-05 and underlying content in R6-05 and R4-02, including scroll offsets, downstream sections and focus. Preserve staged choices, personal collection chips, all empty states and dialog behavior.
+- #101 expects only editable genre and contributor buttons to change glyph, hover and focus. Inspect R6-01, R3-03 and creation/editing cases R3-04 and R5-03/04/05/07 for wrapping and vertical movement. Preserve passive genres and unrelated buttons.
+- #109 expects the detailed shared label to wrap only on insufficient space. Inspect R3-01/02/05, R4-01/02, R5-01/02/06, R6-04/05 and A1-03–06 for hero height and downstream shifts. Leave dashboard and list summaries unchanged. Check inner edge, both languages, all six types, 8.50, 10.00 and absent averages separately.
+- Investigate all other changes including R2-08 and the R6-05 search control independently. No masks or threshold changes.
+
+The selector-only repair uses list items within the membership list. Standard (four viewports) and final-review (three) both completed on isolated v0.5.0 scripts with original browser assets and on integrated main, with the old size assertion intact. No further historical saga failure. The first isolated harness launch lacked the CSP file and was repeated with the tag configuration.
+
+### Observed candidate differences
+
+Both themes for every listed width. Values in triples use 1440 / 390 / 320 px. Shifts refer to the final control in document coordinates, before viewport scrolling. All comparisons retain original pixels and layout metadata. Both strict comparators exit 1 for the differences below. The owner definitively accepted L12.4c **8/8** without reservations on `main-HBVVUHHD.js` from `311d061`. This is local acceptance. Integration into `main` is planned through the joint L12.4c–d PR.
+
+| Cases | Issue and observed change | Indirect movement in CSS px |
+| --- | --- | --- |
+| R3-03 and R6-01, all widths (12) | #101 centered glyph and compact hover or focus paint on removable tags | Geometry unchanged, no downstream shift. |
+| R3-01/02, R4-01, R5-01/02, 320 (10) and A1-04, 320 (2 supplemental) | #109 shared label below the value | +23.40625 downstream. Document height rounds to +23 or +24. |
+| R3-05 and R4-02, all widths (12) | #100 one row plus #109 only at 320 | +49.375 / +72.5625 / +95.96875. Comment dialog scroll delta 0 / 0 / +23. Four wide R4-02 results differ in geometry only. |
+| R6-04 and R6-05, all widths (12) | #100 two rows plus #109 only at 320 | +128.75 / +140.34375 / +163.75. Hover scroll delta +14 / +74 / +62. |
+
+The eight cases common to #100 and #109 count once. Immediate matches 206/252 and 22/24. Cumulative matches 182/252. The 70 cumulative differences equal the exact union of the prior 18 B1 and six D1 results and the 46 new historical results. R2-08 matched. R6-05 and R4-02 retain their dialog rectangles. A secondary inspection of the full strict diff found zero changed pixels inside each dialog 12 px from the edges, including search. No comparison mask was applied. Personal collection screens and dialogs R6-02/03 match throughout. Personal tracking, read-only genres and collection chips retain their styling.
+
+The supplemental rating probe ran 216 cases per version (six types, two languages, three widths, two themes, 8.50, 10.00 or absent). At 320 the prior inner overruns were 24.94 and 32.58 px in French, 4.66 and 12.58 px in English. All 144 visible candidate means fit the hero content edge with the star aligned to the number and text at 13.28 px. The other 72 cases had no summary.
+
+Keep the [eight separate evidence sets](lot12-technical-plan.md#evidence-retention) and the separate #109 diagnostic through L12.6 acceptance. The eight top-level manifests cover 2,619 entries. See RUN.md, the full matrices and `review/registre.csv` for each scenario, width, theme, pixel count and movement. The A1 matrix begins at L12.4a and has no tag equivalent.
+
+## L12.4d dialog inventory and change register
+
+Issue [#111](https://github.com/Syht/vault-app/issues/111), base `86bc6bd`. The coordinator and Architect inspected 16 native HTML dialog declarations. Unless stated otherwise, showModal focuses the first eligible control, Escape requests cancellation and the browser restores the previous focus. Only the CSV chooser and preview support native outside dismissal. Only the chooser stacks another dialog. Other dialogs keep explicit actions and native cancellation rules.
+
+| Component and consumers | Function and classification | Close, focus and protection |
+| --- | --- | --- |
+| Catalog, shared list | CSV template chooser, passive consultation | Header close, Escape or outside. Focus goes from close to template choices. Return to the persistent CSV menu button because the menu item becomes hidden. |
+| CsvTemplates in Catalog and CatalogImport | Read-only preview with auxiliary copy and download | Header close, Escape or outside. Native return to template button. Generation guards fetch and clipboard feedback. Saving disables both actions while the native save runs. Retain all footer actions and feedback. |
+| App, profiles | Create profile, edit | Name focus, cancel or X, block cancellation during write, close after success. |
+| App, profiles | Delete profile, destructive | Cancel focus, X or cancel, clear target on close, close before deletion. |
+| CatalogOrdering in Catalog, Library and collection | Sort draft | Cancel or apply, block cancellation while persisting. Reset edits only the draft. |
+| WorkPicker in Sagas and collection detail | Search and temporary picks | Search focus, cancel during search, guard pending addition, close on success. |
+| CollectionEditor in Collections and collection detail | Name draft and destructive confirmation | Name autofocus. Delete switches the same dialog to confirmation, cancel returns to editor. Block cancellation while saving. |
+| WorkCollections on tracked details | Search, create or associate | Search focus, cancel or close after success, block cancellation during write. |
+| WorkDetail from Catalog, Library or collection | Saga search, create or associate | Search focus, cancel or close after success, guard pending changes. |
+| LibraryTracking on tracked details | Personal comment draft | Textarea autofocus. Cancel and Escape share handling. Pending save blocks cancellation. Explicit focus return after save. |
+| Sagas list | Create saga, edit | Name field, cancel or successful creation, busy cancellation guard. |
+| Sagas detail | Delete saga, destructive | Cancel autofocus, block cancellation during write, close on success. |
+| WorkDetail, three routes | Remove library entry, destructive | Cancel autofocus, explicit confirmation closes before async removal. |
+| WorkDetail, three routes | Delete shared work, destructive | Cancel autofocus, reject in-use work, close before async deletion. |
+| Catalog create and edit | Discard draft, confirmation | Continue editing autofocus. Escape resolves the pending navigation guard with refusal. |
+| WorkEnrichment | Discard draft, confirmation | Same safe default and guard resolution for enrichment choices. |
+
+Sensitive operations include CSV review and application with busy guard and native leave confirmation, backup, restore, file selection and deletion. Their inline controls, system prompts and file pickers retain their own lifecycle. Filters, cover menus, profile and language actions, mobile drawer and loading overlays are outside this modal inventory. Shell Escape already defers to open dialogs.
+
+### Expected differences before application edits
+
+On accepted `main-HBVVUHHD.js`, capture B3-01 chooser hover, B3-02 nested mixed template with keyboard focus, B3-03 scrolled mixed template with hover and B3-04 English import preview with hover. Use both themes and all three widths. Preserve the 252 historical and 24 A1 cases. Expect only the preview X to match the chooser icon width in R7-01 and B3-02/03/04. Translated native tooltips and focus recovery have no intended layout effect. Keep heading, template text, margins, scroll, useful actions and protected dialogs stable. Compare every observed change including background and geometry.
+
+Before edits, both CSV dialogs already had header close buttons, native outside dismissal and Escape. Neither had a tooltip or redundant close footer. The rapid reopening probe reproduced a stale close event clearing the next preview. Removing the active template trigger also lost focus. Guard the new preview and provide a local fallback for missing triggers. Keep the existing asynchronous guards and never validate from dismissal.
+
+### L12.4d results against accepted L12.4c
+
+The owner definitively accepted `main-YJEPFJI7.js` from `86bc6bd` locally **9/9** without reservations. Integration into `main` remains pending. Acceptance covers the six R7-01 and 18 B3-02 through B3-04 differences below. Preserve original references, thresholds and masks and inspect each future difference individually. [Validation and review](validation.md#l124d-read-only-dialogs). The complete strict runs use unmodified comparison rules and separate manifests. Each named case covers 1440, 390 and 320 px in light and dark.
+
+| Matrix | Equal | Differences | Scope |
+| --- | ---: | ---: | --- |
+| Historical against L12.4c | 246/252 | 6 | R7-01 stacked Book preview only |
+| A1 against L12.4c | 24/24 | 0 | Both previously accepted A1-04 changes carried forward |
+| Dialogs against L12.4c | 6/24 | 18 | B3-01 identical. B3-02 mixed keyboard focus, B3-03 scrolled hover and B3-04 English import hover each change six times |
+| Historical against v0.5.0 | 176/252 | 76 | Exact union of the 70 accepted results and six R7-01 differences. Zero overlap |
+
+**Rendering.** The preview formerly applied a 0.9rem width to every SVG, including the close glyph. Restricting that rule to choices and footer actions lets the X use the existing 1.25rem global SVG width, matching the chooser. At 16 px the SVG viewport widens from 14.4 to 20 px. The square viewBox scales the centered strokes within the same 44 × 44 button. Each of the 24 changed images has 64 changed pixels inside a 12 × 12 box. Inclusive bounds at 1440, 390 and 320 respectively are (961,306)–(972,317), (335,267)–(346,278) and (265,215)–(276,226). Geometry matches in every case. The tooltip title mirrors the translated accessible name. Native tooltips are checked by attribute. They contribute no image pixels. No background, scroll, layout or footer movement.
+
+**Behavior.** Both surfaces retain native closedby="any", Escape and separate header buttons. The chooser returns to the persistent CSV button, falling back to the catalog heading when removed. The preview normally uses native restoration. If focus remains in a closed preview or on the body, use the first available template button. A queued close for a previously closed preview now exits if the dialog has reopened. Reset on open still invalidates previous requests. Tests reopen Book or Film in the same task, clear previous success and error messages, and verify pending download protection and rejection isolation. The browser probes remove triggers deliberately in both contexts.
+
+**Investigations.** The first full run had nine differences against L12.4c and 78 against the tag. Preserve both that run and the second full run above. R2-08 at 390 first matched the historical paint-between-criteria variant in both themes (1,883 light and 1,884 dark pixels). The second matched the same-frame variant in both themes. Replaying the two historical probes on L12.4c reproduced all four whole-image hashes from L12.4b. After the R4-02 harness correction, the 42-case relationships group on L12.4c matched same-frame light and paint dark. The candidate matched paint in both. All other cases in those runs matched their reference, including R6-05. See logs/report.log for each hash.
+
+R4-02 at 320 light first differed by 2,269 pixels. It overlaps a previously accepted tag difference. A normal replay alone did not diagnose it. On L12.4c, tracing and controlling the timing reproduced the exact initial failure PNG. Autofocus reached an empty field, selection covered 0–0, Angular wrote the original text and moved the selection to 50–50, then insertion appended ten characters. Waiting for the initial value yielded a 0–50 replacement and a ten-character draft. Cancellation and reopening restored the original in both probes. This is a Playwright synchronization issue. The corrected scenario waits for the bound value, checks focus, verifies the exact draft before and after the shot and checks cancellation. The complete comparisons above predate that test-only correction. The affected group was rechecked independently on both versions, with all six R4-02 images matching. No production comment changes.
+
+Keep `.agent/native-validation/lot12-evidence/111-l12.4d/` and its RUN.md, manifests, strict results, diagnostics, review boards and per-image ledger through L12.6 acceptance.
+
+### Library quick-add diagnostic
+
+Both L12.4c and L12.4d failed the quick-add check twice before passing on the third run. The original failures lack the URL and activation timeline needed for attribution. Isolated Playwright copies exercised Archive of Tides with simulated IPC, both themes and a 1440 × 1000 viewport against the archived production assets. The table gives counts **per build**.
+
+| Timing | Runs | URL at snapshot → activation → assertion | Outcome |
+| --- | ---: | --- | --- |
+| Normal | 6 | Plain → plain → plain | All passed. Pagination appeared later. |
+| Wait for grid pagination before snapshot | 2 | Paged → paged → paged | Both passed. |
+| Delay activation by 90 ms after snapshot | 2 | Plain → paged → paged | URL equality failed in both themes. Membership changed correctly. |
+| No activation | 2 | Plain → no click → paged | No add call. Button remained available. |
+
+Plain means `/catalog` and paged means `/catalog?page=0&size=12`. The grid's 180 ms resize timer recalculates page capacity and replaces the query. In delayed light/dark runs the replacement preceded the click by 56/40 ms on L12.4c and 24/34 ms on L12.4d. Catalog reads preceded the single `add_to_library` call. Every activated run lost the add button and showed membership. The no-click controls confirmed that pagination can change independently of the action.
+
+This demonstrates a timing weakness in the full-URL check on both builds. No application defect or B3 regression was observed. It does not establish why the four historical runs failed. For a future harness update, wait for the expected pagination and rendered grid before recording the URL, then retain strict equality and the membership and button checks. No permanent quick-add test change was made. Keep the [separate traces](lot12-technical-plan.md#evidence-retention) and the original failures.

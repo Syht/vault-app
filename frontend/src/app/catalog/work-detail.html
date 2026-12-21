@@ -229,13 +229,26 @@
           @if (workSagas().length) {
             <ul class="work-saga-list">
               @for (saga of workSagas(); track saga.id) {
-                <li class="compact-chip">
-                  <a [routerLink]="['/catalog/sagas', saga.id]" [title]="saga.name">{{
-                    saga.name
-                  }}</a>
+                <li class="saga-row">
+                  <a [routerLink]="['/catalog/sagas', saga.id]" [title]="saga.name">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 5h12l4 6H2zM3 15h18M4 19h16" />
+                    </svg>
+                    <span
+                      >{{ saga.name }}<small>{{ i18n.t('saga.view') }}</small></span
+                    >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                      <path d="m9 6 6 6-6 6" />
+                    </svg>
+                  </a>
                   <button
                     type="button"
-                    class="secondary icon-button"
                     [attr.aria-label]="i18n.t('saga.remove') + ' · ' + saga.name"
                     [title]="i18n.t('saga.remove')"
                     [disabled]="sagaBusy()"
