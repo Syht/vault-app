@@ -887,7 +887,7 @@ No CI result or integrated native acceptance is claimed. Keep the legacy saga sc
 
 ### L12.3a CSV confirmation (#106)
 
-[Issue #106](https://github.com/Syht/vault-app/issues/106) uses one branch and one PR for D1 and A2. The owner accepted D1 **6/6**, including the six intentional R7-05 differences and vertical scrolling at 320 px. See [A2](#l123b-domain-rules-106) for the next stage. Results below apply to the validated D1 changes at `034de26`. Keep the four local evidence sets separate through L12.6 acceptance. See the [pre-change diagnosis and visual record](lot12-regression.md#l123a-intended-differences) and [recovery sequence](technical-overview.md#recover-from-a-csv-refusal).
+[Issue #106](https://github.com/Syht/vault-app/issues/106) uses one branch and one PR for D1 and A2. The owner accepted D1 **6/6**, including the six intentional R7-05 differences and vertical scrolling at 320 px. The owner also accepted [A2](#l123b-domain-rules-106) **6/6**. Results below apply to the validated D1 changes at `034de26`. Keep the [five local evidence sets](lot12-technical-plan.md#functional-and-visual-non-regression) separate through L12.6 acceptance. See the [pre-change diagnosis and visual record](lot12-regression.md#l123a-intended-differences) and [recovery sequence](technical-overview.md#recover-from-a-csv-refusal).
 
 | Condition | Required result and evidence |
 | --- | --- |
@@ -914,7 +914,7 @@ Focused independent review found no blocking issue in token consumption, concurr
 
 ## L12.3b domain rules (#106)
 
-Working tree based on `8299a7b`, following accepted D1. Owner review pending. See the [matrix and timing diagnosis](lot12-regression.md#l123b-change-register) and [maintenance guide](technical-overview.md#change-publication-eligibility-or-saga-matching). Keep `.agent/native-validation/lot12-evidence/106-l12.3b/` separate from all four earlier sets until L12.6 acceptance.
+The owner accepted A2 **6/6** without reservations. Acceptance covers the eligibility and loss warnings, Unicode cases R6-11 and R6-05, the publication matrix and dedicated data replay, the 252 matches against accepted D1 and the R2-08 diagnosis, independent review and deferred qualification, and the commit split and single PR scope. The tested application and harness match `f065991`. Integration is pending. See the [matrix and timing diagnosis](lot12-regression.md#l123b-change-register) and [maintenance guide](technical-overview.md#change-publication-eligibility-or-saga-matching). Keep `.agent/native-validation/lot12-evidence/106-l12.3b/` separate from all four earlier sets until L12.6 acceptance.
 
 - Before production edits, 183 Core and 166 Angular tests passed including characterization. The new CSV fixture initially omitted explicit creation decisions. It was corrected before the baseline run. A Windows link attempt overlapped a running test executable and succeeded on a separate run.
 - Candidate `cargo test --locked --workspace` passed 183 Core and 28 Tauri tests. The default run ignored the opt-in frozen replay and two native helpers. The paired publication matrices exercised 48 state/format combinations with and without end dates. Separate checks cover partial chronology, zero counts, explicit replacement, external matching, CSV reuse and order, selective enrichment, rollback and live preview refusal.
