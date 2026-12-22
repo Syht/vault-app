@@ -1,6 +1,38 @@
 # Daily backup retention recovery · #114
 
-**Phase 1 design for owner decision.** [Issue #114](https://github.com/Syht/vault-app/issues/114) remains open in Lot 12. No deletion policy, code, UI or contract change has been approved. The reference is [PR #115](https://github.com/Syht/vault-app/pull/115) at `ac11987a`, identical tree to `6509f53`. Keep the [C2 decisions](lot12-c2-results.md#accepted-decisions) and measure any future recovery cost separately.
+**Phase 1 accepted 10/10. Phase 2 G2 accepted locally 8/8.** [Issue #114](https://github.com/Syht/vault-app/issues/114) remains open in Lot 12. Implementation is authorized under the accepted decisions below. The reference is [PR #115](https://github.com/Syht/vault-app/pull/115) at `ac11987a`, identical tree to `6509f53`. Keep the [C2 decisions](lot12-c2-results.md#accepted-decisions) and measure any future recovery cost separately.
+
+## Accepted design and phase 2 status
+
+The owner accepted **all ten decisions without reservation**. Independent external analysis of the phase 1 package confirmed both historical IPC records, thirteen additional Windows cases, two digests after reopening and four removals of new publications. All losses were reproduced on isolated synthetic installations. No user data loss was reported. The following decisions supersede conflicting proposals in the historical design below. The [implementation and qualification record](lot12-retention-validation.md) records the owner’s functional, technical and graphical acceptance.
+
+1. Unfinished retention is P2. Losing a verified publication or the last valid daily is high severity and blocks broader automatic cleanup. Include partial results and effective preference persistence.
+2. Use hybrid C, independent of C2 query reuse. Persist bounded, versioned publication evidence with observed identities in private installation storage. Keep the prior confirmation through transitions. Never store deletion paths, plans or a historical limit for replay.
+3. Reserve the confirmed publication within K. Use descending modification time for remaining slots. Suspend disputed cuts. UUID only stabilizes traversal. Legacy installations **wait for verified publication**. Neither strict timestamps nor a limit confirmation identifies a survivor. Remove oldest first and stop on the first failure.
+4. Require a currently valid protected daily before deleting. Match its full bytes to prior validation. Keep uncertain files and exclude manual and safety copies. No mandatory full validation of every retained copy.
+5. Disabling pauses automatic publication and removal immediately, including while saving. Preserve the chosen limit and explicit manual actions. Re-enable from current facts.
+6. Reconcile on existing visible checks, subsequent eligible launches, publication and relevant preference saves. Bound work and back off independently of publication. Keep exclusion through actual effects, including cancelled waits. No new timer or generic retry button.
+7. Report publication, saved preference, effective values, cleanup, file effects and uncertainty separately. Refresh the settings inventory without overwriting drafts or decisions. Use a single bilingual notice.
+8. Keep historical comparison and display rules. [#116](https://github.com/Syht/vault-app/issues/116) separately tracks invalid daily archives suppressing necessary publication. No change to those skips here.
+9. Only a proven new installation can authorize the default three without an explicit decision. Missing settings after seven cannot authorize three. Provide contextual confirmation of the displayed limit, subject to all other safeguards.
+10. Allow verified publication even if auxiliary persistence fails. Preserve earlier files and hold deletion across restart until trustworthy protection is established. Never fall back to destructive timestamp sorting.
+
+## Accepted scope after external review of F
+
+The owner accepted all eight G2 decisions. Integration and Git authorization remain separate.
+
+1. Preserve F, the owner-staged blobs and the two verified ZIPs. Keep both A/B timing and F validation distinct from the revised runs.
+2. Prevent loss of the stamped comparison reference during a skip, recovery or a subsequent preference change. Distinguish day-only evidence from content comparison.
+3. Preserve established local inspection failures across restarts and renewed publications. Distinguish damage from incompatibility, transient failure and incomplete verification.
+4. Remove conflicting success attributions after unsuccessful, uncertain or reordered preference responses. Keep actual inventory and effective values.
+5. Keep the integrated status panel, keyboard behavior and contextual confirmation. Explain persistent blockers safely in both languages.
+6. Retain all ten design safeguards, existing capacity, durability, concurrency, restoration and CSV protections. Leave publication suppression by invalid archives in #116.
+7. Recheck affected costs and bundle size with unchanged budgets. Keep comparisons paired and distinguish elapsed IPC from worker activity.
+8. Reproduce the findings, review independently, retain separate evidence and verify commit boundaries. Combine native and UI changes if the intermediate client misreports results.
+
+[The revised validation record](lot12-retention-validation.md#external-analysis-of-f-and-revised-candidate) records the final acceptance and the Windows recovery check.
+
+## Historical phase 1 analysis
 
 **Decision at stake.** Repeating today's purge on every successful check can destroy the last valid daily copy. Windows characterization reproduced this hazard on both publication and preference save paths. Prefer temporary excess with a visible reason whenever the identity or validity of a required survivor is uncertain. This trades disk space and longer retention of unencrypted data for recoverability.
 
