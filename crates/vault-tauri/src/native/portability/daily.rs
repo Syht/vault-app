@@ -1,11 +1,12 @@
 use super::*;
 use crate::contracts::{
-    DailyCleanup as Cleanup, DailyPublication as Publication, DailyReport, DailySetting as Setting,
+    DailyCleanup as Cleanup, DailyCoverage as Coverage, DailyPublication as Publication,
+    DailyReport, DailySetting as Setting,
 };
 use std::sync::atomic::AtomicU32;
 use vault_core::portability::{
-    BackupFile, DailyStamp, Retention, bytes_digest, replace_synced, sync_published,
-    valid_daily_time,
+    BackupFile, Confirmation, DailySearch, DailyStamp, DailyValidation, DailyValidity, Retention,
+    ValidationSource, bytes_digest, replace_synced, sync_published, valid_daily_time,
 };
 
 const SETTINGS: &str = "daily-backup-v1.json";
@@ -18,7 +19,197 @@ pub(super) const DEFAULT: DailyBackupPreferences = DailyBackupPreferences {
 #[derive(Default)]
 pub(super) struct Runtime {
     revision: AtomicU32,
+    coverage: Mutex<CoverageState>,
     retry: Mutex<Option<Retry>>,
+}
+
+#[derive(Default)]
+struct CoverageState {
+    cache: DailyValidation,
+    last: Coverage,
+    inventory: Option<String>,
+    checked: bool,
+    uncertain: bool,
+    retry: Option<CoverageRetry>,
+}
+
+enum Decision {
+    Publish,
+    Replace,
+    Covered,
+    Defer,
+}
+
+struct CoverageRetry {
+    key: String,
+    after: Instant,
+    failures: u32,
+}
+
+impl Runtime {
+    pub(super) fn invalidate(&self) {
+        *self.coverage.lock().unwrap_or_else(|e| e.into_inner()) = CoverageState::default();
+        self.retry.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+}
+
+impl CoverageState {
+    fn finish(
+        &mut self,
+        dir: &BackupDirectory,
+        files: &[BackupFile],
+        day: &str,
+        snapshot: vault_core::portability::PortableSnapshot,
+        replace_today: bool,
+    ) -> Result<(Publication, Option<PathBuf>), IpcError> {
+        let fingerprint = snapshot.content_fingerprint()?;
+        let decision = if replace_today {
+            Decision::Replace
+        } else {
+            self.inspect(dir, files, day, Some(&fingerprint))
+        };
+        if !snapshot.has_data() && !files.iter().any(|f| f.daily.is_some()) {
+            self.last = Coverage::Empty;
+            self.retry = None;
+            return Ok((Publication::NotNeeded, None));
+        }
+        let replacement = match decision {
+            Decision::Defer => return Ok((Publication::Deferred, None)),
+            Decision::Covered => return Ok((Publication::NotNeeded, None)),
+            Decision::Publish => false,
+            Decision::Replace => true,
+        };
+        if replacement
+            && files.iter().filter(|f| f.kind == BackupKind::Daily).count()
+                >= vault_core::portability::MAX_DAILY_MEMBERS
+        {
+            self.last = Coverage::Uncertain;
+            return Ok((Publication::Deferred, None));
+        }
+        let stamp =
+            DailyStamp::new(day, fingerprint.clone()).map_err(|_| IpcError::InvalidRequest)?;
+        let Ok(mut result) = snapshot.publish_daily(dir.path(), &stamp) else {
+            let key = Self::retry_key(
+                dir,
+                files,
+                day,
+                (!replace_today).then_some(fingerprint.as_str()),
+            );
+            self.defer(key, Coverage::Unavailable);
+            return Ok((Publication::Deferred, None));
+        };
+        self.retry = None;
+        self.uncertain = !result.confirmed;
+        if !result.synced {
+            self.last = Coverage::Uncertain;
+            return Ok((Publication::Unknown, None));
+        }
+        self.cache.remember_publication(dir, &mut result, day);
+        self.last = Coverage::Covered;
+        if replacement {
+            return Ok((Publication::Replaced, None));
+        }
+        Ok((
+            Publication::Published,
+            result.confirmed.then_some(result.path),
+        ))
+    }
+
+    fn retry_key(
+        dir: &BackupDirectory,
+        files: &[BackupFile],
+        day: &str,
+        content: Option<&str>,
+    ) -> String {
+        format!(
+            "{}-{day}-{}",
+            dir.retention_key(files, 0),
+            content.unwrap_or_default()
+        )
+    }
+
+    fn defer(&mut self, key: String, status: Coverage) {
+        let failures = self
+            .retry
+            .as_ref()
+            .filter(|r| r.key == key)
+            .map_or(0, |r| r.failures);
+        self.retry = Some(CoverageRetry {
+            key,
+            after: Instant::now() + Duration::from_secs((5u64 << failures.min(8)).min(900)),
+            failures: failures.saturating_add(1),
+        });
+        self.last = status;
+    }
+
+    // A day search and a historical
+    // comparison are mutually exclusive. Exhausting today's set forces repair.
+    fn inspect(
+        &mut self,
+        dir: &BackupDirectory,
+        files: &[BackupFile],
+        day: &str,
+        content: Option<&str>,
+    ) -> Decision {
+        let key = || Self::retry_key(dir, files, day, content);
+        if self
+            .retry
+            .as_ref()
+            .is_some_and(|r| r.key == key() && Instant::now() < r.after)
+        {
+            return Decision::Defer;
+        }
+        let confirmation = if !self.checked || self.uncertain {
+            dir.retry_publication_sync()
+        } else {
+            dir.reconcile_publication()
+        };
+        self.checked = true;
+        self.uncertain = match confirmation {
+            Ok(Confirmation::Confirmed(_)) => false,
+            Ok(Confirmation::NoTarget) => self.uncertain && files.iter().any(|f| f.daily.is_some()),
+            _ => true,
+        };
+        let mut check = self.cache.begin(dir, day);
+        let result = match content {
+            None => check.search(None),
+            Some(fp) => match check.compare(files, fp) {
+                Some(result) => result,
+                None => return Decision::Publish,
+            },
+        };
+        match result {
+            DailySearch::Witness(id, source) => {
+                if (source == ValidationSource::Prepared || self.uncertain)
+                    && dir.sync_witness(id).is_err()
+                {
+                    self.cache.invalidate();
+                    self.defer(key(), Coverage::Uncertain);
+                    return Decision::Defer;
+                }
+                self.last = Coverage::Covered;
+                self.retry = None;
+                Decision::Covered
+            }
+            DailySearch::Exhausted => Decision::Replace,
+            DailySearch::Incomplete => {
+                self.last = Coverage::Incomplete;
+                self.retry = None;
+                Decision::Defer
+            }
+            DailySearch::Uncertain(reason) => {
+                self.defer(
+                    key(),
+                    if reason == DailyValidity::Unavailable {
+                        Coverage::Unavailable
+                    } else {
+                        Coverage::Uncertain
+                    },
+                );
+                Decision::Defer
+            }
+        }
+    }
 }
 
 struct Retry {
@@ -148,8 +339,7 @@ impl PortabilityState {
             };
             let mut publication = Publication::Idle;
             let mut snapshot = None;
-            let mut previous = None;
-            let mut day = None;
+            let mut replace_today = false;
             if let Action::Check {
                 profiles,
                 local_day,
@@ -163,50 +353,68 @@ impl PortabilityState {
                 if !p.enabled {
                     publication = Publication::Disabled
                 } else {
-                    let backups = backups.as_ref().ok_or(IpcError::Unavailable)?;
-                    let mut stamped = files
-                        .as_ref()
-                        .ok_or(IpcError::Unavailable)?
+                    let dir = backups.as_ref().ok_or(IpcError::Unavailable)?;
+                    let inventory = files.as_ref().ok_or(IpcError::Unavailable)?;
+                    let today = inventory
                         .iter()
-                        .filter_map(|f| f.daily.as_ref());
-                    publication = Publication::NotNeeded;
-                    if !stamped.clone().any(|d| d.day() == local_day) {
-                        previous = stamped.next().cloned();
-                        snapshot = Some(
-                            profiles
-                                .capture_portable(backups.path().into(), exported_at)
-                                .await?,
-                        );
-                        day = Some(local_day);
+                        .any(|f| f.daily.as_ref().is_some_and(|s| s.day() == local_day));
+                    if today {
+                        let state = self.clone();
+                        let day = local_day.clone();
+                        let key = dir.retention_key(inventory, 0);
+                        let decision = blocking(move || {
+                            let b = state.backups()?;
+                            let current = b.list().map_err(|_| IpcError::Unavailable)?;
+                            if b.retention_key(&current, 0) != key {
+                                return Err(IpcError::Busy);
+                            }
+                            let mut coverage = state
+                                .daily
+                                .coverage
+                                .lock()
+                                .map_err(|_| IpcError::Internal)?;
+                            Ok(coverage.inspect(&b, &current, &day, None))
+                        })
+                        .await?;
+                        match decision {
+                            Decision::Covered => publication = Publication::NotNeeded,
+                            Decision::Defer => publication = Publication::Deferred,
+                            Decision::Replace => replace_today = true,
+                            Decision::Publish => return Err(IpcError::Internal),
+                        }
+                    }
+                    if !today || replace_today {
+                        let key = dir.retention_key(inventory, 0);
+                        let capture = profiles
+                            .capture_portable(dir.path().into(), exported_at)
+                            .await?;
+                        snapshot = Some((capture, local_day, key));
                     }
                 }
             }
             blocking(move || {
-                let mut uncertain = false;
+                let mut coverage = self.daily.coverage.lock().map_err(|_| IpcError::Internal)?;
                 let mut published = None;
-                if let (Some(snapshot), Some(day), Some(backups)) =
-                    (snapshot, day, backups.as_ref())
-                    && (snapshot.has_data() || previous.is_some())
+                if let (Some((snapshot, day, key)), Some(dir), Some(before)) =
+                    (snapshot, backups.as_ref(), files.as_ref())
                 {
-                    let fingerprint = snapshot.content_fingerprint()?;
-                    if !previous.is_some_and(|s| s.fingerprint() == fingerprint) {
-                        let stamp = DailyStamp::new(&day, fingerprint)
-                            .map_err(|_| IpcError::InvalidRequest)?;
-                        let result = snapshot.publish_daily(backups.path(), &stamp)?;
-                        publication = if result.synced {
-                            Publication::Published
-                        } else {
-                            Publication::Unknown
-                        };
-                        uncertain = !result.confirmed;
-                        if result.confirmed && result.synced {
-                            published = Some(result.path);
-                        }
+                    let current = dir.list().map_err(|_| IpcError::Unavailable)?;
+                    if dir.retention_key(&current, 0) != key {
+                        return Err(IpcError::Busy);
                     }
+                    (publication, published) =
+                        coverage.finish(dir, before, &day, snapshot, replace_today)?;
                 }
+                if pref.is_some_and(|(p, _)| !p.enabled) {
+                    coverage.last = Coverage::Unchecked;
+                    coverage.retry = None;
+                }
+                let uncertain = coverage.uncertain;
                 let revision = self.daily.revision.fetch_add(1, Ordering::Relaxed);
                 let mut report = DailyReport {
                     revision,
+                    coverage: coverage.last,
+                    protection_uncertain: uncertain,
                     publication,
                     setting,
                     preferences: pref.map(|v| v.0),
@@ -219,7 +427,10 @@ impl PortabilityState {
                 let (Some(dir), Some(before)) = (backups, files) else {
                     return Ok(report);
                 };
-                let changed = matches!(publication, Publication::Published | Publication::Unknown);
+                let changed = matches!(
+                    publication,
+                    Publication::Published | Publication::Replaced | Publication::Unknown
+                );
                 let mut files = if changed {
                     let Ok(list) = dir.list() else {
                         return Ok(report);
@@ -239,6 +450,17 @@ impl PortabilityState {
                         .saturating_sub(p.retention as usize)
                 };
                 let extra = excess(&files);
+                let stamped = files.iter().any(|f| f.daily.is_some());
+                let hold = dir.inspection_hold(&files);
+                report.protection_uncertain |=
+                    stamped && (!dir.confirmed_daily(&files) || hold == Some(Retention::Review));
+                if publication == Publication::Idle
+                    && report.coverage == Coverage::Covered
+                    && coverage.inventory.as_ref() != Some(&dir.retention_key(&files, 0))
+                {
+                    coverage.last = Coverage::Unchecked;
+                    report.coverage = Coverage::Unchecked;
+                }
                 let mut modified = changed;
                 let eligible =
                     matches!(publication, Publication::Published | Publication::NotNeeded)
@@ -246,18 +468,32 @@ impl PortabilityState {
                             && local_day
                                 .as_deref()
                                 .is_some_and(vault_core::portability::valid_daily_day));
+                let count = files.iter().filter(|f| f.kind == BackupKind::Daily).count();
+                let capacity = vault_core::portability::MAX_DAILY_MEMBERS;
                 let status = if p.enabled
-                    && extra + p.retention as usize > vault_core::portability::MAX_DAILY_MEMBERS
+                    && (count > capacity
+                        || (count == capacity && publication == Publication::Deferred))
                 {
                     Cleanup::Capacity
+                } else if dir.binding_conflict(&files) {
+                    Cleanup::Conflict
+                } else if let Some(
+                    reason @ (Retention::Damaged | Retention::Inspection | Retention::Unsupported),
+                ) = hold
+                {
+                    outcome(reason)
                 } else if uncertain || setting == Setting::Unknown {
                     Cleanup::Unknown
+                } else if extra == 0 && dir.displaced_reference(&files, None) {
+                    Cleanup::Reference
                 } else if extra == 0 {
                     Cleanup::Satisfied
                 } else if !p.enabled {
                     Cleanup::Paused
                 } else if !confirmed {
                     Cleanup::Review
+                } else if matches!(publication, Publication::Deferred | Publication::Replaced) {
+                    Cleanup::Pending
                 } else {
                     let status = self.cleanup(
                         &dir,
@@ -291,6 +527,9 @@ impl PortabilityState {
                     status
                 };
                 report.excess = actual.try_into().ok();
+                if report.coverage == Coverage::Covered {
+                    coverage.inventory = Some(dir.retention_key(&files, 0));
+                }
                 report.files_changed = Some(modified);
                 report.backups = Some(local_files(files));
                 Ok(report)
@@ -332,9 +571,16 @@ impl PortabilityState {
         {
             Cleanup::Pending
         } else {
-            match dir.recover_daily(p.retention.into(), day, published, files, || {
-                self.preference().is_ok_and(|v| v == (p, true))
-            }) {
+            match dir.recover_daily(
+                p.retention.into(),
+                day,
+                published.map_or(
+                    vault_core::portability::DailyTrigger::Reconcile,
+                    vault_core::portability::DailyTrigger::Ordinary,
+                ),
+                files,
+                || self.preference().is_ok_and(|v| v == (p, true)),
+            ) {
                 Ok(result) => outcome(result),
                 _ => Cleanup::Pending,
             }
@@ -608,6 +854,161 @@ mod tests {
             assert_eq!(dir.list().unwrap().len(), 1);
             fs::remove_dir_all(&state.installation).unwrap();
         }
+    }
+
+    #[test]
+    fn disabled_first_empty_transition_and_preference_cut_after_restart() {
+        let state = setup();
+        let profiles = Arc::new(Profiles::start(state.installation.join("db")).unwrap());
+        let check = |profiles: &Arc<Profiles>, day: &str| {
+            tauri::async_runtime::block_on(state.clone().daily_action(Action::Check {
+                profiles: profiles.clone(),
+                local_day: day.into(),
+                exported_at: "2026-12-19T13:00:00Z".into(),
+            }))
+            .ok()
+            .unwrap()
+        };
+        let day = "2026-12-17";
+        assert_eq!(check(&profiles, day).publication, Publication::NotNeeded);
+        tauri::async_runtime::block_on(profiles.create("Test".into(), None)).unwrap();
+        settings(
+            &state,
+            DailyBackupPreferences {
+                enabled: false,
+                ..DEFAULT
+            },
+        );
+        assert_eq!(check(&profiles, day).publication, Publication::Disabled);
+        settings(&state, DEFAULT);
+        assert_eq!(check(&profiles, day).publication, Publication::Published);
+        let dir = state.backups().ok().unwrap();
+        let first = dir.list().unwrap().remove(0);
+        let path = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| p.extension().is_some_and(|s| s == "vault"))
+            .unwrap();
+        let mut bytes = fs::read(&path).unwrap();
+        // A last profile cannot be deleted. Simulate the worker after a
+        // restore of an empty installation, retaining the daily inventory.
+        profiles.shutdown().unwrap();
+        let empty = Arc::new(Profiles::start(state.installation.join("empty")).unwrap());
+        assert_eq!(check(&empty, day).publication, Publication::NotNeeded);
+        // Keep the frame length and the historical identity fields.
+        *bytes.last_mut().unwrap() ^= 1;
+        fs::write(&path, &bytes).unwrap();
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(first.modified)
+            .unwrap();
+        assert_eq!(
+            check(&empty, "2026-12-18").publication,
+            Publication::Published
+        );
+        let reopened = Arc::new(PortabilityState::new(state.installation.clone()));
+        let report = settings(
+            &reopened,
+            DailyBackupPreferences {
+                retention: 1,
+                ..DEFAULT
+            },
+        );
+        assert_eq!(report.setting, Setting::Saved);
+        assert_eq!(report.cleanup, Cleanup::Damaged);
+        assert_eq!(report.excess, Some(1));
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert_eq!(dir.list().unwrap().len(), 2);
+        empty.shutdown().unwrap();
+        fs::remove_dir_all(&state.installation).unwrap();
+    }
+
+    #[test]
+    fn unusable_today_or_equal_next_day_replaces_once_and_keeps_the_hold_below_limit() {
+        for next in ["2026-12-17", "2026-12-18"] {
+            let state = setup();
+            let profiles = Arc::new(Profiles::start(state.installation.join("db")).unwrap());
+            tauri::async_runtime::block_on(profiles.create("Test".into(), None)).unwrap();
+            let check = |s: &Arc<PortabilityState>, day: &str| {
+                tauri::async_runtime::block_on(s.clone().daily_action(Action::Check {
+                    profiles: profiles.clone(),
+                    local_day: day.into(),
+                    exported_at: "2026-12-17T12:00:00Z".into(),
+                }))
+                .ok()
+                .unwrap()
+            };
+            assert_eq!(
+                check(&state, "2026-12-17").publication,
+                Publication::Published
+            );
+            let dir = state.backups().ok().unwrap();
+            let path = fs::read_dir(dir.path())
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .find(|p| p.extension().is_some_and(|s| s == "vault"))
+                .unwrap();
+            fs::write(&path, b"broken").unwrap();
+            let replaced = check(&state, next);
+            assert_eq!(replaced.publication, Publication::Replaced);
+            assert_eq!(replaced.coverage, Coverage::Covered);
+            assert_eq!(replaced.cleanup, Cleanup::Damaged);
+            assert_eq!(replaced.excess, Some(0));
+            let read = tauri::async_runtime::block_on(state.clone().daily_action(Action::Read))
+                .ok()
+                .unwrap();
+            assert_eq!(read.cleanup, Cleanup::Damaged);
+            assert_eq!(read.publication, Publication::Idle);
+            let cold = Arc::new(PortabilityState::new(state.installation.clone()));
+            assert_eq!(check(&cold, next).publication, Publication::NotNeeded);
+            assert_eq!(
+                check(&cold, "2026-12-19").publication,
+                Publication::NotNeeded
+            );
+            assert_eq!(
+                settings(
+                    &cold,
+                    DailyBackupPreferences {
+                        retention: 1,
+                        ..DEFAULT
+                    }
+                )
+                .cleanup,
+                Cleanup::Damaged
+            );
+            assert_eq!(dir.list().unwrap().len(), 2);
+            assert_eq!(fs::read(path).unwrap(), b"broken");
+            profiles.shutdown().unwrap();
+            fs::remove_dir_all(&state.installation).unwrap();
+        }
+    }
+
+    #[test]
+    fn retries_are_bounded_and_do_not_mask_independent_changes() {
+        let s = setup();
+        let dir = s.backups().ok().unwrap();
+        let mut state = s.daily.coverage.lock().unwrap();
+        let key = CoverageState::retry_key(&dir, &[], "2026-12-01", Some("x"));
+        for i in 0..15 {
+            let start = Instant::now();
+            state.defer(key.clone(), Coverage::Unavailable);
+            let after = state.retry.as_ref().unwrap().after;
+            assert_eq!(after.duration_since(start).as_secs(), (5u64 << i).min(900));
+            assert!(matches!(
+                state.inspect(&dir, &[], "2026-12-01", Some("x")),
+                Decision::Defer
+            ));
+        }
+        assert!(matches!(
+            state.inspect(&dir, &[], "2026-12-01", Some("y")),
+            Decision::Publish
+        ));
+        drop(state);
+        s.daily.invalidate();
+        assert!(s.daily.coverage.lock().unwrap().retry.is_none());
+        fs::remove_dir_all(&s.installation).unwrap();
     }
 
     #[test]

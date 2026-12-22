@@ -1334,7 +1334,13 @@ fn historical_reference_survives_reopen_limit_changes_and_clock_rollback() {
         assert_eq!(b.prune_daily(2).unwrap(), Retention::Satisfied);
         for day in ["2026-12-17", "2026-12-18", "2026-12-19"] {
             let outcome = b
-                .recover_daily(1, Some(day), None, &files, || true)
+                .recover_daily(
+                    1,
+                    Some(day),
+                    crate::portability::DailyTrigger::Reconcile,
+                    &files,
+                    || true,
+                )
                 .unwrap();
             if equal && day != "2026-12-17" {
                 assert_eq!(outcome, Retention::Satisfied);
@@ -1476,3 +1482,5 @@ fn logical_constraint_failure_holds_even_after_inspection_record_loss() {
     assert_eq!(fs::read(&old[0]).unwrap(), bytes);
     assert!(old[1].exists() && fresh.path.exists());
 }
+
+mod daily_validation;

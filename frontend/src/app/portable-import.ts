@@ -54,6 +54,8 @@ export class PortableImport implements OnInit {
   protected readonly preferences = computed(() => this.daily.report()?.preferences);
   protected readonly notice = computed(
     () =>
+      this.daily.coverageMessage() ||
+      this.daily.report()?.protection_uncertain ||
       this.daily.message() ||
       this.daily.confirmation() ||
       this.daily.failure() ||

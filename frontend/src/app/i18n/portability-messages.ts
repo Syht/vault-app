@@ -35,6 +35,17 @@ export const portabilityEn = {
   'portability.safety': 'Safety',
   'portability.dailyEnabled': 'Daily backups',
   'portability.lastDaily': 'Last daily backup: {date}',
+  'portability.checking':
+    'Vault needs another check to verify your daily backups. It will continue automatically.',
+  'portability.retry':
+    'Daily backup postponed. Vault could not access the files it needs and will try again.',
+  'portability.unverified':
+    'Vault could not verify that you have a usable daily backup. It will try again.',
+  'portability.replaced': 'Vault created a new daily backup. The previous files were kept.',
+  'portability.unprotected':
+    'Vault could not confirm that automatic cleanup is safe. Keep your backup files.',
+  'portability.conflict':
+    'A daily backup does not match its file name. Cleanup is suspended. Keep the files. A preview cannot resolve this mismatch.',
   'portability.dailyFailed': 'Vault could not complete its latest daily backup.',
   'portability.paused': 'Daily backups are off. Cleanup is paused until you turn them back on.',
   'portability.review':
@@ -46,7 +57,7 @@ export const portabilityEn = {
   'portability.damaged':
     'A daily backup failed verification. Keep the files and check which copies can be restored.',
   'portability.inspection':
-    'A daily backup still needs verification. Keep the files and open the backup previews again.',
+    'A daily backup still needs verification. Keep the files while cleanup is suspended.',
   'portability.unsupported':
     'A daily backup uses an unsupported format. Keep the files and check which version of Vault created it.',
   'portability.createdPending':
@@ -123,6 +134,18 @@ export const portabilityFr = {
   'portability.safety': 'Sécurité',
   'portability.dailyEnabled': 'Sauvegardes quotidiennes',
   'portability.lastDaily': 'Dernière sauvegarde quotidienne : {date}',
+  'portability.checking':
+    'La vérification des sauvegardes quotidiennes se poursuivra automatiquement au prochain contrôle.',
+  'portability.retry':
+    'Sauvegarde quotidienne différée. Vault ne peut pas accéder aux fichiers nécessaires et réessaiera automatiquement.',
+  'portability.unverified':
+    'Vault ne peut pas confirmer qu’une sauvegarde quotidienne est utilisable. Une nouvelle vérification est prévue.',
+  'portability.replaced':
+    'Vault a créé une nouvelle sauvegarde quotidienne et conservé les fichiers précédents.',
+  'portability.unprotected':
+    'Vault ne peut pas confirmer que le nettoyage automatique est sûr. Conservez vos sauvegardes.',
+  'portability.conflict':
+    'Le contenu d’une sauvegarde quotidienne ne correspond pas à son nom. Nettoyage suspendu. Conservez les fichiers. Un aperçu ne résout pas ce problème.',
   'portability.dailyFailed': 'Vault n’a pas pu terminer sa dernière sauvegarde quotidienne.',
   'portability.paused':
     'Les sauvegardes quotidiennes sont désactivées. Le nettoyage reprendra à leur réactivation.',
@@ -135,7 +158,7 @@ export const portabilityFr = {
   'portability.damaged':
     'Une sauvegarde quotidienne a échoué à la vérification. Conservez les fichiers et vérifiez quelles copies peuvent être restaurées.',
   'portability.inspection':
-    'Une sauvegarde quotidienne reste à vérifier. Conservez les fichiers et ouvrez à nouveau les aperçus des sauvegardes.',
+    'Une sauvegarde quotidienne reste à vérifier. Conservez les fichiers pendant la suspension du nettoyage.',
   'portability.unsupported':
     'Le format d’une sauvegarde quotidienne est incompatible. Conservez les fichiers et vérifiez quelle version de Vault l’a créée.',
   'portability.createdPending':

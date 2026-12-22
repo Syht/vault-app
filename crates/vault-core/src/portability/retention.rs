@@ -1,6 +1,9 @@
 //! Daily deletion requires positive publication evidence. The inventory, not the
 //! record, supplies every path. All calls run under installation ownership.
+#[cfg(test)]
+mod feasibility;
 mod inspections;
+mod validation;
 use super::{
     BackupDirectory, BackupFile, BackupKind, LEGACY_VERSION, MAGIC, MAX_ARCHIVE_BYTES, VERSION,
 };
@@ -15,12 +18,24 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
+pub use validation::{
+    Confirmation, DailyCheck, DailySearch, DailyValidation, DailyValidity, ValidationSource,
+};
 
 const RECORD: &str = ".daily-protection-v1.json";
 pub const MAX_MEMBERS: usize = 256;
 const MAX_RECORD: u64 = 64 * 1024;
 const MAX_REMOVALS: usize = 8;
 const VALIDATOR: u8 = 1;
+
+/// A recovered publication never carries fresh privileges. Replacement is
+/// observational for this pass even when protection was successfully sealed.
+#[derive(Clone, Copy)]
+pub enum DailyTrigger<'a> {
+    Reconcile,
+    Ordinary(&'a Path),
+    Replacement,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Retention {
@@ -41,7 +56,7 @@ struct Verified {
     validator: u8,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Receipt {
     version: u8,
@@ -72,7 +87,7 @@ fn regular(path: &Path) -> io::Result<fs::Metadata> {
     Ok(m)
 }
 
-fn identity(name: &str, m: &fs::Metadata) -> io::Result<String> {
+pub(super) fn identity(name: &str, m: &fs::Metadata) -> io::Result<String> {
     let mut sha = Sha256::new();
     sha.update(name.as_bytes());
     sha.update(m.len().to_le_bytes());
@@ -147,6 +162,10 @@ pub fn sync_published(path: &Path) -> io::Result<()> {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     File::options().write(true).open(path)?.sync_all()?;
+    #[cfg(test)]
+    if FAIL_SYNC.with(|target| target.borrow().as_deref() == Some(parent)) {
+        return Err(io::Error::other("injected parent sync failure"));
+    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
@@ -322,13 +341,28 @@ impl Plan<'_> {
         let Some(stamp) = self.protected.daily.as_ref() else {
             return false;
         };
-        let removing = |f: &BackupFile| self.excess.iter().any(|e| e.token == f.token);
-        if let Some(first) = daily(files).find(|f| f.daily.is_some())
-            && removing(first)
-            && first
-                .daily
-                .as_ref()
-                .is_some_and(|s| s.fingerprint() != stamp.fingerprint())
+        if let Some(first) = daily(files).find_map(|f| f.daily.as_ref())
+            && first.fingerprint() != stamp.fingerprint()
+            && self
+                .excess
+                .iter()
+                .filter_map(|f| f.daily.as_ref())
+                .any(|candidate| candidate.fingerprint() == first.fingerprint())
+        {
+            // A retained name can mask an unusable primary. Preserve a lower
+            // witness of that comparison as well as the first entry itself.
+            return true;
+        }
+        // A displaced primary can have masked a lower comparison witness.
+        // Keep distinct contents across preference saves and restarts.
+        if daily(files)
+            .find(|f| f.daily.is_some())
+            .is_some_and(|f| f.token != self.protected.token)
+            && self
+                .excess
+                .iter()
+                .filter_map(|f| f.daily.as_ref())
+                .any(|candidate| candidate.fingerprint() != stamp.fingerprint())
         {
             return true;
         }
@@ -377,11 +411,16 @@ fn verified(f: &BackupFile, proof: &Verified) -> io::Result<bool> {
     if proof.validator != VALIDATOR || f.bytes > MAX_ARCHIVE_BYTES || !unchanged(f)? {
         return Ok(false);
     }
-    let mut reader = DigestReader(
-        File::open(&f.path)?.take(MAX_ARCHIVE_BYTES + 1),
-        Sha256::new(),
-    );
+    let input = File::open(&f.path)?;
+    if proof.identity != f.token || token(&f.path, &input.metadata()?)? != f.token {
+        return Ok(false);
+    }
+    let mut reader = DigestReader(input.take(MAX_ARCHIVE_BYTES + 1), Sha256::new());
+    #[cfg(test)]
+    let start = std::time::Instant::now();
     let count = io::copy(&mut reader, &mut io::sink())?;
+    #[cfg(test)]
+    feasibility::event("rehash", f, start);
     Ok(count == f.bytes && hex(reader.1) == proof.digest && unchanged(f)?)
 }
 
@@ -416,7 +455,13 @@ impl BackupDirectory {
         keep: usize,
         still_enabled: impl Fn() -> bool,
     ) -> io::Result<Retention> {
-        self.recover_daily(keep, None, None, &self.list()?, still_enabled)
+        self.recover_daily(
+            keep,
+            None,
+            DailyTrigger::Reconcile,
+            &self.list()?,
+            still_enabled,
+        )
     }
 
     pub fn inspection_hold(&self, files: &[BackupFile]) -> Option<Retention> {
@@ -430,7 +475,7 @@ impl BackupDirectory {
         &self,
         keep: usize,
         local_day: Option<&str>,
-        published: Option<&Path>,
+        trigger: DailyTrigger,
         observed: &[BackupFile],
         still_enabled: impl Fn() -> bool,
     ) -> io::Result<Retention> {
@@ -440,6 +485,9 @@ impl BackupDirectory {
         let files = self.list()?;
         if daily(&files).count() <= keep {
             return Ok(Retention::Satisfied);
+        }
+        if matches!(trigger, DailyTrigger::Replacement) {
+            return Ok(Retention::Pending);
         }
         if !daily(&files)
             .map(|f| &f.token)
@@ -460,32 +508,28 @@ impl BackupDirectory {
             return Ok(Retention::Review);
         };
         let protected = selection.protected;
-        let fresh = published == Some(&protected.path) && record.prepared.is_none();
+        let fresh = matches!(trigger, DailyTrigger::Ordinary(p) if p == protected.path)
+            && record.prepared.is_none();
         if !fresh && selection.loses_reference(&files, local_day) {
             return Ok(Retention::Reference);
         }
         let checks = self.path().join(CHECKS);
         sync_published(&checks)?;
-        let inspection_seal = token(&checks, &regular(&checks)?)?;
+        let mut inspection_seal = token(&checks, &regular(&checks)?)?;
         if let Some(reason) = self.inspection_hold(&files) {
             return Ok(reason);
         }
         if !verified(protected, proof)? {
             return Ok(Retention::Review);
         }
-        sync_published(&protected.path)?;
         let proof = proof.clone();
-        if record.prepared.is_some() {
-            record.confirm(&protected.path)?;
-        }
+        let Some(current_record) = self.finish_confirmation(record, &files, protected, &proof)?
+        else {
+            return Ok(Retention::Review);
+        };
         let receipt = self.path().join(RECORD);
-        sync_published(&receipt)?;
         let seal = token(&receipt, &regular(&receipt)?)?;
-        let current_record = Receipt::read(self.path())?;
-        if current_record.prepared.is_some()
-            || current_record.confirmed.as_ref() != Some(&proof)
-            || plan(&files, &current_record, &proof, keep, SystemTime::now()).is_none()
-        {
+        if plan(&files, &current_record, &proof, keep, SystemTime::now()).is_none() {
             return Ok(Retention::Review);
         }
         let count = selection.excess.len().min(MAX_REMOVALS);
@@ -495,7 +539,78 @@ impl BackupDirectory {
             }
         }
         let mut expected: BTreeSet<_> = daily(&files).map(|f| f.token.as_str()).collect();
+        let mut prepared_victim = false;
         for file in selection.excess.iter().take(count) {
+            if let Some(stamp) = &file.daily {
+                // Any unlink can be the last one before a failure or restart.
+                // Include peers still in the excess set, not just final survivors.
+                if protected
+                    .daily
+                    .as_ref()
+                    .is_none_or(|s| s.day() != stamp.day())
+                {
+                    let mut peers = daily(&files)
+                        .filter(|other| {
+                            other.token != file.token
+                                && expected.contains(other.token.as_str())
+                                && other.daily.as_ref().is_some_and(|s| s.day() == stamp.day())
+                        })
+                        .peekable();
+                    if local_day == Some(stamp.day()) || peers.peek().is_some() {
+                        let Some((peer, evidence)) = peers
+                            .find_map(|other| current_record.binding(other).map(|p| (other, p)))
+                        else {
+                            return Ok(Retention::Reference);
+                        };
+                        if !verified(peer, evidence)? {
+                            return Ok(Retention::Reference);
+                        }
+                    }
+                }
+                let bound = match current_record.binding(file) {
+                    Some(p) => verified(file, p)?,
+                    None => false,
+                };
+                if !bound {
+                    if prepared_victim {
+                        return Ok(Retention::Pending);
+                    }
+                    prepared_victim = true;
+                    if token(&checks, &regular(&checks)?)? != inspection_seal
+                        || token(&receipt, &regular(&receipt)?)? != seal
+                        || !unchanged(file)?
+                    {
+                        return Ok(Retention::Review);
+                    }
+                    match Checks::qualify(self.path(), file, false)? {
+                        DailyValidity::Valid(_) => (),
+                        DailyValidity::Damaged => return Ok(Retention::Damaged),
+                        DailyValidity::Unsupported => return Ok(Retention::Unsupported),
+                        _ => return Ok(Retention::Inspection),
+                    }
+                    // Renew the journal seal and rebuild the cut. Only this
+                    // pass may reuse the preparation of this exact victim.
+                    sync_published(&checks)?;
+                    inspection_seal = token(&checks, &regular(&checks)?)?;
+                    let observed = self.list()?;
+                    if let Some(reason) = self.inspection_hold(&observed) {
+                        return Ok(reason);
+                    }
+                    let Some(replanned) =
+                        plan(&observed, &current_record, &proof, keep, SystemTime::now())
+                    else {
+                        return Ok(Retention::Review);
+                    };
+                    if replanned
+                        .excess
+                        .first()
+                        .is_none_or(|v| v.token != file.token)
+                        || (!fresh && replanned.loses_reference(&observed, local_day))
+                    {
+                        return Ok(Retention::Reference);
+                    }
+                }
+            }
             if !still_enabled()
                 || token(&checks, &regular(&checks)?)? != inspection_seal
                 || token(&receipt, &regular(&receipt)?)? != seal
@@ -507,6 +622,8 @@ impl BackupDirectory {
                 .map(|f| f.token.as_str())
                 .collect::<BTreeSet<_>>()
                 != expected
+                || Receipt::read(self.path())? != current_record
+                || self.inspection_hold(&current).is_some()
                 || !unchanged(protected)?
                 || !unchanged(file)?
             {

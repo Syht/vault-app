@@ -56,6 +56,12 @@
           } @else if (daily.uncertainSave()) {
             <p>{{ i18n.t('portability.uncertainSave') }}</p>
           }
+          @if (daily.coverageMessage(); as coverage) {
+            <p>{{ i18n.t(coverage) }}</p>
+          }
+          @if (daily.report()?.protection_uncertain && !daily.stale()) {
+            <p>{{ i18n.t('portability.unprotected') }}</p>
+          }
           @if (daily.message(); as message) {
             <p>{{ i18n.t(message) }}</p>
           }

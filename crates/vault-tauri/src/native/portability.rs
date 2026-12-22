@@ -655,6 +655,7 @@ pub(super) async fn apply_portable_import(
         } else {
             return Err(IpcError::Unavailable);
         }
+        state.daily.invalidate();
         Ok(())
     })
     .await

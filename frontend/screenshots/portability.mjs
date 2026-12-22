@@ -194,6 +194,8 @@ export async function installPortability(page, theme, language) {
                 revision: revision++,
                 preferences: { enabled: true, retention: 3 },
                 publication: 'not_needed',
+                coverage: 'covered',
+                protection_uncertain: false,
                 setting: 'unchanged',
                 cleanup: 'satisfied',
                 confirmation_required: false,
