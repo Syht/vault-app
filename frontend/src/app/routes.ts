@@ -2,8 +2,8 @@ import { inject } from '@angular/core';
 import { CanActivateFn, CanDeactivateFn, Router, Routes } from '@angular/router';
 import { App } from './app';
 import { Dashboard } from './dashboard';
-import { WorkDetail, type WorkDetailOrigin } from './catalog/work-detail';
-import { Catalog } from './catalog/catalog';
+import type { WorkDetail, WorkDetailOrigin } from './catalog/work-detail';
+import type { Catalog } from './catalog/catalog';
 import { NativeClient } from './native/native-client';
 export const initialDestination: CanActivateFn = async () => {
   const native = inject(NativeClient);
@@ -30,11 +30,12 @@ const hasProfile: CanActivateFn = async () => {
     return router.parseUrl('/profiles');
   }
 };
+const loadCatalog = () => import('./catalog/catalog').then((module) => module.Catalog);
 const canLeaveCatalogDraft: CanDeactivateFn<Catalog> = (catalog) => catalog.canLeaveDraft();
 function detailRoute(path: string, origin: WorkDetailOrigin) {
   return {
     path,
-    component: WorkDetail,
+    loadComponent: () => import('./catalog/work-detail').then((module) => module.WorkDetail),
     data: { origin },
     canActivate: [hasProfile],
     canDeactivate: [(page: WorkDetail) => page.canLeaveTracking()],
@@ -63,27 +64,27 @@ export const routes: Routes = [
   },
   {
     path: 'collections/:collectionId/:id/edit',
-    component: Catalog,
+    loadComponent: loadCatalog,
     canActivate: [hasProfile],
     canDeactivate: [canLeaveCatalogDraft],
   },
-  { path: 'collections/:collectionId', component: Catalog, canActivate: [hasProfile] },
+  { path: 'collections/:collectionId', loadComponent: loadCatalog, canActivate: [hasProfile] },
   detailRoute('collections/:collectionId/:id', 'collection'),
-  { path: 'library', component: Catalog, canActivate: [hasProfile] },
+  { path: 'library', loadComponent: loadCatalog, canActivate: [hasProfile] },
   {
     path: 'library/new',
-    component: Catalog,
+    loadComponent: loadCatalog,
     canActivate: [hasProfile],
     canDeactivate: [canLeaveCatalogDraft],
   },
   {
     path: 'library/:id/edit',
-    component: Catalog,
+    loadComponent: loadCatalog,
     canActivate: [hasProfile],
     canDeactivate: [canLeaveCatalogDraft],
   },
   detailRoute('library/:id', 'library'),
-  { path: 'catalog', component: Catalog, canActivate: [hasProfile] },
+  { path: 'catalog', loadComponent: loadCatalog, canActivate: [hasProfile] },
   {
     path: 'catalog/import',
     loadComponent: () => import('./catalog/catalog-import').then((module) => module.CatalogImport),
@@ -102,13 +103,13 @@ export const routes: Routes = [
   },
   {
     path: 'catalog/new',
-    component: Catalog,
+    loadComponent: loadCatalog,
     canActivate: [hasProfile],
     canDeactivate: [canLeaveCatalogDraft],
   },
   {
     path: 'catalog/:id/edit',
-    component: Catalog,
+    loadComponent: loadCatalog,
     canActivate: [hasProfile],
     canDeactivate: [canLeaveCatalogDraft],
   },

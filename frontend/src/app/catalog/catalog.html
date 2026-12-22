@@ -1,5 +1,5 @@
 <main class="page catalog-page" [class.mobile-device]="mobileDevice" [attr.aria-busy]="loading()">
-  @if (error()) {
+  @if (!saved() && error()) {
     <p role="alert" class="notice" [class.list-message]="view === 'list'">{{ error() }}</p>
   }
   @if (externalSagaChoice(); as choice) {
@@ -29,7 +29,9 @@
       </button>
     </section>
   }
-  @if (view === 'list') {
+  @if (saved(); as result) {
+    <app-work-write-result [outcome]="result" />
+  } @else if (view === 'list') {
     <p role="status" class="visually-hidden">
       @if (quickFeedback(); as message) {
         {{ i18n.t(message) }}
@@ -729,6 +731,14 @@
         [library]="library"
         [types]="types"
         (manual)="openManual($event)"
+        (added)="
+          finishSave(
+            $event.result.media.id,
+            'library:' + $event.result.outcome,
+            '/library',
+            $event.interrupted
+          )
+        "
         (review)="openExternal($event)"
       />
     } @else {

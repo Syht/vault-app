@@ -945,6 +945,252 @@ describe('catalog', () => {
     );
   });
 
+  it('only retries opening the confirmed title after failed and cancelled navigation', async () => {
+    client.create.mockResolvedValue(work);
+    const { fixture, root, query } = await showDiscovery('catalog/new');
+    enter(query, 'Book');
+    openManual(root);
+    fixture.detectChanges();
+    const navigate = vi
+      .mocked(TestBed.inject(Router).navigate)
+      .mockRejectedValueOnce(new Error('chunk unavailable'))
+      .mockResolvedValueOnce(false);
+    const submit = button(root, 'Create');
+    submit.click();
+    submit.click();
+    await fixture.whenStable();
+    expect(root.textContent).toContain('The title was saved, but its details could not be opened.');
+    expect(root.querySelector('.catalog-form')).toBeNull();
+    expect(document.activeElement).toBe(button(root, 'Open details'));
+    button(root, 'Open details').click();
+    await fixture.whenStable();
+    expect(root.textContent).toContain('The title was saved.');
+    expect(root.textContent).not.toContain('could not be opened');
+    button(root, 'Open details').click();
+    await fixture.whenStable();
+    expect(navigate).toHaveBeenCalledTimes(3);
+    for (const [path, extras] of navigate.mock.calls) {
+      expect(path).toEqual(['/catalog', work.id]);
+      expect(extras).toMatchObject({ info: 'created', queryParamsHandling: 'preserve' });
+    }
+    expect(client.create).toHaveBeenCalledOnce();
+    expect(client.reviewIdentity).not.toHaveBeenCalled();
+  });
+
+  it('does not replace another navigation or report a failed import when that navigation is cancelled', async () => {
+    const { fixture, root, query } = await showDiscovery('catalog/new');
+    const router = TestBed.inject(Router);
+    const pending = signal<ReturnType<Router['currentNavigation']>>({ id: 9 } as NonNullable<
+      ReturnType<Router['currentNavigation']>
+    >);
+    vi.spyOn(router, 'currentNavigation').mockImplementation(() => pending());
+    client.create.mockResolvedValue(work);
+    enter(query, 'Book');
+    openManual(root);
+    fixture.detectChanges();
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(root.querySelector('#write-result,.catalog-form')).toBeNull();
+    pending.set(null);
+    await fixture.whenStable();
+    expect(root.querySelector('#write-result')?.textContent?.trim()).toBe('The title was saved.');
+    button(root, 'Open details').click();
+    expect(router.navigate).toHaveBeenCalledOnce();
+    expect(client.create).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a confirmed local addition across an equivalent profile refresh and retires it on profile change', async () => {
+    client.list.mockResolvedValue({ items: [work], total: 1 });
+    let finish!: (value: LibraryAddResult) => void;
+    client.add.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const { fixture, root, query } = await showDiscovery();
+    enter(query, 'Book');
+    const selector = '[aria-label="Add Book to my library"]';
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.querySelector(selector)).toBeTruthy();
+    });
+    vi.mocked(TestBed.inject(Router).navigate).mockRejectedValueOnce(new Error('chunk'));
+    root.querySelector<HTMLButtonElement>(selector)!.click();
+    activeContext.set({ ...profile });
+    finish(addedWork);
+    await fixture.whenStable();
+    expect(root.textContent).toContain('Existing title added to your library.');
+    expect(root.querySelector(selector)).toBeNull();
+    activeContext.set({ ...profile, generation: '2' });
+    await fixture.whenStable();
+    expect(root.querySelector('#write-result,.catalog-form')).toBeNull();
+    expect(client.add).toHaveBeenCalledOnce();
+  });
+
+  it.each([{ code: 'busy' }, new Error('lost acknowledgement')])(
+    'does not infer creation from a rejected response %s',
+    async (failure) => {
+      client.create.mockRejectedValue(failure);
+      const { fixture, root, query } = await showDiscovery('catalog/new');
+      enter(query, 'Book');
+      openManual(root);
+      fixture.detectChanges();
+      button(root, 'Create').click();
+      await fixture.whenStable();
+      expect(root.querySelector('main [role=alert]')?.textContent).toBeTruthy();
+      expect(root.querySelector('#write-result')).toBeNull();
+      expect(root.querySelector<HTMLInputElement>('.primary-title input')?.value).toBe('Book');
+      expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    },
+  );
+
+  it('ignores a creation response from a previous profile generation', async () => {
+    let finish!: (value: Media) => void;
+    client.create.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const { fixture, root, query } = await showDiscovery('catalog/new');
+    enter(query, 'Book');
+    openManual(root);
+    fixture.detectChanges();
+    button(root, 'Create').click();
+    activeContext.set({ ...profile, generation: '2' });
+    finish(work);
+    await fixture.whenStable();
+    expect(client.create).toHaveBeenCalledOnce();
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    expect(root.querySelector('#write-result')).toBeNull();
+  });
+
+  it('keeps the identity decision and retries the existing title without a second confirmation', async () => {
+    client.create.mockRejectedValue({ code: 'review_required' });
+    client.reviewIdentity.mockResolvedValue({
+      token: 'token',
+      candidates: [{ ...localTarget, original_title: null }],
+      removed_fields: [],
+    });
+    client.confirmIdentity.mockResolvedValue(work);
+    const { fixture, root, query } = await showDiscovery('catalog/new');
+    enter(query, 'Book');
+    openManual(root);
+    fixture.detectChanges();
+    const nav = vi
+      .mocked(TestBed.inject(Router).navigate)
+      .mockRejectedValueOnce(new Error('chunk'));
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    button(root, 'Use existing title').click();
+    await fixture.whenStable();
+    expect(root.textContent).toContain('The existing title was confirmed');
+    expect(root.querySelector('.identity-review')).toBeNull();
+    button(root, 'Open details').click();
+    await fixture.whenStable();
+    expect(nav).toHaveBeenLastCalledWith(
+      ['/catalog', work.id],
+      expect.objectContaining({ info: 'catalog:reused' }),
+    );
+    expect(client.confirmIdentity).toHaveBeenCalledOnce();
+    expect(client.reviewIdentity).toHaveBeenCalledOnce();
+    expect(client.create).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the external destination and ignored cover outcome on retry', async () => {
+    cover.prepareExternal.mockResolvedValue({ token: 'provider-cover', width: 200, height: 300 });
+    cover.preview.mockResolvedValue('blob:provider-cover');
+    native.confirmExternal.mockResolvedValue({ kind: 'saved', ...addedWork });
+    const { fixture, root } = await openExternalReview('catalog/new');
+    const nav = vi
+      .mocked(TestBed.inject(Router).navigate)
+      .mockRejectedValueOnce(new Error('chunk'));
+    enter(root.querySelector<HTMLSelectElement>('.catalog-form select')!, 'COMPLETE');
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    expect(root.textContent).toContain('Existing title added to your library.');
+    expect(root.querySelector('#write-result p')?.textContent).toContain(
+      'The selected cover was not applied',
+    );
+    button(root, 'Open details').click();
+    await fixture.whenStable();
+    expect(nav).toHaveBeenLastCalledWith(
+      ['/library', work.id],
+      expect.objectContaining({ info: 'library:reused:cover-ignored' }),
+    );
+    expect(native.confirmExternal).toHaveBeenCalledOnce();
+  });
+
+  it.each(['profile', 'generation', 'destroy'])(
+    'ignores a local addition after %s changes the context',
+    async (change) => {
+      client.list.mockResolvedValue({ items: [work], total: 1 });
+      let finish!: (value: LibraryAddResult) => void;
+      client.add.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      const { fixture, root, query } = await showDiscovery();
+      enter(query, 'Book');
+      const selector = '[aria-label="Add Book to my library"]';
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(root.querySelector(selector)).toBeTruthy();
+      });
+      root.querySelector<HTMLButtonElement>(selector)!.click();
+      if (change === 'destroy') fixture.destroy();
+      else
+        activeContext.set(
+          change === 'profile'
+            ? { ...profile, profile_id: 'other' }
+            : { ...profile, generation: '2' },
+        );
+      finish(addedWork);
+      await fixture.whenStable();
+      expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+      expect(root.querySelector('#write-result')).toBeNull();
+      expect(client.add).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('keeps the existing library entry and never submits the library form on retry', async () => {
+    const { fixture, root, query } = await showDiscovery();
+    enter(query, 'Book');
+    openManual(root);
+    fixture.detectChanges();
+    client.createAndAdd.mockResolvedValue({ ...addedWork, outcome: 'already_present' });
+    const nav = vi
+      .mocked(TestBed.inject(Router).navigate)
+      .mockRejectedValueOnce(new Error('chunk'));
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    expect(root.textContent).toContain('This title is already in your library.');
+    expect(root.textContent).toContain('The details could not be opened.');
+    button(root, 'Open details').click();
+    await fixture.whenStable();
+    expect(nav).toHaveBeenLastCalledWith(
+      ['/library', work.id],
+      expect.objectContaining({ info: 'library:already_present' }),
+    );
+    expect(client.createAndAdd).toHaveBeenCalledOnce();
+  });
+
+  it('releases the edit guard and retries only the saved detail', async () => {
+    route.snapshot.routeConfig.path = 'catalog/:id/edit';
+    route.snapshot.paramMap = convertToParamMap({ id: work.id });
+    client.get.mockResolvedValue(work);
+    client.update.mockResolvedValue(work);
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    enter(root.querySelector<HTMLInputElement>('.catalog-form input[required]')!, 'Edited title');
+    const nav = vi
+      .mocked(TestBed.inject(Router).navigate)
+      .mockRejectedValueOnce(new Error('chunk'));
+    button(root, 'Save').click();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.canLeaveDraft()).toBe(true);
+    expect(root.querySelector('.catalog-form')).toBeNull();
+    button(root, 'Open details').click();
+    await fixture.whenStable();
+    expect(nav).toHaveBeenLastCalledWith(
+      ['/catalog', work.id],
+      expect.objectContaining({ info: undefined }),
+    );
+    expect(client.update).toHaveBeenCalledOnce();
+  });
+
   async function showDiscovery(path = 'library/new') {
     activeContext.set(profile);
     route.snapshot.routeConfig.path = path;
@@ -1522,6 +1768,13 @@ describe('catalog', () => {
     finish(addedWork);
     await fixture.whenStable();
     expect(router.navigate).not.toHaveBeenCalled();
+    expect(root.querySelector('#write-result')?.textContent?.trim()).toBe(
+      'Existing title added to your library.',
+    );
+    expect(root.querySelector('[aria-label="Add Book to my library"]')).toBeNull();
+    button(root, 'Open details').click();
+    expect(router.navigate).toHaveBeenCalledOnce();
+    expect(client.add).toHaveBeenCalledOnce();
   });
 
   const candidateResolution: ExternalPreview['resolution'] = {
