@@ -6,7 +6,9 @@ mod recovery;
 mod retention;
 mod staging;
 pub use retention::{
-    MAX_MEMBERS as MAX_DAILY_MEMBERS, Retention, bytes_digest, replace_synced, sync_published,
+    Confirmation, DailyCheck, DailySearch, DailyTrigger, DailyValidation, DailyValidity,
+    MAX_MEMBERS as MAX_DAILY_MEMBERS, Retention, ValidationSource, bytes_digest, replace_synced,
+    sync_published,
 };
 pub use staging::DailyPublication;
 pub fn valid_daily_time(day: &str, exported: &str) -> bool {

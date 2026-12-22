@@ -141,6 +141,17 @@ impl PreparedArchive {
         .write(output)
     }
 
+    /// Normalize from the private staging database, never from the live installation.
+    pub fn content_fingerprint(&self) -> Result<String, ArchiveError> {
+        let mut connection = schema::open_existing(&self.database_path())?;
+        PortableSnapshot::capture(
+            &mut connection,
+            &self.workspace.0,
+            self.dataset.exported_at().to_owned(),
+        )?
+        .content_fingerprint()
+    }
+
     pub fn database_path(&self) -> PathBuf {
         self.workspace.database()
     }
@@ -151,6 +162,7 @@ pub struct DailyPublication {
     pub path: PathBuf,
     pub synced: bool,
     pub confirmed: bool,
+    pub(super) verified: Option<(String, std::time::Instant)>,
 }
 
 /// Snapshot outlives the read transaction; only one cover is held in memory.
@@ -158,6 +170,7 @@ pub struct PortableSnapshot {
     dataset: PortableDataset,
     workspace: Workspace,
     cover_lengths: Vec<usize>,
+    fingerprint: std::sync::OnceLock<String>,
 }
 
 impl PortableSnapshot {
@@ -168,6 +181,9 @@ impl PortableSnapshot {
     }
 
     pub fn content_fingerprint(&self) -> Result<String, ArchiveError> {
+        if let Some(value) = self.fingerprint.get() {
+            return Ok(value.clone());
+        }
         let mut metadata =
             serde_json::to_value(self.dataset.wire()).map_err(ArchiveError::Metadata)?;
         metadata["data"]["exported_at"] = serde_json::Value::Null;
@@ -182,11 +198,15 @@ impl PortableSnapshot {
             hash.update((length as u64).to_be_bytes());
             hash.update(bytes);
         }
-        Ok(hash
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect())
+        Ok(self
+            .fingerprint
+            .get_or_init(|| {
+                hash.finalize()
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect()
+            })
+            .clone())
     }
 
     pub fn capture(
@@ -223,6 +243,7 @@ impl PortableSnapshot {
             dataset,
             workspace,
             cover_lengths,
+            fingerprint: Default::default(),
         })
     }
 
@@ -257,6 +278,9 @@ impl PortableSnapshot {
         directory: &Path,
         stamp: &DailyStamp,
     ) -> Result<DailyPublication, ArchiveError> {
+        if stamp.fingerprint() != self.content_fingerprint()? {
+            return Err(ArchiveError::DestinationChanged);
+        }
         self.publish(directory, &stamp.filename(), true)
     }
 
@@ -275,10 +299,14 @@ impl PortableSnapshot {
         self.write(&mut file)?;
         file.sync_all()?;
         drop(file);
+        let mut verified = None;
         let receipt = if daily {
+            let since = std::time::Instant::now();
+            let identity = super::retention::identity(filename, &fs::metadata(&temporary)?);
             let mut reader = DigestReader(File::open(&temporary)?, Sha256::new());
             PreparedArchive::prepare(&mut reader, &self.workspace.0)?;
             drop(reader.0);
+            verified = identity.ok().map(|token| (token, since));
             Receipt::stage(directory, filename, &temporary, reader.1).ok()
         } else {
             PreparedArchive::prepare(File::open(&temporary)?, &self.workspace.0)?;
@@ -293,6 +321,7 @@ impl PortableSnapshot {
                 path: published,
                 synced,
                 confirmed,
+                verified,
             });
         }
         #[cfg(unix)]
@@ -301,6 +330,7 @@ impl PortableSnapshot {
             path: published,
             synced: true,
             confirmed: false,
+            verified: None,
         })
     }
 }

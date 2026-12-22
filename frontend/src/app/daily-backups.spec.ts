@@ -10,6 +10,8 @@ const daily = { id: 'a', kind: 'daily' as const, bytes: 400, modified_ms: 1000 }
 function report(revision: number, changes: Partial<DailyReport> = {}): DailyReport {
   return {
     revision,
+    coverage: 'unchecked',
+    protection_uncertain: false,
     preferences,
     backups: [daily],
     excess: 0,
@@ -34,6 +36,24 @@ describe('daily cleanup', () => {
     api.mockReset();
     vi.stubGlobal('__TAURI_INTERNALS__', { invoke: api });
     service = TestBed.inject(DailyBackups);
+  });
+  it('keeps coverage separate from a satisfied limit and a persistent conflict', async () => {
+    api.mockResolvedValueOnce(report(1, { coverage: 'unavailable', publication: 'deferred' }));
+    await service.check('d', 't');
+    expect(service.coverageMessage()).toBe('portability.retry');
+    expect(service.message()).toBeNull();
+    api.mockResolvedValueOnce(
+      report(2, { coverage: 'covered', publication: 'replaced', cleanup: 'conflict' }),
+    );
+    await service.check('d', 't');
+    api.mockResolvedValueOnce(report(3, { coverage: 'covered', cleanup: 'conflict' }));
+    await service.refresh();
+    expect(service.coverageMessage()).toBe('portability.replaced');
+    expect(service.message()).toBe('portability.conflict');
+    api.mockResolvedValueOnce(report(4, { coverage: 'covered', publication: 'not_needed' }));
+    await service.check('d', 't');
+    expect(service.coverageMessage()).toBeNull();
+    expect(service.message()).toBeNull();
   });
   it('orders replies by native admission, retaining pending warnings on busy', async () => {
     let finish!: (r: DailyReport) => void;

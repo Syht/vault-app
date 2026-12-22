@@ -927,7 +927,21 @@ pub enum DailyPublication {
     Disabled,
     NotNeeded,
     Published,
+    Replaced,
+    Deferred,
     Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DailyCoverage {
+    #[default]
+    Unchecked,
+    Empty,
+    Covered,
+    Incomplete,
+    Unavailable,
+    Uncertain,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -940,6 +954,7 @@ pub enum DailySetting {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum DailyCleanup {
+    Conflict,
     Capacity,
     Reference,
     Damaged,
@@ -955,6 +970,8 @@ pub enum DailyCleanup {
 #[derive(Serialize, TS)]
 pub struct DailyReport {
     pub revision: u32,
+    pub coverage: DailyCoverage,
+    pub protection_uncertain: bool,
     pub publication: DailyPublication,
     pub setting: DailySetting,
     pub preferences: Option<DailyBackupPreferences>,
@@ -977,6 +994,7 @@ pub fn typescript_contract() -> String {
         LocalBackupKind::decl(&c),
         LocalBackup::decl(&c),
         DailyBackupPreferences::decl(&c),
+        DailyCoverage::decl(&c),
         DailyPublication::decl(&c),
         DailySetting::decl(&c),
         DailyCleanup::decl(&c),

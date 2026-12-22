@@ -19,6 +19,23 @@ export class DailyBackups {
   readonly failure = signal(false);
   readonly rejected = signal(false);
   readonly uncertainSave = signal(false);
+  private readonly replaced = signal(false);
+  readonly coverageMessage = computed(() => {
+    const report = this.report();
+    if (this.stale() || !report?.preferences?.enabled) return null;
+    switch (report.coverage) {
+      case 'incomplete':
+        return 'portability.checking' as const;
+      case 'unavailable':
+        return 'portability.retry' as const;
+      case 'uncertain':
+        return 'portability.unverified' as const;
+      case 'covered':
+        return this.replaced() ? ('portability.replaced' as const) : null;
+      default:
+        return null;
+    }
+  });
   private readonly pendingCause = signal<'published' | 'saved' | null>(null);
   readonly confirmation = computed(() => this.report()?.confirmation_required === true);
   readonly message = computed<
@@ -28,6 +45,7 @@ export class DailyBackups {
     | 'portability.reference'
     | 'portability.damaged'
     | 'portability.inspection'
+    | 'portability.conflict'
     | 'portability.unsupported'
     | 'portability.review'
     | 'portability.createdPending'
@@ -100,6 +118,8 @@ export class DailyBackups {
       // Revision follows native admission order, even if delivery is reversed.
       if (previous && previous.revision >= result.revision) return;
       this.accepted = Math.max(this.accepted, request);
+      if (checking || result.coverage !== 'covered' || result.preferences?.enabled === false)
+        this.replaced.set(result.publication === 'replaced');
       this.current.set(result);
       this.stale.set(
         request <= this.readbackAfter || result.backups === null || result.preferences === null,
