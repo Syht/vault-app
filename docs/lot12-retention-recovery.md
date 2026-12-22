@@ -1,6 +1,8 @@
 # Daily backup retention recovery · #114
 
-**Phase 1 accepted 10/10. Phase 2 G2 accepted locally 8/8.** [Issue #114](https://github.com/Syht/vault-app/issues/114) remains open in Lot 12. Implementation is authorized under the accepted decisions below. The reference is [PR #115](https://github.com/Syht/vault-app/pull/115) at `ac11987a`, identical tree to `6509f53`. Keep the [C2 decisions](lot12-c2-results.md#accepted-decisions) and measure any future recovery cost separately.
+The [locally accepted #116 follow-up](lot12-daily-results.md) covers verified daily publication and guarded removal. Its integration is pending. The #114 record below describes the integrated G2 baseline and its original qualification.
+
+**Phase 1 accepted 10/10. Phase 2 G2 accepted locally 8/8.** [Issue #114](https://github.com/Syht/vault-app/issues/114) closed with [PR #117](https://github.com/Syht/vault-app/pull/117) at `5c604ce3` on 2026-12-22. The original design reference is [PR #115](https://github.com/Syht/vault-app/pull/115) at `ac11987a`, identical tree to `6509f53`. Keep the [C2 decisions](lot12-c2-results.md#accepted-decisions) and measure any future recovery cost separately.
 
 ## Accepted design and phase 2 status
 
@@ -19,7 +21,7 @@ The owner accepted **all ten decisions without reservation**. Independent extern
 
 ## Accepted scope after external review of F
 
-The owner accepted all eight G2 decisions. Integration and Git authorization remain separate.
+The owner accepted all eight G2 decisions. The integrated tree matches `ffd5a15`. See the independent #116 [publication diagnosis](lot12-daily-publication.md).
 
 1. Preserve F, the owner-staged blobs and the two verified ZIPs. Keep both A/B timing and F validation distinct from the revised runs.
 2. Prevent loss of the stamped comparison reference during a skip, recovery or a subsequent preference change. Distinguish day-only evidence from content comparison.
