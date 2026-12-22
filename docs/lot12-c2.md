@@ -15,7 +15,7 @@ The owner definitively accepted L12.5a **6/6 without reservations**. The owner a
 5. Defer publication changes and general persistence work. Keep file sync, archive reopening, integrity checks and JPEG validation. Keep both write campaigns separate. If subsequent campaigns still show slow first writes, propose a focused check on settled files before considering wider changes.
 6. Track the reproduced P2 retention defect in [#114](https://github.com/Syht/vault-app/issues/114) and its own PR after C2, targeting completion before L12.6. Recovery design and timestamp policy remain open. No retention fix belongs in #113.
 
-The owner subsequently accepted [L12.5b locally, 7/7](lot12-c2-results.md#accepted-decisions). Only C was retained. The first-render check stays in place and C+ is deferred. This document preserves the original diagnosis and options. The common #113 PR still awaits GitHub integration.
+The owner subsequently accepted [L12.5b locally, 7/7](lot12-c2-results.md#accepted-decisions). Only C was retained. The first-render check stays in place and C+ is deferred. This document preserves the original diagnosis and options. [PR #115](https://github.com/Syht/vault-app/pull/115) integrated both steps at `ac11987a` (same tree as `6509f53`) and closed [#113](https://github.com/Syht/vault-app/issues/113). The later [retention investigation](lot12-retention-recovery.md#evidence-and-risk) tested the preference and clock-ordering risks identified below.
 
 ## Code map
 
