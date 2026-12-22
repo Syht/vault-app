@@ -102,6 +102,7 @@ pub(crate) fn capture_csv_catalog(
     let mut works = Vec::new();
     let mut saga_names = HashMap::new();
     let mut saga_name_collision = false;
+    let mut read_sources = external::prepare_source_reader(&transaction)?;
     while (works.len() as u64) < total {
         let page = list_filtered(
             &transaction,
@@ -113,32 +114,76 @@ pub(crate) fn capture_csv_catalog(
         if page.items.is_empty() {
             return Err(ProfileError::Internal.into());
         }
-        for item in page.items {
-            let id = media_id(&item.id)?;
-            let sagas = crate::profiles::foundation::list_sagas(&transaction, Some(id), None)
-                .map_err(|error| match error {
-                    crate::profiles::foundation::FoundationError::Sqlite(error) => error.into(),
-                    crate::profiles::foundation::FoundationError::Profile(error) => error.into(),
-                    _ => CatalogError::from(ProfileError::Internal),
-                })?;
-            for saga in &sagas {
-                let name = crate::profiles::foundation::normalized_name(&saga.name);
-                let first = saga_names.entry(name).or_insert_with(|| saga.id.clone());
-                saga_name_collision |= *first != saga.id;
-            }
+        let page = page
+            .items
+            .into_iter()
+            .map(|item| Ok((media_id(&item.id)?, item.input)))
+            .collect::<Result<Vec<_>, CatalogError>>()?;
+        let mut page_sagas = read_csv_sagas(&transaction, &page)?;
+        for (id, input) in page {
+            let sagas = page_sagas.remove(&id).unwrap_or_default();
+            let sagas = sagas
+                .into_iter()
+                .map(|(normalized, name, saga_id)| {
+                    let first = saga_names.entry(normalized).or_insert(saga_id);
+                    saga_name_collision |= *first != saga_id;
+                    name
+                })
+                .collect();
             works.push(crate::csv_transfer::CsvWork {
-                input: item.input,
-                sagas: sagas.into_iter().map(|saga| saga.name).collect(),
-                sources: external::read_sources(&transaction, id)?,
+                input,
+                sagas,
+                sources: read_sources(id)?,
             });
         }
         query.page += 1;
     }
+    drop(read_sources);
     transaction.commit()?;
     Ok(crate::csv_transfer::CsvSnapshot {
         works,
         saga_name_collision,
     })
+}
+
+type CsvSaga = (String, String, Uuid);
+
+fn read_csv_sagas(
+    connection: &Connection,
+    page: &[(Uuid, MediaInput)],
+) -> Result<HashMap<Uuid, Vec<CsvSaga>>, CatalogError> {
+    let ids = page.iter().map(|(id, _)| id.as_bytes().as_slice());
+    let mut statement = connection.prepare_cached(&format!(
+        "SELECT m.media_id, s.id, s.name
+         FROM saga_member m JOIN saga s ON s.id = m.saga_id
+         WHERE m.media_id IN ({})",
+        std::iter::repeat_n("?", page.len())
+            .collect::<Vec<_>>()
+            .join(", ")
+    ))?;
+    let rows = statement.query_map(params_from_iter(ids), |row| {
+        let media = Uuid::from_bytes(row.get(0)?);
+        let id = Uuid::from_bytes(row.get(1)?);
+        let name: String = row.get(2)?;
+        Ok((
+            media,
+            (
+                crate::profiles::foundation::normalized_name(&name),
+                name,
+                id,
+            ),
+        ))
+    })?;
+    let mut sagas = HashMap::<_, Vec<_>>::new();
+    for row in rows {
+        let (media, saga) = row?;
+        sagas.entry(media).or_default().push(saga);
+    }
+    for entries in sagas.values_mut() {
+        // Match the catalogue's normalized name, name and UUID order.
+        entries.sort_unstable();
+    }
+    Ok(sagas)
 }
 
 pub(crate) fn list_library(
@@ -1189,7 +1234,7 @@ fn write_media(
         Some(EpisodeDuration::Minutes { minutes }) => Some(minutes),
         _ => None,
     };
-    let changed = connection.execute(
+    let changed = connection.prepare_cached(
         "INSERT INTO media (id, media_type, title, normalized_title, original_title, normalized_original_title,
          description, release_date, end_date, release_state, publication_format, edition, page_count,
          duration, seasons_count, episodes_count, episode_duration_minutes,
@@ -1211,6 +1256,7 @@ fn write_media(
          chapters_count = excluded.chapters_count, volume_count = excluded.volume_count,
          demographic = excluded.demographic, publisher = excluded.publisher
          WHERE :updating",
+    )?.execute(
         named_params! {
             ":id": id.as_bytes().as_slice(),
             ":media_type": input.details.media_type().code(),
