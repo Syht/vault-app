@@ -541,6 +541,50 @@ describe('routed work detail', () => {
     expect(root().querySelector('dialog[open]')).toBeNull();
   });
 
+  it('retires the deleted title and retries only the filtered list navigation', async () => {
+    api.client.get.mockResolvedValue(work('one', null));
+    await open('/catalog/one?title=Rain');
+    stubDialogs();
+    const navigate = vi
+      .spyOn(api.router, 'navigate')
+      .mockRejectedValueOnce(new Error('chunk unavailable'))
+      .mockResolvedValueOnce(false);
+    find('.work-actions button.danger').click();
+    find('dialog[open] .destructive').click();
+    await settle();
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(root().textContent).toContain(
+        'The title was deleted, but the list could not be displayed.',
+      );
+    });
+    expect(root().querySelector('.work-actions, article, dialog')).toBeNull();
+    expect(document.activeElement).toBe(find('main button'));
+    find('main button').click();
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      expect(root().querySelector('main button')).toBeTruthy();
+    });
+    find('main button').click();
+    await vi.waitFor(() => expect(api.router.url).toBe('/catalog?title=Rain'));
+    expect(navigate).toHaveBeenCalledTimes(3);
+    expect(api.client.delete).toHaveBeenCalledExactlyOnceWith('one');
+  });
+
+  it('keeps the current detail when deletion is not acknowledged', async () => {
+    api.client.get.mockResolvedValue(work('one', null));
+    api.client.delete.mockRejectedValue(new Error('lost reply'));
+    await open('/catalog/one');
+    stubDialogs();
+    find('.work-actions button.danger').click();
+    find('dialog[open] .destructive').click();
+    await settle();
+    expect(find('main > [role=alert]').textContent).toBeTruthy();
+    expect(root().querySelector('#write-result')).toBeNull();
+    expect(find('article h1').textContent).toContain('Series one');
+    expect(api.router.url).toBe('/catalog/one');
+  });
+
   it('returns to the filtered catalog after confirmed deletion', async () => {
     api.client.get.mockResolvedValue(work('one', null));
     await open('/catalog/one?title=Rain');

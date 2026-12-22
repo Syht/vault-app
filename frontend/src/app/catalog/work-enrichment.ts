@@ -43,6 +43,7 @@ import { discoveryError } from './external-feedback';
 import { mediaLabel, publicationLabel } from './media-display';
 import { MediaPortrait } from './media-portrait';
 import { ExternalReview, WorkDiscovery } from './work-discovery';
+import { WorkWriteNotice, WorkWriteResult } from './work-write-result';
 
 type ProposedCover = { url: string; token: string; credit: string | null };
 
@@ -55,7 +56,7 @@ function defaults(field: EnrichmentField): boolean {
 }
 
 @Component({
-  imports: [MediaPortrait, WorkDiscovery, RouterLink],
+  imports: [WorkWriteNotice, MediaPortrait, WorkDiscovery, RouterLink],
   templateUrl: './work-enrichment.html',
   styleUrl: './work-enrichment.scss',
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
@@ -78,6 +79,7 @@ export class WorkEnrichment implements OnInit, OnDestroy {
   protected readonly returnState = (inject(Location).getState() ?? {}) as {
     randomListScroll?: number;
   };
+  protected readonly saved = signal<WorkWriteResult | null>(null);
   protected readonly work = signal<Media | null>(null);
   protected readonly provider = signal<ExternalProvider | null>(null);
   protected readonly preview = signal<ExternalPreview | null>(null);
@@ -170,6 +172,10 @@ export class WorkEnrichment implements OnInit, OnDestroy {
     effect(() => {
       if (this.context() !== this.initialContext) {
         this.generation++;
+        if (this.saved()) {
+          this.saved.set(null);
+          this.work.set(null);
+        }
         this.loading.set(false);
         this.saving.set(false);
         this.expired.set(true);
@@ -414,7 +420,7 @@ export class WorkEnrichment implements OnInit, OnDestroy {
   protected async apply(review: string | null = null): Promise<void> {
     const preview = this.preview();
     const type = this.work()?.input.details.media_type;
-    if (!preview || !type || !this.canApply()) return;
+    if (this.saved() || !preview || !type || !this.canApply()) return;
     const generation = this.generation;
     const selections = this.effectiveSelections();
     this.saving.set(true);
@@ -436,11 +442,18 @@ export class WorkEnrichment implements OnInit, OnDestroy {
       }
       this.dirty.set(false);
       this.saving.set(false);
-      await this.router.navigate(this.returnPath, {
-        relativeTo: this.route,
-        queryParamsHandling: 'preserve',
-        state: this.returnState,
-      });
+      this.saved.set(
+        new WorkWriteResult(
+          this.router,
+          '/' + this.returnPath.slice(1, -1).join('/'),
+          this.returnPath,
+          {
+            relativeTo: this.route,
+            queryParamsHandling: 'preserve',
+            state: this.returnState,
+          },
+        ),
+      );
     } catch (error) {
       if (!this.isCurrent(generation)) return;
       this.identity.set(null);

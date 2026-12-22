@@ -57,12 +57,14 @@ import { RatingSummary } from './rating-summary';
 import { normalizedSagaName, trimSagaName } from './saga-name';
 import { WorkCollections } from './work-collections';
 import { WorkSources } from './work-sources';
+import { WorkWriteNotice, WorkWriteResult } from './work-write-result';
 
 export type WorkDetailOrigin = 'catalog' | 'library' | 'collection';
 
 @Component({
   selector: 'app-work-detail',
   imports: [
+    WorkWriteNotice,
     RouterLink,
     PendingIndicator,
     MediaPortrait,
@@ -99,6 +101,7 @@ export class WorkDetail implements OnInit, OnDestroy {
         : '/catalog';
   }
   protected readonly randomReturnState = signal<{ randomListScroll?: number }>({});
+  protected readonly deleted = signal<WorkWriteResult | null>(null);
   protected readonly media = signal<Media | null>(null);
   protected readonly loading = signal(false);
   protected readonly error = signal<StaticMessageKey | null>(null);
@@ -154,6 +157,7 @@ export class WorkDetail implements OnInit, OnDestroy {
     const collectionId = this.collectionId;
     this.loading.set(true);
     this.error.set(null);
+    this.deleted.set(null);
     this.media.set(null);
     this.workSagas.set([]);
     this.sagas.set([]);
@@ -460,8 +464,20 @@ export class WorkDetail implements OnInit, OnDestroy {
     this.loading.set(true);
     try {
       await this.client.delete(id);
-      if (this.current(operation))
-        await this.router.navigate([this.listPath], { queryParamsHandling: 'preserve' });
+      if (!this.current(operation)) return;
+      this.media.set(null);
+      this.error.set(null);
+      this.deleted.set(
+        new WorkWriteResult(
+          this.router,
+          this.listPath,
+          [this.listPath],
+          {
+            queryParamsHandling: 'preserve',
+          },
+          'deleted',
+        ),
+      );
     } catch (e: unknown) {
       if (this.current(operation)) this.fail(e);
     } finally {

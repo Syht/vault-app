@@ -97,6 +97,7 @@ import {
 } from './media-display';
 import { ExternalReview, WorkDiscovery } from './work-discovery';
 import { WorkSources } from './work-sources';
+import { WorkWriteNotice, WorkWriteResult } from './work-write-result';
 
 type ReviewChange = { label: string; before: string | null; after: string | null };
 type ReviewRenewal = {
@@ -109,6 +110,7 @@ const states: ReleaseState[] = ['UPCOMING', 'ONGOING', 'HIATUS', 'COMPLETE', 'CA
 @Component({
   selector: 'app-catalog',
   imports: [
+    WorkWriteNotice,
     CsvTemplates,
     RouterLink,
     PendingIndicator,
@@ -296,7 +298,8 @@ export class Catalog implements OnInit, OnDestroy {
         this.quickFeedback.set('');
         this.cancelTitleSearch();
         untracked(() => {
-          if (this.view === 'new') {
+          this.savingDraft = false;
+          if (this.view === 'new' && !this.saved()) {
             this.sequence++;
             this.loading.set(false);
             this.identityReview.set(null);
@@ -864,6 +867,8 @@ export class Catalog implements OnInit, OnDestroy {
     this.searchText.set(this.query.title ?? '');
   }
   private async loadRoute(showFeedback = true): Promise<void> {
+    this.saved.set(null);
+    this.savingDraft = false;
     const path = this.route.snapshot.routeConfig?.path;
     const navigationInfo = this.router.lastSuccessfulNavigation()?.extras.info;
     this.collectionId = this.route.snapshot.paramMap.get('collectionId');
@@ -1609,7 +1614,7 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly coverEditor = viewChild(CoverEditor);
 
   protected async save(decision?: IdentityDecision): Promise<void> {
-    if (this.coverEditor()?.busy()) return;
+    if (this.saved() || this.coverEditor()?.busy()) return;
     if (this.loading() || this.discardDecision || (this.view !== 'new' && this.view !== 'edit'))
       return;
     if (this.view === 'new' && !this.newForm()) return;
@@ -1729,19 +1734,17 @@ export class Catalog implements OnInit, OnDestroy {
           ...(this.draftSagaChanges() ? { sagas: this.draftSagaChanges() } : {}),
         });
         if (operation !== this.sequence || context !== this.currentContextKey()) return;
-        this.markDraftSaved();
-        await this.router.navigate([this.listPath, result.id], {
-          queryParamsHandling: 'preserve',
-          info:
-            action.kind === 'edit'
-              ? undefined
-              : action.kind === 'create_library'
-                ? 'library:' +
-                  (selected ? (selected.in_my_library ? 'already_present' : 'reused') : 'created')
-                : selected
-                  ? 'catalog:reused'
-                  : 'created',
-        });
+        this.finishSave(
+          result.id,
+          action.kind === 'edit'
+            ? undefined
+            : action.kind === 'create_library'
+              ? 'library:' +
+                (selected ? (selected.in_my_library ? 'already_present' : 'reused') : 'created')
+              : selected
+                ? 'catalog:reused'
+                : 'created',
+        );
         return;
       }
       if (this.library && !editing) {
@@ -1755,11 +1758,10 @@ export class Catalog implements OnInit, OnDestroy {
             ? this.client.createAndAdd(input, expected, cover)
             : this.client.createAndAdd(input, expected));
         if (operation === this.sequence && context === this.currentContextKey()) {
-          this.markDraftSaved();
-          await this.router.navigate(['/library', result.media.id], {
-            info: `library:${result.outcome}${cover && !result.cover_applied ? ':cover-ignored' : ''}`,
-            queryParamsHandling: 'preserve',
-          });
+          this.finishSave(
+            result.media.id,
+            `library:${result.outcome}${cover && !result.cover_applied ? ':cover-ignored' : ''}`,
+          );
         }
         return;
       }
@@ -1776,12 +1778,8 @@ export class Catalog implements OnInit, OnDestroy {
             : cover?.kind === 'replace'
               ? this.client.create(input, cover)
               : this.client.create(input));
-      if (operation === this.sequence) {
-        this.markDraftSaved();
-        await this.router.navigate([this.listPath, result.id], {
-          queryParamsHandling: 'preserve',
-          info: editing ? undefined : 'created',
-        });
+      if (operation === this.sequence && context === this.currentContextKey()) {
+        this.finishSave(result.id, editing ? undefined : 'created');
       }
     } catch (e: unknown) {
       if (operation !== this.sequence || context !== this.currentContextKey()) return;
@@ -1805,14 +1803,31 @@ export class Catalog implements OnInit, OnDestroy {
         this.fail(e);
       }
     } finally {
-      this.savingDraft = false;
-      if (operation === this.sequence) this.loading.set(false);
+      if (operation === this.sequence) {
+        this.savingDraft = false;
+        this.loading.set(false);
+      }
     }
   }
 
-  private markDraftSaved(): void {
-    this.draftBaseline = this.draftSnapshot();
+  protected readonly saved = signal<WorkWriteResult | null>(null);
+
+  protected finishSave(id: string, info?: string, path = this.listPath, interrupted = false): void {
+    this.draftBaseline = null;
     this.savingDraft = false;
+    this.externalSagaChoice.set(null);
+    this.saved.set(
+      new WorkWriteResult(
+        this.router,
+        path,
+        [path, id],
+        {
+          queryParamsHandling: 'preserve',
+          info,
+        },
+        interrupted ? 'interrupted' : 'saved',
+      ),
+    );
   }
 
   private async saveExternal(
@@ -1821,7 +1836,7 @@ export class Catalog implements OnInit, OnDestroy {
     decision?: IdentityDecision,
     sagaId?: string,
   ): Promise<void> {
-    if (this.confirmationSuspended()) return;
+    if (this.saved() || this.confirmationSuspended()) return;
     const operation = this.sequence;
     const context = this.currentContextKey();
     if (context !== this.contextKey) return;
@@ -1874,12 +1889,11 @@ export class Catalog implements OnInit, OnDestroy {
           : result.outcome === 'created'
             ? 'created'
             : `catalog:reused${ignored}`;
-      this.markDraftSaved();
-      const path = review.destination.kind === 'library' ? '/library' : '/catalog';
-      await this.router.navigate([path, result.media.id], {
+      this.finishSave(
+        result.media.id,
         info,
-        queryParamsHandling: 'preserve',
-      });
+        review.destination.kind === 'library' ? '/library' : '/catalog',
+      );
     } catch (error: unknown) {
       if (!current()) return;
       const message = () =>
@@ -1917,7 +1931,8 @@ export class Catalog implements OnInit, OnDestroy {
 
   protected chooseExternalSaga(id: string): void {
     const choice = this.externalSagaChoice();
-    if (choice) void this.saveExternal(choice.review, choice.input, choice.decision, id);
+    if (choice && !this.loading())
+      void this.saveExternal(choice.review, choice.input, choice.decision, id);
   }
   protected async quickAdd(item: Media): Promise<void> {
     const expected = this.native.activeContext();

@@ -1,14 +1,18 @@
 <section class="enrichment" aria-labelledby="enrichment-title">
-  <a
-    class="back-link"
-    [routerLink]="returnPath"
-    [state]="returnState"
-    queryParamsHandling="preserve"
-  >
-    ← {{ i18n.t('enrichment.back') }}
-  </a>
+  @if (!saved()) {
+    <a
+      class="back-link"
+      [routerLink]="returnPath"
+      [state]="returnState"
+      queryParamsHandling="preserve"
+    >
+      ← {{ i18n.t('enrichment.back') }}
+    </a>
+  }
   <h1 id="enrichment-title">{{ i18n.t('enrichment.title') }}</h1>
-  @if (work(); as item) {
+  @if (saved(); as result) {
+    <app-work-write-result [outcome]="result" />
+  } @else if (work(); as item) {
     <p class="subtitle">
       {{ item.input.title }} · {{ mediaLabel(item.input.details.media_type, i18n) }}
     </p>

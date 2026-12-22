@@ -24,6 +24,7 @@ import type {
   ExternalProvider,
   ExternalSearchCandidate,
   ExternalSearchResult,
+  LibraryAddResult,
   Media,
   MediaType,
   MetadataLanguage,
@@ -58,6 +59,7 @@ export class WorkDiscovery implements OnDestroy {
     provider: ExternalProvider | null;
   }>();
   readonly manual = output<{ title: string; type: MediaType }>();
+  readonly added = output<{ result: LibraryAddResult; interrupted: boolean }>();
   readonly review = output<ExternalReview>();
   readonly providerSelected = output<ExternalProvider>();
   private readonly native = inject(NativeClient);
@@ -159,6 +161,7 @@ export class WorkDiscovery implements OnDestroy {
   );
   private previewRequest = 0;
   private addRequest = 0;
+  private addInterrupted = false;
 
   constructor() {
     effect(() => {
@@ -217,7 +220,12 @@ export class WorkDiscovery implements OnDestroy {
       this.resetRequests();
     });
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
-      if (event instanceof NavigationStart && !this.formOpen()) this.resetRequests();
+      if (event instanceof NavigationStart && !this.formOpen()) {
+        this.clearExternal();
+        this.addFeedback.set(null);
+        // A cancelled departure must not discard an outstanding library write.
+        this.addInterrupted = true;
+      }
     });
   }
 
@@ -448,17 +456,14 @@ export class WorkDiscovery implements OnDestroy {
     const query = this.localRequest();
     if (!this.library() || !expected || item.in_my_library || this.adding() || !query) return;
     const request = ++this.addRequest;
+    this.addInterrupted = false;
     const current = () => request === this.addRequest && query === this.localRequest();
     this.adding.set(item.id);
     this.addFeedback.set(null);
     try {
       const result = await this.catalog.add(item.id, expected);
-      if (current()) {
-        await this.router.navigate(['/library', result.media.id], {
-          info: `library:${result.outcome}`,
-          queryParamsHandling: 'preserve',
-        });
-      }
+      if (current() && !this.formOpen())
+        this.added.emit({ result, interrupted: this.addInterrupted });
     } catch (error: unknown) {
       if (current())
         this.addFeedback.set(discoveryFeedback(error) ?? ((i18n) => i18n.t('discovery.error.add')));
