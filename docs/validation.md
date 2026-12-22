@@ -1039,4 +1039,9 @@ The owner accepted [all seven decisions](lot12-daily-publication.md), including 
 
 ## Daily coverage and recovery (#116, 2C/2D)
 
-The [local qualification record](lot12-daily-results.md) separates historical failures, the pre-activation search failure, paired timing builds and the final Windows functional binary. The owner definitively accepted the complete candidate and all eight decisions. Finalization matched all 19 application and test files to the qualified snapshot and verified the archived evidence. The dedicated PR, CI and integration remain pending. The integrated Windows and physical Android recipe belongs to L12.6.
+The [local qualification record](lot12-daily-results.md) separates historical failures, the pre-activation search failure, paired timing builds and the final Windows functional binary. The owner definitively accepted the complete candidate and all eight decisions. Finalization matched all 19 application and test files to the qualified snapshot and verified the archived evidence. [PR #118](https://github.com/Syht/vault-app/pull/118) integrated the accepted tree at `a596517` and closed #116. The integrated Windows and physical Android recipe belongs to L12.6.
+
+
+## CSV transfer performance (L12.5c, #119)
+
+The [C1 report](lot12-csv-performance.md) records the integrated reference, discarded measurements, paired Core and Windows IPC observations, independent review and frozen replay. The nine export fixtures matched byte for byte. The owner definitively accepted both C1 changes. The accepted Rust sources matched the evidence manifest. The external counter-analysis independently audited the recorded evidence. Integration is pending. Keep the #119 evidence separate through L12.6 acceptance.

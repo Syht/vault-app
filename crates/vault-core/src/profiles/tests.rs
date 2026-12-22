@@ -1623,3 +1623,130 @@ fn dashboard_summarizes_only_the_active_profile_and_reuses_library_order() {
     assert_eq!(capped.in_progress[11].input.title, "Row 09");
     profiles.shutdown().unwrap();
 }
+
+#[tokio::test]
+async fn csv_catalog_export_preserves_relationships_and_bytes_across_pages() {
+    use crate::{csv_transfer, profiles::foundation};
+    use rusqlite::params;
+
+    let database = TestDatabase::new();
+    let profiles = database.start().unwrap();
+    profiles.create("CSV audit".into(), None).await.unwrap();
+    let query = serde_json::from_value(serde_json::json!({"page": 8, "size": 20})).unwrap();
+    let empty = profiles.capture_csv_catalog(query).await.unwrap();
+    assert!(empty.works.is_empty());
+    assert!(!empty.saga_name_collision);
+
+    let mut connection = database.inspect();
+    connection
+        .execute_batch("PRAGMA foreign_keys = ON")
+        .unwrap();
+    let tx = connection.transaction().unwrap();
+    let mut ids = Vec::new();
+    for index in 0..203 {
+        let kind = ["BOOK", "FILM", "SERIES", "ANIME", "MANGA", "COMICS"][index % 6];
+        let mut input = work(&format!("CSV {index:03}"), kind);
+        input.description = Some("Quotes \" and ;\nÉtoile".into());
+        let id = Uuid::new_v4();
+        catalog::save_work(&tx, id, input, false).unwrap();
+        ids.push(id);
+    }
+
+    for name in ["Côte; lune", "CÔTE; LUNE", "Second saga"] {
+        let saga = Uuid::new_v4();
+        tx.execute(
+            "INSERT INTO saga VALUES (?1, ?2)",
+            params![saga.as_bytes(), name],
+        )
+        .unwrap();
+        for (position, index) in (1_i64..).zip([2, 98, 100, 104, 200]) {
+            let id = ids[index];
+            tx.execute(
+                "INSERT INTO saga_member VALUES (?1, ?2, ?3)",
+                params![saga.as_bytes(), id.as_bytes(), position],
+            )
+            .unwrap();
+        }
+    }
+    for (index, external) in [(2, "101"), (104, "2"), (104, "30"), (200, "4")] {
+        let id = ids[index];
+        let url = format!("https://www.tvmaze.com/shows/{external}/example");
+        tx.execute(
+            "INSERT INTO external_reference
+             (media_id, provider, namespace, external_id, granularity, canonical_url, verified_at)
+             VALUES (?1, 'tvmaze', 'show', ?2, 'work', ?3, '2026-12-20T12:00:00Z')",
+            params![id.as_bytes(), external, url],
+        )
+        .unwrap();
+        tx.execute(
+            "INSERT INTO field_attribution VALUES (?1, 'title', ?2, 'CC-BY-SA-4.0', 'TVmaze', 1)",
+            params![tx.last_insert_rowid(), url],
+        )
+        .unwrap();
+    }
+    tx.execute(
+        "INSERT INTO library_entry (id, profile_id, media_id, status, personal_comment)
+         SELECT ?1, profile_id, ?2, 'FINISHED', 'PRIVATE_SENTINEL' FROM active_profile",
+        params![Uuid::new_v4().as_bytes(), ids[0].as_bytes()],
+    )
+    .unwrap();
+    tx.execute(
+        "INSERT INTO profile_sort_criterion
+         SELECT profile_id, 'catalog', 1, 'title', 'descending' FROM active_profile",
+        [],
+    )
+    .unwrap();
+    tx.commit().unwrap();
+
+    for fields in [
+        serde_json::json!({"page": 7, "size": 15}),
+        serde_json::json!({"page": 0, "size": 100, "media_type": "SERIES"}),
+    ] {
+        let query = serde_json::from_value(fields.clone()).unwrap();
+        let actual = profiles.capture_csv_catalog(query).await.unwrap();
+        let mut expected = Vec::new();
+        let mut page = 0;
+        loop {
+            let mut fields = fields.clone();
+            fields["page"] = serde_json::json!(page);
+            fields["size"] = serde_json::json!(100);
+            let records = profiles
+                .list_catalog(serde_json::from_value(fields).unwrap())
+                .await
+                .unwrap();
+            for item in records.items {
+                let id = Uuid::parse_str(&item.id).unwrap();
+                let sagas = foundation::list_sagas(&connection, Some(id), None)
+                    .unwrap()
+                    .into_iter()
+                    .map(|saga| saga.name)
+                    .collect();
+                expected.push(csv_transfer::CsvWork {
+                    input: item.input,
+                    sagas,
+                    sources: catalog::external::read_sources(&connection, id).unwrap(),
+                });
+            }
+            if expected.len() as u64 == records.total {
+                break;
+            }
+            page += 1;
+        }
+        assert!(actual.saga_name_collision);
+        assert!(actual.works.iter().any(|work| work.sources.len() == 2));
+        assert!(actual.works.iter().any(|work| work.sagas.is_empty()));
+        assert_eq!(actual.works, expected);
+        let before = csv_transfer::encode(&expected).unwrap();
+        let after = csv_transfer::encode(&actual.works).unwrap();
+        assert_eq!(before.bytes, after.bytes);
+        assert!(!String::from_utf8_lossy(&after.bytes).contains("PRIVATE_SENTINEL"));
+        let round_trip = csv_transfer::parse(&after.bytes, None).unwrap();
+        assert_eq!(
+            round_trip
+                .into_iter()
+                .map(|row| row.work.unwrap())
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+}

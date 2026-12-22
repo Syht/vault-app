@@ -1,10 +1,10 @@
 # Verified daily publication · #116 · 2C/2D
 
-**Definitively accepted locally, 8/8. Integration pending.** Based on integrated [G2](lot12-retention-validation.md) at `5c604ce3d19a4ad253d4bb131b4c0f4ec4934695`. See [initial and complementary decisions](lot12-daily-publication.md) and [accepted 2A/2B safety work](lot12-daily-validation.md). One branch and one future PR. No CI, integration or grouped acceptance is claimed here.
+**Definitively accepted 8/8 and integrated.** [PR #118](https://github.com/Syht/vault-app/pull/118) closed #116 at `a5965178f2f6af5a899ce837e594d101edb940da`, which has the same tree as the accepted `93245717d8ecae33b3af5d91aefbc177da91afdd`. Based on integrated [G2](lot12-retention-validation.md) at `5c604ce3d19a4ad253d4bb131b4c0f4ec4934695`. See [initial and complementary decisions](lot12-daily-publication.md) and [accepted 2A/2B safety work](lot12-daily-validation.md). The Windows observations below qualify the accepted candidate. Grouped native acceptance remains scheduled for L12.6.
 
 ## Final owner acceptance
 
-The owner definitively accepted the complete #116 candidate and all eight decisions without additional reservations. The seven phase 1 decisions and seven complementary decisions still apply. The branch awaits integration through one dedicated PR. Staging and commits require the owner's separate authorization.
+The owner definitively accepted the complete #116 candidate and all eight decisions without additional reservations. The seven phase 1 decisions and seven complementary decisions still apply. The dedicated PR integrated both authorized commits together.
 
 1. **Progress after interruption.** Accept the bounded search. The initial Rust run repeated AB, CA, BC over six checks. The corrected search concludes after AB then C on the second check and retains all three persistent holds. Share the budget of two costly qualifications, invalidate stale conclusions, distinguish rejection from uncertainty and keep retries spaced from 5 to 900 seconds.
 2. **Publication omissions.** Accept both corrections demonstrated against integrated G2 with real Windows IPC. Replace once when the day's daily or the decisive equal-content copy is unusable, with no purge during replacement and no duplicate on restart. Preserve historical priority outside conflicts, search for an alternative witness and protect it through later limit changes.

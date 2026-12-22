@@ -12,7 +12,7 @@ The owner accepted the phase 1 diagnosis and all seven decisions without reserva
 6. **B.** Qualify every stamped victim with freshly verified bytes and binding or guarded preparation. Keep the sole witness and #114 protections. No same-operation replacement purge. Replan on journal change, at most one extra unproven victim preparation and eight removals per pass.
 7. Separate coverage, publication, preferences and retention with persistent warnings, ordered replies and existing bilingual settings. Require real Windows IPC, C2, CSV, restore, review, keyboard and both themes at 320, 390 and 1440 px. Keep separate evidence through L12.6 acceptance.
 
-The owner accepted the [intermediate 2A/2B evidence](lot12-daily-validation.md) and authorized 2C/2D through presentation of the [complete local candidate](lot12-daily-results.md). The owner accepted the complete candidate and [all eight final decisions](lot12-daily-results.md#final-owner-acceptance). Integration is pending and Git authorization remains separate.
+The owner accepted the [intermediate 2A/2B evidence](lot12-daily-validation.md) and authorized 2C/2D through presentation of the [complete local candidate](lot12-daily-results.md). The owner accepted the complete candidate and [all eight final decisions](lot12-daily-results.md#final-owner-acceptance). The accepted candidate was integrated by PR #118 at `a596517`.
 
 ## Complementary decisions after 2A/2B · accepted 7/7
 
