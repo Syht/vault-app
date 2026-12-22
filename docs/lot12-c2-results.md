@@ -2,7 +2,7 @@
 
 [Accepted diagnosis](lot12-c2.md) · [Plan](lot12-technical-plan.md#l125b-sequence) · [Regression gates](lot12-regression.md#c2-regression-gates)
 
-The owner definitively accepted L12.5b locally **7/7 without additional reservations**, following [L12.5a · 6/6](lot12-c2.md#owner-decisions). **Only variant C is retained.** The common #113 branch starts this step at `9236584`. Its production sources match integrated `1b8787a`. GitHub integration and grouped native qualification remain outstanding.
+The owner definitively accepted L12.5b locally **7/7 without additional reservations**, following [L12.5a · 6/6](lot12-c2.md#owner-decisions). **Only variant C is retained.** The common #113 branch starts this step at `9236584`. Its production sources match integrated `1b8787a`. [PR #115](https://github.com/Syht/vault-app/pull/115) integrated both steps at `ac11987a` (same tree as `6509f53`) and closed [#113](https://github.com/Syht/vault-app/issues/113). Grouped native qualification remains outstanding.
 
 ## Accepted decisions
 
@@ -162,4 +162,4 @@ The GPT-6.2 Sol Medium Reviewer examined the diff, scripts, traces and validatio
 
 The owner reported that external analysis of the 20-file ZIP confirmed the ledger counts, paired calculations, four byte-identical recomputed tables, eleven negative aggregation cases and consistency of the Rust diff. The local closeout independently regenerated ten tables from the extracted ZIP. The Windows builds, native IPC, fault injection and restoration exercises ran locally. The external analysis reviewed their evidence.
 
-The 187 ledger rows include 132 main observations, two matched exclusions, one timeout, one pilot and 51 separate scenarios. The local archive includes REVIEW.md and scripts. The external package is `.agent/artifacts/113-l12.5b-review.zip`. Keep both through L12.6 acceptance. #113 remains on the existing branch for one combined L12.5a/b PR, with GitHub integration still pending.
+The 187 ledger rows include 132 main observations, two matched exclusions, one timeout, one pilot and 51 separate scenarios. The local archive includes REVIEW.md and scripts. The external package is `.agent/artifacts/113-l12.5b-review.zip`. Keep both through L12.6 acceptance. The separate [#114 design](lot12-retention-recovery.md) reuses the C2 retention evidence and adds isolated Windows characterizations.

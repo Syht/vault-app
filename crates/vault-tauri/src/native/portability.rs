@@ -17,8 +17,8 @@ use uuid::Uuid;
 use vault_core::{
     csv_transfer::{self, CsvDecision, CsvPlan},
     portability::{
-        ArchiveError, BackupDirectory, BackupKind, ConfirmationLevel, DailyStamp,
-        DatabaseSelection, DatasetError, PreparedArchive,
+        ArchiveError, BackupDirectory, BackupKind, ConfirmationLevel, DatabaseSelection,
+        DatasetError, PreparedArchive,
     },
     profiles::{Profiles, RestorePreview},
 };
@@ -28,6 +28,22 @@ use crate::contracts::{
     PortablePreview,
 };
 
+mod daily;
+
+// Dropping an IPC receiver must not unlock an already admitted worker job.
+// The runtime task owns both the operation and its entire continuation.
+async fn admitted<T: Send + 'static>(
+    operation: Operation,
+    task: impl Future<Output = Result<T, IpcError>> + Send + 'static,
+) -> Result<T, IpcError> {
+    tauri::async_runtime::spawn(async move {
+        let _operation = operation;
+        task.await
+    })
+    .await
+    .map_err(|_| IpcError::Internal)?
+}
+
 const PREVIEW_AGE: Duration = Duration::from_secs(30 * 60);
 const STRONG_CONFIRMATION: &str = "VAULT";
 
@@ -35,7 +51,8 @@ pub(super) struct PortabilityState {
     installation: PathBuf,
     pending: Mutex<Option<PendingImport>>,
     pending_csv: Mutex<Option<PendingCsv>>,
-    busy: AtomicBool,
+    busy: Arc<AtomicBool>,
+    daily: daily::Runtime,
 }
 
 struct PendingCsv {
@@ -53,12 +70,19 @@ struct PendingImport {
 
 impl PortabilityState {
     pub(super) fn new(installation: PathBuf) -> Self {
+        let first_install = fs::read_dir(&installation).is_ok_and(|mut entries| {
+            entries.all(|item| item.is_ok_and(|entry| entry.file_name() == ".vault-instance.lock"))
+        });
         let state = Self {
             installation,
             pending: Mutex::new(None),
             pending_csv: Mutex::new(None),
-            busy: AtomicBool::new(false),
+            busy: Arc::new(AtomicBool::new(false)),
+            daily: daily::Runtime::default(),
         };
+        if first_install {
+            state.persist(daily::DEFAULT, true);
+        }
         if state
             .backups()
             .and_then(|backups| {
@@ -77,14 +101,14 @@ impl PortabilityState {
         BackupDirectory::open(self.installation.join("backups")).map_err(|_| IpcError::Unavailable)
     }
 
-    fn begin(&self) -> Result<Operation<'_>, IpcError> {
+    fn begin(&self) -> Result<Operation, IpcError> {
         self.busy
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
             .map_err(|_| IpcError::Busy)?;
-        Ok(Operation(&self.busy))
+        Ok(Operation(self.busy.clone()))
     }
 
-    fn claim_csv(&self, token: Uuid) -> Result<(Operation<'_>, Arc<CsvPlan>), IpcError> {
+    fn claim_csv(&self, token: Uuid) -> Result<(Operation, Arc<CsvPlan>), IpcError> {
         // Serialize the validity check, non-blocking admission and consumption. A competing
         // confirmation must never see a reusable preview once another caller has claimed it.
         let mut pending = self.pending_csv.lock().map_err(|_| IpcError::Internal)?;
@@ -101,27 +125,11 @@ impl PortabilityState {
         let plan = pending.take().ok_or(IpcError::ReviewExpired)?.plan;
         Ok((operation, plan))
     }
-
-    fn daily_preferences(&self) -> Result<DailyBackupPreferences, IpcError> {
-        let preferences = match fs::read(self.installation.join("daily-backup-v1.json")) {
-            Ok(bytes) => serde_json::from_slice::<DailyBackupPreferences>(&bytes)
-                .map_err(|_| IpcError::Corrupt)?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => DailyBackupPreferences {
-                enabled: true,
-                retention: 3,
-            },
-            Err(_) => return Err(IpcError::Unavailable),
-        };
-        if !matches!(preferences.retention, 1 | 2 | 3 | 5 | 7) {
-            return Err(IpcError::Corrupt);
-        }
-        Ok(preferences)
-    }
 }
 
-struct Operation<'a>(&'a AtomicBool);
+struct Operation(Arc<AtomicBool>);
 
-impl Drop for Operation<'_> {
+impl Drop for Operation {
     fn drop(&mut self) {
         self.0.store(false, Ordering::Release);
     }
@@ -153,13 +161,15 @@ impl From<ArchiveError> for IpcError {
         match error {
             ArchiveError::Format(FormatError::UnsupportedVersion(_)) => Self::Incompatible,
             ArchiveError::Format(FormatError::Io(_)) | ArchiveError::Io(_) => Self::Unavailable,
-            ArchiveError::Dataset(DatasetError::Spool(_)) => Self::Unavailable,
+            ArchiveError::Dataset(e) if e.invalid_input() => Self::Corrupt,
+            ArchiveError::Dataset(DatasetError::Sqlite(e)) => {
+                vault_core::profiles::ProfileError::from(e).into()
+            }
+            ArchiveError::Dataset(_) => Self::Unavailable,
             ArchiveError::Database(error) => error.into(),
             ArchiveError::DestinationChanged => Self::StaleContext,
             ArchiveError::ConfirmationRequired => Self::ConfirmationRequired,
-            ArchiveError::Dataset(_) | ArchiveError::Metadata(_) | ArchiveError::Format(_) => {
-                Self::Corrupt
-            }
+            ArchiveError::Metadata(_) | ArchiveError::Format(_) => Self::Corrupt,
         }
     }
 }
@@ -214,45 +224,50 @@ async fn select_document(
 #[tauri::command]
 pub(super) async fn export_catalog_csv(
     window: WebviewWindow,
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
     profiles: tauri::State<'_, Arc<Profiles>>,
     request: Option<serde_json::Value>,
 ) -> Result<crate::contracts::CsvExportResult, IpcError> {
     let request: crate::contracts::ListCatalogRequest =
         super::parse_request(request.ok_or(IpcError::InvalidRequest)?)?;
-    let _operation = state.begin()?;
-    let snapshot = profiles
-        .capture_csv_catalog(super::convert(request.query)?)
+    let operation = state.begin()?;
+    let state = state.inner().clone();
+    let profiles = profiles.inner().clone();
+    admitted(operation, async move {
+        let snapshot = profiles
+            .capture_csv_catalog(super::convert(request.query)?)
+            .await
+            .map_err(super::map_catalog_error)?;
+        let count = u32::try_from(snapshot.works.len()).map_err(|_| IpcError::Internal)?;
+        let saga_name_collision = snapshot.saga_name_collision;
+        let export = tauri::async_runtime::spawn_blocking(move || {
+            vault_core::csv_transfer::encode(&snapshot.works)
+        })
         .await
-        .map_err(super::map_catalog_error)?;
-    let count = u32::try_from(snapshot.works.len()).map_err(|_| IpcError::Internal)?;
-    let saga_name_collision = snapshot.saga_name_collision;
-    let export = tauri::async_runtime::spawn_blocking(move || {
-        vault_core::csv_transfer::encode(&snapshot.works)
+        .map_err(|_| IpcError::Internal)?
+        .map_err(|error| match error {
+            vault_core::csv_transfer::CsvError::Limit => IpcError::InvalidField {
+                field: "csv_limit".into(),
+            },
+            _ => IpcError::Internal,
+        })?;
+        let spreadsheet_warning = export.spreadsheet_warning;
+        if !save_csv(&window, &state, "catalog.csv", export.bytes).await? {
+            return Ok(crate::contracts::CsvExportResult {
+                saved: false,
+                count: 0,
+                spreadsheet_warning: false,
+                saga_name_collision: false,
+            });
+        }
+        Ok(crate::contracts::CsvExportResult {
+            saved: true,
+            count,
+            spreadsheet_warning,
+            saga_name_collision,
+        })
     })
     .await
-    .map_err(|_| IpcError::Internal)?
-    .map_err(|error| match error {
-        vault_core::csv_transfer::CsvError::Limit => IpcError::InvalidField {
-            field: "csv_limit".into(),
-        },
-        _ => IpcError::Internal,
-    })?;
-    let spreadsheet_warning = export.spreadsheet_warning;
-    if !save_csv(&window, &state, "catalog.csv", export.bytes).await? {
-        return Ok(crate::contracts::CsvExportResult {
-            saved: false,
-            count: 0,
-            spreadsheet_warning: false,
-            saga_name_collision: false,
-        });
-    }
-    Ok(crate::contracts::CsvExportResult {
-        saved: true,
-        count,
-        spreadsheet_warning,
-        saga_name_collision,
-    })
 }
 
 async fn save_csv(
@@ -285,42 +300,46 @@ async fn save_csv(
 #[tauri::command]
 pub(super) async fn save_csv_template(
     window: WebviewWindow,
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
     template: String,
 ) -> Result<bool, IpcError> {
-    let _operation = state.begin()?;
-    let (name, bytes): (&str, &[u8]) = match template.as_str() {
-        "book" => (
-            "book.csv",
-            include_bytes!("../../../../frontend/public/csv-templates/book.csv"),
-        ),
-        "film" => (
-            "film.csv",
-            include_bytes!("../../../../frontend/public/csv-templates/film.csv"),
-        ),
-        "series" => (
-            "series.csv",
-            include_bytes!("../../../../frontend/public/csv-templates/series.csv"),
-        ),
-        "anime" => (
-            "anime.csv",
-            include_bytes!("../../../../frontend/public/csv-templates/anime.csv"),
-        ),
-        "manga" => (
-            "manga.csv",
-            include_bytes!("../../../../frontend/public/csv-templates/manga.csv"),
-        ),
-        "comics" => (
-            "comics.csv",
-            include_bytes!("../../../../frontend/public/csv-templates/comics.csv"),
-        ),
-        "mixed" => (
-            "mixed.csv",
-            include_bytes!("../../../../frontend/public/csv-templates/mixed.csv"),
-        ),
-        _ => return Err(IpcError::InvalidRequest),
-    };
-    save_csv(&window, &state, name, bytes.to_vec()).await
+    let operation = state.begin()?;
+    let state = state.inner().clone();
+    admitted(operation, async move {
+        let (name, bytes): (&str, &[u8]) = match template.as_str() {
+            "book" => (
+                "book.csv",
+                include_bytes!("../../../../frontend/public/csv-templates/book.csv"),
+            ),
+            "film" => (
+                "film.csv",
+                include_bytes!("../../../../frontend/public/csv-templates/film.csv"),
+            ),
+            "series" => (
+                "series.csv",
+                include_bytes!("../../../../frontend/public/csv-templates/series.csv"),
+            ),
+            "anime" => (
+                "anime.csv",
+                include_bytes!("../../../../frontend/public/csv-templates/anime.csv"),
+            ),
+            "manga" => (
+                "manga.csv",
+                include_bytes!("../../../../frontend/public/csv-templates/manga.csv"),
+            ),
+            "comics" => (
+                "comics.csv",
+                include_bytes!("../../../../frontend/public/csv-templates/comics.csv"),
+            ),
+            "mixed" => (
+                "mixed.csv",
+                include_bytes!("../../../../frontend/public/csv-templates/mixed.csv"),
+            ),
+            _ => return Err(IpcError::InvalidRequest),
+        };
+        save_csv(&window, &state, name, bytes.to_vec()).await
+    })
+    .await
 }
 
 fn read_csv_path(path: &Path) -> Result<Vec<csv_transfer::ParsedRow>, IpcError> {
@@ -372,33 +391,38 @@ fn read_csv_document(
 #[tauri::command]
 pub(super) async fn prepare_catalog_csv(
     window: WebviewWindow,
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
     profiles: tauri::State<'_, Arc<Profiles>>,
 ) -> Result<Option<crate::contracts::CsvImportPreview>, IpcError> {
-    let _operation = state.begin()?;
-    let Some(selection) = select_document(&window, None, "CSV", "csv").await? else {
-        return Ok(None);
-    };
-    let app = window.app_handle().clone();
-    let (rows, source_name) =
-        tauri::async_runtime::spawn_blocking(move || read_csv_document(&app, selection))
+    let operation = state.begin()?;
+    let state = state.inner().clone();
+    let profiles = profiles.inner().clone();
+    admitted(operation, async move {
+        let Some(selection) = select_document(&window, None, "CSV", "csv").await? else {
+            return Ok(None);
+        };
+        let app = window.app_handle().clone();
+        let (rows, source_name) =
+            tauri::async_runtime::spawn_blocking(move || read_csv_document(&app, selection))
+                .await
+                .map_err(|_| IpcError::Internal)??;
+        store_csv_preview(&state, &profiles, rows, source_name)
             .await
-            .map_err(|_| IpcError::Internal)??;
-    store_csv_preview(&state, &profiles, rows, source_name)
-        .await
-        .map(Some)
+            .map(Some)
+    })
+    .await
 }
 
 #[tauri::command]
 pub(super) async fn prepare_dropped_catalog_csv(
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
     profiles: tauri::State<'_, Arc<Profiles>>,
     request: tauri::ipc::Request<'_>,
 ) -> Result<crate::contracts::CsvImportPreview, IpcError> {
     if !cfg!(target_os = "windows") {
         return Err(IpcError::InvalidRequest);
     }
-    let _operation = state.begin()?;
+    let operation = state.begin()?;
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err(IpcError::InvalidRequest);
     };
@@ -415,10 +439,15 @@ pub(super) async fn prepare_dropped_catalog_csv(
         .filter(|value| value.to_ascii_lowercase().ends_with(".csv"))
         .ok_or(IpcError::InvalidRequest)?;
     let bytes = bytes.clone();
-    let rows = tauri::async_runtime::spawn_blocking(move || parse_csv(&bytes))
-        .await
-        .map_err(|_| IpcError::Internal)??;
-    store_csv_preview(&state, &profiles, rows, Some(name)).await
+    let state = state.inner().clone();
+    let profiles = profiles.inner().clone();
+    admitted(operation, async move {
+        let rows = tauri::async_runtime::spawn_blocking(move || parse_csv(&bytes))
+            .await
+            .map_err(|_| IpcError::Internal)??;
+        store_csv_preview(&state, &profiles, rows, Some(name)).await
+    })
+    .await
 }
 
 async fn store_csv_preview(
@@ -447,7 +476,7 @@ async fn store_csv_preview(
 
 #[tauri::command]
 pub(super) async fn apply_catalog_csv(
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
     profiles: tauri::State<'_, Arc<Profiles>>,
     token: Uuid,
     decisions: Vec<crate::contracts::CsvDecision>,
@@ -456,11 +485,15 @@ pub(super) async fn apply_catalog_csv(
         return Err(IpcError::InvalidRequest);
     }
     let decisions: Vec<CsvDecision> = super::convert(decisions)?;
-    let (_operation, plan) = state.claim_csv(token)?;
-    profiles
-        .confirm_csv(plan, decisions)
-        .await
-        .map_err(super::map_catalog_error)
+    let (operation, plan) = state.claim_csv(token)?;
+    let profiles = profiles.inner().clone();
+    admitted(operation, async move {
+        profiles
+            .confirm_csv(plan, decisions)
+            .await
+            .map_err(super::map_catalog_error)
+    })
+    .await
 }
 
 #[cfg(not(target_os = "android"))]
@@ -475,8 +508,7 @@ fn read_archive(
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned());
-    let file = File::open(path).map_err(|_| IpcError::Unavailable)?;
-    Ok((PreparedArchive::prepare(file, backups.path())?, name))
+    Ok((backups.prepare_selected(&path)?, name))
 }
 
 #[cfg(target_os = "android")]
@@ -500,21 +532,25 @@ fn read_archive(
 #[tauri::command]
 pub(super) async fn prepare_portable_import(
     window: WebviewWindow,
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
 ) -> Result<Option<PortablePreview>, IpcError> {
-    let _operation = state.begin()?;
-    let Some(selection) = select_archive(&window, false).await? else {
-        return Ok(None);
-    };
-    let backups = state.backups()?;
-    let app = window.app_handle().clone();
-    let (archive, source_name) =
-        tauri::async_runtime::spawn_blocking(move || read_archive(&app, selection, &backups))
-            .await
-            .map_err(|_| IpcError::Internal)??;
-    Ok(Some(
-        remember_preview(&window, &state, Arc::new(archive), source_name).await?,
-    ))
+    let operation = state.begin()?;
+    let state = state.inner().clone();
+    admitted(operation, async move {
+        let Some(selection) = select_archive(&window, false).await? else {
+            return Ok(None);
+        };
+        let backups = state.backups()?;
+        let app = window.app_handle().clone();
+        let (archive, source_name) =
+            tauri::async_runtime::spawn_blocking(move || read_archive(&app, selection, &backups))
+                .await
+                .map_err(|_| IpcError::Internal)??;
+        Ok(Some(
+            remember_preview(&window, &state, Arc::new(archive), source_name).await?,
+        ))
+    })
+    .await
 }
 
 async fn remember_preview(
@@ -565,129 +601,145 @@ async fn remember_preview(
 #[tauri::command]
 pub(super) async fn apply_portable_import(
     window: WebviewWindow,
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
     token: String,
     confirmation: String,
     exported_at: String,
 ) -> Result<(), IpcError> {
-    let _operation = state.begin()?;
-    let token = Uuid::parse_str(&token).map_err(|_| IpcError::InvalidRequest)?;
-    let pending = {
-        let mut pending = state.pending.lock().map_err(|_| IpcError::Internal)?;
-        let import = pending
-            .as_ref()
-            .filter(|item| item.token == token && item.created.elapsed() < PREVIEW_AGE)
-            .ok_or(IpcError::StaleContext)?;
-        let strong = import.preview.is_none_or(|preview| {
-            matches!(
-                preview.confirmation,
-                ConfirmationLevel::OverlappingProfiles | ConfirmationLevel::DisjointProfiles
-            )
-        });
-        if (strong && confirmation != STRONG_CONFIRMATION) || (!strong && confirmation != "confirm")
+    let operation = state.begin()?;
+    let state = state.inner().clone();
+    admitted(operation, async move {
+        let token = Uuid::parse_str(&token).map_err(|_| IpcError::InvalidRequest)?;
+        let pending = {
+            let mut pending = state.pending.lock().map_err(|_| IpcError::Internal)?;
+            let import = pending
+                .as_ref()
+                .filter(|item| item.token == token && item.created.elapsed() < PREVIEW_AGE)
+                .ok_or(IpcError::StaleContext)?;
+            let strong = import.preview.is_none_or(|preview| {
+                matches!(
+                    preview.confirmation,
+                    ConfirmationLevel::OverlappingProfiles | ConfirmationLevel::DisjointProfiles
+                )
+            });
+            if (strong && confirmation != STRONG_CONFIRMATION)
+                || (!strong && confirmation != "confirm")
+            {
+                return Err(IpcError::ConfirmationRequired);
+            }
+            pending.take().ok_or(IpcError::StaleContext)?
+        };
+        if let Some(preview) = pending.preview {
+            let profiles = window
+                .try_state::<Arc<Profiles>>()
+                .ok_or(IpcError::Unavailable)?;
+            let result = profiles
+                .restore_portable(
+                    pending.archive,
+                    preview,
+                    preview.confirmation,
+                    state.backups()?.path().into(),
+                    exported_at,
+                )
+                .await?;
+            if let Some(covers) = window.try_state::<super::CoverState>() {
+                let result: crate::contracts::ProfileState = result.into();
+                covers.reset_after_restore(&result.active);
+            }
+        } else if window.label() == "startup-error" && window.try_state::<Arc<Profiles>>().is_none()
         {
-            return Err(IpcError::ConfirmationRequired);
+            let destination = DatabaseSelection::new(state.installation.clone());
+            tauri::async_runtime::spawn_blocking(move || destination.recover(&pending.archive))
+                .await
+                .map_err(|_| IpcError::Internal)??;
+        } else {
+            return Err(IpcError::Unavailable);
         }
-        pending.take().ok_or(IpcError::StaleContext)?
-    };
-    if let Some(preview) = pending.preview {
-        let profiles = window
-            .try_state::<Arc<Profiles>>()
-            .ok_or(IpcError::Unavailable)?;
-        let result = profiles
-            .restore_portable(
-                pending.archive,
-                preview,
-                preview.confirmation,
-                state.backups()?.path().into(),
-                exported_at,
-            )
-            .await?;
-        if let Some(covers) = window.try_state::<super::CoverState>() {
-            let result: crate::contracts::ProfileState = result.into();
-            covers.reset_after_restore(&result.active);
-        }
-    } else if window.label() == "startup-error" && window.try_state::<Arc<Profiles>>().is_none() {
-        let destination = DatabaseSelection::new(state.installation.clone());
-        tauri::async_runtime::spawn_blocking(move || destination.recover(&pending.archive))
-            .await
-            .map_err(|_| IpcError::Internal)??;
-    } else {
-        return Err(IpcError::Unavailable);
-    }
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
 pub(super) fn list_local_backups(
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
 ) -> Result<Vec<LocalBackup>, IpcError> {
     state
         .backups()?
         .list()
         .map_err(|_| IpcError::Unavailable)
-        .map(|files| {
-            files
-                .into_iter()
-                .map(|file| LocalBackup {
-                    id: file.id.to_string(),
-                    kind: file.kind.into(),
-                    bytes: file.bytes,
-                    modified_ms: file
-                        .modified
-                        .duration_since(UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_millis()
-                        .try_into()
-                        .unwrap_or(u64::MAX),
-                })
-                .collect()
+        .map(local_files)
+}
+
+fn local_files(files: Vec<vault_core::portability::BackupFile>) -> Vec<LocalBackup> {
+    files
+        .into_iter()
+        .map(|file| LocalBackup {
+            id: file.id.to_string(),
+            kind: file.kind.into(),
+            bytes: file.bytes,
+            modified_ms: file
+                .modified
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis()
+                .try_into()
+                .unwrap_or(u64::MAX),
         })
+        .collect()
 }
 
 #[tauri::command]
 pub(super) async fn prepare_local_restore(
     window: WebviewWindow,
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
     kind: LocalBackupKind,
     id: String,
 ) -> Result<PortablePreview, IpcError> {
-    let _operation = state.begin()?;
-    let id = Uuid::parse_str(&id).map_err(|_| IpcError::InvalidRequest)?;
-    let backups = state.backups()?;
-    let archive = tauri::async_runtime::spawn_blocking(move || {
-        let file = backups
-            .read(kind.into(), id)
-            .map_err(|_| IpcError::Unavailable)?;
-        PreparedArchive::prepare(file, backups.path()).map_err(IpcError::from)
+    let operation = state.begin()?;
+    let state = state.inner().clone();
+    admitted(operation, async move {
+        let id = Uuid::parse_str(&id).map_err(|_| IpcError::InvalidRequest)?;
+        let backups = state.backups()?;
+        let archive = tauri::async_runtime::spawn_blocking(move || {
+            backups
+                .prepare_local(kind.into(), id)
+                .map_err(IpcError::from)
+        })
+        .await
+        .map_err(|_| IpcError::Internal)??;
+        remember_preview(&window, &state, Arc::new(archive), None).await
     })
     .await
-    .map_err(|_| IpcError::Internal)??;
-    remember_preview(&window, &state, Arc::new(archive), None).await
 }
 
 #[tauri::command]
 pub(super) async fn create_local_backup(
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
     profiles: tauri::State<'_, Arc<Profiles>>,
     exported_at: String,
 ) -> Result<(), IpcError> {
-    let _operation = state.begin()?;
-    let backups = state.backups()?;
-    let snapshot = profiles
-        .capture_portable(backups.path().into(), exported_at)
-        .await?;
-    tauri::async_runtime::spawn_blocking(move || {
-        snapshot.publish_verified(backups.path(), BackupKind::Manual)
+    let operation = state.begin()?;
+    let state = state.inner().clone();
+    let profiles = profiles.inner().clone();
+    admitted(operation, async move {
+        let backups = state.backups()?;
+        let snapshot = profiles
+            .capture_portable(backups.path().into(), exported_at)
+            .await?;
+        tauri::async_runtime::spawn_blocking(move || {
+            snapshot.publish_verified(backups.path(), BackupKind::Manual)
+        })
+        .await
+        .map_err(|_| IpcError::Internal)??;
+        Ok(())
     })
     .await
-    .map_err(|_| IpcError::Internal)??;
-    Ok(())
 }
 
 #[tauri::command]
 pub(super) fn delete_local_backup(
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
     kind: LocalBackupKind,
     id: String,
     confirmed: bool,
@@ -705,144 +757,121 @@ pub(super) fn delete_local_backup(
 
 #[tauri::command]
 pub(super) fn get_daily_backup_preferences(
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
 ) -> Result<DailyBackupPreferences, IpcError> {
     state.daily_preferences()
 }
 
 #[tauri::command]
-pub(super) fn save_daily_backup_preferences(
-    state: tauri::State<'_, PortabilityState>,
-    preferences: DailyBackupPreferences,
-) -> Result<(), IpcError> {
-    let _operation = state.begin()?;
-    if !matches!(preferences.retention, 1 | 2 | 3 | 5 | 7) {
-        return Err(IpcError::InvalidRequest);
-    }
-    let temporary = ExportFile(
-        state
-            .installation
-            .join(format!(".daily-{}.tmp", Uuid::new_v4())),
-    );
-    let mut file = File::create_new(&temporary.0).map_err(|_| IpcError::Unavailable)?;
-    serde_json::to_writer(&mut file, &preferences).map_err(|_| IpcError::Unavailable)?;
-    file.sync_all().map_err(|_| IpcError::Unavailable)?;
-    drop(file);
-    fs::rename(
-        &temporary.0,
-        state.installation.join("daily-backup-v1.json"),
-    )
-    .map_err(|_| IpcError::Unavailable)?;
+pub(super) async fn daily_backup_status(
+    state: tauri::State<'_, Arc<PortabilityState>>,
+) -> Result<crate::contracts::DailyReport, IpcError> {
     state
-        .backups()?
-        .prune_daily(preferences.retention.into())
-        .map_err(|_| IpcError::Unavailable)
+        .inner()
+        .clone()
+        .daily_action(daily::Action::Read)
+        .await
+}
+
+#[tauri::command]
+pub(super) async fn save_daily_backup_preferences(
+    state: tauri::State<'_, Arc<PortabilityState>>,
+    preferences: DailyBackupPreferences,
+    confirm_limit: Option<bool>,
+    local_day: Option<String>,
+) -> Result<crate::contracts::DailyReport, IpcError> {
+    state
+        .inner()
+        .clone()
+        .daily_action(daily::Action::Save(
+            preferences,
+            confirm_limit.unwrap_or(false),
+            local_day,
+        ))
+        .await
 }
 
 #[tauri::command]
 pub(super) async fn check_daily_backup(
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
     profiles: tauri::State<'_, Arc<Profiles>>,
     local_day: String,
     exported_at: String,
-) -> Result<(), IpcError> {
-    let _operation = state.begin()?;
-    let preferences = state.daily_preferences()?;
-    if !preferences.enabled {
-        return Ok(());
-    }
-    let backups = state.backups()?;
-    let files = backups.list().map_err(|_| IpcError::Unavailable)?;
-    let mut daily = files.iter().filter_map(|file| file.daily.as_ref());
-    if daily.clone().any(|stamp| stamp.day() == local_day) {
-        return Ok(());
-    }
-    let previous = daily.next().cloned();
-    let snapshot = profiles
-        .capture_portable(backups.path().into(), exported_at)
-        .await?;
-    tauri::async_runtime::spawn_blocking(move || -> Result<(), IpcError> {
-        if !snapshot.has_data() && previous.is_none() {
-            return Ok(());
-        }
-        let fingerprint = snapshot.content_fingerprint()?;
-        if previous.is_some_and(|stamp| stamp.fingerprint() == fingerprint) {
-            return Ok(());
-        }
-        let stamp =
-            DailyStamp::new(&local_day, fingerprint).map_err(|_| IpcError::InvalidRequest)?;
-        snapshot.publish_daily(backups.path(), &stamp)?;
-        backups
-            .prune_daily(preferences.retention.into())
-            .map_err(|_| IpcError::Unavailable)
-    })
-    .await
-    .map_err(|_| IpcError::Internal)??;
-    Ok(())
+) -> Result<crate::contracts::DailyReport, IpcError> {
+    state
+        .inner()
+        .clone()
+        .daily_action(daily::Action::Check {
+            profiles: profiles.inner().clone(),
+            local_day,
+            exported_at,
+        })
+        .await
 }
 
 #[tauri::command]
 pub(super) async fn export_portable(
     window: WebviewWindow,
-    state: tauri::State<'_, PortabilityState>,
+    state: tauri::State<'_, Arc<PortabilityState>>,
     source: Option<ExportBackup>,
     exported_at: String,
 ) -> Result<bool, IpcError> {
-    let _operation = state.begin()?;
-    let backups = state.backups()?;
-    let temporary = backups
-        .path()
-        .join(format!(".export-{}.tmp", Uuid::new_v4()));
-    let output = ExportFile(temporary);
-    let path = output.0.clone();
-    if let Some(source) = source {
-        let id = Uuid::parse_str(&source.id).map_err(|_| IpcError::InvalidRequest)?;
-        tauri::async_runtime::spawn_blocking(move || -> Result<(), IpcError> {
-            let input = backups
-                .read(source.kind.into(), id)
-                .map_err(|_| IpcError::Unavailable)?;
-            let archive = PreparedArchive::prepare(input, backups.path())?;
-            let mut file = File::create_new(&path).map_err(|_| IpcError::Unavailable)?;
-            archive.write_current(&mut file, backups.path())?;
-            file.sync_all().map_err(|_| IpcError::Unavailable)?;
-            drop(file);
-            PreparedArchive::prepare(
-                File::open(&path).map_err(|_| IpcError::Unavailable)?,
-                backups.path(),
-            )?;
-            Ok(())
-        })
-        .await
-        .map_err(|_| IpcError::Internal)??;
-    } else {
-        let profiles = window
-            .try_state::<Arc<Profiles>>()
-            .ok_or(IpcError::Unavailable)?;
-        let snapshot = profiles
-            .capture_portable(backups.path().into(), exported_at)
-            .await?;
-        tauri::async_runtime::spawn_blocking(move || -> Result<(), IpcError> {
-            let mut file = File::create_new(&path).map_err(|_| IpcError::Unavailable)?;
-            snapshot.write(&mut file)?;
-            file.sync_all().map_err(|_| IpcError::Unavailable)?;
-            drop(file);
-            PreparedArchive::prepare(
-                File::open(&path).map_err(|_| IpcError::Unavailable)?,
-                backups.path(),
-            )?;
-            Ok(())
-        })
-        .await
-        .map_err(|_| IpcError::Internal)??;
-    }
-    let Some(selection) = select_archive(&window, true).await? else {
-        return Ok(false);
-    };
-    let app = window.app_handle().clone();
-    tauri::async_runtime::spawn_blocking(move || publish_export(&app, &output.0, selection))
-        .await
-        .map_err(|_| IpcError::Internal)??;
-    Ok(true)
+    let operation = state.begin()?;
+    let state = state.inner().clone();
+    admitted(operation, async move {
+        let backups = state.backups()?;
+        let temporary = backups
+            .path()
+            .join(format!(".export-{}.tmp", Uuid::new_v4()));
+        let output = ExportFile(temporary);
+        let path = output.0.clone();
+        if let Some(source) = source {
+            let id = Uuid::parse_str(&source.id).map_err(|_| IpcError::InvalidRequest)?;
+            tauri::async_runtime::spawn_blocking(move || -> Result<(), IpcError> {
+                let archive = backups.prepare_local(source.kind.into(), id)?;
+                let mut file = File::create_new(&path).map_err(|_| IpcError::Unavailable)?;
+                archive.write_current(&mut file, backups.path())?;
+                file.sync_all().map_err(|_| IpcError::Unavailable)?;
+                drop(file);
+                PreparedArchive::prepare(
+                    File::open(&path).map_err(|_| IpcError::Unavailable)?,
+                    backups.path(),
+                )?;
+                Ok(())
+            })
+            .await
+            .map_err(|_| IpcError::Internal)??;
+        } else {
+            let profiles = window
+                .try_state::<Arc<Profiles>>()
+                .ok_or(IpcError::Unavailable)?;
+            let snapshot = profiles
+                .capture_portable(backups.path().into(), exported_at)
+                .await?;
+            tauri::async_runtime::spawn_blocking(move || -> Result<(), IpcError> {
+                let mut file = File::create_new(&path).map_err(|_| IpcError::Unavailable)?;
+                snapshot.write(&mut file)?;
+                file.sync_all().map_err(|_| IpcError::Unavailable)?;
+                drop(file);
+                PreparedArchive::prepare(
+                    File::open(&path).map_err(|_| IpcError::Unavailable)?,
+                    backups.path(),
+                )?;
+                Ok(())
+            })
+            .await
+            .map_err(|_| IpcError::Internal)??;
+        }
+        let Some(selection) = select_archive(&window, true).await? else {
+            return Ok(false);
+        };
+        let app = window.app_handle().clone();
+        tauri::async_runtime::spawn_blocking(move || publish_export(&app, &output.0, selection))
+            .await
+            .map_err(|_| IpcError::Internal)??;
+        Ok(true)
+    })
+    .await
 }
 
 #[derive(serde::Deserialize)]

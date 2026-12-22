@@ -18,6 +18,14 @@ export type LocalBackup = { id: string, kind: LocalBackupKind, bytes: number, mo
 
 export type DailyBackupPreferences = { enabled: boolean, retention: number, };
 
+export type DailyPublication = "idle" | "disabled" | "not_needed" | "published" | "unknown";
+
+export type DailySetting = "unchanged" | "saved" | "rejected" | "unknown";
+
+export type DailyCleanup = "capacity" | "reference" | "damaged" | "unsupported" | "inspection" | "satisfied" | "pending" | "paused" | "review" | "unknown";
+
+export type DailyReport = { revision: number, publication: DailyPublication, setting: DailySetting, preferences: DailyBackupPreferences | null, confirmation_required: boolean, cleanup: DailyCleanup, excess: number | null, files_changed: boolean | null, backups: Array<LocalBackup> | null, };
+
 export type CreateProfileRequest = { name: string, expected: ProfileContext | null, };
 
 export type SelectProfileRequest = { profile_id: string, expected: ProfileContext | null, };

@@ -1,0 +1,274 @@
+import { I18n } from './i18n/i18n';
+import { TestBed } from '@angular/core/testing';
+import { DailyBackups } from './daily-backups';
+import type { DailyReport } from './native/generated/contracts';
+import { PortableImport } from './portable-import';
+
+const api = vi.fn();
+const preferences = { enabled: true, retention: 1 };
+const daily = { id: 'a', kind: 'daily' as const, bytes: 400, modified_ms: 1000 };
+function report(revision: number, changes: Partial<DailyReport> = {}): DailyReport {
+  return {
+    revision,
+    preferences,
+    backups: [daily],
+    excess: 0,
+    cleanup: 'satisfied',
+    confirmation_required: false,
+    files_changed: false,
+    publication: 'idle',
+    setting: 'unchanged',
+    ...changes,
+  };
+}
+describe('daily cleanup', () => {
+  let service: DailyBackups;
+  let priorLanguage: string;
+  afterEach(() => {
+    document.documentElement.lang = priorLanguage;
+    vi.unstubAllGlobals();
+  });
+  beforeEach(() => {
+    priorLanguage = document.documentElement.lang;
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() });
+    api.mockReset();
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke: api });
+    service = TestBed.inject(DailyBackups);
+  });
+  it('orders replies by native admission, retaining pending warnings on busy', async () => {
+    let finish!: (r: DailyReport) => void;
+    api.mockReturnValueOnce(
+      new Promise<DailyReport>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const slow = service.refresh();
+    api.mockResolvedValueOnce(
+      report(2, { publication: 'published', cleanup: 'pending', excess: 1 }),
+    );
+    await service.check('2026-12-19', '2026-12-19T13:00:00Z');
+    finish(report(1));
+    await slow;
+    api.mockRejectedValueOnce({ code: 'busy' });
+    await service.check('d', 't');
+    expect(service.message()).toBe('portability.createdPending');
+    api.mockResolvedValueOnce(report(3));
+    await service.refresh();
+    expect(service.message()).toBeNull();
+  });
+  it('reads back a lost reply once without resubmitting', async () => {
+    api.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(report(3, { cleanup: 'review' }));
+    await service.save(preferences, true);
+    expect(api.mock.calls.map((c) => c[0])).toEqual([
+      'save_daily_backup_preferences',
+      'daily_backup_status',
+    ]);
+    expect(service.report()?.preferences).toEqual(preferences);
+    expect(service.uncertainSave()).toBe(true);
+    expect(service.rejected()).toBe(false);
+  });
+  it('keeps save and cleanup outcomes separate', async () => {
+    api.mockResolvedValueOnce(report(4, { setting: 'saved', cleanup: 'pending' }));
+    await service.save(preferences, true);
+    expect(service.message()).toBe('portability.savedPending');
+    api.mockResolvedValueOnce(report(5, { setting: 'rejected', cleanup: 'paused' }));
+    await service.save(preferences, false);
+    expect(service.rejected()).toBe(true);
+    expect(service.message()).toBe('portability.paused');
+  });
+  it('never shows an unavailable inventory as empty', async () => {
+    api.mockResolvedValueOnce(report(1, { backups: null, cleanup: 'unknown' }));
+    const fixture = TestBed.createComponent(PortableImport);
+    fixture.componentRef.setInput('mode', 'settings');
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(service.report()?.revision).toBe(1));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const view = fixture.nativeElement as HTMLElement;
+    expect(view.querySelector('.backup-empty')).toBeNull();
+    expect(view.querySelector('.retention-notice')).not.toBeNull();
+  });
+  it('confirms the displayed limit and removes only the resolved prompt', async () => {
+    api.mockResolvedValueOnce(report(1, { confirmation_required: true, cleanup: 'review' }));
+    const fixture = TestBed.createComponent(PortableImport);
+    fixture.componentRef.setInput('mode', 'settings');
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(service.report()?.revision).toBe(1));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const view = fixture.nativeElement as HTMLElement;
+    api.mockResolvedValueOnce(report(2, { setting: 'saved', cleanup: 'review' }));
+    view.querySelector<HTMLButtonElement>('.retention-notice button')!.click();
+    await vi.waitFor(() => expect(service.report()?.revision).toBe(2));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api).toHaveBeenLastCalledWith(
+      'save_daily_backup_preferences',
+      {
+        preferences,
+        confirmLimit: true,
+        localDay: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      },
+      undefined,
+    );
+    expect(view.querySelector('.retention-notice button')).toBeNull();
+    expect(view.querySelector('.retention-notice')).not.toBeNull();
+  });
+
+  it('keeps the save outcome even if status overtakes its reply', async () => {
+    for (const setting of ['rejected', 'unknown'] as const) {
+      let resolve!: (r: DailyReport) => void;
+      const promise = new Promise<DailyReport>((r) => {
+        resolve = r;
+      });
+      api.mockReturnValueOnce(promise);
+      const saving = service.save(preferences, true);
+      const revision = setting === 'rejected' ? 3 : 5;
+      api.mockResolvedValueOnce(report(revision, { cleanup: 'review' }));
+      await service.refresh();
+      resolve(report(revision - 1, { setting }));
+      await saving;
+      expect(service.report()?.revision).toBe(revision);
+      expect(service.rejected()).toBe(setting === 'rejected');
+      expect(service.uncertainSave()).toBe(setting === 'unknown');
+    }
+    api.mockRejectedValueOnce({ code: 'busy' });
+    await service.save(preferences, true);
+    expect(service.saveBusy()).toBe(true);
+    expect(service.uncertainSave()).toBe(false);
+    expect(service.message()).toBe('portability.review');
+  });
+  it('rechecks after late transport failure without replaying the save', async () => {
+    let reject!: (error: Error) => void;
+    const promise = new Promise<DailyReport>((_, r) => {
+      reject = r;
+    });
+    api.mockReturnValueOnce(promise);
+    const saving = service.save(preferences, true);
+    api.mockResolvedValueOnce(report(2)).mockResolvedValueOnce(report(3));
+    await service.refresh();
+    reject(new Error());
+    await saving;
+    expect(service.report()?.revision).toBe(3);
+    expect(service.uncertainSave()).toBe(true);
+    expect(api.mock.calls.map((c) => c[0])).toEqual([
+      'save_daily_backup_preferences',
+      'daily_backup_status',
+      'daily_backup_status',
+    ]);
+  });
+
+  for (const language of ['en', 'fr'] as const) {
+    for (const outcome of ['busy', 'rejected', 'unknown', 'lost'] as const) {
+      it(`removes a stale success from the ${language} settings after ${outcome}`, async () => {
+        const i18n = TestBed.inject(I18n);
+        i18n.setLanguage(language);
+        const pending = { cleanup: 'pending', excess: 1 } as const;
+        api.mockResolvedValueOnce(report(1, pending));
+        const fixture = TestBed.createComponent(PortableImport);
+        fixture.componentRef.setInput('mode', 'settings');
+        fixture.detectChanges();
+        await vi.waitFor(() => expect(service.report()?.revision).toBe(1));
+        api.mockResolvedValueOnce(report(2, { ...pending, setting: 'saved' }));
+        await service.save(preferences, true);
+        fixture.detectChanges();
+        const text = () =>
+          (fixture.nativeElement as HTMLElement).querySelector('.retention-notice')?.textContent;
+        expect(text()).toContain(i18n.t('portability.savedPending'));
+        if (outcome === 'busy') api.mockRejectedValueOnce({ code: 'busy' });
+        else if (outcome === 'lost')
+          api.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(report(3, pending));
+        else api.mockResolvedValueOnce(report(3, { ...pending, setting: outcome }));
+        await service.save({ ...preferences, retention: 7 }, true);
+        fixture.detectChanges();
+        expect(service.message()).toBe('portability.pending');
+        expect(service.report()?.preferences).toEqual(preferences);
+        expect(text()).toContain(i18n.t('portability.pending'));
+        expect(text()).not.toContain(i18n.t('portability.savedPending'));
+        expect(text()).toContain(
+          i18n.t(
+            outcome === 'busy'
+              ? 'portability.saveBusy'
+              : outcome === 'rejected'
+                ? 'portability.rejected'
+                : 'portability.uncertainSave',
+          ),
+        );
+        expect(api.mock.calls.filter((c) => c[0] === 'save_daily_backup_preferences')).toHaveLength(
+          2,
+        );
+      });
+    }
+  }
+
+  it('keeps publication distinct and ignores a late successful save after Busy', async () => {
+    api.mockResolvedValueOnce(report(1, { cleanup: 'pending', publication: 'published' }));
+    await service.check('d', 't');
+    api.mockResolvedValueOnce(report(2, { cleanup: 'pending' }));
+    await service.refresh();
+    expect(service.message()).toBe('portability.createdPending');
+    let complete!: (r: DailyReport) => void;
+    api.mockReturnValueOnce(new Promise<DailyReport>((resolve) => (complete = resolve)));
+    const first = service.save(preferences, true);
+    api.mockRejectedValueOnce({ code: 'busy' });
+    await service.save(preferences, true);
+    complete(report(3, { setting: 'saved', cleanup: 'pending' }));
+    await first;
+    expect(service.saveBusy()).toBe(true);
+    expect(service.message()).toBe('portability.pending');
+    api.mockResolvedValueOnce(report(4, { cleanup: 'satisfied' }));
+    await service.refresh();
+    expect(service.message()).toBeNull();
+  });
+
+  it('accepts a higher native revision after a complete readback', async () => {
+    let finish!: (r: DailyReport) => void;
+    api.mockReturnValueOnce(new Promise<DailyReport>((resolve) => (finish = resolve)));
+    const earlier = service.refresh();
+    api.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(report(2));
+    await service.save(preferences, true);
+    finish(report(3));
+    await earlier;
+    expect(service.report()?.revision).toBe(3);
+    expect(service.stale()).toBe(false);
+  });
+
+  it('cannot resubmit stale settings after a lost disable and a Busy readback', async () => {
+    api.mockResolvedValueOnce(report(1));
+    const fixture = TestBed.createComponent(PortableImport);
+    fixture.componentRef.setInput('mode', 'settings');
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(service.report()?.revision).toBe(1));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const view = fixture.nativeElement as HTMLElement;
+    const toggle = view.querySelector<HTMLInputElement>('.preference input')!;
+    const select = view.querySelector<HTMLSelectElement>('.preference select')!;
+    let finish!: (r: DailyReport) => void;
+    api.mockReturnValueOnce(new Promise<DailyReport>((resolve) => (finish = resolve)));
+    const oldStatus = service.refresh();
+    api.mockRejectedValueOnce(new Error()).mockRejectedValueOnce({ code: 'busy' });
+    await service.save({ ...preferences, enabled: false }, false);
+    finish(report(2));
+    await oldStatus;
+    fixture.detectChanges();
+    expect(service.stale()).toBe(true);
+    expect(toggle.disabled).toBe(true);
+    expect(select.disabled).toBe(true);
+    await service.save({ ...preferences, retention: 7 }, true);
+    expect(api.mock.calls.filter((c) => c[0] === 'save_daily_backup_preferences')).toHaveLength(1);
+    api.mockResolvedValueOnce(report(4, { preferences: { enabled: false, retention: 1 } }));
+    await service.refresh();
+    fixture.detectChanges();
+    expect(service.stale()).toBe(false);
+    expect(toggle.checked).toBe(false);
+    expect(select.disabled).toBe(false);
+    api.mockResolvedValueOnce(
+      report(5, { setting: 'saved', preferences: { enabled: false, retention: 7 } }),
+    );
+    select.value = '7';
+    select.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(service.report()?.revision).toBe(5));
+    expect(api.mock.calls.at(-1)?.[1].preferences).toEqual({ enabled: false, retention: 7 });
+  });
+});

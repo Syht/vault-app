@@ -27,6 +27,25 @@ pub enum DatasetError {
     Catalog(CatalogError),
 }
 
+impl DatasetError {
+    /// Only deterministic violations while populating a fresh staging store
+    /// establish invalid input. A failure to access that store proves nothing.
+    pub fn invalid_input(&self) -> bool {
+        use crate::profiles::foundation::FoundationError;
+        match self {
+            Self::Invalid
+            | Self::Foundation(FoundationError::Invalid | FoundationError::Missing) => true,
+            Self::Sqlite(e) | Self::Foundation(FoundationError::Sqlite(e)) => {
+                e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation)
+            }
+            Self::Catalog(CatalogError::Storage(_))
+            | Self::Spool(_)
+            | Self::Foundation(FoundationError::Profile(_)) => false,
+            Self::Catalog(_) => true,
+        }
+    }
+}
+
 impl From<rusqlite::Error> for DatasetError {
     fn from(error: rusqlite::Error) -> Self {
         Self::Sqlite(error)
@@ -132,7 +151,7 @@ fn parse_uuid(value: &str) -> Result<Uuid, DatasetError> {
     Ok(id)
 }
 
-fn validate_timestamp(value: &str) -> Result<(), DatasetError> {
+pub(super) fn validate_timestamp(value: &str) -> Result<(), DatasetError> {
     OffsetDateTime::parse(value, &Rfc3339)
         .map(|_| ())
         .map_err(|_| DatasetError::Invalid)

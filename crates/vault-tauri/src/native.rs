@@ -1022,7 +1022,7 @@ fn initialize(app: &mut tauri::App) -> Result<(), StartupError> {
     }))
     .map_err(|_| StartupError::Runtime)??;
     app.manage(storage);
-    app.manage(portability::PortabilityState::new(path.clone()));
+    app.manage(Arc::new(portability::PortabilityState::new(path.clone())));
     app.manage(discovery_preferences::PreferenceStore::new(
         path.join("discovery-preferences.json"),
     ));
@@ -1208,6 +1208,7 @@ pub fn run() {
             portability::delete_local_backup,
             portability::export_portable,
             portability::get_daily_backup_preferences,
+            portability::daily_backup_status,
             portability::save_daily_backup_preferences,
             portability::check_daily_backup,
             create_profile,

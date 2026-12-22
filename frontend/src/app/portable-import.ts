@@ -13,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
+import { DailyBackups } from './daily-backups';
 import { I18n } from './i18n/i18n';
 import { ipcErrorCode } from './i18n/ipc-error';
 import type {
@@ -41,11 +42,24 @@ export class PortableImport implements OnInit {
   protected readonly recovered = signal(false);
   protected readonly exported = signal(false);
   readonly mode = input<'welcome' | 'settings' | 'recovery'>('welcome');
-  readonly dailyFailure = input(false);
+  protected readonly daily = inject(DailyBackups);
+  private readonly limitControl = viewChild<ElementRef<HTMLSelectElement>>('retention');
   readonly blockingChange = output<boolean>();
   protected readonly selectedBackup = signal<LocalBackup | null>(null);
-  protected readonly backups = signal<LocalBackup[]>([]);
-  protected readonly preferences = signal<DailyBackupPreferences | null>(null);
+  private readonly recoveryList = signal<LocalBackup[] | null>(null);
+  protected readonly inventory = computed(() =>
+    this.mode() === 'settings' ? this.daily.report()?.backups : this.recoveryList(),
+  );
+  protected readonly backups = computed(() => this.inventory() ?? []);
+  protected readonly preferences = computed(() => this.daily.report()?.preferences);
+  protected readonly notice = computed(
+    () =>
+      this.daily.message() ||
+      this.daily.confirmation() ||
+      this.daily.failure() ||
+      this.daily.rejected() ||
+      this.daily.uncertainSave(),
+  );
   protected readonly pendingDeletion = signal<LocalBackup | null>(null);
   protected readonly limits = [1, 2, 3, 5, 7];
   protected readonly totalBytes = computed(() =>
@@ -72,15 +86,13 @@ export class PortableImport implements OnInit {
     if (this.mode() !== 'welcome') {
       void this.perform(async () => {
         await this.loadBackups();
-        if (this.mode() === 'settings') {
-          this.preferences.set(await invoke('get_daily_backup_preferences'));
-        }
       });
     }
   }
 
   private async loadBackups(): Promise<void> {
-    this.backups.set(await invoke('list_local_backups'));
+    if (this.mode() === 'settings') await this.daily.refresh();
+    else this.recoveryList.set(await invoke('list_local_backups'));
   }
 
   protected size(bytes: number): string {
@@ -114,14 +126,25 @@ export class PortableImport implements OnInit {
         }),
       ),
     );
+    if (backup.kind === 'daily' && this.mode() === 'settings') await this.daily.refresh();
   }
 
-  protected async savePreferences(preferences: DailyBackupPreferences): Promise<void> {
-    await this.perform(async () => {
-      await invoke('save_daily_backup_preferences', { preferences });
-      this.preferences.set(preferences);
-      await this.loadBackups();
-    });
+  protected async savePreferences(
+    preferences: DailyBackupPreferences,
+    confirmLimit: boolean,
+    control: HTMLSelectElement | HTMLInputElement | null = null,
+  ): Promise<void> {
+    const current = this.preferences();
+    if (current && control instanceof HTMLSelectElement) control.value = String(current.retention);
+    if (current && control instanceof HTMLInputElement) control.checked = current.enabled;
+    await this.perform(() => this.daily.save(preferences, confirmLimit));
+    afterNextRender(
+      () => {
+        if (this.document.activeElement === this.document.body)
+          (control ?? this.limitControl()?.nativeElement)?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected async createBackup(): Promise<void> {
@@ -148,6 +171,7 @@ export class PortableImport implements OnInit {
         }),
       ),
     );
+    if (backup?.kind === 'daily' && this.mode() === 'settings') await this.daily.refresh();
   }
 
   protected resetPreview(): void {

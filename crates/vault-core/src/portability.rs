@@ -3,7 +3,19 @@
 mod dataset;
 mod inventory;
 mod recovery;
+mod retention;
 mod staging;
+pub use retention::{
+    MAX_MEMBERS as MAX_DAILY_MEMBERS, Retention, bytes_digest, replace_synced, sync_published,
+};
+pub use staging::DailyPublication;
+pub fn valid_daily_time(day: &str, exported: &str) -> bool {
+    valid_daily_day(day) && dataset::validate_timestamp(exported).is_ok()
+}
+
+pub fn valid_daily_day(day: &str) -> bool {
+    day.len() == 10 && crate::catalog::is_date(day)
+}
 pub use dataset::{DatasetError, PortableDataset};
 pub use inventory::{BackupDirectory, BackupFile, BackupKind, DailyStamp};
 pub use recovery::DatabaseSelection;
