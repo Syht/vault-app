@@ -1,6 +1,6 @@
 # Daily backup retention recovery · #114
 
-The [locally accepted #116 follow-up](lot12-daily-results.md) covers verified daily publication and guarded removal. Its integration is pending. The #114 record below describes the integrated G2 baseline and its original qualification.
+The [locally accepted #116 follow-up](lot12-daily-results.md) covers verified daily publication and guarded removal. PR #118 integrated it at `a596517`. The #114 record below describes the integrated G2 baseline and its original qualification.
 
 **Phase 1 accepted 10/10. Phase 2 G2 accepted locally 8/8.** [Issue #114](https://github.com/Syht/vault-app/issues/114) closed with [PR #117](https://github.com/Syht/vault-app/pull/117) at `5c604ce3` on 2026-12-22. The original design reference is [PR #115](https://github.com/Syht/vault-app/pull/115) at `ac11987a`, identical tree to `6509f53`. Keep the [C2 decisions](lot12-c2-results.md#accepted-decisions) and measure any future recovery cost separately.
 

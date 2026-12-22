@@ -1,6 +1,6 @@
 # Daily retention recovery · #114 phase 2
 
-The [locally accepted #116 follow-up](lot12-daily-results.md) covers verified daily publication and guarded removal. Its integration is pending. The #114 record below describes the integrated G2 baseline and its original qualification.
+The [locally accepted #116 follow-up](lot12-daily-results.md) covers verified daily publication and guarded removal. PR #118 integrated it at `a596517`. The #114 record below describes the integrated G2 baseline and its original qualification.
 
 **G2 accepted locally 8/8.** [The ten approved decisions](lot12-retention-recovery.md#accepted-design-and-phase-2-status) govern this change. The earlier options, including implicit legacy bootstrap, remain in the design for traceability. The development base was `ac11987a` with C2 integrated. Integrated main `5c604ce3d19a4ad253d4bb131b4c0f4ec4934695` matches the accepted `ffd5a15` tree and all 24 G2 input hashes. [#116](https://github.com/Syht/vault-app/issues/116) remains separate.
 

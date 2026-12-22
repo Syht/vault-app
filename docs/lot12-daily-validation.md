@@ -1,6 +1,6 @@
 # Daily validation and guarded removal · #116 · 2A/2B
 
-**Intermediate Windows evidence, 2026-12-22.** Accepted by the owner before [2C/2D](lot12-daily-results.md). The later candidate was [definitively accepted locally](lot12-daily-results.md#final-owner-acceptance) and awaits integration. The scope and remaining steps below describe the earlier checkpoint. Base `5c604ce3d19a4ad253d4bb131b4c0f4ec4934695`, integrated [G2](lot12-retention-validation.md). See the [seven accepted decisions and original reservations](lot12-daily-publication.md). Work is local on `fix/116-daily-backup-publication`. One future PR. No new dependency, schema, portable encoding, command, UI or scheduler.
+**Intermediate Windows evidence, 2026-12-22.** Accepted by the owner before [2C/2D](lot12-daily-results.md). The later candidate was [definitively accepted locally](lot12-daily-results.md#final-owner-acceptance) and integrated by PR #118 at `a596517`. The scope and remaining steps below describe the earlier checkpoint. Base `5c604ce3d19a4ad253d4bb131b4c0f4ec4934695`, integrated [G2](lot12-retention-validation.md). See the [seven accepted decisions and original reservations](lot12-daily-publication.md). Work is local on `fix/116-daily-backup-publication`. One future PR. No new dependency, schema, portable encoding, command, UI or scheduler.
 
 ## What ran at the 2A/2B checkpoint
 
