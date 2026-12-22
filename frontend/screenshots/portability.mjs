@@ -147,6 +147,7 @@ export async function installPortability(page, theme, language) {
       const empty = query.has('empty');
       const recovery = query.has('recovery');
       const profile = { id: '00000000-0000-4000-8000-000000000001', name: 'Camille Martin' };
+      let revision = 0;
       const backups = ['manual', 'safety', 'daily'].map((kind, index) => ({
         kind,
         id: String(index),
@@ -187,8 +188,19 @@ export async function installPortability(page, theme, language) {
             case 'export_portable':
               (globalThis.portableExports ??= []).push(args.source);
               return true;
+            case 'daily_backup_status':
             case 'check_daily_backup':
-              return null;
+              return {
+                revision: revision++,
+                preferences: { enabled: true, retention: 3 },
+                publication: 'not_needed',
+                setting: 'unchanged',
+                cleanup: 'satisfied',
+                confirmation_required: false,
+                excess: 0,
+                files_changed: false,
+                backups,
+              };
             default:
               throw new Error(`Unexpected fixture command ${command}`);
           }

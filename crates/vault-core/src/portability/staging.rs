@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::profiles::{ProfileError, schema};
 
+use super::retention::{DigestReader, Receipt};
 use super::{
     BackupKind, DailyStamp, DatasetError, FormatError, PortableDataset, VERSION, read_archive,
     write_archive,
@@ -145,6 +146,13 @@ impl PreparedArchive {
     }
 }
 
+#[derive(Debug)]
+pub struct DailyPublication {
+    pub path: PathBuf,
+    pub synced: bool,
+    pub confirmed: bool,
+}
+
 /// Snapshot outlives the read transaction; only one cover is held in memory.
 pub struct PortableSnapshot {
     dataset: PortableDataset,
@@ -241,18 +249,23 @@ impl PortableSnapshot {
         kind: BackupKind,
     ) -> Result<PathBuf, ArchiveError> {
         let filename = format!("{}-{}.vault", kind.prefix(), Uuid::new_v4());
-        self.publish(directory, &filename)
+        self.publish(directory, &filename, false).map(|p| p.path)
     }
 
     pub fn publish_daily(
         &self,
         directory: &Path,
         stamp: &DailyStamp,
-    ) -> Result<PathBuf, ArchiveError> {
-        self.publish(directory, &stamp.filename())
+    ) -> Result<DailyPublication, ArchiveError> {
+        self.publish(directory, &stamp.filename(), true)
     }
 
-    fn publish(&self, directory: &Path, filename: &str) -> Result<PathBuf, ArchiveError> {
+    fn publish(
+        &self,
+        directory: &Path,
+        filename: &str,
+        daily: bool,
+    ) -> Result<DailyPublication, ArchiveError> {
         let publication = Workspace::create(directory)?;
         let temporary = publication.0.join("backup.partial");
         let mut file = OpenOptions::new()
@@ -262,11 +275,32 @@ impl PortableSnapshot {
         self.write(&mut file)?;
         file.sync_all()?;
         drop(file);
-        PreparedArchive::prepare(File::open(&temporary)?, &self.workspace.0)?;
+        let receipt = if daily {
+            let mut reader = DigestReader(File::open(&temporary)?, Sha256::new());
+            PreparedArchive::prepare(&mut reader, &self.workspace.0)?;
+            drop(reader.0);
+            Receipt::stage(directory, filename, &temporary, reader.1).ok()
+        } else {
+            PreparedArchive::prepare(File::open(&temporary)?, &self.workspace.0)?;
+            None
+        };
         let published = directory.join(filename);
         fs::rename(&temporary, &published)?;
+        if daily {
+            let synced = super::retention::sync_published(&published).is_ok();
+            let confirmed = synced && receipt.is_some_and(|r| r.confirm(&published).is_ok());
+            return Ok(DailyPublication {
+                path: published,
+                synced,
+                confirmed,
+            });
+        }
         #[cfg(unix)]
         File::open(directory)?.sync_all()?;
-        Ok(published)
+        Ok(DailyPublication {
+            path: published,
+            synced: true,
+            confirmed: false,
+        })
     }
 }

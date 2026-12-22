@@ -268,7 +268,7 @@
             } @else if (selected === 'discovery') {
               <app-discovery-settings />
             } @else if (selected === 'portability') {
-              <app-portable-import mode="settings" [dailyFailure]="dailyBackupFailure()" />
+              <app-portable-import mode="settings" />
             } @else {
               <app-about [version]="version()">
                 <h2 #categoryHeading id="settings-category-heading" tabindex="-1" about-heading>

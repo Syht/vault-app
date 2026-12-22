@@ -37,7 +37,8 @@ pub struct BackupFile {
     pub bytes: u64,
     pub modified: SystemTime,
     pub daily: Option<DailyStamp>,
-    path: PathBuf,
+    pub(super) path: PathBuf,
+    pub(super) token: String,
 }
 
 #[derive(Debug, Clone)]
@@ -85,6 +86,9 @@ pub struct BackupDirectory(PathBuf);
 impl BackupDirectory {
     pub fn open(path: PathBuf) -> io::Result<Self> {
         fs::create_dir_all(&path)?;
+        if !fs::symlink_metadata(&path)?.is_dir() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         Ok(Self(path))
     }
 
@@ -113,6 +117,9 @@ impl BackupDirectory {
     }
 
     pub fn list(&self) -> io::Result<Vec<BackupFile>> {
+        if !fs::symlink_metadata(&self.0)?.is_dir() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         let mut files = Vec::new();
         for item in fs::read_dir(&self.0)? {
             let item = item?;
@@ -130,6 +137,7 @@ impl BackupDirectory {
                 bytes: metadata.len(),
                 modified: metadata.modified()?,
                 daily,
+                token: super::retention::token(&item.path(), &metadata)?,
                 path: item.path(),
             });
         }
@@ -146,21 +154,6 @@ impl BackupDirectory {
         fs::remove_file(self.checked_path(kind, id)?)
     }
 
-    pub fn prune_daily(&self, keep: usize) -> io::Result<()> {
-        if !matches!(keep, 1 | 2 | 3 | 5 | 7) {
-            return Err(io::Error::from(io::ErrorKind::InvalidInput));
-        }
-        for file in self
-            .list()?
-            .into_iter()
-            .filter(|file| file.kind == BackupKind::Daily)
-            .skip(keep)
-        {
-            fs::remove_file(file.path)?;
-        }
-        Ok(())
-    }
-
     pub(crate) fn prune_safety_except(&self, verified: &Path) -> io::Result<()> {
         for file in self.list()? {
             if file.kind == BackupKind::Safety && file.path != verified {
@@ -170,14 +163,17 @@ impl BackupDirectory {
         Ok(())
     }
 
-    fn checked_path(&self, kind: BackupKind, id: Uuid) -> io::Result<PathBuf> {
+    pub(super) fn checked_path(&self, kind: BackupKind, id: Uuid) -> io::Result<PathBuf> {
         if kind == BackupKind::Daily {
-            return self
+            let mut matching = self
                 .list()?
                 .into_iter()
-                .find(|file| file.kind == kind && file.id == id)
-                .map(|file| file.path)
-                .ok_or_else(|| io::ErrorKind::NotFound.into());
+                .filter(|file| file.kind == kind && file.id == id);
+            let path = matching.next().ok_or(io::ErrorKind::NotFound)?.path;
+            if matching.next().is_some() {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            return Ok(path);
         }
         let path = self.0.join(format!("{}-{id}.vault", kind.prefix()));
         if !fs::symlink_metadata(&path)?.file_type().is_file() {

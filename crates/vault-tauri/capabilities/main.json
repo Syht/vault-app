@@ -17,6 +17,7 @@
     "allow-delete-local-backup",
     "allow-export-portable",
     "allow-get-daily-backup-preferences",
+    "allow-daily-backup-status",
     "allow-save-daily-backup-preferences",
     "allow-check-daily-backup",
     "allow-create-profile",

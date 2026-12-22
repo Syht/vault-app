@@ -913,11 +913,56 @@ pub struct LocalBackup {
     pub modified_ms: u64,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize, TS)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct DailyBackupPreferences {
     pub enabled: bool,
     pub retention: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DailyPublication {
+    Idle,
+    Disabled,
+    NotNeeded,
+    Published,
+    Unknown,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DailySetting {
+    Unchanged,
+    Saved,
+    Rejected,
+    Unknown,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DailyCleanup {
+    Capacity,
+    Reference,
+    Damaged,
+    Unsupported,
+    Inspection,
+    Satisfied,
+    Pending,
+    Paused,
+    Review,
+    Unknown,
+}
+
+#[derive(Serialize, TS)]
+pub struct DailyReport {
+    pub revision: u32,
+    pub publication: DailyPublication,
+    pub setting: DailySetting,
+    pub preferences: Option<DailyBackupPreferences>,
+    pub confirmation_required: bool,
+    pub cleanup: DailyCleanup,
+    pub excess: Option<u32>,
+    pub files_changed: Option<bool>,
+    pub backups: Option<Vec<LocalBackup>>,
 }
 
 pub fn typescript_contract() -> String {
@@ -932,6 +977,10 @@ pub fn typescript_contract() -> String {
         LocalBackupKind::decl(&c),
         LocalBackup::decl(&c),
         DailyBackupPreferences::decl(&c),
+        DailyPublication::decl(&c),
+        DailySetting::decl(&c),
+        DailyCleanup::decl(&c),
+        DailyReport::decl(&c),
         CreateProfileRequest::decl(&c),
         SelectProfileRequest::decl(&c),
         DeleteProfileRequest::decl(&c),

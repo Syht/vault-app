@@ -11,6 +11,7 @@ fn main() {
         "delete_local_backup",
         "export_portable",
         "get_daily_backup_preferences",
+        "daily_backup_status",
         "save_daily_backup_preferences",
         "check_daily_backup",
         "create_profile",

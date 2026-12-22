@@ -596,7 +596,17 @@ export function initializeFixture({
     async invoke(command, args) {
       switch (command) {
         case 'check_daily_backup':
-          return null;
+          return {
+            revision: 0,
+            preferences: { enabled: true, retention: 3 },
+            publication: 'not_needed',
+            setting: 'unchanged',
+            cleanup: 'satisfied',
+            confirmation_required: false,
+            excess: 0,
+            files_changed: false,
+            backups: [],
+          };
         case 'get_app_version':
           return { version: '0.5.0' };
         case 'read_cover': {

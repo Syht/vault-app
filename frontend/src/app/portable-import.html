@@ -1,26 +1,35 @@
 @if (mode() === 'settings') {
   <section class="backup-section">
     <h3>{{ i18n.t('portability.automatic') }}</h3>
-    @if (dailyFailure()) {
-      <p class="notice" role="status">{{ i18n.t('portability.dailyFailed') }}</p>
-    }
     @if (preferences(); as current) {
       <label class="preference">
         {{ i18n.t('portability.dailyEnabled') }}
         <input
-          #daily
+          #dailyToggle
           type="checkbox"
           [checked]="current.enabled"
-          [disabled]="busy()"
-          (change)="savePreferences({ enabled: daily.checked, retention: current.retention })"
+          [disabled]="busy() || daily.stale()"
+          (change)="
+            savePreferences(
+              { enabled: dailyToggle.checked, retention: current.retention },
+              false,
+              dailyToggle
+            )
+          "
         />
       </label>
       <label class="preference">
         {{ i18n.t('portability.retention') }}
         <select
           #retention
-          [disabled]="busy()"
-          (change)="savePreferences({ enabled: current.enabled, retention: +retention.value })"
+          [disabled]="busy() || daily.stale()"
+          (change)="
+            savePreferences(
+              { enabled: current.enabled, retention: +retention.value },
+              true,
+              retention
+            )
+          "
         >
           @for (limit of limits; track limit) {
             <option [value]="limit" [selected]="limit === current.retention">{{ limit }}</option>
@@ -28,6 +37,53 @@
         </select>
       </label>
     }
+    <div role="status" aria-atomic="true">
+      @if (notice()) {
+        <div
+          class="notice retention-notice"
+          [class.waiting]="
+            daily.report()?.cleanup === 'pending' &&
+            !daily.stale() &&
+            !daily.rejected() &&
+            !daily.uncertainSave()
+          "
+        >
+          @if (daily.failure()) {
+            <p>{{ i18n.t('portability.dailyFailed') }}</p>
+          }
+          @if (daily.rejected()) {
+            <p>{{ i18n.t(daily.saveBusy() ? 'portability.saveBusy' : 'portability.rejected') }}</p>
+          } @else if (daily.uncertainSave()) {
+            <p>{{ i18n.t('portability.uncertainSave') }}</p>
+          }
+          @if (daily.message(); as message) {
+            <p>{{ i18n.t(message) }}</p>
+          }
+          @if (daily.report() && !preferences()) {
+            <p>{{ i18n.t('portability.resetLimit') }}</p>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="busy()"
+              (click)="savePreferences({ enabled: false, retention: 3 }, true)"
+            >
+              {{ i18n.t('portability.resetAction') }}
+            </button>
+          }
+          @if (daily.confirmation() && preferences(); as pref) {
+            <p>{{ i18n.t('portability.limitWarning', { limit: pref.retention.toString() }) }}</p>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="busy() || daily.stale()"
+              (click)="savePreferences(pref, true)"
+            >
+              {{ i18n.t('portability.confirmLimit') }}
+            </button>
+          }
+        </div>
+      }
+    </div>
     @if (latestDaily(); as backup) {
       <small>{{ i18n.t('portability.lastDaily', { date: localDate(backup.modified_ms) }) }}</small>
     }
@@ -52,7 +108,7 @@
     </div>
     @if (backups().length) {
       <ul class="backup-list">
-        @for (backup of backups(); track backup.id) {
+        @for (backup of backups(); track backup.id + backup.modified_ms + backup.kind) {
           <li [class.selected]="preview() && selectedBackup()?.id === backup.id">
             <svg
               class="backup-kind"
@@ -127,7 +183,7 @@
           </li>
         }
       </ul>
-    } @else if (!busy()) {
+    } @else if (!busy() && inventory() && (mode() !== 'settings' || !daily.stale())) {
       <p class="backup-empty">{{ i18n.t('portability.noBackups') }}</p>
     }
     @if (pendingDeletion(); as backup) {
