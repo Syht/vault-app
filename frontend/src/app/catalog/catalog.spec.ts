@@ -733,6 +733,64 @@ describe('catalog', () => {
     expect(apply).not.toHaveBeenCalled();
   });
 
+  it('reveals invalid title, date and numeric fields in document order without erasing a refusal', async () => {
+    route.snapshot.routeConfig.path = 'catalog/new';
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    openManual(root);
+    fixture.detectChanges();
+    enter(root.querySelector<HTMLSelectElement>('.catalog-form select')!, 'MANGA');
+    fixture.detectChanges();
+    const title = root.querySelector<HTMLInputElement>('.primary-title input')!;
+    const date = root.querySelector<HTMLInputElement>('input[maxlength="10"]')!;
+    const chapters = root.querySelector<HTMLInputElement>('#field-chapters_count')!;
+    enter(date, '2025-1');
+    enter(chapters, '-1');
+    const invalid = async (field: HTMLInputElement) => {
+      await fixture.componentInstance['save']();
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(field);
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(field.getAttribute('aria-label')).toBe(
+        field.labels?.[0]?.firstChild?.textContent?.trim(),
+      );
+      expect(
+        document.getElementById(field.getAttribute('aria-describedby')!)?.textContent?.trim(),
+      ).toBeTruthy();
+      expect(root.querySelectorAll('.numeric-error[role=alert]')).toHaveLength(0);
+    };
+    await invalid(title);
+    enter(title, 'Test');
+    await invalid(date);
+    expect(title.hasAttribute('aria-invalid')).toBe(false);
+    enter(date, '2025');
+    await invalid(chapters);
+    expect(client.create).not.toHaveBeenCalled();
+    enter(chapters, '1');
+    client.create.mockRejectedValueOnce({ code: 'busy' });
+    await fixture.componentInstance['save']();
+    fixture.detectChanges();
+    const refusal = fixture.componentInstance['error']();
+    expect(refusal).toBeTruthy();
+    enter(title, '');
+    await invalid(title);
+    enter(title, 'Fixed');
+    fixture.detectChanges();
+    expect(fixture.componentInstance['error']()).toBe(refusal);
+    expect(chapters.value).toBe('1');
+    client.create.mockRejectedValueOnce({ code: 'invalid_field', field: 'release_date' });
+    await invalid(date);
+    enter(title, '');
+    await invalid(title);
+    expect(date.getAttribute('aria-invalid')).toBe('true');
+    enter(date, '2024');
+    fixture.detectChanges();
+    expect(date.hasAttribute('aria-invalid')).toBe(false);
+    expect(title.getAttribute('aria-invalid')).toBe('true');
+  });
+
   async function showWorkInCatalog() {
     activeContext.set(profile);
     client.list.mockResolvedValue({ items: [work], total: 1 });
@@ -2446,6 +2504,17 @@ describe('catalog', () => {
     )!;
     matching.open = true;
     expect(matching.querySelector<HTMLInputElement>('input[required]')?.value).toBe('Book');
+    const matchingInput = matching.querySelector<HTMLInputElement>('input[required]')!;
+    enter(matchingInput, '');
+    matching.open = false;
+    button(root, 'Confirm').click();
+    fixture.detectChanges();
+    expect(matching.open).toBe(true);
+    expect(document.activeElement).toBe(matchingInput);
+    expect(matchingInput.getAttribute('aria-describedby')).toBe('error-title');
+    expect(native.confirmExternal).not.toHaveBeenCalled();
+    enter(matchingInput, 'Book');
+    fixture.detectChanges();
     enter(matching.querySelector<HTMLInputElement>('input[maxlength="10"]')!, '2000-01-01');
     button(root, 'Choose cover').click();
     fixture.detectChanges();

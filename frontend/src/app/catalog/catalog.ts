@@ -382,8 +382,6 @@ export class Catalog implements OnInit, OnDestroy {
   private readonly formHeading = viewChild<ElementRef<HTMLElement>>('formHeading');
   private readonly discardDialog = viewChild<ElementRef<HTMLDialogElement>>('discardDialog');
   private readonly reviewNotice = viewChild<ElementRef<HTMLElement>>('reviewNotice');
-  private readonly matchingDetails = viewChild<ElementRef<HTMLDetailsElement>>('matchingDetails');
-  private readonly matchingTitle = viewChild<ElementRef<HTMLInputElement>>('matchingTitle');
   private observer?: ResizeObserver;
   private resizeTimer?: ReturnType<typeof setTimeout>;
   protected readonly mobileDevice = /Android/i.test(navigator.userAgent);
@@ -1112,6 +1110,7 @@ export class Catalog implements OnInit, OnDestroy {
   }
   private fromMedia(m: Media): void {
     const v = m.input;
+    this.invalidMetadata.set(new Set());
     this.title = v.title;
     this.originalTitle = v.original_title ?? '';
     this.description = v.description ?? '';
@@ -1142,6 +1141,7 @@ export class Catalog implements OnInit, OnDestroy {
   protected setType(v: string): void {
     if (this.view === 'new' && types.includes(v as MediaType)) {
       this.type = v as MediaType;
+      this.invalidMetadata.set(new Set());
       this.publicationFormat = this.type === 'MANGA' ? 'SERIES' : null;
       this.episodeMode = '';
       this.episodeMinutes = '';
@@ -1444,7 +1444,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.warningRequest++;
     this.warningKey = '';
     this.draftWarnings.set([]);
-    this.invalidMetadata.set(null);
+    this.invalidMetadata.set(new Set());
     this.identityReview.set(null);
     this.confirmedRemoval.set(null);
     this.identityDraft = null;
@@ -1591,10 +1591,31 @@ export class Catalog implements OnInit, OnDestroy {
         };
     }
   }
-  protected readonly invalidMetadata = signal<string | null>(null);
+  protected readonly invalidMetadata = signal<ReadonlySet<string>>(new Set());
+
+  private focusInvalid(): void {
+    const operation = this.sequence;
+    afterNextRender(
+      () => {
+        if (operation !== this.sequence || this.contextKey !== this.currentContextKey()) return;
+        const field = this.host.nativeElement.querySelector<HTMLElement>(
+          '.catalog-form form :is(input, select, textarea)[aria-invalid="true"]:enabled',
+        );
+        if (!field) return;
+        const details = field.closest('details');
+        if (details) details.open = true;
+        field.focus({ preventScroll: true });
+        field.scrollIntoView?.({ block: 'center' });
+      },
+      { injector: this.injector },
+    );
+  }
 
   protected clearMetadataError(field: string): void {
-    if (this.invalidMetadata() === field) this.invalidMetadata.set(null);
+    if (!this.invalidMetadata().has(field)) return;
+    const remaining = new Set(this.invalidMetadata());
+    remaining.delete(field);
+    this.invalidMetadata.set(remaining);
   }
 
   private readonly draftWarnings = signal<FieldWarning[]>([]);
@@ -1717,7 +1738,10 @@ export class Catalog implements OnInit, OnDestroy {
     const selected =
       decision?.kind === 'reuse' ? this.candidates.find(({ id }) => id === decision.id) : undefined;
     if (decision?.kind === 'reuse' && !selected) return;
-    if (!target && !selected && !this.validateNumericFields()) return;
+    const invalid = new Set<string>();
+    if (!this.title.trim()) invalid.add('title');
+    const previousNumbers = this.numericErrors();
+    const validNumbers = !!target || !!selected || this.validateNumericFields();
     if (
       !selected &&
       !target &&
@@ -1726,26 +1750,26 @@ export class Catalog implements OnInit, OnDestroy {
         Number(this.episodeMinutes) < 1 ||
         Number(this.episodeMinutes) > 2147483647)
     ) {
-      this.errorMessage.set(() => this.i18n.t('catalog.episodeMinutesError'));
-      return;
+      invalid.add('episode_duration');
     }
     const draftDetails = this.details();
     const reuseDetails = review && selected && !draftDetails ? selected.details : null;
     const details = target?.details ?? draftDetails ?? reuseDetails;
-    if (!details) {
-      this.errorMessage.set(() => this.i18n.t('catalog.formatSelectionUnavailable'));
-      return;
-    }
+    if (!details) invalid.add('format');
     const releaseDate = parsePartialDate(this.releaseDate);
     const endDate =
       target || reuseDetails || !this.showEndDate ? null : parsePartialDate(this.endDate);
-    if (
-      (this.releaseDate && !releaseDate) ||
-      (!target && !reuseDetails && this.showEndDate && this.endDate && !endDate)
-    ) {
-      this.invalidMetadata.set(this.releaseDate && !releaseDate ? 'release_date' : 'end_date');
+    if (this.releaseDate && !releaseDate) invalid.add('release_date');
+    if (!target && !reuseDetails && this.showEndDate && this.endDate && !endDate)
+      invalid.add('end_date');
+    if (!details || !validNumbers || invalid.size) {
+      // A local failure cannot supersede a server refusal on an untouched field.
+      this.invalidMetadata.update((previous) => new Set([...previous, ...invalid]));
+      this.numericErrors.update((current) => ({ ...previousNumbers, ...current }));
+      this.focusInvalid();
       return;
     }
+    this.invalidMetadata.set(invalid);
     const editing = this.view === 'edit';
     const id = this.media()?.id;
     if (editing && (!id || id !== this.route.snapshot.paramMap.get('id'))) return;
@@ -1771,15 +1795,6 @@ export class Catalog implements OnInit, OnDestroy {
         : { kind: this.library ? 'create_library' : 'create_catalog' };
     const expectedContext = this.native.activeContext();
     try {
-      if (!input.title.trim()) {
-        this.errorMessage.set(() => this.i18n.t('catalog.enterATitle'));
-        const matchingDetails = this.matchingDetails()?.nativeElement;
-        if (matchingDetails) {
-          matchingDetails.open = true;
-          this.matchingTitle()?.nativeElement.focus();
-        }
-        return;
-      }
       const removalKey = this.draftSnapshot();
       if (
         this.removedFields.length &&
@@ -2093,6 +2108,7 @@ export class Catalog implements OnInit, OnDestroy {
       );
       if (field) {
         this.numericErrors.set({ [field.key]: field });
+        this.focusInvalid();
         return;
       }
       if (
@@ -2107,7 +2123,8 @@ export class Catalog implements OnInit, OnDestroy {
             'description',
           ].includes(error.field))
       ) {
-        this.invalidMetadata.set(error.field);
+        this.invalidMetadata.set(new Set([error.field]));
+        this.focusInvalid();
         return;
       }
     }
