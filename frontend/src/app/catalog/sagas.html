@@ -338,21 +338,16 @@
     #creation
     class="dialog"
     aria-labelledby="saga-create-title"
-    (cancel)="busy() && $event.preventDefault()"
+    (cancel)="cancel(creation, $event)"
   >
     <h2 id="saga-create-title">{{ i18n.t('saga.create') }}</h2>
     <form class="editor" (submit)="$event.preventDefault(); save()">
       <ng-container [ngTemplateOutlet]="nameField" />
-      @if (failed()) {
+      @if (failed() && creation.open) {
         <p role="alert">{{ i18n.t('saga.failed') }}</p>
       }
       <div class="dialog-actions">
-        <button
-          type="button"
-          class="secondary"
-          [disabled]="busy()"
-          (click)="creation.close(); editor.set(null)"
-        >
+        <button type="button" class="secondary" [disabled]="busy()" (click)="cancel(creation)">
           {{ i18n.t('catalog.cancel') }}
         </button>
         <button type="submit" class="primary" [disabled]="busy() || !submittedName()">
@@ -366,11 +361,12 @@
     #deletion
     class="dialog"
     aria-labelledby="saga-delete-title"
-    (cancel)="busy() && $event.preventDefault()"
+    aria-describedby="saga-delete-description"
+    (cancel)="cancel(deletion, $event)"
   >
     <h2 id="saga-delete-title">{{ i18n.t('saga.delete') }}</h2>
-    <p>{{ i18n.t('saga.confirmDelete') }}</p>
-    @if (failed()) {
+    <p id="saga-delete-description">{{ i18n.t('saga.confirmDelete') }}</p>
+    @if (failed() && deletion.open) {
       <p role="alert">{{ i18n.t('saga.failed') }}</p>
     }
     <div class="dialog-actions">
@@ -379,12 +375,12 @@
         class="secondary"
         autofocus
         [disabled]="busy()"
-        (click)="deletion.close()"
+        (click)="cancel(deletion)"
       >
         {{ i18n.t('catalog.cancel') }}
       </button>
       <button type="button" class="destructive" [disabled]="busy()" (click)="delete(deletion)">
-        {{ i18n.t('saga.delete') }}
+        {{ i18n.t('catalog.deleteAction') }}
       </button>
     </div>
   </dialog>

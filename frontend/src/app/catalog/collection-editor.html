@@ -2,7 +2,8 @@
   #dialog
   class="dialog"
   aria-labelledby="collection-editor-title"
-  (cancel)="busy() && $event.preventDefault()"
+  [attr.aria-describedby]="deleting() ? 'collection-delete-description' : null"
+  (cancel)="cancel($event)"
 >
   <h2 id="collection-editor-title">
     {{
@@ -13,9 +14,9 @@
     <p role="alert">{{ i18n.t('collection.failed') }}</p>
   }
   @if (deleting() && item(); as collection) {
-    <p>{{ i18n.t('collection.confirmDelete') }}</p>
+    <p id="collection-delete-description">{{ i18n.t('collection.confirmDelete') }}</p>
     <div class="dialog-actions">
-      <button type="button" class="secondary" [disabled]="busy()" (click)="deleting.set(false)">
+      <button type="button" class="secondary" [disabled]="busy()" #cancelDelete (click)="cancel()">
         {{ i18n.t('catalog.cancel') }}
       </button>
       <button
@@ -24,7 +25,7 @@
         [disabled]="busy()"
         (click)="submit({ action: 'delete', collection_id: collection.id })"
       >
-        {{ i18n.t('collection.delete') }}
+        {{ i18n.t('catalog.deleteAction') }}
       </button>
     </div>
   } @else {
@@ -51,7 +52,8 @@
             [disabled]="busy()"
             [attr.aria-label]="i18n.t('collection.delete')"
             [title]="i18n.t('collection.delete')"
-            (click)="deleting.set(true)"
+            #trash
+            (click)="confirmDelete(true)"
           >
             <svg
               viewBox="0 0 24 24"
@@ -68,7 +70,7 @@
             </svg>
           </button>
         }
-        <button type="button" class="secondary" [disabled]="busy()" (click)="dialog.close()">
+        <button type="button" class="secondary" [disabled]="busy()" (click)="cancel()">
           {{ i18n.t('catalog.cancel') }}
         </button>
         <button type="submit" class="primary" [disabled]="busy() || !valid()">

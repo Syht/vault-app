@@ -301,7 +301,7 @@
             #associateSaga
             class="dialog dialog-wide saga-association"
             aria-labelledby="associate-saga-title"
-            (cancel)="sagaBusy() && $event.preventDefault()"
+            (cancel)="cancelAssociation(associateSaga, $event)"
           >
             <h2 id="associate-saga-title">{{ i18n.t('saga.associate') }}</h2>
             @if (sagaFailed()) {
@@ -375,7 +375,7 @@
                   type="button"
                   class="secondary"
                   [disabled]="sagaBusy()"
-                  (click)="associateSaga.close()"
+                  (click)="cancelAssociation(associateSaga)"
                 >
                   {{ i18n.t('catalog.cancel') }}
                 </button>

@@ -9,6 +9,7 @@ import {
 } from '@angular/router';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { WorkPicker } from './work-picker';
+import { CollectionEditor } from './collection-editor';
 import { Sagas } from './sagas';
 import { WorkDetail } from './work-detail';
 import { Catalog } from './catalog';
@@ -703,6 +704,33 @@ describe('catalog', () => {
     await stale;
     expect(picker['failed']()).toBe(false);
     expect(picker['pickerItems']()[0].id).toBe('page-two');
+  });
+
+  it('cancels the collection confirmation back to the draft with safe focus', async () => {
+    const fixture = TestBed.createComponent(CollectionEditor);
+    const editor = fixture.componentInstance;
+    const apply = vi.fn();
+    fixture.componentRef.setInput('collections', []);
+    fixture.componentRef.setInput('apply', apply);
+    fixture.detectChanges();
+    editor.open({ id: 'c', name: 'Old', work_count: 1, contains_entry: false });
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const dialog = root.querySelector('dialog')!;
+    enter(root.querySelector('input')!, 'New');
+    for (const escape of [true, false]) {
+      root.querySelector<HTMLButtonElement>('.delete-collection')!.click();
+      fixture.detectChanges();
+      const cancel = root.querySelector<HTMLButtonElement>('.secondary')!;
+      expect(document.activeElement).toBe(cancel);
+      if (escape) dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      else cancel.click();
+      fixture.detectChanges();
+      expect(dialog.open).toBe(true);
+      expect(document.activeElement).toBe(root.querySelector('.delete-collection'));
+      expect(root.querySelector('input')?.value).toBe('New');
+    }
+    expect(apply).not.toHaveBeenCalled();
   });
 
   async function showWorkInCatalog() {

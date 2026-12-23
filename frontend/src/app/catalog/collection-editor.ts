@@ -1,4 +1,15 @@
-import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  DestroyRef,
+  Injector,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { I18n } from '../i18n/i18n';
 import type { CollectionChange, CollectionSummary } from '../native/generated/contracts';
 
@@ -38,17 +49,50 @@ export class CollectionEditor {
   protected readonly valid = computed(() => validCollectionName(this.name()) && !this.duplicate());
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
+  private readonly injector = inject(Injector);
+  private readonly lifetime = inject(DestroyRef);
+  private readonly cancelDelete = viewChild<ElementRef<HTMLButtonElement>>('cancelDelete');
+  private readonly trash = viewChild<ElementRef<HTMLButtonElement>>('trash');
+  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('input');
+
+  protected confirmDelete(show: boolean): void {
+    if (this.busy()) return;
+    this.failed.set(false);
+    this.deleting.set(show);
+    afterNextRender(
+      () => {
+        if (!this.dialog().nativeElement.open || this.deleting() !== show) return;
+        (show ? this.cancelDelete() : (this.trash() ?? this.nameInput()))?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected cancel(event?: Event): void {
+    event?.preventDefault();
+    if (this.busy()) return;
+    if (this.deleting()) this.confirmDelete(false);
+    else this.dialog().nativeElement.close();
+  }
+
   open(item: CollectionSummary | null = null): void {
+    if (this.busy()) return;
     this.item.set(item);
     this.name.set(item?.name ?? '');
     this.failed.set(false);
     this.deleting.set(false);
     this.dialog().nativeElement.showModal();
+    afterNextRender(
+      () => {
+        if (this.dialog().nativeElement.open) this.nameInput()?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected save(event: Event): void {
     event.preventDefault();
-    if (!this.valid()) return;
+    if (!this.valid() || this.deleting()) return;
     const item = this.item();
     const name = this.name();
     void this.submit(
@@ -63,12 +107,25 @@ export class CollectionEditor {
     this.busy.set(true);
     this.failed.set(false);
     try {
-      if (await this.apply()(change)) this.dialog().nativeElement.close();
-      else this.failed.set(true);
+      const applied = await this.apply()(change);
+      if (this.lifetime.destroyed) return;
+      if (applied) {
+        this.dialog().nativeElement.close();
+        return;
+      }
     } catch {
-      this.failed.set(true);
+      // Keep the draft and the active step on refusal.
     } finally {
       this.busy.set(false);
     }
+    if (this.lifetime.destroyed) return;
+    this.failed.set(true);
+    afterNextRender(
+      () => {
+        if (this.dialog().nativeElement.open)
+          (this.deleting() ? this.cancelDelete() : this.nameInput())?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
   }
 }

@@ -327,6 +327,13 @@ export class WorkDetail implements OnInit, OnDestroy {
     }
   }
 
+  protected cancelAssociation(dialog: HTMLDialogElement, event?: Event): void {
+    event?.preventDefault();
+    if (this.sagaBusy()) return;
+    this.sagaFailed.set(false);
+    dialog.close();
+  }
+
   protected openSagaAssociation(dialog: HTMLDialogElement): void {
     this.sagaSearch.set('');
     this.sagaFailed.set(false);

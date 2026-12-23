@@ -477,6 +477,7 @@ describe('routed work detail', () => {
     title.dispatchEvent(new Event('input'));
     const leave = api.router.navigateByUrl(path);
     await vi.waitFor(() => expect(root().querySelector('dialog[open]')).toBeTruthy());
+    expect(find('dialog[open]').getAttribute('aria-describedby')).toBe('discard-draft-description');
     find('dialog[open] button[autofocus]').click();
     expect(await leave).toBe(false);
     expect(title.value).toBe('Draft');
