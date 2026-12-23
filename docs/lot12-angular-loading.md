@@ -1,6 +1,6 @@
 # Angular loading and shared styles · L12.5d · #121
 
-**[Corrected candidate accepted locally, 3/3](#local-acceptance). Integration pending.** The following measurements and initial review describe the first C4 candidate. [Issue #121](https://github.com/Syht/vault-app/issues/121) follows [the accepted plan](lot12-technical-plan.md#ten-accepted-decisions). [PR #120](https://github.com/Syht/vault-app/pull/120) closed #119 at `dc312737e13d77286bf90d08c10d3a45998d534d`. Its Git tree matches the accepted C1 tip `ad38151b`. This is the immediate reference. The [L12.4 extraction record](lot12-work-detail.md) describes the eager implementation before C4.
+**[Corrected candidate accepted locally, 3/3](#local-acceptance). Integrated.** [PR #122](https://github.com/Syht/vault-app/pull/122) integrated C4 at `34dfddb` (same tree as `2d96320`) and closed #121. The following measurements and initial review describe the first C4 candidate. [Issue #121](https://github.com/Syht/vault-app/issues/121) follows [the accepted plan](lot12-technical-plan.md#ten-accepted-decisions). [PR #120](https://github.com/Syht/vault-app/pull/120) closed #119 at `dc312737e13d77286bf90d08c10d3a45998d534d`. Its Git tree matches the accepted C1 tip `ad38151b`. This is the immediate reference. The [L12.4 extraction record](lot12-work-detail.md) describes the eager implementation before C4.
 
 ## Production output
 
@@ -125,7 +125,7 @@ Persistent missing assets, physical disconnection and hardware power failure are
 
 ## Local acceptance
 
-The owner accepted `main-LTNTWBKW.js` **3/3 without further remarks**. Integration into `main` is pending. The [six initial decisions and five complementary decisions](#owner-decisions-and-initial-failures) remain in effect. The corrected measurements below supersede the original warning allowance.
+The owner accepted `main-LTNTWBKW.js` **3/3 without further remarks**. PR #122 integrated that tree into `main` at `34dfddb` and closed #121. The [six initial decisions and five complementary decisions](#owner-decisions-and-initial-failures) remain in effect. The corrected measurements below supersede the original warning allowance.
 
 1. **Confirmed writes.** Retain the Angular correction. Retry only navigation after confirmed creation or deletion. Keep profile and generation checks and separate handling of refusals and uncertain replies.
 2. **Loading and budgets.** Accept 502,235 initial bytes, down 36.3% against C1, with 2,235 bytes above the warning and 5,069 additional bytes across all JS and CSS. Keep independent loading, scoped styles and existing budgets. The timings and offline emulation apply to the first split candidate. First access can cost more and overall startup is not guaranteed to improve.
