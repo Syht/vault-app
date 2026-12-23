@@ -135,6 +135,7 @@ export async function captureSagas(browser, base, output) {
         await workSearch.fill('Jardin');
         await picker.getByRole('checkbox', { name: /Jardin/ }).waitFor();
         await workSearch.fill('');
+        await picker.getByRole('checkbox', { name: /Horizon/ }).waitFor();
         assert.equal(await picker.getByRole('checkbox', { name: /Horizon/ }).isChecked(), true);
         assert.equal(await picker.getByRole('button', { name: 'Ajouter (1)' }).isEnabled(), true);
         assert.equal(await picker.getByRole('checkbox', { name: /Archives/ }).count(), 0);
