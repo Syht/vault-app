@@ -13,7 +13,22 @@
     </svg>
     {{ i18n.t('saga.back') }}</a
   >
-  @if (failed()) {
+  @if (recovery(); as destination) {
+    <a #savedLink [routerLink]="destination">{{
+      i18n.t(destination.length === 2 ? 'saga.openSaved' : 'saga.back')
+    }}</a>
+  } @else if (needsRefresh()) {
+    <p role="status">{{ i18n.t('catalog.associationSaved') }}</p>
+    <button
+      type="button"
+      class="secondary"
+      [disabled]="busy()"
+      #retryButton
+      (click)="load(sagaId(), true)"
+    >
+      {{ i18n.t('sort.retry') }}
+    </button>
+  } @else if (failed() && !creation.open && !deletion.open) {
     <p class="notice" role="alert">{{ i18n.t('saga.failed') }}</p>
   }
   @if (detail(); as current) {
@@ -28,7 +43,8 @@
               class="danger bordered-control icon-button"
               [attr.aria-label]="i18n.t('saga.delete')"
               [title]="i18n.t('saga.delete')"
-              (click)="deletion.showModal()"
+              [disabled]="busy()"
+              (click)="failed.set(false); deletion.showModal()"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -65,6 +81,7 @@
             class="secondary bordered-control icon-button"
             [attr.aria-label]="i18n.t('saga.edit')"
             [title]="i18n.t('saga.edit')"
+            [disabled]="busy()"
             (click)="beginEdit()"
           >
             <svg
@@ -84,6 +101,8 @@
             class="primary icon-button"
             [attr.aria-label]="i18n.t('saga.addWork')"
             [title]="i18n.t('saga.addWork')"
+            [disabled]="busy()"
+            #addButton
             (click)="picker.open()"
           >
             <svg
@@ -139,7 +158,7 @@
               <button
                 type="button"
                 class="secondary icon-button"
-                [disabled]="index === 0"
+                [disabled]="busy() || index === 0"
                 [attr.aria-label]="i18n.t('sort.up') + ' · ' + work.input.title"
                 [title]="i18n.t('sort.up')"
                 (click)="move(index, -1)"
@@ -159,7 +178,7 @@
               <button
                 type="button"
                 class="secondary icon-button"
-                [disabled]="last"
+                [disabled]="busy() || last"
                 [attr.aria-label]="i18n.t('sort.down') + ' · ' + work.input.title"
                 [title]="i18n.t('sort.down')"
                 (click)="move(index, 1)"
@@ -181,6 +200,7 @@
                 class="secondary icon-button"
                 [attr.aria-label]="i18n.t('saga.remove') + ' · ' + work.input.title"
                 [title]="i18n.t('saga.remove') + ' · ' + work.input.title"
+                [disabled]="busy()"
                 (click)="remove(work)"
               >
                 <svg
@@ -208,6 +228,7 @@
         class="primary icon-button"
         [attr.aria-label]="i18n.t('saga.create')"
         [title]="i18n.t('saga.create')"
+        [disabled]="busy() || !!recovery()"
         (click)="beginEdit(); creation.showModal()"
       >
         <svg
@@ -276,10 +297,11 @@
         class="vault-input"
         required
         maxlength="255"
+        [disabled]="busy()"
         [value]="name()"
         (input)="name.set($any($event.target).value)"
     /></label>
-    @if (duplicateNames().length) {
+    @if (!busy() && duplicateNames().length) {
       <p>{{ i18n.t('saga.duplicate') }}</p>
       <ul class="saga-rows">
         @for (saga of duplicateNames(); track saga.id) {
@@ -316,21 +338,16 @@
     #creation
     class="dialog"
     aria-labelledby="saga-create-title"
-    (cancel)="busy() && $event.preventDefault()"
+    (cancel)="cancel(creation, $event)"
   >
     <h2 id="saga-create-title">{{ i18n.t('saga.create') }}</h2>
     <form class="editor" (submit)="$event.preventDefault(); save()">
       <ng-container [ngTemplateOutlet]="nameField" />
-      @if (failed()) {
+      @if (failed() && creation.open) {
         <p role="alert">{{ i18n.t('saga.failed') }}</p>
       }
       <div class="dialog-actions">
-        <button
-          type="button"
-          class="secondary"
-          [disabled]="busy()"
-          (click)="creation.close(); editor.set(null)"
-        >
+        <button type="button" class="secondary" [disabled]="busy()" (click)="cancel(creation)">
           {{ i18n.t('catalog.cancel') }}
         </button>
         <button type="submit" class="primary" [disabled]="busy() || !submittedName()">
@@ -344,11 +361,12 @@
     #deletion
     class="dialog"
     aria-labelledby="saga-delete-title"
-    (cancel)="busy() && $event.preventDefault()"
+    aria-describedby="saga-delete-description"
+    (cancel)="cancel(deletion, $event)"
   >
     <h2 id="saga-delete-title">{{ i18n.t('saga.delete') }}</h2>
-    <p>{{ i18n.t('saga.confirmDelete') }}</p>
-    @if (failed()) {
+    <p id="saga-delete-description">{{ i18n.t('saga.confirmDelete') }}</p>
+    @if (failed() && deletion.open) {
       <p role="alert">{{ i18n.t('saga.failed') }}</p>
     }
     <div class="dialog-actions">
@@ -357,12 +375,12 @@
         class="secondary"
         autofocus
         [disabled]="busy()"
-        (click)="deletion.close()"
+        (click)="cancel(deletion)"
       >
         {{ i18n.t('catalog.cancel') }}
       </button>
       <button type="button" class="destructive" [disabled]="busy()" (click)="delete(deletion)">
-        {{ i18n.t('saga.delete') }}
+        {{ i18n.t('catalog.deleteAction') }}
       </button>
     </div>
   </dialog>

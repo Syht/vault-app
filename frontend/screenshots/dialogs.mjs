@@ -109,6 +109,7 @@ export async function protectedDialogs({ page, fixture, go }) {
   await go('catalog');
   await page.locator('.sort-button').click();
   await modal.getByLabel('Ajouter un critère').selectOption('release_date');
+  await modal.locator('.criterion-row').first().waitFor();
   await check();
   assert.equal(await modal.locator('.criterion-row').count(), 1);
   await modal.getByRole('button', { name: 'Annuler' }).click();
@@ -130,6 +131,11 @@ export async function protectedDialogs({ page, fixture, go }) {
   await modal.getByRole('button', { name: 'Annuler' }).click();
   await page.getByRole('link', { name: /Les Archives des marées/ }).click();
   await page.getByRole('button', { name: 'Modifier le commentaire' }).click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.comment-dialog[open] textarea')?.value ===
+      'Une excellente découverte, à revoir avec des amis.',
+  );
   await modal.getByRole('textbox').fill('Draft');
   await check();
   assert.equal(await modal.getByRole('textbox').inputValue(), 'Draft');

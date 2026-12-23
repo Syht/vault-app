@@ -308,10 +308,11 @@
   #discardDialog
   class="dialog"
   aria-labelledby="enrichment-discard-heading"
+  aria-describedby="enrichment-discard-description"
   (cancel)="$event.preventDefault(); resolveDiscard(false)"
 >
   <h2 id="enrichment-discard-heading">{{ i18n.t('catalog.discardDraftTitle') }}</h2>
-  <p>{{ i18n.t('catalog.discardDraftDescription') }}</p>
+  <p id="enrichment-discard-description">{{ i18n.t('catalog.discardDraftDescription') }}</p>
   <div class="dialog-actions">
     <button class="secondary" type="button" autofocus (click)="resolveDiscard(false)">
       {{ i18n.t('catalog.continueEditing') }}

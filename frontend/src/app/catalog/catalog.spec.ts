@@ -8,6 +8,8 @@ import {
   Router,
 } from '@angular/router';
 import { BehaviorSubject, Subject } from 'rxjs';
+import { WorkPicker } from './work-picker';
+import { CollectionEditor } from './collection-editor';
 import { Sagas } from './sagas';
 import { WorkDetail } from './work-detail';
 import { Catalog } from './catalog';
@@ -70,6 +72,9 @@ describe('catalog', () => {
   const client = {
     listCollections: vi.fn().mockResolvedValue([]),
     changeSaga: vi.fn(),
+    readSaga: vi.fn(),
+    listLibrary: vi.fn(),
+    changeCollection: vi.fn(),
     listSagas: vi.fn().mockResolvedValue([]),
     genres: vi.fn(),
     list: vi.fn(),
@@ -244,6 +249,7 @@ describe('catalog', () => {
     cover.prepareExternal.mockResolvedValue(null);
     native.listExternalSources.mockResolvedValue([]);
     activeContext.set(null);
+    route.paramMap.next(convertToParamMap({}));
     route.snapshot.routeConfig.path = 'catalog';
     route.snapshot.queryParamMap = convertToParamMap({});
     route.snapshot.paramMap = convertToParamMap({});
@@ -258,6 +264,533 @@ describe('catalog', () => {
     });
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
+  const personalWork: Media = {
+    ...work,
+    in_my_library: true,
+    my_tracking: {
+      entry_id: 'personal-id',
+      status: 'TO_CONSUME',
+      progress: null,
+      rating_half_points: null,
+      personal_comment: null,
+    },
+  };
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((ok, fail) => {
+      resolve = ok;
+      reject = fail;
+    });
+    return { promise, resolve, reject };
+  }
+
+  it.each(['destroy', 'route', 'profile', 'refresh'])(
+    'does not replay or revive a stale Saga append after %s',
+    async (mode) => {
+      const params = route.paramMap;
+      params.next(convertToParamMap({ id: 's' }));
+      const write = deferred<string>();
+      const detail = { saga: { name: 'First', id: 's', work_count: 1 }, works: [work] };
+      client.readSaga.mockResolvedValue(detail);
+      client.changeSaga.mockReturnValue(write.promise);
+      const fixture = TestBed.createComponent(Sagas);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const owner = fixture.componentInstance;
+      await vi.waitFor(() => expect(owner['detail']()?.saga.id).toBe('s'));
+      await owner['findWorks']('Book', 0, 12);
+      expect(client.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ exclude_saga_id: 's' }),
+      );
+      const pending = owner['appendWorks']([work.id]);
+      expect(await owner['appendWorks'](['other'])).toBe(false);
+      expect(client.changeSaga).toHaveBeenCalledExactlyOnceWith({
+        action: 'append',
+        saga_id: 's',
+        work_ids: ['book-id'],
+      });
+      if (mode === 'destroy') fixture.destroy();
+      if (mode === 'profile') {
+        activeContext.set(profile);
+        fixture.detectChanges();
+        await fixture.whenStable();
+      }
+      if (mode === 'route') {
+        client.readSaga.mockResolvedValue({ saga: { ...detail.saga, id: 'b' }, works: [] });
+        params.next(convertToParamMap({ id: 'b' }));
+        fixture.detectChanges();
+        await fixture.whenStable();
+      }
+      if (mode === 'refresh') client.readSaga.mockRejectedValueOnce(new Error('offline'));
+      write.resolve('s');
+      await pending;
+      expect(client.changeSaga).toHaveBeenCalledTimes(1);
+      expect(client.readSaga).toHaveBeenCalledTimes(mode === 'destroy' ? 1 : 2);
+      if (mode === 'route') expect(owner['detail']()?.saga.id).toBe('b');
+      if (mode === 'refresh') {
+        expect(owner['failed']()).toBe(true);
+        expect(owner['detail']()).toBeNull();
+        owner['beginEdit']();
+        expect(owner['editor']()).toBeNull();
+        client.readSaga.mockRejectedValueOnce(new Error('still offline'));
+        await owner['load']('s', true);
+        expect(owner['needsRefresh']()).toBe(true);
+        expect(await owner['appendWorks'](['other'])).toBe(false);
+        const saved = { ...work, id: 'saved' };
+        client.readSaga.mockResolvedValueOnce({ ...detail, works: [saved, work] });
+        await owner['load']('s', true);
+        owner['beginEdit']();
+        expect(owner['works']().map(({ id }) => id)).toEqual(['saved', 'book-id']);
+        expect(owner['needsRefresh']()).toBe(false);
+        expect(client.changeSaga).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
+
+  it.each(['profile', 'destroy', 'refusal', 'refresh', 'success'])(
+    'scopes Collection entry IDs through %s',
+    async (mode) => {
+      activeContext.set(profile);
+      route.snapshot.routeConfig.path = 'collections/:collectionId';
+      route.snapshot.paramMap = convertToParamMap({ collectionId: 'c' });
+      client.listCollections.mockResolvedValue([{ id: 'c', name: 'Collection', work_count: 0 }]);
+      client.listLibrary.mockResolvedValue({ items: [], total: 0 });
+      const fixture = TestBed.createComponent(Catalog);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const owner = fixture.componentInstance;
+      const item = personalWork;
+      client.listLibrary.mockResolvedValueOnce({ items: [item], total: 1 });
+      const result = await owner['findCollectionWorks']('Book', 1, 12);
+      expect(client.listLibrary).toHaveBeenLastCalledWith(
+        expect.objectContaining({ exclude_collection_id: 'c', page: 1, title: 'Book' }),
+        profile,
+      );
+      const write = deferred<void>();
+      client.changeCollection.mockReturnValue(write.promise);
+      const pending = owner['appendCollectionWorks'](result.items.map(owner['workEntry']));
+      expect(await owner['appendCollectionWorks'](['other'])).toBe(false);
+      expect(client.changeCollection).toHaveBeenCalledExactlyOnceWith(profile, {
+        action: 'add',
+        collection_id: 'c',
+        entry_ids: ['personal-id'],
+      });
+      if (mode === 'profile') activeContext.set({ ...profile, generation: '2' });
+      if (mode === 'destroy') fixture.destroy();
+      if (mode === 'refresh') client.listCollections.mockRejectedValueOnce(new Error('offline'));
+      if (mode === 'refusal') write.reject({ code: 'busy' });
+      else write.resolve();
+      const applied = await pending;
+      expect(client.changeCollection).toHaveBeenCalledTimes(1);
+      if (mode === 'destroy' || mode === 'profile')
+        expect(client.listCollections.mock.calls.filter(([ctx]) => ctx === profile)).toHaveLength(
+          1,
+        );
+      else expect(applied).toBe(mode !== 'refusal');
+      if (mode === 'refusal') expect(owner['error']()).toBe('');
+      if (mode === 'refresh') {
+        expect(owner['collectionRefresh']()).toBe(true);
+        expect(await owner['appendCollectionWorks'](['personal-id'])).toBe(false);
+        owner['retryCollection']();
+        await vi.waitFor(() => expect(owner['collectionRefresh']()).toBe(false));
+        expect(client.changeCollection).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
+
+  it.each(['cancel', 'reject', 'success', 'profile', 'route', 'refused'])(
+    'separates confirmed collection deletion from navigation through %s',
+    async (mode) => {
+      activeContext.set(profile);
+      route.snapshot.routeConfig.path = 'collections/:collectionId';
+      route.snapshot.paramMap = convertToParamMap({ collectionId: 'c' });
+      client.listCollections.mockResolvedValue([{ id: 'c', name: 'Collection', work_count: 1 }]);
+      client.listLibrary.mockResolvedValue({ items: [personalWork], total: 1 });
+      const fixture = TestBed.createComponent(Catalog);
+      vi.spyOn(fixture.nativeElement, 'getBoundingClientRect').mockReturnValue({
+        width: 0,
+      } as DOMRect);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const root: HTMLElement = fixture.nativeElement;
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(root.querySelector('[data-work-id]')).toBeTruthy());
+      const navigate = vi.mocked(TestBed.inject(Router).navigate);
+      const pending = deferred<boolean>();
+      if (mode === 'cancel') navigate.mockResolvedValueOnce(false);
+      if (mode === 'reject') navigate.mockRejectedValueOnce(new Error('blocked'));
+      if (mode === 'success') navigate.mockResolvedValueOnce(true);
+      if (mode === 'route' || mode === 'profile') navigate.mockReturnValueOnce(pending.promise);
+      client.changeCollection.mockImplementation(async () => {
+        if (mode === 'refused') throw { code: 'busy' };
+        client.listCollections.mockResolvedValue([]);
+      });
+      await vi.waitFor(() =>
+        expect(
+          root.querySelector<HTMLButtonElement>('.secondary.collection-control')?.disabled,
+        ).toBe(false),
+      );
+      root.querySelector<HTMLButtonElement>('.secondary.collection-control')!.click();
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(root.querySelector('.delete-collection')).toBeTruthy());
+      root.querySelector<HTMLButtonElement>('.delete-collection')!.click();
+      fixture.detectChanges();
+      root.querySelector<HTMLButtonElement>('dialog[open] .danger')!.click();
+      const owner = fixture.componentInstance;
+      if (mode === 'refused') {
+        await vi.waitFor(() =>
+          expect(root.querySelector('dialog[open] [role=alert]')).toBeTruthy(),
+        );
+        expect(root.querySelector('[data-work-id]')).toBeTruthy();
+        expect(navigate).not.toHaveBeenCalled();
+        return;
+      }
+      await vi.waitFor(() => expect(root.querySelector('main > button')).toBeTruthy());
+      const recovery = root.querySelector<HTMLButtonElement>('main > button')!;
+      expect(root.querySelector('[data-work-id]')).toBeNull();
+      expect(root.querySelector('.collection-control')).toBeNull();
+      expect(root.querySelector('dialog[open]')).toBeNull();
+      expect(root.querySelector('main > [role=status]')?.textContent).toContain(
+        'The collection was deleted.',
+      );
+      expect(document.activeElement).toBe(recovery);
+      expect(await owner['changeCollection']({ action: 'delete', collection_id: 'c' })).toBe(false);
+      if (mode === 'profile' || mode === 'route') {
+        client.listCollections.mockResolvedValue([
+          { id: mode === 'route' ? 'other' : 'c', name: 'Other collection', work_count: 1 },
+        ]);
+        if (mode === 'profile') activeContext.set({ ...profile, generation: '2' });
+        else {
+          route.snapshot.paramMap = convertToParamMap({ collectionId: 'other' });
+          queryParamMap.next(convertToParamMap({ page: '0' }));
+        }
+        await vi.waitFor(() =>
+          expect(root.querySelector('h1')?.textContent).toContain('Other collection'),
+        );
+        root.querySelector('h1')!.focus();
+        pending.reject(new Error('late'));
+        await fixture.whenStable();
+        expect(document.activeElement).toBe(root.querySelector('h1'));
+        expect(navigate).toHaveBeenCalledTimes(1);
+      } else {
+        await fixture.whenStable();
+        await owner['loadRoute']();
+        owner['resizePage']();
+        expect(client.listCollections).toHaveBeenCalledTimes(1);
+        expect(client.listLibrary).toHaveBeenCalledTimes(1);
+        if (mode !== 'success') {
+          navigate
+            .mockRejectedValueOnce(new Error('blocked again'))
+            .mockResolvedValueOnce(false)
+            .mockResolvedValueOnce(true);
+          for (let i = 0; i < 3; i++) {
+            recovery.click();
+            await vi.waitFor(() => expect(owner['returningFromDeletion']).toBeNull());
+          }
+          expect(navigate).toHaveBeenCalledTimes(4);
+          expect(navigate).toHaveBeenLastCalledWith(['/collections']);
+        } else expect(navigate).toHaveBeenCalledTimes(1);
+      }
+      expect(client.changeCollection).toHaveBeenCalledExactlyOnceWith(profile, {
+        action: 'delete',
+        collection_id: 'c',
+      });
+    },
+  );
+
+  it('does not repopulate deleted collection rows from a late library read', async () => {
+    activeContext.set(profile);
+    route.snapshot.routeConfig.path = 'collections/:collectionId';
+    route.snapshot.paramMap = convertToParamMap({ collectionId: 'c' });
+    client.listCollections.mockResolvedValue([{ id: 'c', name: 'Collection', work_count: 1 }]);
+    client.listLibrary.mockResolvedValue({ items: [personalWork], total: 1 });
+    const fixture = TestBed.createComponent(Catalog);
+    vi.spyOn(fixture.nativeElement, 'getBoundingClientRect').mockReturnValue({
+      width: 0,
+    } as DOMRect);
+    fixture.detectChanges();
+    await vi.waitFor(() =>
+      expect(fixture.nativeElement.querySelector('[data-work-id]')).toBeTruthy(),
+    );
+    vi.mocked(TestBed.inject(Router).navigate).mockResolvedValue(false);
+    const owner = fixture.componentInstance;
+    const write = deferred<void>();
+    const read = deferred<{ items: Media[]; total: number }>();
+    client.changeCollection.mockReturnValue(write.promise);
+    client.listLibrary.mockReturnValueOnce(read.promise);
+    const deletion = owner['changeCollection']({ action: 'delete', collection_id: 'c' });
+    const stale = owner['loadRoute']();
+    await vi.waitFor(() => expect(client.listLibrary).toHaveBeenCalledTimes(2));
+    write.resolve();
+    expect(await deletion).toBe(true);
+    read.resolve({ items: [personalWork], total: 1 });
+    await stale;
+    await fixture.whenStable();
+    expect(owner['results']()).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-work-id]')).toBeNull();
+    expect(client.changeCollection).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers resize through a confirmed collection write and repeated failures, then reflows once', async () => {
+    activeContext.set(profile);
+    route.snapshot.routeConfig.path = 'collections/:collectionId';
+    route.snapshot.paramMap = convertToParamMap({ collectionId: 'c' });
+    route.snapshot.queryParamMap = convertToParamMap({ page: '2', size: '10' });
+    client.listCollections.mockResolvedValue([{ id: 'c', name: 'Collection', work_count: 40 }]);
+    client.listLibrary.mockResolvedValue({ items: [], total: 40 });
+    const write = deferred<void>();
+    client.changeCollection.mockReturnValue(write.promise);
+    const fixture = TestBed.createComponent(Catalog);
+    vi.spyOn(fixture.nativeElement, 'getBoundingClientRect').mockReturnValue({
+      width: 1200,
+    } as DOMRect);
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1440);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1100);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const owner = fixture.componentInstance;
+    const navigate = TestBed.inject(Router).navigate;
+    vi.useFakeTimers();
+    try {
+      const resize = async () => {
+        window.dispatchEvent(new Event('resize'));
+        await vi.runOnlyPendingTimersAsync();
+        expect(navigate).not.toHaveBeenCalled();
+        expect(owner['query']).toMatchObject({ page: 2, size: 10 });
+      };
+      const pending = owner['appendCollectionWorks'](['personal-id']);
+      await resize();
+      client.listLibrary
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockRejectedValueOnce(new Error('still offline'));
+      write.resolve();
+      expect(await pending).toBe(true);
+      await resize();
+      owner['retryCollection']();
+      await resize();
+      expect(owner['collectionRefresh']()).toBe(true);
+      expect(await owner['appendCollectionWorks'](['other'])).toBe(false);
+      const item = personalWork;
+      client.listLibrary.mockResolvedValueOnce({ items: [item], total: 41 });
+      owner['retryCollection']();
+      owner['retryCollection']();
+      await vi.runAllTimersAsync();
+      expect(owner['collectionRefresh']()).toBe(false);
+      expect(owner['results']()?.items).toEqual([item]);
+      expect(client.listLibrary).toHaveBeenCalledTimes(4);
+      expect(client.changeCollection).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(
+        ['/collections/c'],
+        expect.objectContaining({
+          replaceUrl: true,
+          queryParams: expect.objectContaining({ page: 1, size: 12 }),
+        }),
+      );
+    } finally {
+      fixture.destroy();
+      vi.useRealTimers();
+    }
+  });
+
+  it('offers only the saved saga destination after a failed navigation', async () => {
+    client.changeSaga.mockResolvedValue('saved');
+    vi.mocked(TestBed.inject(Router).navigate).mockResolvedValue(false);
+    const fixture = TestBed.createComponent(Sagas);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(fixture.componentInstance['busy']()).toBe(false));
+    const owner = fixture.componentInstance;
+    owner['beginEdit']();
+    owner['name'].set('Draft');
+    await owner['save']();
+    await owner['save']();
+    fixture.detectChanges();
+    expect(client.changeSaga).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.querySelector('a[href="/catalog/sagas/saved"]')).toBeTruthy();
+  });
+
+  it('discards a lookup after Cancel and immediate reopening', async () => {
+    const fixture = TestBed.createComponent(WorkPicker);
+    const picker = fixture.componentInstance;
+    const slow = deferred<unknown>();
+    fixture.componentRef.setInput(
+      'find',
+      vi
+        .fn()
+        .mockReturnValueOnce(slow.promise)
+        .mockResolvedValue({ items: [work], total: 1 }),
+    );
+    fixture.componentRef.setInput('apply', vi.fn());
+    fixture.detectChanges();
+    picker.open();
+    picker['cancel']();
+    picker.open();
+    await fixture.whenStable();
+    slow.resolve({ items: [], total: 0 });
+    await slow.promise;
+    expect(picker['pickerItems']()).toEqual([work]);
+  });
+
+  it('freezes the submitted picker set through refusal and restores the action', async () => {
+    const fixture = TestBed.createComponent(WorkPicker);
+    const picker = fixture.componentInstance;
+    const write = deferred<boolean>();
+    const apply = vi.fn(() => write.promise);
+    const find = vi.fn().mockResolvedValue({ items: [work, { ...work, id: 'other' }], total: 13 });
+    fixture.componentRef.setInput('find', find);
+    fixture.componentRef.setInput('apply', apply);
+    fixture.detectChanges();
+    picker.open();
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const dialog = root.querySelector('dialog')!;
+    const submit = root.querySelector<HTMLButtonElement>('.primary')!;
+    root.querySelector<HTMLInputElement>('[type=checkbox]')!.click();
+    fixture.detectChanges();
+    submit.focus();
+    submit.click();
+    submit.dispatchEvent(new Event('click'));
+    fixture.detectChanges();
+    expect(apply).toHaveBeenCalledExactlyOnceWith([work.id]);
+    expect(root.querySelectorAll('input:enabled,button:enabled')).toHaveLength(0);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(root.querySelector('[role=status]')?.textContent?.trim()).toBeTruthy();
+    picker['toggle']('other', true);
+    await picker['lookup']('late', 1);
+    picker.open();
+    expect(find).toHaveBeenCalledTimes(1);
+    expect([...picker['picked']()]).toEqual([work.id]);
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(dialog.open).toBe(true);
+    write.resolve(false);
+    await fixture.whenStable();
+    expect(root.querySelectorAll('[role=alert]')).toHaveLength(1);
+    expect(root.querySelectorAll(':checked')).toHaveLength(1);
+    expect(document.activeElement).toBe(submit);
+    expect(submit.disabled).toBe(false);
+  });
+
+  it('allows replacement searches, blocks Apply until the latest page and drops stale reads', async () => {
+    const fixture = TestBed.createComponent(WorkPicker);
+    const picker = fixture.componentInstance;
+    const old = deferred<unknown>();
+    const last = deferred<unknown>();
+    const find = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [work], total: 13 })
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(last.promise);
+    const apply = vi.fn().mockResolvedValue(true);
+    fixture.componentRef.setInput('find', find);
+    fixture.componentRef.setInput('apply', apply);
+    fixture.detectChanges();
+    picker.open();
+    await fixture.whenStable();
+    const dialog: HTMLDialogElement = fixture.nativeElement.querySelector('dialog');
+    picker['toggle'](work.id, true);
+    const stale = picker['lookup']('first', 0);
+    const latest = picker['lookup']('second', 1);
+    await picker['append'](dialog);
+    expect(apply).not.toHaveBeenCalled();
+    last.resolve({ items: [{ ...work, id: 'page-two' }], total: 13 });
+    await latest;
+    expect(find).toHaveBeenLastCalledWith('second', 1, 12);
+    picker['toggle']('page-two', true);
+    await picker['append'](dialog);
+    expect(apply).toHaveBeenCalledExactlyOnceWith([work.id, 'page-two']);
+    expect(dialog.open).toBe(false);
+    old.reject(new Error('late'));
+    await stale;
+    expect(picker['failed']()).toBe(false);
+    expect(picker['pickerItems']()[0].id).toBe('page-two');
+  });
+
+  it('cancels the collection confirmation back to the draft with safe focus', async () => {
+    const fixture = TestBed.createComponent(CollectionEditor);
+    const editor = fixture.componentInstance;
+    const apply = vi.fn();
+    fixture.componentRef.setInput('collections', []);
+    fixture.componentRef.setInput('apply', apply);
+    fixture.detectChanges();
+    editor.open({ id: 'c', name: 'Old', work_count: 1, contains_entry: false });
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const dialog = root.querySelector('dialog')!;
+    enter(root.querySelector('input')!, 'New');
+    for (const escape of [true, false]) {
+      root.querySelector<HTMLButtonElement>('.delete-collection')!.click();
+      fixture.detectChanges();
+      const cancel = root.querySelector<HTMLButtonElement>('.secondary')!;
+      expect(document.activeElement).toBe(cancel);
+      if (escape) dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      else cancel.click();
+      fixture.detectChanges();
+      expect(dialog.open).toBe(true);
+      expect(document.activeElement).toBe(root.querySelector('.delete-collection'));
+      expect(root.querySelector('input')?.value).toBe('New');
+    }
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('reveals invalid title, date and numeric fields in document order without erasing a refusal', async () => {
+    route.snapshot.routeConfig.path = 'catalog/new';
+    const fixture = TestBed.createComponent(Catalog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    openManual(root);
+    fixture.detectChanges();
+    enter(root.querySelector<HTMLSelectElement>('.catalog-form select')!, 'MANGA');
+    fixture.detectChanges();
+    const title = root.querySelector<HTMLInputElement>('.primary-title input')!;
+    const date = root.querySelector<HTMLInputElement>('input[maxlength="10"]')!;
+    const chapters = root.querySelector<HTMLInputElement>('#field-chapters_count')!;
+    enter(date, '2025-1');
+    enter(chapters, '-1');
+    const invalid = async (field: HTMLInputElement) => {
+      await fixture.componentInstance['save']();
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(field);
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(field.getAttribute('aria-label')).toBe(
+        field.labels?.[0]?.firstChild?.textContent?.trim(),
+      );
+      expect(
+        document.getElementById(field.getAttribute('aria-describedby')!)?.textContent?.trim(),
+      ).toBeTruthy();
+      expect(root.querySelectorAll('.numeric-error[role=alert]')).toHaveLength(0);
+    };
+    await invalid(title);
+    enter(title, 'Test');
+    await invalid(date);
+    expect(title.hasAttribute('aria-invalid')).toBe(false);
+    enter(date, '2025');
+    await invalid(chapters);
+    expect(client.create).not.toHaveBeenCalled();
+    enter(chapters, '1');
+    client.create.mockRejectedValueOnce({ code: 'busy' });
+    await fixture.componentInstance['save']();
+    fixture.detectChanges();
+    const refusal = fixture.componentInstance['error']();
+    expect(refusal).toBeTruthy();
+    enter(title, '');
+    await invalid(title);
+    enter(title, 'Fixed');
+    fixture.detectChanges();
+    expect(fixture.componentInstance['error']()).toBe(refusal);
+    expect(chapters.value).toBe('1');
+    client.create.mockRejectedValueOnce({ code: 'invalid_field', field: 'release_date' });
+    await invalid(date);
+    enter(title, '');
+    await invalid(title);
+    expect(date.getAttribute('aria-invalid')).toBe('true');
+    enter(date, '2024');
+    fixture.detectChanges();
+    expect(date.hasAttribute('aria-invalid')).toBe(false);
+    expect(title.getAttribute('aria-invalid')).toBe('true');
+  });
+
   async function showWorkInCatalog() {
     activeContext.set(profile);
     client.list.mockResolvedValue({ items: [work], total: 1 });
@@ -361,6 +894,7 @@ describe('catalog', () => {
     editor['sagas'].set([saga]);
     editor['search'].set('E\u0301té\u0085DU');
     expect(editor['visibleSagas']()).toEqual([saga]);
+    editor['beginEdit']();
     editor['name'].set('Été\u0085du large');
     expect(editor['duplicateNames']()).toEqual([saga]);
     editor['name'].set('\u0085');
@@ -1970,6 +2504,17 @@ describe('catalog', () => {
     )!;
     matching.open = true;
     expect(matching.querySelector<HTMLInputElement>('input[required]')?.value).toBe('Book');
+    const matchingInput = matching.querySelector<HTMLInputElement>('input[required]')!;
+    enter(matchingInput, '');
+    matching.open = false;
+    button(root, 'Confirm').click();
+    fixture.detectChanges();
+    expect(matching.open).toBe(true);
+    expect(document.activeElement).toBe(matchingInput);
+    expect(matchingInput.getAttribute('aria-describedby')).toBe('error-title');
+    expect(native.confirmExternal).not.toHaveBeenCalled();
+    enter(matchingInput, 'Book');
+    fixture.detectChanges();
     enter(matching.querySelector<HTMLInputElement>('input[maxlength="10"]')!, '2000-01-01');
     button(root, 'Choose cover').click();
     fixture.detectChanges();

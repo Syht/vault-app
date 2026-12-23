@@ -16,6 +16,7 @@ import {
   computed,
   ElementRef,
   Injector,
+  DestroyRef,
   OnDestroy,
   OnInit,
   afterNextRender,
@@ -227,6 +228,28 @@ export class Catalog implements OnInit, OnDestroy {
     return this.collections().find(({ id }) => id === this.collectionId);
   }
   protected readonly collectionBusy = signal(false);
+  protected readonly collectionRefresh = signal(false);
+  protected readonly deletedCollection = signal<{ id: string; context: string } | null>(null);
+  private readonly collectionReturn = viewChild<ElementRef<HTMLButtonElement>>('collectionReturn');
+  private returningFromDeletion: ReturnType<typeof this.deletedCollection> = null;
+
+  protected async returnFromDeletedCollection(): Promise<void> {
+    const deleted = this.deletedCollection();
+    if (!deleted || this.returningFromDeletion === deleted) return;
+    this.returningFromDeletion = deleted;
+    try {
+      await this.router.navigate(['/collections']);
+    } catch {
+      // The confirmed deletion remains visible when navigation fails.
+    } finally {
+      if (this.returningFromDeletion === deleted) this.returningFromDeletion = null;
+    }
+  }
+  private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>('collectionAdd');
+  private readonly retryButton = viewChild<ElementRef<HTMLButtonElement>>('collectionRetry');
+  protected retryCollection(): void {
+    if (this.collectionRefresh() && !this.loading()) void this.loadRoute(false, true);
+  }
   protected readonly workEntry = (work: Media): string => work.my_tracking!.entry_id;
 
   protected readonly findCollectionWorks = (title: string, page: number, size: number) => {
@@ -256,21 +279,50 @@ export class Catalog implements OnInit, OnDestroy {
   protected readonly changeCollection = async (change: CollectionChange): Promise<boolean> => {
     const expected = this.native.activeContext();
     const context = this.currentContextKey();
-    const seq = this.sequence;
-    const current = () => seq === this.sequence && context === this.currentContextKey();
-    if (!expected || context !== this.contextKey || this.collectionBusy()) return false;
+    const collection = this.collectionId;
+    const current = () =>
+      !this.lifetime.destroyed &&
+      collection === this.collectionId &&
+      collection === this.route.snapshot.paramMap.get('collectionId') &&
+      context === this.currentContextKey();
+    if (
+      !expected ||
+      context !== this.contextKey ||
+      this.collectionBusy() ||
+      this.collectionRefresh() ||
+      this.deletedCollection()
+    )
+      return false;
     this.collectionBusy.set(true);
     try {
       await this.client.changeCollection(expected, change);
-      if (!current()) return false;
-      if (change.action === 'delete') await this.router.navigate(['/collections']);
-      else await this.loadRoute(false);
+      if (!current()) return true;
+      if (change.action === 'delete') {
+        this.sequence++;
+        this.results.set(null);
+        this.collections.set([]);
+        this.loading.set(false);
+        this.errorMessage.set(null);
+        const deleted = { id: change.collection_id, context };
+        this.deletedCollection.set(deleted);
+        afterNextRender(
+          () => {
+            if (current() && this.deletedCollection() === deleted)
+              this.collectionReturn()?.nativeElement.focus();
+          },
+          { injector: this.injector },
+        );
+        await this.returnFromDeletedCollection();
+      } else await this.loadRoute(false, true);
       return true;
     } catch (error) {
-      if (current()) this.fail(error);
+      if (current() && change.action === 'remove') this.fail(error);
       return false;
     } finally {
-      this.collectionBusy.set(false);
+      if (current()) {
+        this.collectionBusy.set(false);
+        if (!this.lifetime.destroyed) this.scheduleResize();
+      }
     }
   };
 
@@ -294,6 +346,7 @@ export class Catalog implements OnInit, OnDestroy {
       const current = this.currentContextKey();
       if (current !== this.contextKey) {
         this.contextKey = current;
+        this.collectionBusy.set(false);
         this.pendingAdds.set(new Set());
         this.quickFeedback.set('');
         this.cancelTitleSearch();
@@ -322,14 +375,13 @@ export class Catalog implements OnInit, OnDestroy {
   private readonly client = inject(CatalogClient);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly lifetime = inject(DestroyRef);
   private readonly discovery = viewChild(WorkDiscovery);
   private readonly randomButton = viewChild<ElementRef<HTMLButtonElement>>('randomButton');
   private readonly listHeading = viewChild<ElementRef<HTMLElement>>('listHeading');
   private readonly formHeading = viewChild<ElementRef<HTMLElement>>('formHeading');
   private readonly discardDialog = viewChild<ElementRef<HTMLDialogElement>>('discardDialog');
   private readonly reviewNotice = viewChild<ElementRef<HTMLElement>>('reviewNotice');
-  private readonly matchingDetails = viewChild<ElementRef<HTMLDetailsElement>>('matchingDetails');
-  private readonly matchingTitle = viewChild<ElementRef<HTMLInputElement>>('matchingTitle');
   private observer?: ResizeObserver;
   private resizeTimer?: ReturnType<typeof setTimeout>;
   protected readonly mobileDevice = /Android/i.test(navigator.userAgent);
@@ -798,7 +850,15 @@ export class Catalog implements OnInit, OnDestroy {
     this.resizeTimer = setTimeout(() => this.resizePage(), 180);
   };
   private resizePage(): void {
-    if (this.view !== 'list' || this.router.getCurrentNavigation()) return;
+    // A resize must not replace an in-flight collection reconciliation or its retry.
+    if (
+      this.view !== 'list' ||
+      this.collectionBusy() ||
+      this.collectionRefresh() ||
+      this.deletedCollection() ||
+      this.router.getCurrentNavigation()
+    )
+      return;
     const hostWidth = this.host.nativeElement.getBoundingClientRect().width;
     if (!hostWidth) return;
     const width = Math.max(0, hostWidth - 48);
@@ -866,12 +926,25 @@ export class Catalog implements OnInit, OnDestroy {
     };
     this.searchText.set(this.query.title ?? '');
   }
-  private async loadRoute(showFeedback = true): Promise<void> {
+  private async loadRoute(showFeedback = true, confirmedCollection = false): Promise<void> {
+    const deleted = this.deletedCollection();
+    if (deleted) {
+      if (
+        deleted.id === this.route.snapshot.paramMap.get('collectionId') &&
+        deleted.context === this.currentContextKey()
+      )
+        return;
+      this.deletedCollection.set(null);
+      this.collectionBusy.set(false);
+    }
+    if (!confirmedCollection) this.collectionRefresh.set(false);
     this.saved.set(null);
     this.savingDraft = false;
     const path = this.route.snapshot.routeConfig?.path;
     const navigationInfo = this.router.lastSuccessfulNavigation()?.extras.info;
-    this.collectionId = this.route.snapshot.paramMap.get('collectionId');
+    const collectionId = this.route.snapshot.paramMap.get('collectionId');
+    if (this.collectionId !== collectionId) this.collectionBusy.set(false);
+    this.collectionId = collectionId;
     this.library = !!this.collectionId || (path?.startsWith('library') ?? false);
     this.view =
       path === 'catalog/new' || path === 'library/new'
@@ -911,7 +984,7 @@ export class Catalog implements OnInit, OnDestroy {
       return;
     }
     this.loading.set(true);
-    this.collections.set([]);
+    if (!confirmedCollection) this.collections.set([]);
     try {
       const expected = this.native.activeContext();
       if (expected && (this.collectionId || (this.library && this.view === 'list'))) {
@@ -946,6 +1019,15 @@ export class Catalog implements OnInit, OnDestroy {
             this.query = { ...this.query, page: lastPage };
             void this.navigateQuery(true);
           } else {
+            if (this.collectionRefresh()) {
+              afterNextRender(
+                () => {
+                  if (current()) (this.addButton() ?? this.listHeading())?.nativeElement.focus();
+                },
+                { injector: this.injector },
+              );
+            }
+            this.collectionRefresh.set(false);
             this.results.set(result);
             this.scheduleResize();
             if (showFeedback && typeof randomListScroll === 'number' && scroller) {
@@ -993,7 +1075,17 @@ export class Catalog implements OnInit, OnDestroy {
         }
       }
     } catch (e: unknown) {
-      if (current()) this.fail(e);
+      if (current()) {
+        if (confirmedCollection) {
+          this.collectionRefresh.set(true);
+          afterNextRender(
+            () => {
+              if (current()) this.retryButton()?.nativeElement.focus();
+            },
+            { injector: this.injector },
+          );
+        } else this.fail(e);
+      }
     } finally {
       if (current()) this.loading.set(false);
     }
@@ -1018,6 +1110,7 @@ export class Catalog implements OnInit, OnDestroy {
   }
   private fromMedia(m: Media): void {
     const v = m.input;
+    this.invalidMetadata.set(new Set());
     this.title = v.title;
     this.originalTitle = v.original_title ?? '';
     this.description = v.description ?? '';
@@ -1048,6 +1141,7 @@ export class Catalog implements OnInit, OnDestroy {
   protected setType(v: string): void {
     if (this.view === 'new' && types.includes(v as MediaType)) {
       this.type = v as MediaType;
+      this.invalidMetadata.set(new Set());
       this.publicationFormat = this.type === 'MANGA' ? 'SERIES' : null;
       this.episodeMode = '';
       this.episodeMinutes = '';
@@ -1350,7 +1444,7 @@ export class Catalog implements OnInit, OnDestroy {
     this.warningRequest++;
     this.warningKey = '';
     this.draftWarnings.set([]);
-    this.invalidMetadata.set(null);
+    this.invalidMetadata.set(new Set());
     this.identityReview.set(null);
     this.confirmedRemoval.set(null);
     this.identityDraft = null;
@@ -1497,10 +1591,31 @@ export class Catalog implements OnInit, OnDestroy {
         };
     }
   }
-  protected readonly invalidMetadata = signal<string | null>(null);
+  protected readonly invalidMetadata = signal<ReadonlySet<string>>(new Set());
+
+  private focusInvalid(): void {
+    const operation = this.sequence;
+    afterNextRender(
+      () => {
+        if (operation !== this.sequence || this.contextKey !== this.currentContextKey()) return;
+        const field = this.host.nativeElement.querySelector<HTMLElement>(
+          '.catalog-form form :is(input, select, textarea)[aria-invalid="true"]:enabled',
+        );
+        if (!field) return;
+        const details = field.closest('details');
+        if (details) details.open = true;
+        field.focus({ preventScroll: true });
+        field.scrollIntoView?.({ block: 'center' });
+      },
+      { injector: this.injector },
+    );
+  }
 
   protected clearMetadataError(field: string): void {
-    if (this.invalidMetadata() === field) this.invalidMetadata.set(null);
+    if (!this.invalidMetadata().has(field)) return;
+    const remaining = new Set(this.invalidMetadata());
+    remaining.delete(field);
+    this.invalidMetadata.set(remaining);
   }
 
   private readonly draftWarnings = signal<FieldWarning[]>([]);
@@ -1623,7 +1738,10 @@ export class Catalog implements OnInit, OnDestroy {
     const selected =
       decision?.kind === 'reuse' ? this.candidates.find(({ id }) => id === decision.id) : undefined;
     if (decision?.kind === 'reuse' && !selected) return;
-    if (!target && !selected && !this.validateNumericFields()) return;
+    const invalid = new Set<string>();
+    if (!this.title.trim()) invalid.add('title');
+    const previousNumbers = this.numericErrors();
+    const validNumbers = !!target || !!selected || this.validateNumericFields();
     if (
       !selected &&
       !target &&
@@ -1632,26 +1750,26 @@ export class Catalog implements OnInit, OnDestroy {
         Number(this.episodeMinutes) < 1 ||
         Number(this.episodeMinutes) > 2147483647)
     ) {
-      this.errorMessage.set(() => this.i18n.t('catalog.episodeMinutesError'));
-      return;
+      invalid.add('episode_duration');
     }
     const draftDetails = this.details();
     const reuseDetails = review && selected && !draftDetails ? selected.details : null;
     const details = target?.details ?? draftDetails ?? reuseDetails;
-    if (!details) {
-      this.errorMessage.set(() => this.i18n.t('catalog.formatSelectionUnavailable'));
-      return;
-    }
+    if (!details) invalid.add('format');
     const releaseDate = parsePartialDate(this.releaseDate);
     const endDate =
       target || reuseDetails || !this.showEndDate ? null : parsePartialDate(this.endDate);
-    if (
-      (this.releaseDate && !releaseDate) ||
-      (!target && !reuseDetails && this.showEndDate && this.endDate && !endDate)
-    ) {
-      this.invalidMetadata.set(this.releaseDate && !releaseDate ? 'release_date' : 'end_date');
+    if (this.releaseDate && !releaseDate) invalid.add('release_date');
+    if (!target && !reuseDetails && this.showEndDate && this.endDate && !endDate)
+      invalid.add('end_date');
+    if (!details || !validNumbers || invalid.size) {
+      // A local failure cannot supersede a server refusal on an untouched field.
+      this.invalidMetadata.update((previous) => new Set([...previous, ...invalid]));
+      this.numericErrors.update((current) => ({ ...previousNumbers, ...current }));
+      this.focusInvalid();
       return;
     }
+    this.invalidMetadata.set(invalid);
     const editing = this.view === 'edit';
     const id = this.media()?.id;
     if (editing && (!id || id !== this.route.snapshot.paramMap.get('id'))) return;
@@ -1677,15 +1795,6 @@ export class Catalog implements OnInit, OnDestroy {
         : { kind: this.library ? 'create_library' : 'create_catalog' };
     const expectedContext = this.native.activeContext();
     try {
-      if (!input.title.trim()) {
-        this.errorMessage.set(() => this.i18n.t('catalog.enterATitle'));
-        const matchingDetails = this.matchingDetails()?.nativeElement;
-        if (matchingDetails) {
-          matchingDetails.open = true;
-          this.matchingTitle()?.nativeElement.focus();
-        }
-        return;
-      }
       const removalKey = this.draftSnapshot();
       if (
         this.removedFields.length &&
@@ -1999,6 +2108,7 @@ export class Catalog implements OnInit, OnDestroy {
       );
       if (field) {
         this.numericErrors.set({ [field.key]: field });
+        this.focusInvalid();
         return;
       }
       if (
@@ -2013,7 +2123,8 @@ export class Catalog implements OnInit, OnDestroy {
             'description',
           ].includes(error.field))
       ) {
-        this.invalidMetadata.set(error.field);
+        this.invalidMetadata.set(new Set([error.field]));
+        this.focusInvalid();
         return;
       }
     }

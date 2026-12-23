@@ -162,6 +162,7 @@ export class WorkDetail implements OnInit, OnDestroy {
     this.workSagas.set([]);
     this.sagas.set([]);
     this.sagaBusy.set(false);
+    this.refreshNeeded.set(false);
     this.sagaSearch.set('');
     this.sagaFailed.set(false);
     this.sources.set([]);
@@ -292,6 +293,7 @@ export class WorkDetail implements OnInit, OnDestroy {
   protected readonly sagas = signal<SagaSummary[]>([]);
   protected readonly workSagas = signal<SagaSummary[]>([]);
   protected readonly sagaSearch = signal('');
+  protected readonly refreshNeeded = signal(false);
   protected readonly sagaBusy = signal(false);
   protected readonly sagaFailed = signal(false);
   private sagaRevision = 0;
@@ -325,6 +327,13 @@ export class WorkDetail implements OnInit, OnDestroy {
     }
   }
 
+  protected cancelAssociation(dialog: HTMLDialogElement, event?: Event): void {
+    event?.preventDefault();
+    if (this.sagaBusy()) return;
+    this.sagaFailed.set(false);
+    dialog.close();
+  }
+
   protected openSagaAssociation(dialog: HTMLDialogElement): void {
     this.sagaSearch.set('');
     this.sagaFailed.set(false);
@@ -342,7 +351,7 @@ export class WorkDetail implements OnInit, OnDestroy {
     change: ChangeSagaRequest,
     dialog?: HTMLDialogElement,
   ): Promise<void> {
-    if (this.sagaBusy() || !this.sameProfile()) return;
+    if (this.sagaBusy() || this.refreshNeeded() || !this.sameProfile()) return;
     const operation = this.sequence;
     this.sagaBusy.set(true);
     this.sagaFailed.set(false);
@@ -350,15 +359,8 @@ export class WorkDetail implements OnInit, OnDestroy {
       await this.client.changeSaga(change);
       if (!this.current(operation)) return;
       this.sagaRevision++;
-      const [all, linked] = await Promise.all([
-        this.client.listSagas(),
-        this.client.listSagas(work.id),
-      ]);
-      if (this.current(operation)) {
-        this.sagas.set(all);
-        this.workSagas.set(linked);
-        dialog?.close();
-      }
+      await this.refreshSagas(work, operation);
+      if (this.current(operation)) dialog?.close();
     } catch {
       if (this.current(operation)) this.sagaFailed.set(true);
     } finally {
@@ -366,6 +368,36 @@ export class WorkDetail implements OnInit, OnDestroy {
     }
   }
 
+  protected async refreshSagas(work: Media, operation = this.sequence): Promise<void> {
+    this.sagaBusy.set(true);
+    try {
+      const [all, linked] = await Promise.all([
+        this.client.listSagas(),
+        this.client.listSagas(work.id),
+      ]);
+      if (this.current(operation)) {
+        this.sagas.set(all);
+        this.workSagas.set(linked);
+        this.refreshNeeded.set(false);
+      }
+    } catch {
+      if (this.current(operation)) this.refreshNeeded.set(true);
+    } finally {
+      if (this.current(operation)) {
+        this.sagaBusy.set(false);
+        afterNextRender(
+          () => {
+            if (this.current(operation))
+              (this.retrySagas() ?? this.addSaga())?.nativeElement.focus();
+          },
+          { injector: this.injector },
+        );
+      }
+    }
+  }
+
+  private readonly addSaga = viewChild<ElementRef<HTMLButtonElement>>('addSaga');
+  private readonly retrySagas = viewChild<ElementRef<HTMLButtonElement>>('retrySagas');
   private readonly trackingPanel = viewChild(LibraryTracking);
 
   canLeaveTracking(): Promise<boolean> | boolean {

@@ -251,6 +251,10 @@
   }
 }
 
+[aria-invalid='true'] {
+  border-color: var(--danger-text);
+}
+
 .numeric-error {
   display: block;
   margin-top: 0.3rem;

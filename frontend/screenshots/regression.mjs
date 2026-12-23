@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { initializeFixture } from './catalog-fixture.mjs';
 import { makeCovers } from './covers.mjs';
+import { interactionGuards, pickerWrites, interactionRecovery } from './interactions.mjs';
 import { hookCsv } from './csv-import.mjs';
 import { installPortability } from './portability.mjs';
 import {
@@ -26,6 +27,9 @@ const journeys = {
 };
 // Supplemental references are opt-in. The original matrix stays at 252 cases.
 const supplemental = {
+  interactionGuards,
+  pickerWrites,
+  interactionRecovery,
   workDetail,
   dialogs,
   importDialog,

@@ -58,7 +58,7 @@
   #dialog
   class="dialog dialog-wide ordering-dialog"
   aria-labelledby="sort-dialog-title"
-  (cancel)="pending() && $event.preventDefault()"
+  (cancel)="$event.preventDefault(); close()"
 >
   <h2 id="sort-dialog-title">{{ i18n.t('sort.open') }}</h2>
   @if (draft().length) {

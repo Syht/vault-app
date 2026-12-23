@@ -31,6 +31,16 @@
   }
   @if (saved(); as result) {
     <app-work-write-result [outcome]="result" />
+  } @else if (deletedCollection()) {
+    <p role="status">{{ i18n.t('collection.deleted') }}</p>
+    <button
+      type="button"
+      class="secondary"
+      #collectionReturn
+      (click)="returnFromDeletedCollection()"
+    >
+      {{ i18n.t('collection.back') }}
+    </button>
   } @else if (view === 'list') {
     <p role="status" class="visually-hidden">
       @if (quickFeedback(); as message) {
@@ -39,6 +49,18 @@
     </p>
     @if (collectionId) {
       <a routerLink="/collections" class="back-link">← {{ i18n.t('collection.back') }}</a>
+    }
+    @if (collectionRefresh()) {
+      <p role="status">{{ i18n.t('catalog.associationSaved') }}</p>
+      <button
+        type="button"
+        class="secondary"
+        [disabled]="loading()"
+        #collectionRetry
+        (click)="retryCollection()"
+      >
+        {{ i18n.t('sort.retry') }}
+      </button>
     }
     <div class="catalog-heading" [class.collection-heading]="!!collectionId">
       <h1 #listHeading tabindex="-1">
@@ -242,7 +264,7 @@
               class="secondary bordered-control icon-button collection-control"
               [title]="i18n.t('collection.edit')"
               [attr.aria-label]="i18n.t('collection.edit')"
-              [disabled]="loading() || collectionBusy()"
+              [disabled]="loading() || collectionBusy() || collectionRefresh()"
               (click)="collectionEditor.open(activeCollection)"
             >
               <svg
@@ -262,7 +284,8 @@
               class="primary icon-button collection-control"
               [title]="i18n.t('saga.addWorks')"
               [attr.aria-label]="i18n.t('saga.addWorks')"
-              [disabled]="loading() || collectionBusy()"
+              [disabled]="loading() || collectionBusy() || collectionRefresh()"
+              #collectionAdd
               (click)="collectionPicker.open()"
             >
               <svg
@@ -663,7 +686,7 @@
               <button
                 type="button"
                 class="icon-button quick-add collection-remove"
-                [disabled]="collectionBusy()"
+                [disabled]="collectionBusy() || collectionRefresh()"
                 [attr.aria-label]="i18n.t('collection.remove') + ' · ' + item.input.title"
                 [title]="i18n.t('collection.remove')"
                 (click)="removeCollectionWork(item)"
@@ -886,7 +909,7 @@
             </section>
           }
           @if (target) {
-            <details class="form-section form-disclosure" #matchingDetails>
+            <details class="form-section form-disclosure">
               <summary>{{ i18n.t('catalog.editMatchingDetails') }}</summary>
               <p>
                 {{ i18n.t('catalog.vaultChecksTheTitleAndReleaseDateToMatchTheWorkInTheCatalog') }}
@@ -895,13 +918,20 @@
                 <label
                   >{{ i18n.t('catalog.title') }} <span aria-hidden="true">*</span>
                   <input
-                    #matchingTitle
                     required
                     maxlength="512"
+                    [attr.aria-label]="i18n.t('catalog.title')"
+                    [attr.aria-invalid]="invalidMetadata().has('title') ? true : null"
+                    [attr.aria-describedby]="invalidMetadata().has('title') ? 'error-title' : null"
                     [value]="title"
                     [disabled]="loading()"
-                    (input)="title = $any($event.target).value"
+                    (input)="title = $any($event.target).value; clearMetadataError('title')"
                   />
+                  @if (invalidMetadata().has('title')) {
+                    <span id="error-title" class="numeric-error">{{
+                      i18n.t('catalog.enterATitle')
+                    }}</span>
+                  }
                 </label>
                 <label
                   >{{ dateLabel(type) }}
@@ -909,10 +939,22 @@
                     type="text"
                     [placeholder]="i18n.t('catalog.datePrecisionPlaceholder')"
                     maxlength="10"
+                    [attr.aria-label]="dateLabel(type)"
+                    [attr.aria-invalid]="invalidMetadata().has('release_date') ? true : null"
+                    [attr.aria-describedby]="
+                      invalidMetadata().has('release_date') ? 'error-release_date' : null
+                    "
                     [value]="releaseDate"
                     [disabled]="loading()"
-                    (input)="releaseDate = $any($event.target).value"
+                    (input)="
+                      releaseDate = $any($event.target).value; clearMetadataError('release_date')
+                    "
                   />
+                  @if (invalidMetadata().has('release_date')) {
+                    <span id="error-release_date" class="numeric-error">{{
+                      i18n.t('catalog.datePrecisionError')
+                    }}</span>
+                  }
                 </label>
               </div>
             </details>
@@ -958,13 +1000,21 @@
                       required
                       maxlength="512"
                       [value]="title"
-                      [attr.aria-invalid]="invalidMetadata() === 'title' ? true : null"
+                      [attr.aria-label]="i18n.t('catalog.title')"
+                      [attr.aria-invalid]="invalidMetadata().has('title') ? true : null"
+                      [attr.aria-describedby]="
+                        invalidMetadata().has('title') ? 'error-title' : null
+                      "
                       [disabled]="loading()"
                       (input)="title = $any($event.target).value; clearMetadataError('title')"
                     />
-                    @if (invalidMetadata() === 'title') {
-                      <span role="alert" class="numeric-error">{{
-                        i18n.t('catalog.checkTheWorkInformationAndTryAgain')
+                    @if (invalidMetadata().has('title')) {
+                      <span id="error-title" class="numeric-error">{{
+                        i18n.t(
+                          title.trim()
+                            ? 'catalog.checkTheWorkInformationAndTryAgain'
+                            : 'catalog.enterATitle'
+                        )
                       }}</span>
                     }
                   </label>
@@ -972,15 +1022,19 @@
                     >{{ i18n.t('catalog.originalTitle') }}
                     <input
                       [value]="originalTitle"
-                      [attr.aria-invalid]="invalidMetadata() === 'original_title' ? true : null"
+                      [attr.aria-label]="i18n.t('catalog.originalTitle')"
+                      [attr.aria-invalid]="invalidMetadata().has('original_title') ? true : null"
+                      [attr.aria-describedby]="
+                        invalidMetadata().has('original_title') ? 'error-original_title' : null
+                      "
                       [disabled]="loading()"
                       (input)="
                         originalTitle = $any($event.target).value;
                         clearMetadataError('original_title')
                       "
                     />
-                    @if (invalidMetadata() === 'original_title') {
-                      <span role="alert" class="numeric-error">{{
+                    @if (invalidMetadata().has('original_title')) {
+                      <span id="error-original_title" class="numeric-error">{{
                         i18n.t('catalog.checkTheWorkInformationAndTryAgain')
                       }}</span>
                     }
@@ -992,8 +1046,16 @@
                         <select
                           required
                           [disabled]="loading()"
+                          [attr.aria-label]="i18n.t('catalog.format')"
+                          [attr.aria-invalid]="invalidMetadata().has('format') ? true : null"
+                          [attr.aria-describedby]="
+                            invalidMetadata().has('format') ? 'error-format' : null
+                          "
                           [value]="publicationFormat ?? ''"
-                          (change)="publicationFormat = $any($event.target).value || null"
+                          (change)="
+                            publicationFormat = $any($event.target).value || null;
+                            clearMetadataError('format')
+                          "
                         >
                           <option value="" [selected]="!publicationFormat">
                             {{ i18n.t('catalog.notSpecified') }}
@@ -1004,6 +1066,11 @@
                             </option>
                           }
                         </select>
+                        @if (invalidMetadata().has('format')) {
+                          <span id="error-format" class="numeric-error">{{
+                            i18n.t('catalog.formatSelectionUnavailable')
+                          }}</span>
+                        }
                       </label>
                       @let saved = media()?.input?.details;
                       @if (
@@ -1047,7 +1114,11 @@
                   >{{ stateField(type) }}
                   <select
                     [value]="releaseState ?? ''"
-                    [attr.aria-invalid]="invalidMetadata() === 'release_state' ? true : null"
+                    [attr.aria-label]="stateField(type)"
+                    [attr.aria-invalid]="invalidMetadata().has('release_state') ? true : null"
+                    [attr.aria-describedby]="
+                      invalidMetadata().has('release_state') ? 'error-release_state' : null
+                    "
                     [disabled]="loading()"
                     (change)="
                       releaseState = $any($event.target).value || null;
@@ -1064,8 +1135,8 @@
                       </option>
                     }
                   </select>
-                  @if (invalidMetadata() === 'release_state') {
-                    <span role="alert" class="numeric-error">{{
+                  @if (invalidMetadata().has('release_state')) {
+                    <span id="error-release_state" class="numeric-error">{{
                       i18n.t('catalog.checkTheWorkInformationAndTryAgain')
                     }}</span>
                   }
@@ -1078,7 +1149,11 @@
                       [placeholder]="i18n.t('catalog.datePrecisionPlaceholder')"
                       maxlength="10"
                       [value]="releaseDate"
-                      [attr.aria-invalid]="invalidMetadata() === 'release_date' ? true : null"
+                      [attr.aria-label]="dateLabel(type)"
+                      [attr.aria-invalid]="invalidMetadata().has('release_date') ? true : null"
+                      [attr.aria-describedby]="
+                        invalidMetadata().has('release_date') ? 'error-release_date' : null
+                      "
                       [disabled]="loading()"
                       (input)="
                         releaseDate = $any($event.target).value; clearMetadataError('release_date')
@@ -1090,8 +1165,8 @@
                         warningLabel(warning.code)
                       }}</span>
                     }
-                    @if (invalidMetadata() === 'release_date') {
-                      <span role="alert" class="numeric-error">{{
+                    @if (invalidMetadata().has('release_date')) {
+                      <span id="error-release_date" class="numeric-error">{{
                         i18n.t('catalog.datePrecisionError')
                       }}</span>
                     }
@@ -1104,7 +1179,11 @@
                         [placeholder]="i18n.t('catalog.datePrecisionPlaceholder')"
                         maxlength="10"
                         [value]="endDate"
-                        [attr.aria-invalid]="invalidMetadata() === 'end_date' ? true : null"
+                        [attr.aria-label]="i18n.t('catalog.endDate')"
+                        [attr.aria-invalid]="invalidMetadata().has('end_date') ? true : null"
+                        [attr.aria-describedby]="
+                          invalidMetadata().has('end_date') ? 'error-end_date' : null
+                        "
                         [disabled]="loading()"
                         (input)="
                           endDate = $any($event.target).value; clearMetadataError('end_date')
@@ -1116,8 +1195,8 @@
                           warningLabel(warning.code)
                         }}</span>
                       }
-                      @if (invalidMetadata() === 'end_date') {
-                        <span role="alert" class="numeric-error">{{
+                      @if (invalidMetadata().has('end_date')) {
+                        <span id="error-end_date" class="numeric-error">{{
                           i18n.t('catalog.endDateFieldError')
                         }}</span>
                       }
@@ -1127,14 +1206,18 @@
                     >{{ i18n.t('catalog.description') }}
                     <textarea
                       [value]="description"
-                      [attr.aria-invalid]="invalidMetadata() === 'description' ? true : null"
+                      [attr.aria-label]="i18n.t('catalog.description')"
+                      [attr.aria-invalid]="invalidMetadata().has('description') ? true : null"
+                      [attr.aria-describedby]="
+                        invalidMetadata().has('description') ? 'error-description' : null
+                      "
                       [disabled]="loading()"
                       (input)="
                         description = $any($event.target).value; clearMetadataError('description')
                       "
                     ></textarea>
-                    @if (invalidMetadata() === 'description') {
-                      <span role="alert" class="numeric-error">{{
+                    @if (invalidMetadata().has('description')) {
+                      <span id="error-description" class="numeric-error">{{
                         i18n.t('catalog.checkTheWorkInformationAndTryAgain')
                       }}</span>
                     }
@@ -1168,7 +1251,10 @@
                     <select
                       [value]="episodeMode"
                       [disabled]="loading()"
-                      (change)="episodeMode = $any($event.target).value"
+                      (change)="
+                        episodeMode = $any($event.target).value;
+                        clearMetadataError('episode_duration')
+                      "
                     >
                       <option value="" [selected]="!episodeMode">
                         {{ i18n.t('catalog.notSpecified') }}
@@ -1191,9 +1277,26 @@
                         max="2147483647"
                         step="1"
                         [disabled]="loading()"
+                        [attr.aria-label]="i18n.t('catalog.minutesUnit')"
+                        [attr.aria-invalid]="
+                          invalidMetadata().has('episode_duration') ? true : null
+                        "
+                        [attr.aria-describedby]="
+                          invalidMetadata().has('episode_duration')
+                            ? 'error-episode_duration'
+                            : null
+                        "
                         [value]="episodeMinutes"
-                        (input)="episodeMinutes = $any($event.target).value"
+                        (input)="
+                          episodeMinutes = $any($event.target).value;
+                          clearMetadataError('episode_duration')
+                        "
                       />
+                      @if (invalidMetadata().has('episode_duration')) {
+                        <span id="error-episode_duration" class="numeric-error">{{
+                          i18n.t('catalog.episodeMinutesError')
+                        }}</span>
+                      }
                     </label>
                   }
                 }
@@ -1203,7 +1306,7 @@
                       <label [for]="'field-' + f.key">{{ i18n.t(f.label) }}</label>
                       <app-contributor-input
                         [inputId]="'field-' + f.key"
-                        [invalid]="invalidMetadata() === f.key"
+                        [invalid]="invalidMetadata().has(f.key)"
                         [value]="values[f.key] ?? ''"
                         [draft]="pendingContributors[f.key] ?? ''"
                         [disabled]="loading()"
@@ -1212,8 +1315,8 @@
                         (draftChange)="pendingContributors[f.key] = $event"
                         (valueChange)="setContributors(f.key, $event)"
                       />
-                      @if (invalidMetadata() === f.key) {
-                        <p role="alert" class="numeric-error" [id]="'field-' + f.key + '-error'">
+                      @if (invalidMetadata().has(f.key)) {
+                        <p class="numeric-error" [id]="'field-' + f.key + '-error'">
                           {{ i18n.t('catalog.contributorsFieldError') }}
                         </p>
                       }
@@ -1224,7 +1327,11 @@
                       @if (f.kind === 'enum') {
                         <select
                           [id]="'field-' + f.key"
-                          [attr.aria-invalid]="invalidMetadata() === f.key ? true : null"
+                          [attr.aria-label]="i18n.t(f.label)"
+                          [attr.aria-invalid]="invalidMetadata().has(f.key) ? true : null"
+                          [attr.aria-describedby]="
+                            invalidMetadata().has(f.key) ? 'field-' + f.key + '-error' : null
+                          "
                           [value]="values[f.key] ?? ''"
                           [disabled]="loading()"
                           (change)="setValue(f.key, $event)"
@@ -1246,11 +1353,16 @@
                           [attr.min]="f.kind === 'integer' ? numericMinimum(f) : null"
                           [attr.max]="f.kind === 'integer' ? 2147483647 : null"
                           [attr.step]="f.kind === 'integer' ? 1 : null"
+                          [attr.aria-label]="i18n.t(f.label)"
                           [attr.aria-invalid]="
-                            numericErrors()[f.key] || invalidMetadata() === f.key ? true : null
+                            numericErrors()[f.key] || invalidMetadata().has(f.key) ? true : null
                           "
                           [attr.aria-describedby]="
-                            numericErrors()[f.key] ? 'numeric-error-' + f.key : null
+                            numericErrors()[f.key]
+                              ? 'numeric-error-' + f.key
+                              : invalidMetadata().has(f.key)
+                                ? 'field-' + f.key + '-error'
+                                : null
                           "
                           [value]="values[f.key] ?? ''"
                           [disabled]="loading()"
@@ -1258,16 +1370,13 @@
                           (blur)="validateWarnings()"
                         />
                         @if (numericErrors()[f.key]; as message) {
-                          <span
-                            class="numeric-error"
-                            [id]="'numeric-error-' + f.key"
-                            role="alert"
-                            >{{ numericMessage(message) }}</span
-                          >
+                          <span class="numeric-error" [id]="'numeric-error-' + f.key">{{
+                            numericMessage(message)
+                          }}</span>
                         }
                       }
-                      @if (invalidMetadata() === f.key) {
-                        <span role="alert" class="numeric-error">{{
+                      @if (invalidMetadata().has(f.key)) {
+                        <span [id]="'field-' + f.key + '-error'" class="numeric-error">{{
                           i18n.t('catalog.checkTheWorkInformationAndTryAgain')
                         }}</span>
                       }

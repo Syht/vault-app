@@ -1,4 +1,17 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  afterNextRender,
+  ElementRef,
+  viewChild,
+  Injector,
+  DestroyRef,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { I18n } from '../i18n/i18n';
 import { NativeClient } from '../native/native-client';
@@ -19,6 +32,11 @@ export class WorkCollections {
   protected readonly i18n = inject(I18n);
   protected readonly collections = signal<CollectionSummary[]>([]);
   protected readonly search = signal('');
+  private readonly injector = inject(Injector);
+  private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>('addButton');
+  private readonly retryButton = viewChild<ElementRef<HTMLButtonElement>>('retryButton');
+  private readonly lifetime = inject(DestroyRef);
+  protected readonly refreshNeeded = signal(false);
   protected readonly busy = signal(false);
   protected readonly failed = signal(false);
   protected readonly associated = computed(() =>
@@ -44,29 +62,60 @@ export class WorkCollections {
       const entry = this.entryId();
       untracked(() => {
         this.collections.set([]);
+        this.refreshNeeded.set(false);
+        this.busy.set(false);
         if (expected) void this.load(entry);
       });
     });
   }
 
-  private async load(entry: string, change?: CollectionChange): Promise<boolean> {
+  protected async load(entry: string, change?: CollectionChange): Promise<boolean> {
     const expected = this.native.activeContext();
     if (!expected || entry !== this.entryId()) return false;
-    const current = () => this.native.activeContext() === expected && this.entryId() === entry;
+    const current = () =>
+      !this.lifetime.destroyed &&
+      this.native.activeContext() === expected &&
+      this.entryId() === entry;
+    const retry = this.refreshNeeded();
     this.busy.set(true);
     this.failed.set(false);
     try {
-      if (change) await this.client.changeCollection(expected, change);
+      if (change) {
+        await this.client.changeCollection(expected, change);
+        if (!current()) return false;
+        this.refreshNeeded.set(true);
+      }
       const items = await this.client.listCollections(expected, entry);
       if (!current()) return false;
       this.collections.set(items);
+      this.refreshNeeded.set(false);
       return true;
     } catch {
-      if (current()) this.failed.set(true);
+      if (current()) {
+        if (this.refreshNeeded()) return true;
+        this.failed.set(true);
+      }
       return false;
     } finally {
-      if (current()) this.busy.set(false);
+      if (current()) {
+        this.busy.set(false);
+        if (retry || (change && !this.failed())) {
+          afterNextRender(
+            () => {
+              if (current()) (this.retryButton() ?? this.addButton())?.nativeElement.focus();
+            },
+            { injector: this.injector },
+          );
+        }
+      }
     }
+  }
+
+  protected cancelAssociation(dialog: HTMLDialogElement, event?: Event): void {
+    event?.preventDefault();
+    if (this.busy()) return;
+    this.failed.set(false);
+    dialog.close();
   }
 
   protected open(dialog: HTMLDialogElement): void {
@@ -75,6 +124,7 @@ export class WorkCollections {
   }
 
   protected async change(change: CollectionChange, dialog?: HTMLDialogElement): Promise<void> {
-    if (!this.busy() && (await this.load(this.entryId(), change))) dialog?.close();
+    if (!this.busy() && !this.refreshNeeded() && (await this.load(this.entryId(), change)))
+      dialog?.close();
   }
 }

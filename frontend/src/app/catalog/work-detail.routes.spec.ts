@@ -70,6 +70,7 @@ function setup() {
       .mockResolvedValue([{ id: 'club', name: 'Club', work_count: 1, contains_entry: true }]),
     genres: vi.fn<CatalogClient['genres']>().mockResolvedValue([]),
     changeSaga: vi.fn<CatalogClient['changeSaga']>(),
+    changeCollection: vi.fn<CatalogClient['changeCollection']>(),
     validateDraft: async () => [],
     list: async () => ({ items: [], total: 0 }),
     readSort: async () => [],
@@ -476,6 +477,7 @@ describe('routed work detail', () => {
     title.dispatchEvent(new Event('input'));
     const leave = api.router.navigateByUrl(path);
     await vi.waitFor(() => expect(root().querySelector('dialog[open]')).toBeTruthy());
+    expect(find('dialog[open]').getAttribute('aria-describedby')).toBe('discard-draft-description');
     find('dialog[open] button[autofocus]').click();
     expect(await leave).toBe(false);
     expect(title.value).toBe('Draft');
@@ -799,6 +801,37 @@ describe('routed work detail', () => {
       progress: { kind: 'episode', season: 2, episode: 5 },
     });
   });
+
+  it.each(['saga', 'collection'])(
+    'retries only the read after a confirmed %s association',
+    async (kind) => {
+      await open('/library/one');
+      stubDialogs();
+      const saga = kind === 'saga';
+      const panel = saga ? '.work-sagas' : 'app-work-collections';
+      const openButton = find(saga ? '.work-saga-heading button' : '.collection-heading button');
+      openButton.click();
+      await settle();
+      const input = find('dialog[open] input') as HTMLInputElement;
+      input.value = 'New group';
+      input.dispatchEvent(new Event('input'));
+      await settle();
+      api.client.changeSaga.mockResolvedValue('s');
+      api.client.changeCollection.mockResolvedValue(undefined);
+      const read = saga ? api.client.listSagas : api.client.listCollections;
+      read.mockRejectedValueOnce({ code: 'busy' });
+      find('dialog[open] .primary').click();
+      await vi.waitFor(() => expect(root().querySelector(panel + ' [role=status]')).toBeTruthy());
+      expect(root().querySelector('dialog[open]')).toBeNull();
+      expect(openButton.matches(':disabled')).toBe(true);
+      const retry = find(panel + ' [role=status] + button');
+      await vi.waitFor(() => expect(document.activeElement).toBe(retry));
+      retry.click();
+      await vi.waitFor(() => expect(openButton.matches(':disabled')).toBe(false));
+      expect(document.activeElement).toBe(openButton);
+      expect(saga ? api.client.changeSaga : api.client.changeCollection).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('ignores a late saga failure without hiding an error on the current work', async () => {
     const old = deferred<SagaSummary[]>();

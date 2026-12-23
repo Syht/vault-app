@@ -2,7 +2,7 @@
 
 L12.5e.1 · [#123](https://github.com/Syht/vault-app/issues/123) · 2026-12-23 · **Accepted by the owner, 14/14 without reservation**
 
-The [decision record](#owner-decisions) supersedes the original recommendations below. The owner also accepted the subsequent E2 design (7/7). Audit and design are complete locally. Joint documentation integration is pending. No corrections or refactors have started.
+The [decision record](#owner-decisions) supersedes the original recommendations below. The owner also accepted the subsequent E2 design (7/7). [PR #124](https://github.com/Syht/vault-app/pull/124) integrated #123 at `a36a801` (same tree as `7701aec`) and closed the issue. Findings describe the pre-correction state. See the [interaction register](lot12-regression.md#interaction-changes-125).
 
 Vault already looks like one application. Preserve its typography, palette roles, compact cards, icons, shell and native controls. The largest inconsistencies arise when a common rule meets another role, when the same component renders under a different ancestor, or when the contents of a dialog change during an interaction. Fix those cases first. The best low-risk reuse candidate is comparison value formatting. Replacing page layouts or introducing a general modal framework would put more behavior at risk than it would simplify.
 
@@ -170,3 +170,7 @@ The last column and E2 images record the historical 50% finished/text simulation
 Completed CSV checks are aria-hidden markers, separate from ordinary text. In the last active step they fall as low as 1.13 in dark. Keep surface on accent for the active check and positive text on surface for earlier checks. The provider success glyph alone reaches 4.20 in light and has hidden equivalent text. Do not infer a body-text failure from that glyph or from disabled controls.
 
 E2 measured ten root palettes on both themes at three widths with synthetic IPC in Chromium. It traced transparent ancestors to solid computed backgrounds, including resolved mixes. It did not measure antialiased glyph edges, physical displays, every provider or forced colors. See [validation](validation.md) for the broader regression protocol.
+
+### L12.5e.3a disposition
+
+The owner accepted the local #125 candidate for B01–B06, D04 and behavioral V02. B06 concerns test synchronization. B05 and D04 preserve the local dialog and draft contracts. V02's visual treatment and remaining enlarged-text issues belong to L12.5e.3b. L12.5e.3c owns date-help wording and wider feedback and vocabulary work. The original 28 findings, scope and evidence remain the audit reference for the [remaining increments](lot12-ui-design.md#delivery-and-validation). See [#125 validation and acceptance](validation.md#final-acceptance-of-125).
