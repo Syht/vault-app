@@ -2,9 +2,9 @@
   #dialog
   class="dialog dialog-wide saga-picker"
   aria-labelledby="saga-work-picker"
-  (cancel)="busy() && $event.preventDefault()"
+  (cancel)="cancel($event)"
 >
-  <h2 id="saga-work-picker">{{ i18n.t('saga.addWorks') }}</h2>
+  <h2 tabindex="-1" id="saga-work-picker">{{ i18n.t('saga.addWorks') }}</h2>
   <label class="search-field"
     ><svg
       viewBox="0 0 24 24"
@@ -18,15 +18,14 @@
       <path d="m21 21-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0" /></svg
     ><input
       #workSearch
+      autofocus
+      [disabled]="busy()"
       class="vault-input"
       type="search"
       [attr.aria-label]="i18n.t('catalog.searchWorks')"
       [placeholder]="i18n.t(searchPlaceholder())"
       (input)="lookup(workSearch.value, 0)"
   /></label>
-  @if (failed()) {
-    <p role="alert">{{ i18n.t(failureMessage()) }}</p>
-  }
   <ul class="saga-rows picker-results" [attr.aria-busy]="pickerBusy()">
     @for (work of pickerItems(); track work.id) {
       <li class="saga-row">
@@ -38,6 +37,7 @@
           <input
             class="vault-checkbox"
             type="checkbox"
+            [disabled]="busy()"
             [checked]="picked().has(key()(work))"
             (change)="toggle(key()(work), $any($event.target).checked)"
           />
@@ -54,7 +54,7 @@
       <button
         type="button"
         class="secondary icon-button"
-        [disabled]="pickerBusy() || !pickerPage()"
+        [disabled]="busy() || pickerBusy() || !pickerPage()"
         [attr.aria-label]="i18n.t('catalog.previous')"
         [title]="i18n.t('catalog.previous')"
         (click)="lookup(workSearch.value, pickerPage() - 1)"
@@ -75,7 +75,7 @@
       <button
         type="button"
         class="secondary icon-button"
-        [disabled]="pickerBusy() || !pickerHasNext()"
+        [disabled]="busy() || pickerBusy() || !pickerHasNext()"
         [attr.aria-label]="i18n.t('catalog.next')"
         [title]="i18n.t('catalog.next')"
         (click)="lookup(workSearch.value, pickerPage() + 1)"
@@ -94,14 +94,20 @@
       </button>
     </div>
   }
+  <div class="picker-status">
+    <span role="status">{{ busy() ? i18n.t('saga.saving') : '' }}</span>
+    @if (failed()) {
+      <span role="alert">{{ i18n.t(failureMessage()) }}</span>
+    }
+  </div>
   <div class="dialog-actions">
-    <button type="button" class="secondary" [disabled]="busy()" (click)="dialog.close()">
+    <button type="button" class="secondary" [disabled]="busy()" (click)="cancel()">
       {{ i18n.t('catalog.cancel') }}
     </button>
     <button
       type="button"
       class="primary"
-      [disabled]="busy() || !picked().size"
+      [disabled]="busy() || pickerBusy() || !picked().size"
       (click)="append(dialog)"
     >
       {{ i18n.t('saga.addSelected', { count: picked().size }) }}

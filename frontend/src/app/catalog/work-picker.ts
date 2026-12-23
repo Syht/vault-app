@@ -1,4 +1,14 @@
-import { Component, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  Injector,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { I18n } from '../i18n/i18n';
 import { formatNumber } from '../i18n/formats';
@@ -12,6 +22,7 @@ import { mediaLabel } from './media-display';
   imports: [MediaPortrait, NgTemplateOutlet],
   templateUrl: './work-picker.html',
   styleUrl: './sagas.scss',
+  styles: '.picker-status { min-block-size: 1.45em; text-align: end; }',
 })
 export class WorkPicker {
   readonly find =
@@ -31,10 +42,25 @@ export class WorkPicker {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly search = viewChild.required<ElementRef<HTMLInputElement>>('workSearch');
   private readonly lifetime = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private request = 0;
   private readonly size = 12;
 
+  reset(): void {
+    this.request++;
+    this.busy.set(false);
+    this.dialog().nativeElement.close();
+  }
+
+  protected cancel(event?: Event): void {
+    event?.preventDefault();
+    if (this.busy()) return;
+    this.request++;
+    this.dialog().nativeElement.close();
+  }
+
   open(): void {
+    if (this.busy() || this.dialog().nativeElement.open) return;
     this.picked.set(new Set());
     this.search().nativeElement.value = '';
     this.dialog().nativeElement.showModal();
@@ -52,6 +78,7 @@ export class WorkPicker {
   }
 
   protected async lookup(title: string, page: number): Promise<void> {
+    if (this.busy() || !this.dialog().nativeElement.open) return;
     const request = ++this.request;
     this.pickerPage.set(page);
     this.pickerItems.set([]);
@@ -71,6 +98,7 @@ export class WorkPicker {
   }
 
   protected toggle(id: string, checked: boolean): void {
+    if (this.busy() || this.pickerBusy() || !this.dialog().nativeElement.open) return;
     const selected = new Set(this.picked());
     if (checked) selected.add(id);
     else selected.delete(id);
@@ -78,16 +106,33 @@ export class WorkPicker {
   }
 
   protected async append(dialog: HTMLDialogElement): Promise<void> {
-    if (this.busy() || !this.picked().size) return;
+    if (!dialog.open || this.busy() || this.pickerBusy() || !this.picked().size) return;
+    const ids = [...this.picked()];
+    const request = ++this.request;
+    const submit = dialog.querySelector<HTMLButtonElement>('button.primary');
+    dialog.querySelector('h2')?.focus();
     this.busy.set(true);
     this.failed.set(false);
+    let applied = false;
     try {
-      if (await this.apply()([...this.picked()])) dialog.close();
-      else this.failed.set(true);
+      applied = await this.apply()(ids);
     } catch {
-      this.failed.set(true);
-    } finally {
-      this.busy.set(false);
+      // The active picker owns the refusal.
     }
+    if (this.lifetime.destroyed || request !== this.request) return;
+    this.busy.set(false);
+    if (applied) {
+      dialog.close();
+      return;
+    }
+    this.failed.set(true);
+    afterNextRender(
+      () => {
+        if (dialog.open && request === this.request) {
+          (submit?.isConnected && !submit.disabled ? submit : this.search().nativeElement).focus();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 }

@@ -1,7 +1,20 @@
-import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import {
+  afterNextRender,
+  Injector,
+  viewChild,
+  ElementRef,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { NativeClient } from '../native/native-client';
 import { I18n } from '../i18n/i18n';
 import { WorkPicker } from './work-picker';
 import type {
@@ -48,12 +61,29 @@ export class Sagas {
     ),
   );
   protected readonly works = signal<Media[]>([]);
+  private readonly activeContext = inject(NativeClient).activeContext;
+  private readonly profile = computed(() => JSON.stringify(this.activeContext()));
+  private readonly injector = inject(Injector);
+  private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>('addButton');
+  private readonly retryButton = viewChild<ElementRef<HTMLButtonElement>>('retryButton');
+  private readonly savedLink = viewChild<ElementRef<HTMLAnchorElement>>('savedLink');
+  private readonly picker = viewChild(WorkPicker);
+  private readonly creation = viewChild<ElementRef<HTMLDialogElement>>('creation');
+  private readonly deletion = viewChild<ElementRef<HTMLDialogElement>>('deletion');
+  protected readonly recovery = signal<string[] | null>(null);
+  protected readonly needsRefresh = signal(false);
   private loadRequest = 0;
 
   constructor() {
     effect(() => {
       const id = this.sagaId();
+      this.profile();
       untracked(() => {
+        this.picker()?.reset();
+        this.creation()?.nativeElement.close();
+        this.deletion()?.nativeElement.close();
+        this.recovery.set(null);
+        this.needsRefresh.set(false);
         this.editor.set(null);
         this.detail.set(null);
         void this.load(id);
@@ -64,7 +94,7 @@ export class Sagas {
     });
   }
 
-  private async load(id: string | null): Promise<void> {
+  protected async load(id: string | null, confirmed = false): Promise<void> {
     const request = ++this.loadRequest;
     this.busy.set(true);
     this.failed.set(false);
@@ -74,17 +104,47 @@ export class Sagas {
         id ? this.client.readSaga(id) : null,
       ]);
       if (request === this.loadRequest) {
+        if (this.needsRefresh()) {
+          afterNextRender(
+            () => {
+              if (request === this.loadRequest) this.addButton()?.nativeElement.focus();
+            },
+            { injector: this.injector },
+          );
+        }
+        this.needsRefresh.set(false);
         this.sagas.set(sagas);
         this.detail.set(detail);
       }
     } catch {
-      if (request === this.loadRequest) this.failed.set(true);
+      if (request === this.loadRequest) {
+        this.failed.set(true);
+        if (confirmed) {
+          this.needsRefresh.set(true);
+          afterNextRender(
+            () => {
+              if (request === this.loadRequest) this.retryButton()?.nativeElement.focus();
+            },
+            { injector: this.injector },
+          );
+          this.detail.set(null);
+        }
+      }
     } finally {
       if (request === this.loadRequest) this.busy.set(false);
     }
   }
 
+  protected cancel(dialog: HTMLDialogElement, event?: Event): void {
+    event?.preventDefault();
+    if (this.busy()) return;
+    dialog.close();
+    if (this.editor() === 'create') this.editor.set(null);
+    this.failed.set(false);
+  }
+
   protected beginEdit(): void {
+    if (this.busy() || this.needsRefresh() || this.recovery()) return;
     const detail = this.detail();
     this.failed.set(false);
     this.name.set(detail?.saga.name ?? '');
@@ -97,6 +157,7 @@ export class Sagas {
   }
 
   protected move(index: number, step: number): void {
+    if (this.busy()) return;
     const works = [...this.works()];
     const target = index + step;
     if (target < 0 || target >= works.length) return;
@@ -105,12 +166,13 @@ export class Sagas {
   }
 
   protected remove(work: Media): void {
+    if (this.busy()) return;
     this.works.update((works) => works.filter(({ id }) => id !== work.id));
   }
 
   protected async save(): Promise<void> {
     const name = this.submittedName();
-    if (!name || this.busy()) return;
+    if (!name || !this.editor() || this.busy() || this.needsRefresh()) return;
     const saga_id = this.sagaId();
     const work_ids = this.works().map(({ id }) => id);
     const request: ChangeSagaRequest = saga_id
@@ -119,15 +181,30 @@ export class Sagas {
     const id = await this.change(request);
     if (!id) return;
     this.editor.set(null);
-    if (saga_id) await this.load(saga_id);
-    else await this.router.navigate(['/catalog/sagas', id]);
+    if (saga_id) await this.load(saga_id, true);
+    else {
+      this.creation()?.nativeElement.close();
+      await this.openSaved(['/catalog/sagas', id]);
+    }
   }
 
   protected async delete(dialog: HTMLDialogElement): Promise<void> {
     const saga_id = this.sagaId();
     if (saga_id && (await this.change({ action: 'delete', saga_id }))) {
       dialog.close();
-      await this.router.navigate(['/catalog/sagas']);
+      this.editor.set(null);
+      this.detail.set(null);
+      await this.openSaved(['/catalog/sagas']);
+    }
+  }
+
+  private async openSaved(destination: string[]): Promise<void> {
+    this.recovery.set(destination);
+    // Keep only a navigation link if the router refuses the transition.
+    const generation = this.loadRequest;
+    const opened = await this.router.navigate(destination).catch(() => false);
+    if (!opened && generation === this.loadRequest) {
+      afterNextRender(() => this.savedLink()?.nativeElement.focus(), { injector: this.injector });
     }
   }
 
@@ -146,21 +223,38 @@ export class Sagas {
   protected readonly appendWorks = async (work_ids: string[]): Promise<boolean> => {
     const saga_id = this.sagaId();
     if (!saga_id || !(await this.change({ action: 'append', saga_id, work_ids }))) return false;
-    await this.load(saga_id);
+    await this.load(saga_id, true);
     return true;
   };
 
   private async change(request: ChangeSagaRequest): Promise<string | null> {
-    if (this.busy()) return null;
+    if (this.busy() || this.needsRefresh() || this.recovery()) return null;
+    const generation = this.loadRequest;
+    const profile = this.profile();
+    const id = this.sagaId();
+    const current = () =>
+      generation === this.loadRequest && id === this.sagaId() && profile === this.profile();
     this.busy.set(true);
     this.failed.set(false);
     try {
-      return await this.client.changeSaga(request);
+      const result = await this.client.changeSaga(request);
+      return current() ? result : null;
     } catch {
-      this.failed.set(true);
+      if (current() && request.action !== 'append') {
+        this.failed.set(true);
+        const dialog = request.action === 'delete' ? this.deletion() : this.creation();
+        if (dialog?.nativeElement.open)
+          afterNextRender(
+            () => {
+              if (current() && dialog.nativeElement.open)
+                dialog.nativeElement.querySelector<HTMLElement>('input,button.secondary')?.focus();
+            },
+            { injector: this.injector },
+          );
+      }
       return null;
     } finally {
-      this.busy.set(false);
+      if (current()) this.busy.set(false);
     }
   }
 }

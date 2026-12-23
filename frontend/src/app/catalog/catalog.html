@@ -31,6 +31,16 @@
   }
   @if (saved(); as result) {
     <app-work-write-result [outcome]="result" />
+  } @else if (deletedCollection()) {
+    <p role="status">{{ i18n.t('collection.deleted') }}</p>
+    <button
+      type="button"
+      class="secondary"
+      #collectionReturn
+      (click)="returnFromDeletedCollection()"
+    >
+      {{ i18n.t('collection.back') }}
+    </button>
   } @else if (view === 'list') {
     <p role="status" class="visually-hidden">
       @if (quickFeedback(); as message) {
@@ -39,6 +49,18 @@
     </p>
     @if (collectionId) {
       <a routerLink="/collections" class="back-link">← {{ i18n.t('collection.back') }}</a>
+    }
+    @if (collectionRefresh()) {
+      <p role="status">{{ i18n.t('catalog.associationSaved') }}</p>
+      <button
+        type="button"
+        class="secondary"
+        [disabled]="loading()"
+        #collectionRetry
+        (click)="retryCollection()"
+      >
+        {{ i18n.t('sort.retry') }}
+      </button>
     }
     <div class="catalog-heading" [class.collection-heading]="!!collectionId">
       <h1 #listHeading tabindex="-1">
@@ -242,7 +264,7 @@
               class="secondary bordered-control icon-button collection-control"
               [title]="i18n.t('collection.edit')"
               [attr.aria-label]="i18n.t('collection.edit')"
-              [disabled]="loading() || collectionBusy()"
+              [disabled]="loading() || collectionBusy() || collectionRefresh()"
               (click)="collectionEditor.open(activeCollection)"
             >
               <svg
@@ -262,7 +284,8 @@
               class="primary icon-button collection-control"
               [title]="i18n.t('saga.addWorks')"
               [attr.aria-label]="i18n.t('saga.addWorks')"
-              [disabled]="loading() || collectionBusy()"
+              [disabled]="loading() || collectionBusy() || collectionRefresh()"
+              #collectionAdd
               (click)="collectionPicker.open()"
             >
               <svg
@@ -663,7 +686,7 @@
               <button
                 type="button"
                 class="icon-button quick-add collection-remove"
-                [disabled]="collectionBusy()"
+                [disabled]="collectionBusy() || collectionRefresh()"
                 [attr.aria-label]="i18n.t('collection.remove') + ' · ' + item.input.title"
                 [title]="i18n.t('collection.remove')"
                 (click)="removeCollectionWork(item)"

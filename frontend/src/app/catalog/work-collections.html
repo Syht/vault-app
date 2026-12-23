@@ -4,7 +4,8 @@
     <button
       type="button"
       class="secondary icon-button"
-      [disabled]="busy()"
+      [disabled]="busy() || refreshNeeded()"
+      #addButton
       (click)="open(association)"
       [title]="i18n.t('collection.add')"
       [attr.aria-label]="i18n.t('collection.add')"
@@ -20,6 +21,12 @@
       </svg>
     </button>
   </div>
+  @if (refreshNeeded() && !busy()) {
+    <p role="status">{{ i18n.t('catalog.associationSaved') }}</p>
+    <button class="secondary" type="button" #retryButton (click)="load(entryId())">
+      {{ i18n.t('sort.retry') }}
+    </button>
+  }
   @if (failed() && !association.open) {
     <p role="alert">{{ i18n.t('collection.failed') }}</p>
   }
@@ -31,7 +38,7 @@
           <button
             type="button"
             class="secondary icon-button"
-            [disabled]="busy()"
+            [disabled]="busy() || refreshNeeded()"
             [title]="i18n.t('collection.remove')"
             [attr.aria-label]="i18n.t('collection.remove') + ' · ' + collection.name"
             (click)="
@@ -57,7 +64,7 @@
   #association
   class="dialog dialog-wide saga-picker"
   aria-labelledby="collection-association-title"
-  (cancel)="busy() && $event.preventDefault()"
+  (cancel)="cancelAssociation(association, $event)"
 >
   <h2 id="collection-association-title">{{ i18n.t('collection.add') }}</h2>
   <label class="search-field">
@@ -68,6 +75,7 @@
       #query
       type="search"
       class="vault-input"
+      [disabled]="busy()"
       [value]="search()"
       (input)="search.set(query.value)"
       [attr.aria-label]="i18n.t('collection.searchOrCreate')"
@@ -115,7 +123,12 @@
     }
   </ul>
   <div class="dialog-actions">
-    <button type="button" class="secondary" [disabled]="busy()" (click)="association.close()">
+    <button
+      type="button"
+      class="secondary"
+      [disabled]="busy()"
+      (click)="cancelAssociation(association)"
+    >
       {{ i18n.t('catalog.cancel') }}
     </button>
     @if (canCreate()) {
