@@ -773,6 +773,13 @@ describe('catalog', () => {
     await invalid(title);
     enter(title, 'Test');
     await invalid(date);
+    const help = root.querySelector('#error-release_date')!;
+    expect(help.textContent).toContain('valid date as YYYY, YYYY-MM or YYYY-MM-DD');
+    fixture.componentInstance['i18n'].setLanguage('fr');
+    fixture.detectChanges();
+    expect(help.textContent).toContain('date valide au format AAAA, AAAA-MM ou AAAA-MM-JJ');
+    expect(date.value).toBe('2025-1');
+    fixture.componentInstance['i18n'].setLanguage('en');
     expect(title.hasAttribute('aria-invalid')).toBe(false);
     enter(date, '2025');
     await invalid(chapters);

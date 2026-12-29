@@ -19,7 +19,13 @@
     </ol>
   </div>
   @if (error(); as message) {
-    <p class="notice" role="alert">{{ i18n.t(message) }}</p>
+    <p
+      class="notice"
+      [class.warning]="message === 'catalog.csvPreviewBusy' || message === 'catalog.csvUnconfirmed'"
+      role="alert"
+    >
+      {{ i18n.t(message) }}
+    </p>
   }
   @if (saved(); as result) {
     <section class="summary-panel success">
@@ -84,7 +90,13 @@
         >
           {{ i18n.t('catalog.csvBackToReview') }}
         </button>
-        <button type="button" class="primary" [disabled]="!canConfirm()" (click)="apply()">
+        <button
+          #recovery
+          type="button"
+          class="primary"
+          [disabled]="!canConfirm()"
+          (click)="apply()"
+        >
           {{
             error() === 'catalog.csvPreviewBusy'
               ? i18n.t('catalog.csvRetry')
@@ -171,7 +183,7 @@
             >
           </summary>
           @if (row.error) {
-            <p class="notice">{{ i18n.t('catalog.csvRowError', { field: row.error }) }}</p>
+            <p class="notice">{{ rowError(row.error) }}</p>
             <button
               type="button"
               class="secondary bordered-control"
@@ -209,7 +221,7 @@
               </select>
             </label>
             @if (hasTitleConflict(row)) {
-              <p class="notice">{{ i18n.t('catalog.csvDuplicate') }}</p>
+              <p class="notice warning">{{ i18n.t('catalog.csvDuplicate') }}</p>
             }
             @if (batchConflict(row)) {
               <p class="notice">{{ i18n.t('catalog.csvBatchConflict') }}</p>
@@ -238,7 +250,7 @@
               }
               @if (candidate(row); as target) {
                 @if (identityNeedsConfirmation(row)) {
-                  <section class="notice">
+                  <section class="notice warning">
                     <h3>{{ i18n.t('catalog.csvPotentialMatches') }}</h3>
                     <ul>
                       @for (match of target.identity_matches; track match.id) {
@@ -327,7 +339,7 @@
                   </ul>
                   <p>{{ i18n.t('catalog.csvSourceHistory') }}</p>
                   @if (!sourceCanKeep(row)) {
-                    <p class="notice">{{ i18n.t('catalog.csvSourceIssue') }}</p>
+                    <p class="notice warning">{{ i18n.t('catalog.csvSourceIssue') }}</p>
                   }
                   <label>
                     {{ i18n.t('catalog.csvSourceAction') }}
@@ -465,7 +477,7 @@
       @if (windowsDrop) {
         <p>{{ i18n.t('catalog.csvDropHint') }}</p>
       }
-      <button type="button" class="primary" [disabled]="busy()" (click)="chooseFile()">
+      <button #recovery type="button" class="primary" [disabled]="busy()" (click)="chooseFile()">
         {{ i18n.t('catalog.csvChooseFile') }}
       </button>
     </section>

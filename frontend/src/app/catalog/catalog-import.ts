@@ -1,4 +1,13 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatCalendarDate, formatNumber } from '../i18n/formats';
 import { I18n } from '../i18n/i18n';
@@ -12,13 +21,28 @@ import type {
   CsvReviewRow,
   CsvSagaDecision,
   EnrichmentMode,
-  ExternalFieldCode,
   ReleaseState,
 } from '../native/generated/contracts';
+import type { StaticMessageKey } from '../i18n/messages';
 import { CatalogClient } from './catalog-client';
 import { CsvTemplates } from './csv-templates';
-import { externalFieldLabel, externalReferenceLabel } from './external-display';
+import { externalFieldLabels, externalReferenceLabel } from './external-display';
 import { mediaLabel, publicationLabel } from './media-display';
+
+const csvFieldLabels: Readonly<Record<string, StaticMessageKey>> = {
+  ...externalFieldLabels,
+  media_type: 'catalog.type',
+  sagas: 'saga.title',
+  authors: 'catalog.author',
+  directors: 'catalog.director',
+  studios: 'catalog.studio',
+  illustrators: 'catalog.illustrator',
+  writers: 'catalog.scenarist',
+  colorists: 'catalog.colorist',
+  description: 'catalog.description',
+  creators: 'catalog.creator',
+  episode_duration: 'catalog.episodeDuration',
+};
 
 type RowChoice = {
   action: string;
@@ -37,6 +61,8 @@ type Filter = 'all' | 'ready' | 'invalid' | 'review' | 'excluded';
   styleUrl: './catalog-import.scss',
 })
 export class CatalogImport {
+  private readonly injector = inject(Injector);
+  private readonly recovery = viewChild<ElementRef<HTMLButtonElement>>('recovery');
   protected readonly i18n = inject(I18n);
   private readonly client = inject(CatalogClient);
   protected readonly preview = signal<CsvImportPreview | null>(null);
@@ -418,11 +444,15 @@ export class CatalogImport {
     this.update(row, { sagas, omittedSagas });
   }
 
+  protected rowError(field: string): string {
+    if (!Object.hasOwn(csvFieldLabels, field)) {
+      return this.i18n.t('catalog.csvInvalidRow');
+    }
+    return this.i18n.t('catalog.csvRowError', { field: this.label(field) });
+  }
+
   protected label(field: string): string {
-    if (field === 'description') return this.i18n.t('catalog.description');
-    if (field === 'creators') return this.i18n.t('catalog.creator');
-    if (field === 'episode_duration') return this.i18n.t('catalog.episodeDuration');
-    return externalFieldLabel(field as ExternalFieldCode, this.i18n);
+    return this.i18n.t(csvFieldLabels[field]);
   }
 
   protected value(row: CsvReviewRow, field: string, value: CsvField['current']): string {
@@ -499,6 +529,15 @@ export class CatalogImport {
       else this.error.set('catalog.csvUnconfirmed');
     } finally {
       this.busy.set(false);
+      if (this.error()) {
+        afterNextRender(
+          () => {
+            if (this.error() && document.activeElement === document.body)
+              this.recovery()?.nativeElement.focus();
+          },
+          { injector: this.injector },
+        );
+      }
     }
     this.preview.set(null);
     this.choices.set(new Map());

@@ -563,7 +563,7 @@ async function csv({ page, fixture, go, shot }) {
   await apply.waitFor();
   await shot('R7-03');
   await apply.click();
-  await page.getByText('Lignes importées : 1.').waitFor();
+  await page.getByText('1 ligne importée.').waitFor();
   assert.equal(await page.evaluate(() => globalThis.fixtureCsvDecisions.length), 1);
   await shot('R7-04');
   // R7-05 originally lost the review on Busy. Only a confirmed live token permits retry.
@@ -587,7 +587,10 @@ async function csv({ page, fixture, go, shot }) {
   await apply.click();
   const retry = page.getByRole('button', { name: 'Réessayer l’import' });
   await retry.waitFor();
-  await page.getByRole('alert').filter({ hasText: 'temporairement occupé' }).waitFor();
+  await page
+    .getByRole('alert')
+    .filter({ hasText: 'Vos choix sont conservés pour cet aperçu' })
+    .waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await shot('R7-05');
   assert.equal(await page.evaluate(() => globalThis.csvAttempts.length), 1);
@@ -595,7 +598,7 @@ async function csv({ page, fixture, go, shot }) {
   await retry.waitFor();
   assert.equal(await page.evaluate(() => globalThis.csvAttempts.length), 2);
   await retry.press('Enter');
-  await page.getByText('Lignes importées : 1.').waitFor();
+  await page.getByText('1 ligne importée.').waitFor();
   const attempts = await page.evaluate(() => globalThis.csvAttempts);
   assert.deepEqual(attempts, Array(3).fill(attempts[0]));
   assert.equal(attempts[0].decisions.length, 1);

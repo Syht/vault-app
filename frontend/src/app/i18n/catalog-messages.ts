@@ -57,11 +57,11 @@ export const catalogEn = {
   'catalog.csvWriteError':
     'Vault could not complete the import. Choose the file again to review the current matches.',
   'catalog.csvPreviewBusy':
-    'Vault is temporarily busy. Your choices are saved for this review. Try again in a moment.',
+    'Vault is busy. Your choices are kept for this preview. Try again in a moment.',
   'catalog.csvRetry': 'Retry import',
   'catalog.csvUnconfirmed':
     'Vault could not confirm the result. The import may have succeeded. Check the catalog and review the file again before importing.',
-  'catalog.csvImported': 'Imported {count} rows.',
+  'catalog.csvImported': { one: 'Imported {count} row.', other: 'Imported {count} rows.' },
   'catalog.csvReady': { one: '{count} work ready', other: '{count} works ready' },
   'catalog.csvApply': { one: 'Import {count} work', other: 'Import {count} works' },
   'catalog.csvContinue': 'Continue',
@@ -77,7 +77,8 @@ export const catalogEn = {
   'catalog.csvStatus_review': 'Needs review',
   'catalog.csvStatus_excluded': 'Excluded',
   'catalog.csvLine': 'Line {line}',
-  'catalog.csvRowError': 'Check the value for {field}.',
+  'catalog.csvInvalidRow': 'Check the values in this row.',
+  'catalog.csvRowError': 'Check this field: {field}.',
   'catalog.csvAction': 'Action',
   'catalog.csvSelectAction': 'Choose an action',
   'catalog.csvIgnore': 'Ignore',
@@ -164,7 +165,7 @@ export const catalogEn = {
   'saga.delete': 'Delete saga',
   'saga.confirmDelete': 'Delete this saga and its associations?',
   'saga.view': 'View saga',
-  'saga.remove': 'Remove association',
+  'saga.remove': 'Unlink',
   'saga.duplicate': 'Sagas with this name already exist. You can reuse one or create another.',
   'saga.failed': 'The saga operation could not be completed.',
   'saga.empty': 'No sagas found.',
@@ -241,10 +242,11 @@ export const catalogEn = {
   'catalog.warning.completed_zero_units': 'No published units are recorded.',
   'catalog.warning.progress_above_published': 'Progress exceeds the known published total.',
   'catalog.formatSelectionUnavailable': 'Choose a publication format.',
-  'catalog.endDateFieldError': 'Enter a valid end date on or after the start date.',
+  'catalog.endDateFieldError':
+    'Enter a valid end date (YYYY, YYYY-MM or YYYY-MM-DD) on or after the start date.',
   'catalog.contributorsFieldError':
     'Enter up to 100 names of at most 255 characters each. Remove blank or duplicate names.',
-  'catalog.datePrecisionError': 'Enter a date as YYYY, YYYY-MM or YYYY-MM-DD.',
+  'catalog.datePrecisionError': 'Enter a valid date as YYYY, YYYY-MM or YYYY-MM-DD.',
   'catalog.datePrecisionPlaceholder': 'YYYY, YYYY-MM or YYYY-MM-DD',
   'catalog.decisionUnavailable':
     'Saving requires a review that is unavailable in this version. Your draft is still open.',
@@ -561,11 +563,14 @@ export const catalogFr = {
   'catalog.csvWriteError':
     'Vault n’a pas pu terminer l’import. Choisissez à nouveau le fichier pour vérifier les correspondances actuelles.',
   'catalog.csvPreviewBusy':
-    'Vault est temporairement occupé. Vos choix sont conservés pour cette vérification. Réessayez dans un instant.',
+    'Vault est occupé. Vos choix sont conservés pour cet aperçu. Réessayez dans un instant.',
   'catalog.csvRetry': 'Réessayer l’import',
   'catalog.csvUnconfirmed':
     'Vault ne peut pas confirmer le résultat. L’import a peut-être réussi. Contrôlez le catalogue et vérifiez à nouveau le fichier avant de l’importer.',
-  'catalog.csvImported': 'Lignes importées : {count}.',
+  'catalog.csvImported': {
+    one: '{count} ligne importée.',
+    other: '{count} lignes importées.',
+  },
   'catalog.csvReady': { one: '{count} œuvre prête', other: '{count} œuvres prêtes' },
   'catalog.csvApply': { one: 'Importer {count} œuvre', other: 'Importer {count} œuvres' },
   'catalog.csvContinue': 'Continuer',
@@ -581,7 +586,8 @@ export const catalogFr = {
   'catalog.csvStatus_review': 'À vérifier',
   'catalog.csvStatus_excluded': 'Exclue',
   'catalog.csvLine': 'Ligne {line}',
-  'catalog.csvRowError': 'Vérifiez la valeur de {field}.',
+  'catalog.csvInvalidRow': 'Vérifiez les valeurs de cette ligne.',
+  'catalog.csvRowError': 'Vérifiez le champ « {field} ».',
   'catalog.csvAction': 'Action',
   'catalog.csvSelectAction': 'Choisir une action',
   'catalog.csvIgnore': 'Ignorer',
@@ -668,7 +674,7 @@ export const catalogFr = {
   'saga.delete': 'Supprimer la saga',
   'saga.confirmDelete': 'Supprimer cette saga et ses associations ?',
   'saga.view': 'Voir la saga',
-  'saga.remove': 'Retirer l’association',
+  'saga.remove': 'Dissocier',
   'saga.duplicate':
     'Des sagas portent déjà ce nom. Vous pouvez en réutiliser une ou en créer une autre.',
   'saga.failed': 'L’opération sur la saga a échoué.',
@@ -694,7 +700,7 @@ export const catalogFr = {
   'sort.open': 'Trier',
   'sort.active': 'Critères de tri actifs',
   'sort.reset': 'Réinitialiser',
-  'sort.remove': 'Supprimer',
+  'sort.remove': 'Retirer',
   'sort.ascending': 'Croissant',
   'sort.descending': 'Décroissant',
   'sort.failed': 'Impossible de charger ou d’enregistrer les tris.',
@@ -748,10 +754,10 @@ export const catalogFr = {
   'catalog.warning.progress_above_published': 'La progression dépasse le total publié connu.',
   'catalog.formatSelectionUnavailable': 'Choisissez un format de publication.',
   'catalog.endDateFieldError':
-    'Saisissez une date de fin valide, égale ou postérieure à la date de début.',
+    'Saisissez une date de fin valide (AAAA, AAAA-MM ou AAAA-MM-JJ), égale ou postérieure à la date de début.',
   'catalog.contributorsFieldError':
     'Saisissez au plus 100 noms de 255 caractères chacun. Retirez les noms vides ou en double.',
-  'catalog.datePrecisionError': 'Saisissez une date au format AAAA, AAAA-MM ou AAAA-MM-JJ.',
+  'catalog.datePrecisionError': 'Saisissez une date valide au format AAAA, AAAA-MM ou AAAA-MM-JJ.',
   'catalog.datePrecisionPlaceholder': 'AAAA, AAAA-MM ou AAAA-MM-JJ',
   'catalog.decisionUnavailable':
     'L’enregistrement requiert une vérification indisponible dans cette version. Votre brouillon reste ouvert.',
@@ -898,7 +904,7 @@ export const catalogFr = {
   'catalog.cancel': 'Annuler',
   'catalog.discardDraftTitle': 'Abandonner les modifications ?',
   'catalog.discardDraftDescription': 'Les modifications non enregistrées seront perdues.',
-  'catalog.continueEditing': 'Continuer l’édition',
+  'catalog.continueEditing': 'Continuer la modification',
   'catalog.discardDraft': 'Abandonner',
   'catalog.removeWork': 'Retirer de la bibliothèque',
   'catalog.deleteThisWork': 'Supprimer cette œuvre ?',
