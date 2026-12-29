@@ -132,3 +132,22 @@ The owner accepted `main-LTNTWBKW.js` **3/3 without further remarks**. PR #122 i
 3. **Qualification.** Accept 248 Angular tests, six real Windows runs, 24 recovery views and 298 identical pairs out of 300. Accept both historical R2-08 renders with unchanged geometry. Preserve the [review limits](#revalidation-and-limits) and keep all five archives and separate local evidence outside Git through L12.6 acceptance.
 
 External analysis checked both new archives, the hashes of the three earlier archives, the patch, build graphs, supplied results and screenshots. It reviewed the Angular and Windows logs without rerunning those tests. Integrated Windows and physical Android qualification remains scheduled for L12.6.
+
+## Comparison display #133
+
+Production Angular build bytes on Node 26.15.0 and npm 12.2.3 with the unchanged lockfile. D03 and both D06 experiments start from D05 + D07 independently.
+
+| State | Initial | Deferred | JS + CSS | Global CSS | Largest scoped |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `eca07f9` · main-57NNPAHX | 509654 | 399318 | 908972 | 29374 | 8005 |
+| D05 | 509654 | 399054 | 908708 | 29374 | 8005 |
+| D05 + D07 | 509474 | 399054 | 908528 | 29374 | 8005 |
+| D03 rejected | 509474 | 398789 | 908263 | 29374 | 8005 |
+| D06 host label rejected | 509305 | 399054 | 908359 | 29374 | 8005 |
+| D06 explicit name · main-K22C74HF · accepted locally | 509352 | 399054 | 908406 | 29374 | 8005 |
+
+D05 saves 264 deferred bytes. D07 and the retained D06 save 180 and 122 initial bytes respectively. The accepted change reduces initial output by 302 bytes and total JS/CSS by 566 bytes. Neither rejected experiment contributes to these savings. The CLI initial transfer estimate rises from 120.85 to 121.01 kB.
+
+The six deferred entries remain separate. Catalog and WorkDetail keep their own 139731 and 76467 bytes. Static closures remain 231188 in ten requests and 116655 in six, sharing 40188 bytes. The rejected D03 variant adds 430 bytes to Catalog and saves 265 on Sagas. AppearanceSettings goes from 4269 to 4186 scoped bytes and Shell from 5342 to 5243. Detail stays at 3396, CSV at 5895, enrichment at 3119 and catalog-shared at 2309. Scoped compilation sizes are distinct from their contributions to minified JS.
+
+CSV entry 37907 → 37566, enrichment 27209 → 26810. One additional 476-byte deferred file shared exclusively by those routes reduces aggregate output by 264 bytes. First CSV access goes from 45800 bytes in three requests to 45935 in four. Enrichment goes from 67666 in five to 67743 in six. From Dashboard, CSV then enrichment requests 4 + 4 chunks, reverse order 6 + 2, compared with 3 + 4 and 5 + 2. Observed repeat visits requested no additional chunks. R01 accepts this first-use cost. These observations use Chromium with simulated IPC. Verify native first access in L12.6. Chromium direct visits match production graphs in both themes. The unchanged static 407-byte theme-init.js is requested separately and excluded from Angular totals. Initial warning remains 9352 bytes over 500 kB. Budgets unchanged. No startup or latency conclusion.

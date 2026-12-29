@@ -24,7 +24,9 @@ Paths start in `frontend/src/app`. Catalog-family filenames below are in `catalo
 
 ## Commands
 
-**Keep** native buttons for actions and anchors for navigation. Give non-submit buttons an explicit type. Pick one emphasis class. Use an icon modifier for geometry. **P07** Keep shared appearance in styles.scss and leave event handlers and loading ownership with each caller.
+**Keep** native buttons for actions and anchors for navigation. Give non-submit buttons an explicit type. Pick one emphasis class. Use an icon modifier for geometry. **P07** Keep shared appearance in styles.scss and leave event handlers and loading ownership with each caller unless a dedicated control owns the action.
+
+**QuickTheme.** Use the native `button[vaultQuickTheme]` and explicitly bind its accessible name to the translated next action with `#quickTheme="vaultQuickTheme"` and `[attr.aria-label]="quickTheme.action()"` in every consumer. The component owns the button type, icon and single toggle. Never add another theme change handler. Keep visual classes local. Only Shell binds `[title]="quickTheme.action()"`. Check keyboard focus, one change per activation and live language updates.
 
 | Role | Example and rule | Verify or avoid |
 | --- | --- | --- |

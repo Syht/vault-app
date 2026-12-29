@@ -522,3 +522,24 @@ Chromium with simulated IPC compared production assets against `main-AZ25JWGY.js
 The earlier pairs do not exercise the credential input alignment or the subsequent picker spacing change. On `main-XGF72YH3.js`, `focus9` revisited 152 cases after aligning the mobile input and Save button. Of these, 140 PNGs matched and 12 varied with touch hover, scroll position or transient layout. The additional `suite9-*` Discovery, CSV, CSV recipe and internationalization runs also passed. Keep these repeats outside the 544 total.
 
 The final build corrected overlap with Cancel at 320 px and 200% text. Across 32 picker refusals the minimum measured gap was 7.578125 px. Reviewed visible changes include copy, warning and success treatments, picker spacing, wrapping and recovery actions. R7-02 in both themes at 320 px moved a detail control by 23.1875 px after a longer CSV diagnostic, with identical pixels. A desktop CollectionPending observation preceded query normalization on an earlier run. The final control routes match. Preserve the intermediate evidence and the two enlarged-text views of progress confirmation before and after scrolling.
+
+## Comparison display #133
+
+Run `npm run screenshots -- regression <fresh-name> comparisonDisplay` from frontend against each build. This opt-in journey changes language through Settings with CSV or enrichment open, toggles the theme by keyboard and verifies focus, tooltip, persistence, list output and retained choices. Keep the existing CSV and enrichment confirmation suites.
+
+The ignored e3d index identifies the immutable `eca07f9` reference and production variants. The accepted main series comprises the following pairs.
+
+| Scope | Reference → accepted | Pairs |
+| --- | --- | ---: |
+| App, Shell and appearance | ref4 → themeFinal | 92 |
+| CSV, enrichment and Dashboard | ref2 → valuesFinal | 30 |
+| Compact work identities in French and English | ref1/refEN → identityFinal/identityFinalEN | 60 |
+| Live language and theme switches | hotRef → hotFinal | 12 |
+| Picker writes and WorkDetail controls | witnessRef → witness | 60 |
+| Breakpoints, pressed, disabled and enlarged text | edgeRef → edge | 72 |
+
+ All 326 pairs match with zero changed pixels and identical recorded metadata. Keep testing the two local identity templates together across the ordered Saga list and both pickers. Verify long titles, missing years, fallback images, personal and shared cover scope, focus and distinct work and entry selection keys. The edge probe forces disabled appearance radios only for inspection. Its 200% text cases retain existing document overflow on some narrow CSV, enrichment and settings pages. Collection and Saga backgrounds also overflow on some enlarged fixtures.
+
+**R05 follow-up.** On the synthetic long-title Saga picker at 320 px and 200%, the lower button is partly outside the visible dialog at the captured scroll position in both builds. A separate focus replay (focus0 → focus1, 42 identical pairs including 12 added focus states) brought the entire button into view in both builds. This clipping predates #133. In L12.5e.4 recheck access to Add at 320 px with 200% text and long titles. In L12.6 verify touch access, scrolling and actual reachability of the actions on device. Keyboard replay alone does not establish touch access.
+
+Initial theme label checks in ref0 and ref3 encountered synchronization issues before the stable ref4 series. Keep the separate D03 failure masks for all 16 narrow picker differences out of 60. For the intermediate D06 build only, CSV-en-320-light differed by 919 pixels at the sticky footer button and bottom edge with equal recorded geometry. Both 24-case replays against the original reference and the final pass matched. The exact cause remains unknown. No threshold or reference changed. See [qualification limits](validation.md#angular-reuse-133).
