@@ -126,11 +126,11 @@ export class LibraryTracking {
   private queue = Promise.resolve();
 
   constructor() {
-    this.lifetime.onDestroy(() => this.cancelTimer());
+    this.lifetime.onDestroy(() => this.pauseProgressAutosave());
     effect(() => {
       const entry = this.tracking();
       if (entry.entry_id !== this.draftEntryId) {
-        this.cancelTimer();
+        this.pauseProgressAutosave();
         const dialog = this.commentDialog()?.nativeElement;
         if (dialog?.open) dialog.close();
         this.commentSession = null;
@@ -250,7 +250,7 @@ export class LibraryTracking {
   }
 
   protected edit(unit: Unit, value: string): void {
-    this.cancelTimer();
+    this.pauseProgressAutosave();
     this.setDraft(unit, value);
     if (this.readProgress()) {
       const entryId = this.tracking().entry_id;
@@ -303,7 +303,12 @@ export class LibraryTracking {
     }
   }
 
-  private cancelTimer(): void {
+  hasUnsavedProgress(): boolean {
+    const progress = this.readProgress();
+    return !!progress && JSON.stringify(progress) !== JSON.stringify(this.savedProgress);
+  }
+
+  pauseProgressAutosave(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
   }
@@ -322,7 +327,7 @@ export class LibraryTracking {
   }
 
   async flushProgress(): Promise<boolean> {
-    this.cancelTimer();
+    this.pauseProgressAutosave();
     const progress = this.readProgress();
     if (!progress) return this.latestProgress?.done ?? true;
     if (this.unavailable()) {
@@ -344,7 +349,7 @@ export class LibraryTracking {
 
   protected clearProgress(): void {
     if (this.unavailable()) return;
-    this.cancelTimer();
+    this.pauseProgressAutosave();
     this.clearFailed.set(false);
     this.syncDraft(null);
     const clearedDraft = this.draft();

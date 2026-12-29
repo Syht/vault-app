@@ -106,6 +106,9 @@ export class WorkDetail implements OnInit, OnDestroy {
   protected readonly loading = signal(false);
   protected readonly error = signal<StaticMessageKey | null>(null);
   protected readonly feedback = signal<CatalogFeedbackKey | ''>('');
+  protected readonly membershipRecovery = signal<{ outcome: CatalogFeedbackKey | '' } | null>(null);
+  private readonly membershipRetry = viewChild<ElementRef<HTMLButtonElement>>('membershipRetry');
+  private readonly membershipAction = viewChild<ElementRef<HTMLButtonElement>>('membershipAction');
   protected readonly coverIgnored = signal(false);
   protected readonly sources = signal<ExternalSource[]>([]);
   protected readonly sourcesError = signal(false);
@@ -114,6 +117,10 @@ export class WorkDetail implements OnInit, OnDestroy {
   private context: ProfileContext | null = this.native.activeContext();
 
   constructor() {
+    effect(() => {
+      const current = this.router.currentNavigation()?.id;
+      if (this.leaveDecision && this.leaveDecision.navigation !== current) this.resolveLeave(false);
+    });
     // History and transient notices belong to the successful navigation, even for query changes.
     effect(() => this.updateNavigation(this.router.lastSuccessfulNavigation()?.extras.info));
     effect(() => {
@@ -132,6 +139,7 @@ export class WorkDetail implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.resolveLeave(false);
     this.sequence++;
     this.subscription?.unsubscribe();
   }
@@ -149,6 +157,7 @@ export class WorkDetail implements OnInit, OnDestroy {
   }
 
   private async load(routeChange: boolean): Promise<void> {
+    this.resolveLeave(false);
     const operation = ++this.sequence;
     const current = () => this.current(operation);
     const expected = this.native.activeContext();
@@ -158,6 +167,7 @@ export class WorkDetail implements OnInit, OnDestroy {
     this.loading.set(true);
     this.error.set(null);
     this.deleted.set(null);
+    this.membershipRecovery.set(null);
     this.media.set(null);
     this.workSagas.set([]);
     this.sagas.set([]);
@@ -400,9 +410,40 @@ export class WorkDetail implements OnInit, OnDestroy {
   private readonly retrySagas = viewChild<ElementRef<HTMLButtonElement>>('retrySagas');
   private readonly trackingPanel = viewChild(LibraryTracking);
 
+  private readonly leaveDialog = viewChild<ElementRef<HTMLDialogElement>>('leaveDialog');
+  private leaveDecision: {
+    navigation: number | undefined;
+    promise: Promise<boolean>;
+    resolve: (leave: boolean) => void;
+  } | null = null;
+
   canLeaveTracking(): Promise<boolean> | boolean {
     if (!this.sameProfile()) return true;
-    return this.trackingPanel()?.flushBeforeLeaving() ?? true;
+    const panel = this.trackingPanel();
+    const recovery = this.membershipRecovery();
+    if (!recovery) return panel?.flushBeforeLeaving() ?? true;
+    if (recovery.outcome || !panel?.hasUnsavedProgress()) return true;
+    const navigation = this.router.currentNavigation()?.id;
+    if (this.leaveDecision) {
+      if (this.leaveDecision.navigation === navigation) return this.leaveDecision.promise;
+      this.resolveLeave(false);
+    }
+    const dialog = this.leaveDialog()?.nativeElement;
+    if (!dialog) return false;
+    let resolve!: (decision: boolean) => void;
+    const promise = new Promise<boolean>((complete) => (resolve = complete));
+    this.leaveDecision = { navigation, promise, resolve };
+    dialog.showModal();
+    return promise;
+  }
+
+  protected resolveLeave(leave: boolean): void {
+    const pending = this.leaveDecision;
+    if (!pending) return;
+    this.leaveDecision = null;
+    this.leaveDialog()?.nativeElement.close();
+    // Discard only on actual departure. A later guard can still cancel navigation.
+    pending.resolve(leave && this.sameProfile());
   }
 
   protected readonly saveTracking = async (
@@ -412,7 +453,9 @@ export class WorkDetail implements OnInit, OnDestroy {
     const expected = this.context;
     const operation = this.sequence;
     const current = () =>
-      this.current(operation) && this.media()?.my_tracking?.entry_id === entryId;
+      this.current(operation) &&
+      !this.membershipRecovery() &&
+      this.media()?.my_tracking?.entry_id === entryId;
     if (!expected || !current()) return false;
     if (this.loading()) throw new Error('Membership operation in progress');
     const work = await this.client.updateTracking(entryId, expected, change);
@@ -429,7 +472,7 @@ export class WorkDetail implements OnInit, OnDestroy {
   };
 
   protected acceptCover(work: Media): void {
-    if (!this.sameProfile()) return;
+    if (!this.sameProfile() || this.membershipRecovery()) return;
     this.media.update((currentWork) =>
       currentWork?.id === work.id &&
       currentWork.my_tracking?.entry_id === work.my_tracking?.entry_id
@@ -456,7 +499,8 @@ export class WorkDetail implements OnInit, OnDestroy {
   protected async changeMembership(dialog?: HTMLDialogElement): Promise<void> {
     const item = this.media();
     const expected = this.context;
-    if (!item || !expected || this.loading() || !this.sameProfile()) return;
+    if (!item || !expected || this.loading() || this.membershipRecovery() || !this.sameProfile())
+      return;
     dialog?.close();
     const operation = this.sequence;
     this.loading.set(true);
@@ -467,21 +511,70 @@ export class WorkDetail implements OnInit, OnDestroy {
       const addition = dialog ? undefined : await this.client.add(item.id, expected);
       if (dialog) await this.client.removeFromLibrary(item.id, expected);
       if (!this.current(operation)) return;
-      const media = await this.client.get(item.id);
-      if (!this.current(operation)) return;
-      this.media.set(media);
-      this.feedback.set(
-        addition ? addedMessage(addition.outcome) : 'catalog.workRemovedFromYourLibrary',
-      );
+      const outcome = addition
+        ? addedMessage(addition.outcome)
+        : 'catalog.workRemovedFromYourLibrary';
+      await this.readMembership(item.id, operation, outcome);
     } catch (error) {
-      if (this.current(operation)) this.fail(error);
+      if (!this.current(operation)) return;
+      const code = ipcErrorCode(error);
+      if (!code || code === 'internal') {
+        // A lost removal reply can leave the same entry and its unsaved draft intact.
+        this.trackingPanel()?.pauseProgressAutosave();
+        this.membershipRecovery.set({ outcome: '' });
+        this.focusMembership(operation);
+      } else this.fail(error);
     } finally {
       if (this.current(operation)) this.loading.set(false);
     }
   }
 
+  protected async retryMembership(): Promise<void> {
+    const recovery = this.membershipRecovery();
+    const id = this.media()?.id;
+    if (!recovery || !id || this.loading() || !this.sameProfile()) return;
+    const operation = this.sequence;
+    this.loading.set(true);
+    try {
+      await this.readMembership(id, operation, recovery.outcome);
+    } finally {
+      if (this.current(operation)) this.loading.set(false);
+    }
+  }
+
+  private async readMembership(
+    id: string,
+    operation: number,
+    outcome: CatalogFeedbackKey | '',
+  ): Promise<void> {
+    try {
+      const media = await this.client.get(id);
+      if (!this.current(operation)) return;
+      this.resolveLeave(false);
+      const recovering = !!this.membershipRecovery();
+      this.media.set(media);
+      this.membershipRecovery.set(null);
+      this.feedback.set(outcome);
+      if (recovering) this.focusMembership(operation);
+    } catch {
+      if (!this.current(operation)) return;
+      this.membershipRecovery.set({ outcome });
+      this.focusMembership(operation);
+    }
+  }
+
+  private focusMembership(operation: number): void {
+    afterNextRender(
+      () => {
+        if (this.current(operation) && document.activeElement === document.body)
+          (this.membershipRetry() ?? this.membershipAction())?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
   protected requestDelete(dialog: HTMLDialogElement, restriction: HTMLElement): void {
-    if (this.loading()) return;
+    if (this.loading() || this.membershipRecovery()) return;
     if (this.media()?.referenced_by_library) {
       restriction.focus();
     } else {
@@ -491,7 +584,14 @@ export class WorkDetail implements OnInit, OnDestroy {
 
   protected async remove(dialog: HTMLDialogElement): Promise<void> {
     const id = this.media()?.id;
-    if (!id || !this.sameProfile() || this.loading() || this.media()?.referenced_by_library) return;
+    if (
+      !id ||
+      !this.sameProfile() ||
+      this.loading() ||
+      this.membershipRecovery() ||
+      this.media()?.referenced_by_library
+    )
+      return;
     const operation = this.sequence;
     dialog.close();
     this.loading.set(true);

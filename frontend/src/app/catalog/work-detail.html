@@ -90,13 +90,33 @@
       }
     </nav>
   }
+  @if (membershipRecovery(); as recovery) {
+    <div class="membership-recovery">
+      <p class="notice warning" role="status">
+        @if (recovery.outcome) {
+          {{ i18n.t(recovery.outcome) }} {{ i18n.t('catalog.membershipRefreshFailed') }}
+        } @else {
+          {{ i18n.t('catalog.membershipUnconfirmed') }}
+        }
+      </p>
+      <button
+        #membershipRetry
+        type="button"
+        class="secondary"
+        [disabled]="loading()"
+        (click)="retryMembership()"
+      >
+        {{ i18n.t('sort.retry') }}
+      </button>
+    </div>
+  }
   @if (media(); as item) {
     @let info = item.input;
     @let details = detailFields(info.details);
     <article class="catalog-detail">
       <header class="detail-hero">
         <div class="detail-cover">
-          @if (item.my_tracking; as entry) {
+          @if (!membershipRecovery() && item.my_tracking; as entry) {
             <app-cover-editor
               [target]="{ kind: 'edit_personal', entry_id: entry.entry_id }"
               [type]="info.details.media_type"
@@ -109,7 +129,7 @@
               [type]="info.details.media_type"
               [mediaId]="item.id"
               [shared]="item.shared_cover"
-              [personal]="item.personal_cover"
+              [personal]="membershipRecovery() ? null : item.personal_cover"
               [eager]="true"
             />
           }
@@ -134,10 +154,10 @@
               }}</span>
             </p>
           }
-          @if (item.average_rating_hundredths; as average) {
+          @if (!membershipRecovery() && item.average_rating_hundredths; as average) {
             <app-rating-summary kind="shared" [value]="average" [detailed]="true" />
           }
-          @if (item.in_my_library) {
+          @if (!membershipRecovery() && item.in_my_library) {
             <p class="membership">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" />
@@ -151,18 +171,22 @@
           }
         </div>
       </header>
-      @if (item.my_tracking; as tracking) {
+      @if (!membershipRecovery()?.outcome && item.my_tracking; as tracking) {
         <app-library-tracking
+          [style.display]="membershipRecovery() ? 'none' : null"
+          [attr.inert]="membershipRecovery() ? '' : null"
           class="detail-section"
           [tracking]="tracking"
           [mediaType]="info.details.media_type"
           [format]="'format' in info.details ? info.details.format : null"
           [seasonsCount]="'seasons_count' in info.details ? info.details.seasons_count : null"
-          [unavailable]="loading()"
+          [unavailable]="loading() || !!membershipRecovery()"
           [save]="saveTracking"
           [checkWarnings]="checkTrackingWarnings"
         >
-          <app-work-collections [entryId]="tracking.entry_id" />
+          @if (!membershipRecovery()) {
+            <app-work-collections [entryId]="tracking.entry_id" />
+          }
         </app-library-tracking>
       }
       @if (info.description) {
@@ -417,86 +441,110 @@
           </details>
         </section>
       }
-      <section class="detail-section work-management" aria-labelledby="work-management-heading">
-        <h2 id="work-management-heading">{{ i18n.t('catalog.manageWork') }}</h2>
-        <div class="work-actions">
-          <div class="work-action-group">
-            <h3>{{ i18n.t('catalog.personalLibrary') }}</h3>
-            @if (item.in_my_library) {
-              @let removeLabel = i18n.t('catalog.removeFromMyLibrary');
+      @if (!membershipRecovery()) {
+        <section class="detail-section work-management" aria-labelledby="work-management-heading">
+          <h2 id="work-management-heading">{{ i18n.t('catalog.manageWork') }}</h2>
+          <div class="work-actions">
+            <div class="work-action-group">
+              <h3>{{ i18n.t('catalog.personalLibrary') }}</h3>
+              @if (item.in_my_library) {
+                @let removeLabel = i18n.t('catalog.removeFromMyLibrary');
+                <button
+                  type="button"
+                  class="icon-button danger"
+                  #membershipAction
+                  [attr.aria-label]="removeLabel"
+                  [attr.title]="removeLabel"
+                  [disabled]="loading()"
+                  (click)="removeEntry.showModal()"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path d="M7 12h10" />
+                  </svg>
+                </button>
+              } @else {
+                @let addLabel = i18n.t('catalog.addToMyLibrary');
+                <button
+                  type="button"
+                  class="icon-button primary"
+                  #membershipAction
+                  [attr.aria-label]="addLabel"
+                  [attr.title]="addLabel"
+                  [disabled]="loading()"
+                  (click)="changeMembership()"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </button>
+              }
+            </div>
+            <div class="work-action-group">
+              <div>
+                <h3>{{ i18n.t('catalog.sharedCatalog') }}</h3>
+                <p
+                  #deleteRestriction
+                  tabindex="-1"
+                  id="delete-restriction"
+                  [hidden]="!item.referenced_by_library"
+                >
+                  {{ i18n.t('catalog.inALibrary') }}
+                </p>
+              </div>
+              @let deleteLabel = i18n.t('catalog.deleteFromCatalog');
               <button
                 type="button"
                 class="icon-button danger"
-                [attr.aria-label]="removeLabel"
-                [attr.title]="removeLabel"
+                [attr.aria-label]="deleteLabel"
+                [attr.title]="deleteLabel"
                 [disabled]="loading()"
-                (click)="removeEntry.showModal()"
+                [attr.aria-disabled]="item.referenced_by_library ? true : null"
+                [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
+                (click)="requestDelete(confirm, deleteRestriction)"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                  <path d="M7 12h10" />
+                  <path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7" />
                 </svg>
               </button>
-            } @else {
-              @let addLabel = i18n.t('catalog.addToMyLibrary');
-              <button
-                type="button"
-                class="icon-button primary"
-                [attr.aria-label]="addLabel"
-                [attr.title]="addLabel"
-                [disabled]="loading()"
-                (click)="changeMembership()"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-              </button>
-            }
-          </div>
-          <div class="work-action-group">
-            <div>
-              <h3>{{ i18n.t('catalog.sharedCatalog') }}</h3>
-              <p
-                #deleteRestriction
-                tabindex="-1"
-                id="delete-restriction"
-                [hidden]="!item.referenced_by_library"
-              >
-                {{ i18n.t('catalog.inALibrary') }}
-              </p>
             </div>
-            @let deleteLabel = i18n.t('catalog.deleteFromCatalog');
-            <button
-              type="button"
-              class="icon-button danger"
-              [attr.aria-label]="deleteLabel"
-              [attr.title]="deleteLabel"
-              [disabled]="loading()"
-              [attr.aria-disabled]="item.referenced_by_library ? true : null"
-              [attr.aria-describedby]="item.referenced_by_library ? 'delete-restriction' : null"
-              (click)="requestDelete(confirm, deleteRestriction)"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                <path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7" />
-              </svg>
-            </button>
           </div>
-        </div>
-        @if (feedback(); as message) {
-          <p role="status" class="catalog-success">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="m8 12 3 3 5-6" />
-            </svg>
-            <span
-              >{{ i18n.t(message) }}
-              @if (coverIgnored()) {
-                {{ i18n.t('catalog.theSelectedCoverWasNotAppliedToTheExistingWorkOrLibraryEntry') }}
-              }
-            </span>
-          </p>
-        }
-      </section>
+          @if (feedback(); as message) {
+            <p role="status" class="catalog-success">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="m8 12 3 3 5-6" />
+              </svg>
+              <span
+                >{{ i18n.t(message) }}
+                @if (coverIgnored()) {
+                  {{
+                    i18n.t('catalog.theSelectedCoverWasNotAppliedToTheExistingWorkOrLibraryEntry')
+                  }}
+                }
+              </span>
+            </p>
+          }
+        </section>
+      }
     </article>
+    <dialog
+      #leaveDialog
+      class="dialog confirmation-dialog"
+      aria-labelledby="leave-progress-title"
+      aria-describedby="leave-progress-description"
+      (cancel)="$event.preventDefault(); resolveLeave(false)"
+    >
+      <h2 id="leave-progress-title">{{ i18n.t('catalog.leaveProgressTitle') }}</h2>
+      <p id="leave-progress-description">{{ i18n.t('catalog.leaveProgressDescription') }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" autofocus (click)="resolveLeave(false)">
+          {{ i18n.t('catalog.stay') }}
+        </button>
+        <button type="button" class="destructive" (click)="resolveLeave(true)">
+          {{ i18n.t('catalog.discardAndLeave') }}
+        </button>
+      </div>
+    </dialog>
     <dialog #removeEntry class="dialog" aria-labelledby="remove-entry-title">
       <h2 id="remove-entry-title">{{ i18n.t('catalog.removeFromMyLibraryAction') }}</h2>
       <p>{{ i18n.t('catalog.thisWorkWillRemainInTheSharedCatalog') }}</p>

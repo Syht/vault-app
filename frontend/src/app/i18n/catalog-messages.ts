@@ -332,6 +332,14 @@ export const catalogEn = {
   'catalog.openDetails': 'Open details',
   'catalog.saveAction': 'Save',
   'catalog.deleteAction': 'Delete',
+  'catalog.membershipRefreshFailed': 'Could not refresh the details. Retry to reload them.',
+  'catalog.membershipUnconfirmed':
+    'Vault could not confirm the library change. Reload the details to check your library.',
+  'catalog.leaveProgressTitle': 'Leave without saving your progress?',
+  'catalog.leaveProgressDescription':
+    'Vault could not confirm whether this title was removed from your library. If you leave, you will lose your unsaved progress.',
+  'catalog.stay': 'Stay',
+  'catalog.discardAndLeave': 'Discard and leave',
   'catalog.manageWork': 'Manage title',
   'catalog.addAWork': 'Add a title',
   'catalog.newWork': 'Create a title',
@@ -843,6 +851,15 @@ export const catalogFr = {
   'catalog.openDetails': 'Ouvrir la fiche',
   'catalog.saveAction': 'Enregistrer',
   'catalog.deleteAction': 'Supprimer',
+  'catalog.membershipRefreshFailed':
+    'Impossible d’actualiser la fiche. Réessayez pour la recharger.',
+  'catalog.membershipUnconfirmed':
+    'Vault n’a pas pu confirmer la modification de la bibliothèque. Rechargez la fiche pour vérifier.',
+  'catalog.leaveProgressTitle': 'Quitter sans enregistrer la progression ?',
+  'catalog.leaveProgressDescription':
+    'Vault n’a pas pu confirmer le retrait de cette œuvre de votre bibliothèque. Si vous quittez la fiche, vous perdrez votre progression non enregistrée.',
+  'catalog.stay': 'Rester',
+  'catalog.discardAndLeave': 'Abandonner et quitter',
   'catalog.manageWork': 'Gestion de l’œuvre',
   'catalog.addAWork': 'Ajouter une œuvre',
   'catalog.newWork': 'Créer une œuvre',
