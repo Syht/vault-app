@@ -337,8 +337,10 @@ export async function captureDiscovery(browser, base, output) {
         await tmdb.getByText('Connection succeeded.').waitFor();
         await configured.getByRole('button', { name: 'Test connection' }).click();
         await configured
-          .getByText('Connection failed. Check the credential and network.')
+          .getByText('Could not connect. Check the credential and your network, then try again.')
           .waitFor();
+        assert.equal(await configured.getByRole('status').count(), 1);
+        assert.ok((await configured.getByRole('status').boundingBox()).height > 10);
         await configured.getByText('Configured', { exact: true }).waitFor();
         await tmdb.getByText('Connection succeeded.').waitFor();
         const remove = tmdb.getByRole('button', { name: 'Remove credential' });
