@@ -20,6 +20,7 @@ import {
   UrlTree,
 } from '@angular/router';
 import { NativeClient } from './native/native-client';
+import { QuickTheme } from './quick-theme';
 import { ThemePreference } from './theme-preference';
 import { I18n } from './i18n/i18n';
 import { calendarDay, DailyBackups } from './daily-backups';
@@ -35,6 +36,7 @@ type SettingsCategory = (typeof settingsCategories)[number];
 @Component({
   selector: 'app-root',
   imports: [
+    QuickTheme,
     About,
     AppearanceSettings,
     DiscoverySettings,
@@ -84,7 +86,6 @@ export class Shell {
   private settingsDestination: UrlTree | null = null;
   protected readonly native = inject(NativeClient);
   protected readonly i18n = inject(I18n);
-  protected readonly theme = inject(ThemePreference);
   protected readonly menuOpen = signal(false);
   protected readonly settingsOpen = signal(false);
   protected readonly compact = signal(this.viewport?.matches ?? false);
@@ -94,6 +95,8 @@ export class Shell {
   private readonly daily = inject(DailyBackups);
 
   constructor() {
+    // Restore the palette even before a profile or theme button is rendered.
+    inject(ThemePreference);
     if (this.native.available)
       void invoke<{ version: string }>('get_app_version')
         .then(({ version }) => this.version.set(version))

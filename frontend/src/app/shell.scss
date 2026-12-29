@@ -129,7 +129,9 @@
   color: var(--accent);
 }
 .settings-category svg,
-.settings-back svg {
+.settings-back svg,
+.sidebar nav svg,
+.menu-toggle svg {
   width: 1.25rem;
   height: 1.25rem;
   stroke-width: 1.8;
@@ -180,15 +182,6 @@
   background: var(--active-surface);
   color: var(--accent);
   font-weight: 700;
-}
-.sidebar nav svg,
-.menu-toggle svg {
-  width: 1.25rem;
-  height: 1.25rem;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  flex: none;
 }
 .sidebar-bottom {
   margin-top: auto;

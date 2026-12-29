@@ -29,6 +29,7 @@ const journeys = {
 };
 // Supplemental references are opt-in. The original matrix stays at 252 cases.
 const supplemental = {
+  comparisonDisplay,
   profileConfirmation,
   visualRoles,
   interactionGuards,
@@ -526,6 +527,67 @@ async function relationships({ page, fixture, go, shot }) {
   await search.fill('Veilleurs du large');
   await dialog.getByRole('button', { name: 'Créer « Veilleurs du large »' }).waitFor();
   await shot('R6-05');
+}
+
+async function comparisonDisplay({ page, fixture, go, mobile, theme, shot }) {
+  await fixture({ enrichment: true }, 'fr');
+  const themeButton = page.locator('.theme-toggle:visible');
+  async function switchLanguage() {
+    if (mobile) await page.locator('.menu-toggle').click();
+    await page.locator('#vault-navigation .settings-trigger').click();
+    await page.locator('.settings-category[data-category=general]').click();
+    await page.locator('.settings-language .language-trigger').click();
+    await page.locator('[role=menuitemradio][lang=en]').click();
+    await page.locator('html[lang=en]').waitFor();
+    if (mobile) {
+      await page.locator('.settings-back').click();
+      await page.locator('.settings-categories').waitFor();
+    }
+    await page.keyboard.press('Escape');
+    await page.locator('.settings-workspace').waitFor({ state: 'hidden' });
+    const other = theme === 'dark' ? 'light' : 'dark';
+    for (const [key, next] of [
+      ['Enter', other],
+      ['Space', theme],
+    ]) {
+      const action = 'Switch to ' + next + ' theme';
+      await themeButton.and(page.getByRole('button', { name: action })).waitFor();
+      assert.equal(await themeButton.getAttribute('title'), action);
+      await themeButton.press(key);
+      await page.locator('html[data-theme=' + next + ']').waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem('vault.theme')), next);
+      assert.ok(await themeButton.evaluate((button) => button.matches(':focus-visible')));
+    }
+  }
+  await go('catalog/import');
+  await page.locator('.file-picker').waitFor();
+  await page.evaluate(hookCsv);
+  await page.getByRole('button', { name: 'Parcourir les fichiers' }).click();
+  const row = page.locator('.review-row', { hasText: 'La Station du nord' });
+  await row.locator('summary').click();
+  await row.getByRole('combobox', { name: 'Action', exact: true }).selectOption('existing');
+  await row.getByRole('checkbox', { name: 'Genres' }).check();
+  const result = row.locator('.field-mode span');
+  await result.filter({ hasText: /Science-fiction et Drame/ }).waitFor();
+  await switchLanguage();
+  await result.filter({ hasText: /Science fiction and Drama/ }).waitFor();
+  assert.equal(await row.locator('.field-mode select').inputValue(), 'complement');
+  await shot('ComparisonCSV', true);
+  await go('catalog/00000000-0000-4000-8000-000000000102/enrich');
+  await page.getByRole('button', { name: 'Rechercher en ligne' }).click();
+  await page.locator('#external-39480').click();
+  const comparison = page.locator('#enrichment-comparison');
+  await comparison.getByText('Aventure et Mystère', { exact: true }).waitFor();
+  const choices = () =>
+    comparison
+      .locator('input')
+      .evaluateAll((inputs) => inputs.map((input) => [input.checked, input.disabled]));
+  const before = await choices();
+  await switchLanguage();
+  await comparison.getByText('Adventure and Mystery', { exact: true }).waitFor();
+  await comparison.getByText('117 min', { exact: true }).waitFor();
+  assert.deepEqual(await choices(), before);
+  await shot('ComparisonEnrichment', true);
 }
 
 async function csv({ page, fixture, go, shot }) {

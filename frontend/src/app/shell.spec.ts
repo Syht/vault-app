@@ -4,6 +4,7 @@ import { NavigationStart, Router, provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { NativeClient } from './native/native-client';
 import { Shell } from './shell';
+import { ThemePreference } from './theme-preference';
 
 @Component({ template: '<input id="draft" />' })
 class DraftPage {}
@@ -92,7 +93,9 @@ describe('application navigation', () => {
         expect(control.textContent?.trim()).toBe('');
       }
 
+      const toggle = vi.spyOn(TestBed.inject(ThemePreference), 'toggle');
       desktop.click();
+      expect(toggle).toHaveBeenCalledTimes(1);
       activeProfile.set({ id: 'b', name: 'Bob', created_at: '' });
       fixture.detectChanges();
       expect(root.dataset['theme']).toBe('dark');
@@ -101,6 +104,7 @@ describe('application navigation', () => {
       expect(mobile.title).toBe('Switch to light theme');
 
       mobile.click();
+      expect(toggle).toHaveBeenCalledTimes(2);
       fixture.detectChanges();
       expect(root.dataset['theme']).toBe('light');
       expect(localStorage.getItem('vault.theme')).toBe('light');

@@ -1181,7 +1181,7 @@ All browser results use Chromium with simulated IPC. At 200% the page behind the
 
 ## Feedback and language #131
 
-The owner definitively accepted L12.5e.3c locally, **7/7 without reservations**, within the limits below. One dedicated PR from `fix/131-feedback-language` to `main` is planned. Integration and CI remain pending. [PR #130](https://github.com/Syht/vault-app/pull/130) integrated #127 at `cc4a548` with the approved tree and closed that issue.
+The owner definitively accepted L12.5e.3c locally, **7/7 without reservations**, within the limits below. [PR #132](https://github.com/Syht/vault-app/pull/132) integrated the accepted head `42708cf8553a6e64f3faa80dcd5a9de73411476a` into main at `eca07f9c1cbaf05be7d5fa1e2dca9ed94f52a231` and closed #131 as completed. Both trees are `874f063d9cd803bbf1fe2f7bc78711d7d0c74c2d`. [PR #130](https://github.com/Syht/vault-app/pull/130) integrated #127 at `cc4a548` with the approved tree and closed that issue.
 
 ### Qualification and provenance
 
@@ -1221,3 +1221,18 @@ The owner-reported external analysis then verified both archives, reconstructed 
 The [exceptional recovery rules](ui-interactions.md#operation-outcomes-and-recovery) follow two specific owner authorizations. For A01 the native code in `portability/recovery.rs` can report a Unix directory sync error after renaming the selection manifest. Earlier failures can map to the same `unavailable` result. This conclusion comes from source analysis and simulated Angular responses. The post-activation failure was never reproduced natively. Ordinary restoration retains its existing safety backup and transaction behavior.
 
 At 320 px with 200% root text, targeted messages fit horizontally but some surrounding pages still overflow, including settings and collections. DOM and focus checks do not establish spoken output. At L12.6 qualify native Windows and physical Android, including screen reader announcements, touch scrolling and access to both progress confirmation actions with enlarged text.
+
+## Angular reuse #133
+
+**L12.5e.3d accepted locally by the owner, 6/6 without reservations within the documented limits.** Integration pending separate authorization. No PR or CI yet. [Design and experiments](lot12-ui-design.md#reuse-decisions-133), [loading](lot12-angular-loading.md#comparison-display-133) and [regression record](lot12-regression.md#comparison-display-133).
+
+- Reproduced 301 tests and all 17 accepted JS/CSS hashes on the integrated tree. Eleven targeted tests passed before extraction including four new comparison cases.
+- Candidate passed 305 tests in 21 files, ESLint, Prettier, production compilation with the existing warning and 326 strict Chromium pairs. Appearance, CSV and enrichment suites passed with simulated IPC. No real providers, SQLite or native runtime tested.
+- Independent read-only architecture analysis identified the picker grid and early theme initialization risks. Independent code review of the proposed frontend changes found no concrete defect. The reviewer did not repeat builds, tests or captures. The Architect and Reviewer assessments preceded the external analysis and owner decision.
+- Windows and physical Android qualification remain scheduled for L12.6, including native first access, touch, assistive technology and enlarged text. Keep [evidence separate](lot12-technical-plan.md#evidence-retention) until that acceptance.
+
+### External analysis and owner decisions for #133
+
+External analysis verified both ZIP hashes and manifests (997 technical and 1717 graphical entries), reconstructed the qualified patch on the supplied reference and matched the resulting files to the candidate (21 files, +443/−110). It checked hashes and volumes for all six build variants, D05 and D06 code, D07 groupings, observed D05 requests and representative views. It examined pixels and recorded metadata for the 326 main pairs, the separate 42 focus pairs (12 additional states) and the 16 divergent D03 pairs out of 60. The 305 Angular results were reviewed from logs. No Angular or Chromium rerun or additional native qualification was performed by the external analyst. No blocker or further application correction was identified.
+
+The owner accepted R01 (D05 and its first-use request), R02 (local D07), R03 (withdraw D03), R04 (explicitly named native D06), R05 (qualification limits and [picker follow-up](lot12-regression.md#comparison-display-133)) and R06 (deferred extensions and delivery scope). Use one PR with five commits in order covering D05 with characterization, D07, D06 with tests, the cross-cutting Playwright journey and documentation. No D03 application commit. The finalization changes documentation only. Reuse the qualified frontend evidence after verifying source and asset identity.
