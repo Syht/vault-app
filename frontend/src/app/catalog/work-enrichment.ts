@@ -11,7 +11,6 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { formatCalendarDate, formatNumber } from '../i18n/formats';
 import { I18n } from '../i18n/i18n';
 import { ipcErrorCode } from '../i18n/ipc-error';
 import type {
@@ -27,10 +26,10 @@ import type {
   Media,
   MediaType,
   RebindExternalPreviewRequest,
-  ReleaseState,
 } from '../native/generated/contracts';
 import { NativeClient } from '../native/native-client';
 import { CatalogClient } from './catalog-client';
+import { comparisonValue } from './comparison-value';
 import { CoverClient } from './cover-client';
 import {
   coverCredit,
@@ -40,7 +39,7 @@ import {
   providerLabels,
 } from './external-display';
 import { discoveryError } from './external-feedback';
-import { mediaLabel, publicationLabel } from './media-display';
+import { mediaLabel } from './media-display';
 import { MediaPortrait } from './media-portrait';
 import { ExternalReview, WorkDiscovery } from './work-discovery';
 import { WorkWriteNotice, WorkWriteResult } from './work-write-result';
@@ -397,24 +396,13 @@ export class WorkEnrichment implements OnInit, OnDestroy {
   }
 
   protected value(field: ExternalFieldCode, value: EnrichmentField['current']): string {
-    if (value === null) return '—';
-    if (Array.isArray(value)) {
-      const values = field === 'genres' ? value.map((name) => mediaLabel(name, this.i18n)) : value;
-      return new Intl.ListFormat(this.i18n.language()).format(values);
-    }
-    if (typeof value === 'object') return formatCalendarDate(value, this.i18n.language());
-    if (typeof value === 'number') {
-      const amount = formatNumber(value, this.i18n.language());
-      return field === 'duration' ? `${amount} min` : amount;
-    }
-    const type = this.work()?.input.details.media_type;
-    if (field === 'release_state' && type)
-      return publicationLabel(this.i18n, value as ReleaseState, type);
-    if (field === 'format' && value === 'SERIES')
-      return this.i18n.t('catalog.serialPublicationFormat');
-    return field === 'format' || field === 'demographic' || field === 'source_material'
-      ? mediaLabel(value, this.i18n)
-      : value;
+    const text = comparisonValue(
+      field,
+      value,
+      this.work()?.input.details.media_type ?? null,
+      this.i18n,
+    );
+    return field === 'duration' && typeof value === 'number' ? `${text} min` : text;
   }
 
   protected async apply(review: string | null = null): Promise<void> {

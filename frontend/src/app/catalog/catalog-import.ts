@@ -21,13 +21,13 @@ import type {
   CsvReviewRow,
   CsvSagaDecision,
   EnrichmentMode,
-  ReleaseState,
 } from '../native/generated/contracts';
 import type { StaticMessageKey } from '../i18n/messages';
 import { CatalogClient } from './catalog-client';
+import { comparisonValue } from './comparison-value';
 import { CsvTemplates } from './csv-templates';
 import { externalFieldLabels, externalReferenceLabel } from './external-display';
-import { mediaLabel, publicationLabel } from './media-display';
+import { mediaLabel } from './media-display';
 
 const csvFieldLabels: Readonly<Record<string, StaticMessageKey>> = {
   ...externalFieldLabels,
@@ -456,27 +456,11 @@ export class CatalogImport {
   }
 
   protected value(row: CsvReviewRow, field: string, value: CsvField['current']): string {
-    if (value === null) return '—';
-    if (Array.isArray(value)) {
-      const values = field === 'genres' ? value.map((name) => mediaLabel(name, this.i18n)) : value;
-      return new Intl.ListFormat(this.i18n.language()).format(values);
+    if (value !== null && typeof value === 'object' && 'kind' in value) {
+      if (value.kind === 'variable') return this.i18n.t('catalog.csvVariable');
+      return `${formatNumber(value.minutes, this.i18n.language())} min`;
     }
-    if (typeof value === 'object') {
-      if ('kind' in value) {
-        if (value.kind === 'variable') return this.i18n.t('catalog.csvVariable');
-        return `${formatNumber(value.minutes, this.i18n.language())} min`;
-      }
-      return formatCalendarDate(value, this.i18n.language());
-    }
-    if (typeof value === 'number') return formatNumber(value, this.i18n.language());
-    if (field === 'release_state' && row.input) {
-      return publicationLabel(this.i18n, value as ReleaseState, row.input.details.media_type);
-    }
-    if (field === 'format' && value === 'SERIES')
-      return this.i18n.t('catalog.serialPublicationFormat');
-    return field === 'format' || field === 'demographic' || field === 'source_material'
-      ? mediaLabel(value, this.i18n)
-      : value;
+    return comparisonValue(field, value, row.input?.details.media_type ?? null, this.i18n);
   }
 
   private update(row: CsvReviewRow, patch: Partial<RowChoice>): void {
