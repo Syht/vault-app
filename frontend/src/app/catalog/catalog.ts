@@ -88,6 +88,7 @@ import { discoveryError } from './external-feedback';
 import {
   addedMessage,
   catalogErrorKey,
+  unconfirmedWorkWrite,
   type CatalogFeedbackKey,
   publicationFormatLabel,
   mediaLabel,
@@ -509,10 +510,6 @@ export class Catalog implements OnInit, OnDestroy {
       this.observer.observe(this.host.nativeElement);
     }
     window.addEventListener('resize', this.scheduleResize);
-    void this.client
-      .genres()
-      .then((v) => this.genres.set(v))
-      .catch(() => this.errorMessage.set(() => this.i18n.t('catalog.couldNotLoadGenres')));
     this.subscriptions.add(
       this.router.events.subscribe((event) => {
         if (event instanceof NavigationStart) {
@@ -534,6 +531,14 @@ export class Catalog implements OnInit, OnDestroy {
         void this.loadRoute();
       }),
     );
+    const initial = this.sequence;
+    void this.client
+      .genres()
+      .then((v) => this.genres.set(v))
+      .catch(() => {
+        if (initial === this.sequence && !this.savingDraft && !this.saved() && !this.errorMessage())
+          this.errorMessage.set(() => this.i18n.t('catalog.couldNotLoadGenres'));
+      });
   }
   ngOnDestroy(): void {
     this.sequence++;
@@ -1776,6 +1781,8 @@ export class Catalog implements OnInit, OnDestroy {
     const operation = this.sequence;
     const context = this.currentContextKey();
     this.savingDraft = true;
+    const previousFocus = document.activeElement;
+    let creating = false;
     const input: MediaInput = {
       title: this.title,
       original_title: this.originalTitle || null,
@@ -1876,6 +1883,7 @@ export class Catalog implements OnInit, OnDestroy {
       }
       const cover = this.coverEditor()?.change();
       const sagas = this.draftSagaChanges();
+      creating = !editing;
       const result = editing
         ? await (sagas
             ? this.client.update(id!, input, cover, sagas)
@@ -1909,7 +1917,26 @@ export class Catalog implements OnInit, OnDestroy {
           if (operation === this.sequence && context === this.currentContextKey()) this.fail(error);
         }
       } else {
-        this.fail(e);
+        if (creating && unconfirmedWorkWrite(code)) {
+          this.errorMessage.set(() => this.i18n.t('catalog.creationUnconfirmed'));
+        } else {
+          this.fail(e);
+        }
+      }
+      if (creating && this.errorMessage()) {
+        afterNextRender(
+          () => {
+            if (operation !== this.sequence || context !== this.currentContextKey()) return;
+            const alert = this.host.nativeElement.querySelector('main > [role=alert]');
+            if (!alert) return;
+            // Keep the live alert separate from the keyboard destination.
+            if (document.activeElement === document.body) {
+              this.formHeading()?.nativeElement?.focus({ preventScroll: true });
+            } else if (document.activeElement !== previousFocus) return;
+            alert.scrollIntoView?.({ block: 'center' });
+          },
+          { injector: this.injector },
+        );
       }
     } finally {
       if (operation === this.sequence) {

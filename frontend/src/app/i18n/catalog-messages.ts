@@ -325,6 +325,10 @@ export const catalogEn = {
   'catalog.savedTitle': 'The title was saved.',
   'catalog.detailsFailed': 'The details could not be opened.',
   'catalog.deletedTitle': 'The title was deleted.',
+  'catalog.creationUnconfirmed':
+    'Could not confirm creation. Check whether the title is already in the catalog before trying again.',
+  'catalog.deletionUnconfirmed':
+    'Could not confirm deletion. Check whether the title is still in the catalog before trying again.',
   'catalog.savedDetailsFailed': 'The title was saved, but its details could not be opened.',
   'catalog.existingDetailsFailed':
     'The existing title was confirmed, but its details could not be opened.',
@@ -844,6 +848,10 @@ export const catalogFr = {
   'catalog.savedTitle': 'L’œuvre a été enregistrée.',
   'catalog.detailsFailed': 'La fiche n’a pas pu être ouverte.',
   'catalog.deletedTitle': 'L’œuvre a été supprimée.',
+  'catalog.creationUnconfirmed':
+    'Impossible de confirmer la création de l’œuvre. Vérifiez si elle figure déjà dans le catalogue avant de réessayer.',
+  'catalog.deletionUnconfirmed':
+    'Impossible de confirmer la suppression de l’œuvre. Vérifiez si elle figure toujours dans le catalogue avant de réessayer.',
   'catalog.savedDetailsFailed': 'L’œuvre a été enregistrée, mais sa fiche n’a pas pu être ouverte.',
   'catalog.existingDetailsFailed':
     'L’œuvre existante a été confirmée, mais sa fiche n’a pas pu être ouverte.',

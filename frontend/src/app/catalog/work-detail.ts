@@ -45,6 +45,7 @@ import { LibraryTracking } from './library-tracking';
 import {
   addedMessage,
   catalogErrorKey,
+  unconfirmedWorkWrite,
   type CatalogFeedbackKey,
   mediaLabel,
   primaryMetadata,
@@ -128,13 +129,16 @@ export class WorkDetail implements OnInit, OnDestroy {
     });
   }
 
+  private ignoreGenreFailure = false;
+
   ngOnInit(): void {
     // Query-only changes update RouterLink destinations without resetting personal drafts.
     this.subscription = this.route.paramMap.subscribe(() => void this.load(true));
     // Keep the original one-time genre check scoped to the initial detail.
     const initial = this.sequence;
     void this.client.genres().catch(() => {
-      if (this.current(initial)) this.error.set('catalog.couldNotLoadGenres');
+      if (this.current(initial) && !this.ignoreGenreFailure && !this.error())
+        this.error.set('catalog.couldNotLoadGenres');
     });
   }
 
@@ -593,7 +597,10 @@ export class WorkDetail implements OnInit, OnDestroy {
     )
       return;
     const operation = this.sequence;
+    this.ignoreGenreFailure = true;
     dialog.close();
+    const previousFocus = document.activeElement;
+    this.error.set(null);
     this.loading.set(true);
     try {
       await this.client.delete(id);
@@ -612,7 +619,24 @@ export class WorkDetail implements OnInit, OnDestroy {
         ),
       );
     } catch (e: unknown) {
-      if (this.current(operation)) this.fail(e);
+      if (!this.current(operation)) return;
+      if (unconfirmedWorkWrite(ipcErrorCode(e))) this.error.set('catalog.deletionUnconfirmed');
+      else this.fail(e);
+      afterNextRender(
+        () => {
+          if (!this.current(operation)) return;
+          const alert = this.host.nativeElement.querySelector('main > [role=alert]');
+          if (!alert) return;
+          // Keep the live alert separate from the keyboard destination.
+          if (document.activeElement === document.body) {
+            this.host.nativeElement
+              .querySelector<HTMLElement>('.detail-navigation .back-link')
+              ?.focus({ preventScroll: true });
+          } else if (document.activeElement !== previousFocus) return;
+          alert.scrollIntoView?.({ block: 'center' });
+        },
+        { injector: this.injector },
+      );
     } finally {
       if (this.current(operation)) this.loading.set(false);
     }

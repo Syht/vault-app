@@ -93,6 +93,26 @@ export function addedMessage(outcome: unknown): CatalogFeedbackKey | '' {
   }
 }
 
+// The worker commits before delivering its reply. A closed reply channel can
+// also report stale_context, so only known refusals are safe to classify here.
+export function unconfirmedWorkWrite(code: IpcError['code'] | null): boolean {
+  return (
+    !code ||
+    ![
+      'busy',
+      'invalid_request',
+      'invalid_field',
+      'missing_media',
+      'media_referenced',
+      'review_required',
+      'review_expired',
+      'cover_token_unavailable',
+      'cover_changed',
+      'immutable_type',
+    ].includes(code)
+  );
+}
+
 export function catalogErrorKey(code: IpcError['code'] | null) {
   switch (code) {
     case 'media_referenced':

@@ -814,6 +814,55 @@ describe('routed work detail', () => {
     expect(api.client.delete).toHaveBeenCalledExactlyOnceWith('one');
   });
 
+  it.each([false, true])(
+    'asks for verification after a lost deletion reply regardless of mutation (%s)',
+    async (applied) => {
+      const genres = deferred<string[]>();
+      api.client.genres.mockReturnValueOnce(genres.promise);
+      let mutations = 0;
+      api.client.get.mockResolvedValue(work('one', null));
+      api.client.delete.mockImplementationOnce(async () => {
+        if (applied) mutations++;
+        throw { code: 'internal' };
+      });
+      await open('/catalog/one');
+      stubDialogs();
+      find('.work-actions button.danger').click();
+      find('dialog[open] .destructive').click();
+      await settle();
+      genres.reject({ code: 'busy' });
+      await Promise.resolve();
+      await settle();
+      expect(find('main > [role=alert]').textContent).toContain('still in the catalog');
+      expect(api.client.delete).toHaveBeenCalledExactlyOnceWith('one');
+      expect(mutations).toBe(Number(applied));
+      expect(api.router.url).toBe('/catalog/one');
+    },
+  );
+
+  it.each([false, true])(
+    'recovers lost deletion focus without overriding a shortcut (moved: %s)',
+    async (moved) => {
+      const pending = deferred<void>();
+      api.client.get.mockResolvedValue(work('one', null));
+      api.client.delete.mockReturnValueOnce(pending.promise);
+      await open('/catalog/one');
+      stubDialogs();
+      find('.work-actions button.danger').click();
+      const confirm = find('dialog[open] .destructive');
+      confirm.focus();
+      confirm.click();
+      confirm.blur();
+      const shortcut = find('.detail-shortcuts a');
+      if (moved) shortcut.focus();
+      pending.reject(new Error('lost reply'));
+      await settle();
+      expect(document.activeElement).toBe(moved ? shortcut : find('.detail-navigation .back-link'));
+      expect(root().querySelectorAll('main > [role=alert]')).toHaveLength(1);
+      expect(api.client.delete).toHaveBeenCalledExactlyOnceWith('one');
+    },
+  );
+
   it('keeps the current detail when deletion is not acknowledged', async () => {
     api.client.get.mockResolvedValue(work('one', null));
     api.client.delete.mockRejectedValue(new Error('lost reply'));
@@ -915,6 +964,25 @@ describe('routed work detail', () => {
     expect(find('.work-sagas [role=alert]').textContent).toBeTruthy();
     expect(root().querySelectorAll('.work-saga-list a')).toHaveLength(2);
     expect(remove.matches(':disabled')).toBe(false);
+  });
+
+  it('lets a pending saga removal finish after a refused shared deletion', async () => {
+    const change = deferred<string>();
+    api.client.listSagas.mockResolvedValue([{ id: 's', name: 'Shared saga', work_count: 1 }]);
+    api.client.changeSaga.mockReturnValueOnce(change.promise);
+    api.client.get.mockResolvedValue(work('one', null));
+    api.client.delete.mockRejectedValueOnce({ code: 'busy' });
+    await open('/catalog/one');
+    stubDialogs();
+    find('.work-saga-list button').click();
+    find('.work-actions button.danger').click();
+    find('dialog[open] .destructive').click();
+    await settle();
+    expect(find('main > [role=alert]').textContent).toContain('busy');
+    api.client.listSagas.mockResolvedValue([]);
+    change.resolve('s');
+    await vi.waitFor(() => expect(root().querySelector('.work-saga-list')).toBeNull());
+    expect(find('.work-saga-heading button').matches(':disabled')).toBe(false);
   });
 
   it('does not release a newer saga operation or redirect when an old action completes', async () => {

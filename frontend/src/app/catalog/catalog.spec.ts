@@ -1591,6 +1591,95 @@ describe('catalog', () => {
     },
   );
 
+  it.each([false, true])(
+    'explains an unacknowledged creation regardless of simulated mutation (%s)',
+    async (applied) => {
+      const genres = deferred<string[]>();
+      client.genres.mockReturnValueOnce(genres.promise);
+      let mutations = 0;
+      client.create.mockImplementationOnce(async () => {
+        if (applied) mutations++;
+        throw new Error('lost');
+      });
+      const { fixture, root, query } = await showDiscovery('catalog/new');
+      enter(query, 'Book');
+      openManual(root);
+      fixture.detectChanges();
+      button(root, 'Create').click();
+      await fixture.whenStable();
+      genres.reject({ code: 'busy' });
+      await Promise.resolve();
+      await fixture.whenStable();
+      expect(root.querySelectorAll('main [role=alert]')).toHaveLength(1);
+      expect(root.querySelector('[role=alert]')?.textContent).toContain('already in the catalog');
+      expect(root.querySelector<HTMLInputElement>('.primary-title input')?.value).toBe('Book');
+      expect(client.create).toHaveBeenCalledOnce();
+      expect(mutations).toBe(Number(applied));
+      expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([false, true])(
+    'recovers lost creation focus without overriding another control (moved: %s)',
+    async (moved) => {
+      const pending = deferred<Media>();
+      client.create.mockReturnValueOnce(pending.promise);
+      const { fixture, root, query } = await showDiscovery('catalog/new');
+      enter(query, 'Book');
+      openManual(root);
+      fixture.detectChanges();
+      const submit = button(root, 'Create');
+      submit.focus();
+      submit.click();
+      fixture.detectChanges();
+      submit.blur();
+      const other = root.appendChild(document.createElement('button'));
+      if (moved) other.focus();
+      pending.reject({ code: 'busy' });
+      await Promise.resolve();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(moved ? other : root.querySelector('.catalog-form h1'));
+      expect(root.querySelectorAll('main > [role=alert]')).toHaveLength(1);
+      expect(client.create).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('reveals a refused identity read without repeating creation', async () => {
+    client.create.mockRejectedValueOnce({ code: 'review_required' });
+    client.reviewIdentity.mockRejectedValueOnce({ code: 'busy' });
+    const { fixture, root, query } = await showDiscovery('catalog/new');
+    enter(query, 'Book');
+    openManual(root);
+    fixture.detectChanges();
+    const scroll = vi.fn();
+    const previous = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      button(root, 'Create').click();
+      await fixture.whenStable();
+      expect(root.querySelector('[role=alert]')?.textContent).toContain('Vault is busy');
+      expect(scroll.mock.instances).toContain(root.querySelector('[role=alert]'));
+      expect(client.create).toHaveBeenCalledOnce();
+    } finally {
+      HTMLElement.prototype.scrollIntoView = previous;
+    }
+  });
+
+  it('preserves a busy refusal and allows a deliberate creation retry', async () => {
+    client.create.mockRejectedValueOnce({ code: 'busy' }).mockResolvedValueOnce(work);
+    const { fixture, root, query } = await showDiscovery('catalog/new');
+    enter(query, 'Book');
+    openManual(root);
+    fixture.detectChanges();
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Vault is busy');
+    expect(client.create).toHaveBeenCalledOnce();
+    button(root, 'Create').click();
+    await fixture.whenStable();
+    expect(client.create).toHaveBeenCalledTimes(2);
+  });
+
   it('ignores a creation response from a previous profile generation', async () => {
     let finish!: (value: Media) => void;
     client.create.mockReturnValue(new Promise((resolve) => (finish = resolve)));
