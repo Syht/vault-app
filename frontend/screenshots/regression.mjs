@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { initializeFixture } from './catalog-fixture.mjs';
 import { makeCovers } from './covers.mjs';
 import { interactionGuards, pickerWrites, interactionRecovery } from './interactions.mjs';
+import { visualRoles } from './visual-roles.mjs';
 import { profileConfirmation } from './profile-confirmation.mjs';
 import { hookCsv } from './csv-import.mjs';
 import { installPortability } from './portability.mjs';
@@ -29,6 +30,7 @@ const journeys = {
 // Supplemental references are opt-in. The original matrix stays at 252 cases.
 const supplemental = {
   profileConfirmation,
+  visualRoles,
   interactionGuards,
   pickerWrites,
   interactionRecovery,
