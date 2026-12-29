@@ -1138,7 +1138,7 @@ Retain the four ZIPs under `.agent/artifacts/` through L12.6 acceptance. The ini
 
 ## Visual roles and contrast #127
 
-PR #126 integrated #125 at `71fca42d60c1b8cd1c80c9ca0b76d8cf23f671ed`, with the same tree as the accepted `d5966f5`. The owner accepted L12.5e.3b locally without reservations. Integration is pending. See the [intentional changes and exceptions](lot12-regression.md#visual-roles-and-contrast-127).
+PR #126 integrated #125 at `71fca42d60c1b8cd1c80c9ca0b76d8cf23f671ed`, with the same tree as the accepted `d5966f5`. The owner accepted L12.5e.3b locally without reservations. PR #130 integrated it at `cc4a548d92e14ad27d71c68ea6b8d050b30e22d9` and closed #127. The tree matches `54abf279473bc9dbf0cb26d2330086f5befaa25b`. See the [intentional changes and exceptions](lot12-regression.md#visual-roles-and-contrast-127).
 
 ### Initial #127 candidate
 
@@ -1178,3 +1178,46 @@ The final external review verified the 48 supplement entries, historical archive
 Both follow-ups passed 273 Angular tests, ESLint, Prettier and production builds. Final global CSS is 29,186 bytes, largest scoped sheet 8,005. Six lazy entries and C4 boundaries remain intact. Budgets are unchanged, with the historical initial warning now 4,310 bytes above 500 kB. The profile changes leave the earlier contrast scopes intact.
 
 All browser results use Chromium with simulated IPC. At 200% the page behind the veil can still reach 344 px on a 320 px viewport. L12.6 must check integrated Windows and physical Android for touch, keyboard, scrolling long descriptions, readable consequences and reachable actions.
+
+## Feedback and language #131
+
+The owner definitively accepted L12.5e.3c locally, **7/7 without reservations**, within the limits below. One dedicated PR from `fix/131-feedback-language` to `main` is planned. Integration and CI remain pending. [PR #130](https://github.com/Syht/vault-app/pull/130) integrated #127 at `cc4a548` with the approved tree and closed that issue.
+
+### Qualification and provenance
+
+The qualified patch against `cc4a548` covered 41 modified files and the new `discovery-settings.spec.ts` (+1,223 / −250). Its SHA-256 is `e892f6a09bc6b65ca991c0bbd9e8f0c884fdf480b9f7512b715832d7cf148812`. This identifies the state before documentation closeout. The [evidence plan](lot12-technical-plan.md#evidence-retention) preserves both original archives separately from the later documents and split.
+
+| Angular production bytes | Initial | Deferred | Total JS/CSS | Global CSS |
+| --- | ---: | ---: | ---: | ---: |
+| Integrated #127 · `main-AZ25JWGY.js` | 504,310 | 392,341 | 896,651 | 29,186 |
+| Accepted #131 · `main-57NNPAHX.js` | 509,654 | 399,318 | 908,972 | 29,374 |
+
+Angular passed 301/301 tests across 20 files. ESLint, Prettier and production compilation passed. The six lazy entries and independent Catalog and WorkDetail loading paths remain intact. The largest scoped sheet is 8,005 bytes. The owner accepted the initial warning of 9,654 bytes above 500 kB. Keep budgets unchanged and track cumulative size at L12.5e.4. Core, SQLite, IPC contracts and native restoration mechanisms are unchanged.
+
+The [comparison series](lot12-regression.md#comparison-series-for-131) distinguish retained and final builds. Chromium used simulated IPC. Of 544 pairs, 110 matched including metadata, 432 had reviewed visual differences and two differed only in metadata. The 20 boards complement the original captures. All 10,200 samples across ten palettes and both themes met 4.5:1 before rounding. The minimum was **5.134078827540197:1**. Emerald is retained.
+
+During documentation closeout, isolated application of the first four patches passed production builds and targeted Angular checks of 167, 124, 13 and 35 tests respectively. The selections overlap. The fifth state reproduced the qualified frontend hashes, so its original full suite and build remain applicable. The sixth patch changes documentation only.
+
+### Independent reviews and external analysis
+
+The internal read-only Reviewer (GPT-6.2 Sol, medium) identified startup recovery ambiguity, missing credentials, CSV field labels and partial results during refresh. The resumed review checked these corrections and addressed a diagnostic lost on a refused credential change and a draft at risk after uncertain removal. Follow-up review identified a silent navigation veto and then an obsolete prompt after supersession. The owner authorized an explicit leave decision. The Reviewer checked the corrections, including navigation identity. The coordinator subsequently verified the ordinary import negative control, mobile credential alignment and picker spacing. These reviews did not run native fault injection.
+
+The owner-reported external analysis then verified both archives, reconstructed the patch against the supplied reference, matched all 42 files and Git statistics, and checked the 17 Angular resource hashes for each build. It independently recalculated pixel differences for 544 pairs and the 10,200 contrast ratios from supplied colors. It examined A01 and A02 in code and tests, confirmed-write and draft protections, wording and representative visual states. It reviewed the Angular results in the logs without rerunning Angular, native journeys or the Unix failure. It found no additional defect requiring correction before integration.
+
+### Owner decisions C01–C07
+
+| Decision | Accepted scope |
+| --- | --- |
+| C01 · A02 | For valid unsaved progress after uncertain removal, focus Stay. Escape, canceled or superseded navigation and a read returning the same entry preserve the draft. Discard only at actual departure. Never write progress while membership is unknown. |
+| C02 · A02 | Retain confirmed addition or removal through failed refreshes. Suspend stale commands, preserve safe shared data and retry only the read. Guard profile, UUID, route and late replies. Restore focus and commands on recovery. Keep refusals and unknown writes distinct. |
+| C03 · A01 | Retire the uncertain preview even after phrase edits. Reopen Vault and inspect data before a voluntary fresh review. Preserve explicit refusals. Only startup recovery application treats `unavailable` as ambiguous. |
+| C04 · F01/B03 | Apply the [twelve categories](ui-interactions.md#feedback-matrix). WorkPicker owns refusal, selection and dismissal. The surviving parent owns read recovery. Keep the error clear of actions at 200% text. |
+| C05 · F02 | One directly readable, localized status per account, available by touch and keyboard. Distinguish absent credentials from connection failures without guessing a refusal cause or revealing secrets. |
+| C06 · F03/A05 | Retain bilingual domain terms, plural rules, localized CSV fields and help for three date precisions with unchanged parsing. Separate busy, refused and unconfirmed imports. |
+| C07 | Accept the evidence and limits, retain archives and local evidence through L12.6 acceptance and keep six commits in one PR. Isolate A01 and A02 with their permanent tests. |
+
+### Boundaries and deferred checks
+
+The [exceptional recovery rules](ui-interactions.md#operation-outcomes-and-recovery) follow two specific owner authorizations. For A01 the native code in `portability/recovery.rs` can report a Unix directory sync error after renaming the selection manifest. Earlier failures can map to the same `unavailable` result. This conclusion comes from source analysis and simulated Angular responses. The post-activation failure was never reproduced natively. Ordinary restoration retains its existing safety backup and transaction behavior.
+
+At 320 px with 200% root text, targeted messages fit horizontally but some surrounding pages still overflow, including settings and collections. DOM and focus checks do not establish spoken output. At L12.6 qualify native Windows and physical Android, including screen reader announcements, touch scrolling and access to both progress confirmation actions with enlarged text.

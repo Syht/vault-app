@@ -55,3 +55,23 @@ The following defaults apply to **each row** unless overridden. Use a native mod
 | Retry forbidden · CatalogImport and native transfer owner | Explain why the prior decision cannot be reused. No repeated write button. | On stale, mismatched count, unknown or other non-retryable CSV outcome discard preview and choices. Require fresh review if appropriate. Verify data before repeating uncertain writes. Announce once. |
 
 When a picker is open, it owns an append refusal. Suppress the same underlying message while the dialog is active and avoid resurfacing a stale error after dismissal. A separate refresh failure after a confirmed write belongs to the surviving parent. When a dialog closes before submission, only that parent reports the outcome. Keep empty, filtered-no-match and failed-loading content distinct.
+
+## Operation outcomes and recovery
+
+Use the result that the contract actually establishes. A retry belongs to the failed step. Keep C4 navigation recovery and #125 read recovery separate from submission.
+
+| Outcome | Responsible surface and next action |
+| --- | --- |
+| Explicit refusal | The active editor or dialog explains the refusal and retains the relevant draft or selection. Allow another submission only when safe. In WorkPicker keep focus on the available action, clear stale errors on dismissal and distinguish lookup failure from no matches. |
+| Confirmed write, failed refresh | The surviving parent keeps the confirmed outcome and offers a read-only retry. Keep this protection through successive failures. Restore appropriate commands and focus after reconciliation. |
+| Uncertain write | State that the result is unknown. Block replay and explain how to check the data. A failed read cannot establish that the write failed. |
+
+**Personal library (A02, C01–C02).** After a confirmed addition or removal, WorkDetail keeps safe shared information available and suspends actions that depend on stale membership. Retry reads the detail only. Ignore obsolete replies after a change of profile generation, work or route.
+
+If removal is uncertain, pause progress autosave. Reconcile a valid unsaved draft only with the same entry. A missing or replaced entry must never be recreated or updated implicitly. When leaving with that draft, describe the uncertain removal and loss of progress. Focus **Stay / Rester** first. Escape has the same effect. **Discard and leave / Abandonner et quitter** allows navigation without saving or repeating removal. Discard only at actual departure. Keep the draft if a guard rejects navigation or a new navigation replaces it. Close obsolete prompts when the read resolves uncertainty.
+
+**Portable import (A01, C03).** On a lost reply or internal error during application, retire that preview even if the phrase changes. Treat `unavailable` the same way only during application in startup recovery. Close the result, reopen Vault and inspect the data before deliberately preparing and confirming a fresh import or restore. Keep explicit refusals separate. Admission can fail before token consumption. Native validation still decides whether the token is live.
+
+**Account tests (C05).** Show one localized status per account until a retest or successful credential change. Distinguish an absent credential from a failed connection. The native check maps rejection and other remote failures to the same result. Do not infer the cause or expose raw diagnostics.
+
+See the [accepted decisions and qualification limits](validation.md#feedback-and-language-131).
