@@ -351,10 +351,21 @@ describe('profile management', () => {
     }));
     const { fixture, view } = await render();
     expect(document.documentElement.dataset['theme']).toBeUndefined();
-    button(view, 'Switch to light theme').click();
+    const toggle = button(view, 'Switch to light theme');
+    expect(toggle.type).toBe('button');
+    expect(toggle.hasAttribute('title')).toBe(false);
+    toggle.focus();
+    TestBed.inject(I18n).setLanguage('fr');
+    await fixture.whenStable();
+    expect(button(view, 'Passer au thème clair')).toBe(toggle);
+    toggle.click();
     await fixture.whenStable();
     expect(document.documentElement.dataset['theme']).toBe('light');
     expect(localStorage.getItem('vault.theme')).toBe('light');
+    expect(document.activeElement).toBe(toggle);
+    expect(button(view, 'Passer au thème sombre')).toBe(toggle);
+    TestBed.inject(I18n).setLanguage('en');
+    await fixture.whenStable();
     expect(button(view, 'Switch to dark theme')).toBeTruthy();
   });
 
