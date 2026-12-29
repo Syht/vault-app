@@ -88,6 +88,13 @@ small {
   width: 1.15rem;
   color: var(--accent);
 }
+.backup-list .notice {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+.backup-list [role='alert'] {
+  color: var(--danger-text);
+}
 .backup-actions {
   gap: 0.15rem;
 }

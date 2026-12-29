@@ -73,10 +73,23 @@ export class DailyBackups {
   private accepted = 0;
   private lastSave = 0;
   private readbackAfter = 0;
+  readonly deleting = signal(false);
+  // Settings may be closed while the native command is still in flight.
+  // An inventory change alone cannot acknowledge a deletion.
+  readonly deletionNotice = signal<
+    'portability.deleteUnconfirmed' | 'catalog.vaultIsBusyPleaseTryAgain' | null
+  >(null);
   readonly saveBusy = signal(false);
 
   async check(localDay: string, exportedAt: string): Promise<void> {
     await this.run('check_daily_backup', { localDay, exportedAt });
+  }
+
+  // A report requested before deletion cannot establish the remaining inventory.
+  async refreshAfterDeletion(): Promise<void> {
+    this.readbackAfter = this.request;
+    this.stale.set(true);
+    await this.refresh();
   }
 
   async refresh(): Promise<void> {

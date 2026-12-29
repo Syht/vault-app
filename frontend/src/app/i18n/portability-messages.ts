@@ -90,6 +90,8 @@ export const portabilityEn = {
   'portability.removeSafetyQuestion': 'Delete this safety backup permanently?',
   'portability.invalid': 'The backup is damaged, incomplete, or invalid.',
   'portability.incompatible': 'This backup format is incompatible with this version of Vault.',
+  'portability.deleteUnconfirmed':
+    'Backup deletion could not be confirmed. Reopen these settings to check the list before trying again.',
   'portability.changed': 'The destination changed or the preview expired. Select the backup again.',
   'portability.failed':
     'Vault could not complete the operation. Check storage access and available space.',
@@ -196,6 +198,8 @@ export const portabilityFr = {
   'portability.invalid': 'La sauvegarde est endommagée, incomplète ou invalide.',
   'portability.incompatible':
     'Ce format de sauvegarde est incompatible avec cette version de Vault.',
+  'portability.deleteUnconfirmed':
+    'Impossible de confirmer la suppression de la sauvegarde. Rouvrez ces paramètres pour vérifier la liste avant de réessayer.',
   'portability.changed':
     'La destination a changé ou l’aperçu a expiré. Sélectionnez de nouveau la sauvegarde.',
   'portability.failed':

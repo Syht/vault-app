@@ -103,7 +103,7 @@
   <section class="backup-section">
     <div class="section-heading">
       <div>
-        <h3>{{ i18n.t('portability.local') }}</h3>
+        <h3 #listHeading tabindex="-1">{{ i18n.t('portability.local') }}</h3>
         @if (backups().length) {
           <small>{{
             i18n.t('portability.total', { count: backups().length, size: size(totalBytes()) })
@@ -116,6 +116,9 @@
         </button>
       }
     </div>
+    @if (mode() === 'settings' && !pendingDeletion() && daily.deletionNotice(); as message) {
+      <p class="notice" #deletionFailure role="alert" tabindex="-1">{{ i18n.t(message) }}</p>
+    }
     @if (backups().length) {
       <ul class="backup-list">
         @for (backup of backups(); track backup.id + backup.modified_ms + backup.kind) {
@@ -179,10 +182,11 @@
                 <button
                   type="button"
                   class="icon-button delete-action"
+                  #deleteButton
                   [attr.aria-label]="i18n.t('portability.remove')"
                   [attr.title]="i18n.t('portability.remove')"
-                  [disabled]="busy()"
-                  (click)="pendingDeletion.set(backup)"
+                  [disabled]="busy() || daily.deleting() || daily.stale()"
+                  (click)="requestDeletion(backup)"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                     <path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7" />
@@ -190,37 +194,51 @@
                 </button>
               }
             </div>
+            @if (pendingDeletion(); as target) {
+              @if (
+                target.id === backup.id && target.kind === backup.kind && currentBackup(target)
+              ) {
+                <div class="notice warning" role="group" aria-labelledby="delete-backup-question">
+                  <p id="delete-backup-question">
+                    <strong>{{ deletionLabel(target) }}</strong><br />
+                    {{
+                      i18n.t(
+                        target.kind === 'safety'
+                          ? 'portability.removeSafetyQuestion'
+                          : 'portability.removeQuestion'
+                      )
+                    }}
+                  </p>
+                  @if (daily.deletionNotice(); as message) {
+                    <p role="alert">{{ i18n.t(message) }}</p>
+                  }
+                  <div class="dialog-actions">
+                    <button
+                      type="button"
+                      class="secondary"
+                      #cancelButton
+                      [disabled]="busy()"
+                      (click)="cancelDeletion()"
+                    >
+                      {{ i18n.t('profile.cancel') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="destructive"
+                      [disabled]="busy()"
+                      (click)="remove(target)"
+                    >
+                      {{ i18n.t('portability.remove') }}
+                    </button>
+                  </div>
+                </div>
+              }
+            }
           </li>
         }
       </ul>
     } @else if (!busy() && inventory() && (mode() !== 'settings' || !daily.stale())) {
       <p class="backup-empty">{{ i18n.t('portability.noBackups') }}</p>
-    }
-    @if (pendingDeletion(); as backup) {
-      <div class="notice warning" role="group" aria-labelledby="delete-backup-question">
-        <p id="delete-backup-question">
-          {{
-            i18n.t(
-              backup.kind === 'safety'
-                ? 'portability.removeSafetyQuestion'
-                : 'portability.removeQuestion'
-            )
-          }}
-        </p>
-        <div class="dialog-actions">
-          <button
-            type="button"
-            class="secondary"
-            [disabled]="busy()"
-            (click)="pendingDeletion.set(null)"
-          >
-            {{ i18n.t('profile.cancel') }}
-          </button>
-          <button type="button" class="destructive" [disabled]="busy()" (click)="remove(backup)">
-            {{ i18n.t('portability.remove') }}
-          </button>
-        </div>
-      </div>
     }
     @if (mode() === 'recovery' && backups().length) {
       <small id="backup-export-help">{{ i18n.t('portability.exportHelp') }}</small>
@@ -255,8 +273,8 @@
     }
   </section>
 }
-@if (error(); as message) {
-  <p class="notice" role="alert">{{ i18n.t(message) }}</p>
+@if (!pendingDeletion() && error(); as message) {
+  <p class="notice" #failure role="alert" tabindex="-1">{{ i18n.t(message) }}</p>
 }
 @if (recovered()) {
   <p class="notice success" role="status">{{ i18n.t('portability.recovered') }}</p>
