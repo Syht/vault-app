@@ -214,7 +214,9 @@ describe('routed work detail', () => {
     });
     await settle();
     const notices = () => root().querySelectorAll('.work-management > [role=status]');
-    expect(notices()).toHaveLength(2);
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0].textContent).toContain('Existing title added to your library.');
+    expect(notices()[0].textContent).toContain('The selected cover was not applied');
     const input = editEpisode();
     await api.router.navigateByUrl('/library/one?page=2', { state: { randomListScroll: 350 } });
     await settle();
@@ -329,7 +331,10 @@ describe('routed work detail', () => {
   it('shows navigation feedback once and clears it on a profile reload', async () => {
     await api.router.navigateByUrl('/library/one', { info: 'library:reused:cover-ignored' });
     await settle();
-    expect(root().querySelectorAll('.work-management > [role=status]')).toHaveLength(2);
+    expect(root().querySelectorAll('.work-management > [role=status]')).toHaveLength(1);
+    expect(find('.work-management > [role=status]').textContent).toContain(
+      'The selected cover was not applied',
+    );
     api.active.set(bob);
     await settle();
     expect(root().querySelectorAll('.work-management > [role=status]')).toHaveLength(0);

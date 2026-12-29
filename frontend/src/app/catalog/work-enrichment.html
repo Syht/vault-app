@@ -238,7 +238,7 @@
           }
         </fieldset>
         @if (coverError()) {
-          <p class="notice" role="status">{{ i18n.t('enrichment.coverError') }}</p>
+          <p class="notice warning" role="status">{{ i18n.t('enrichment.coverError') }}</p>
         }
         @if (identity(); as review) {
           <section class="option-box identity" aria-labelledby="enrichment-identity" role="alert">

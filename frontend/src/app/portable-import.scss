@@ -102,7 +102,7 @@ small {
   border: 1px solid var(--border);
 }
 .preview {
-  padding: 1rem;
+  padding: 1rem min(1rem, 16px);
   background: var(--surface);
   text-align: start;
   overflow-wrap: anywhere;
@@ -115,6 +115,11 @@ small {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem;
   margin-block: 0.8rem;
+}
+@media (width <= 380px) {
+  .preview-counts {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.75rem), 1fr));
+  }
 }
 .preview-counts div {
   border: 1px solid var(--border);

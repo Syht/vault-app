@@ -462,6 +462,7 @@ export class WorkDetail implements OnInit, OnDestroy {
     this.loading.set(true);
     this.error.set(null);
     this.feedback.set('');
+    this.coverIgnored.set(false);
     try {
       const addition = dialog ? undefined : await this.client.add(item.id, expected);
       if (dialog) await this.client.removeFromLibrary(item.id, expected);

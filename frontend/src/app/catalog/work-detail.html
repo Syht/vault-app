@@ -283,7 +283,7 @@
             </ul>
           }
           @if (refreshNeeded()) {
-            <p role="status">{{ i18n.t('catalog.associationSaved') }}</p>
+            <p class="notice warning" role="status">{{ i18n.t('catalog.associationSaved') }}</p>
             <button
               type="button"
               class="secondary"
@@ -481,18 +481,18 @@
             </button>
           </div>
         </div>
-        @if (coverIgnored()) {
-          <p role="status">
-            {{ i18n.t('catalog.theSelectedCoverWasNotAppliedToTheExistingWorkOrLibraryEntry') }}
-          </p>
-        }
         @if (feedback(); as message) {
           <p role="status" class="catalog-success">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
               <path d="m8 12 3 3 5-6" />
             </svg>
-            {{ i18n.t(message) }}
+            <span
+              >{{ i18n.t(message) }}
+              @if (coverIgnored()) {
+                {{ i18n.t('catalog.theSelectedCoverWasNotAppliedToTheExistingWorkOrLibraryEntry') }}
+              }
+            </span>
           </p>
         }
       </section>

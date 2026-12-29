@@ -669,6 +669,15 @@ describe('catalog', () => {
     expect(root.querySelectorAll(':checked')).toHaveLength(1);
     expect(document.activeElement).toBe(submit);
     expect(submit.disabled).toBe(false);
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    fixture.detectChanges();
+    expect(root.querySelector('[role=alert]')).toBeNull();
+    find.mockRejectedValueOnce({ code: 'busy' });
+    picker.open();
+    await fixture.whenStable();
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Could not load');
+    expect(root.querySelector('.picker-results li')).toBeNull();
+    expect(root.querySelectorAll(':checked')).toHaveLength(0);
   });
 
   it('allows replacement searches, blocks Apply until the latest page and drops stale reads', async () => {
@@ -2189,7 +2198,11 @@ describe('catalog', () => {
 
     await search();
     expect(root.querySelector('.external-list')?.textContent).toContain('2003 · Park Chan-wook');
-    expect(root.textContent).toContain('Some results could not be retrieved.');
+    const external = root.querySelector('[aria-labelledby=external-results-heading]')!;
+    expect(external.querySelectorAll('[role=status],[role=alert]')).toHaveLength(1);
+    expect(external.querySelector('[role=status]')?.textContent).toContain(
+      'Some results could not be retrieved.',
+    );
     expect(root.textContent).not.toContain('No results found in Wikidata.');
     await search();
     expect(root.querySelector('.external-list')).toBeNull();
@@ -2269,7 +2282,9 @@ describe('catalog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.textContent).toContain('Try again in 28 seconds.');
-    expect(root.textContent).toContain('Previous results are still available.');
+    expect(
+      root.querySelector('[aria-labelledby=external-results-heading] [role=alert]')?.textContent,
+    ).toContain('Previous results are still available.');
     expect(root.querySelector('.external-list .result-content')).toBe(previous);
 
     submit.click();

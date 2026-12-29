@@ -3,7 +3,7 @@
     <p role="alert" class="notice" [class.list-message]="view === 'list'">{{ error() }}</p>
   }
   @if (externalSagaChoice(); as choice) {
-    <section class="notice" role="group" [attr.aria-label]="i18n.t('saga.choose')">
+    <section class="notice info" role="group" [attr.aria-label]="i18n.t('saga.choose')">
       <strong>{{ i18n.t('saga.choose') }}</strong>
       <ul class="saga-options">
         @for (saga of choice.candidates; track saga.id) {
@@ -51,7 +51,7 @@
       <a routerLink="/collections" class="back-link">← {{ i18n.t('collection.back') }}</a>
     }
     @if (collectionRefresh()) {
-      <p role="status">{{ i18n.t('catalog.associationSaved') }}</p>
+      <p class="notice warning" role="status">{{ i18n.t('catalog.associationSaved') }}</p>
       <button
         type="button"
         class="secondary"
@@ -806,7 +806,7 @@
               [attr.aria-label]="i18n.t('catalog.review', { provider })"
             >
               @if (renewal(); as updated) {
-                <div #reviewNotice tabindex="-1" class="notice review-renewal" role="status">
+                <div #reviewNotice tabindex="-1" class="notice warning review-renewal">
                   <h3>
                     {{
                       updated.reason === 'provider_changed'

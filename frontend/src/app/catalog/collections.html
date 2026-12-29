@@ -54,7 +54,7 @@
       </li>
     } @empty {
       @if (ready() && !failed()) {
-        <li>{{ i18n.t('collection.empty') }}</li>
+        <li>{{ i18n.t(search().trim() ? 'collection.empty' : 'collection.none') }}</li>
       }
     }
   </ul>

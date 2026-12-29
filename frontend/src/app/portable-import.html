@@ -41,8 +41,12 @@
       @if (notice()) {
         <div
           class="notice retention-notice"
+          [class.warning]="!daily.failure() && !daily.rejected()"
           [class.waiting]="
             daily.report()?.cleanup === 'pending' &&
+            !daily.failure() &&
+            !daily.report()?.protection_uncertain &&
+            !daily.confirmation() &&
             !daily.stale() &&
             !daily.rejected() &&
             !daily.uncertainSave()
@@ -193,8 +197,8 @@
       <p class="backup-empty">{{ i18n.t('portability.noBackups') }}</p>
     }
     @if (pendingDeletion(); as backup) {
-      <div class="notice">
-        <p>
+      <div class="notice warning" role="group" aria-labelledby="delete-backup-question">
+        <p id="delete-backup-question">
           {{
             i18n.t(
               backup.kind === 'safety'
@@ -255,7 +259,7 @@
   <p class="notice" role="alert">{{ i18n.t(message) }}</p>
 }
 @if (recovered()) {
-  <p class="notice" role="status">{{ i18n.t('portability.recovered') }}</p>
+  <p class="notice success" role="status">{{ i18n.t('portability.recovered') }}</p>
 }
 @if (exported()) {
   <p role="status">{{ i18n.t('portability.exported') }}</p>
