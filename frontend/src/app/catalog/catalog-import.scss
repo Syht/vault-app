@@ -10,7 +10,12 @@
   max-width: 80rem;
 }
 
+.steps-layout {
+  container-type: inline-size;
+}
+
 .steps {
+  overflow-wrap: normal;
   display: flex;
   gap: clamp(0.35rem, 2vw, 0.9rem);
   margin: 0 0 0.5rem;
@@ -41,6 +46,7 @@
   place-items: center;
   width: 1.5rem;
   height: 1.5rem;
+  flex: none;
   border-radius: 50%;
   background: var(--surface);
 }
@@ -55,8 +61,38 @@
   color: var(--surface);
 }
 
-.complete .step-number {
-  color: var(--status-finished);
+.complete:not([aria-current]) .step-number {
+  color: var(--positive-text);
+}
+
+@media (width <= 380px) {
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .steps li {
+    flex-direction: column;
+    text-align: center;
+  }
+  .steps li:not(:last-child)::after {
+    display: none;
+  }
+}
+
+// When users enlarge the text, preserve room for the full labels.
+@container (inline-size < 17em) {
+  .steps {
+    display: flex;
+    flex-direction: column;
+  }
+  .steps li {
+    flex-direction: row;
+    text-align: start;
+  }
+  .steps li:not(:last-child)::after {
+    display: none;
+  }
 }
 
 .summary-panel,
@@ -66,6 +102,10 @@
   background: var(--surface);
   margin: 0;
   padding: 1rem;
+}
+
+.success h2 {
+  color: var(--positive-text);
 }
 
 .file-picker,
@@ -187,21 +227,24 @@ details[open] > summary::before {
   font-size: 0.8rem;
   border-radius: 999px;
   padding: 0.18rem 0.5rem;
-  color: var(--tone, var(--muted));
+  color: var(--badge-ink, var(--tone, var(--muted)));
   background: color-mix(in srgb, var(--tone, var(--muted)) 13%, var(--surface));
 }
 
 [data-status='ready'] {
   --tone: var(--status-finished);
+  --badge-ink: var(--positive-text);
 }
 [data-status='ready'].enrich {
   --tone: var(--accent);
+  --badge-ink: var(--accent);
 }
 [data-status='review'] {
   --tone: var(--warning-text);
 }
 [data-status='invalid'] {
   --tone: var(--status-dropped);
+  --badge-ink: var(--danger-text);
 }
 
 small,
@@ -300,7 +343,8 @@ small,
 [data-difference='missing'] .proposed-value > div,
 [data-difference='more_precise'] .proposed-value > div,
 [data-difference='complementary'] .proposed-value > div {
-  color: var(--status-finished);
+  color: var(--positive-text);
+  font-weight: 600;
 }
 [data-difference='conflicting'] .field-name small {
   color: var(--warning-text);

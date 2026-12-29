@@ -1,6 +1,6 @@
 # Vault interface conventions
 
-**L12.5e.2 · accepted design, 7/7 · #123**. Start here for any interface change. **Keep** marks working references at `34dfddb`. **E1** refers to [audit decisions](lot12-ui-audit.md#owner-decisions) and **P01–P07** to [accepted design decisions](lot12-ui-design.md#accepted-design). Targets still require separate implementation and validation.
+**L12.5e.2 · accepted design, 7/7 · #123**. Start here for any interface change. **Keep** marks working references at `34dfddb`. **E1** refers to [audit decisions](lot12-ui-audit.md#owner-decisions) and **P01–P07** to [accepted design decisions](lot12-ui-design.md#accepted-design). See [delivery status](lot12-ui-design.md#accepted-design) for implementation and qualification.
 
 1. Find the role below. Follow the [dialog and feedback tables](ui-interactions.md) for focus, announcements and failure handling.
 2. Start from the closest working consumer. Look at its other host, mobile layout and mutation policy. Inspect computed style when a parent supplies a value.
@@ -30,7 +30,7 @@ Paths start in `frontend/src/app`. Catalog-family filenames below are in `catalo
 | --- | --- | --- |
 | Primary | Catalog create, dialog submit. Solid primary, primary-hover on enabled hover/press, primary-text throughout. Default family geometry is minimum 2.75rem, padding 0.55rem × 1rem, 0.93rem/650, centered inline-flex. | **P01** Keep primary icons white on hover and press via the role. Narrow the neutral icon hover selector to exclude role-owned colors. Avoid adding page overrides or copying simulation `!important`. Verify all five sites including WorkDetail. |
 | Secondary, quiet, contextual | Cancel or Edit in secondary accent, optional bordered-control on competing surfaces. Quiet back-link or native summary for navigation/disclosure. Neutral icon-only triggers use text or muted with accent hover. | Avoid two dominant actions for one choice. Keep enabled hover, pressed and persistent selected states distinct. Anchor destinations retain URL, focus and open-in-new-context semantics. |
-| Destructive | **P01** Quiet red entry, including hover. Match Collection to Saga. Solid red only for final destructive confirmation, with explicit verb and scope. Focus Cancel first. Unlink removes a relation, personal removal retains shared data. | Keep aria-disabled with a reachable explanation for a referenced work. Never trigger a write from Escape or initial focus. Check both dialog and inline backup variants. |
+| Destructive | **P01** Quiet red entry, including hover. Match Collection to Saga. Solid red only for final destructive confirmation, with the [final action label](#final-action-labels) chosen by scope. Focus Cancel first. Unlink removes a relation, personal removal retains shared data. | Keep aria-disabled with a reachable explanation for a referenced work. Never trigger a write from Escape or initial focus. Check both dialog and inline backup variants. |
 | Icon, close and return | Use icon-button for well-known actions, with translated accessible name, matching tooltip where useful and decorative SVG hidden. Icon + text for ambiguous actions. Back-link returns to origin. Header close is trailing, named and separate from form submit. | Use the [16-dialog matrix](ui-interactions.md#dialog-matrix). Hover-only explanations fail on touch. Preserve larger close target even with small glyph. |
 | Disabled and busy | Keep native disabled and existing 0.55 opacity where unavailable. Explain persistent restrictions. Reject repeated submits in the handler too. Mark the affected region busy and expose a meaningful pending state. | aria-disabled alone cannot block events. Keep read-only content navigable. Preserve focus on a stable element when a focused command is replaced or disabled. Test pointer, Enter, Space, latency and refusal. |
 
@@ -67,10 +67,22 @@ Prefer explicit opt-in field classes. Catalog ancestor selectors at `styles.scss
 | Modifier / Enregistrer | Edit / Save | Open editing or persist a draft. |
 | Annuler / Fermer | Cancel / Close | Decline or abandon a temporary choice versus dismiss consultation. |
 | Continuer la modification / Abandonner les modifications | Continue editing / Discard changes | Preserve a draft or explicitly lose it. |
-| Retirer de ma bibliothèque / Supprimer | Remove from my library / Delete | Scope to one profile or name the entity deleted. |
+| Retirer de la bibliothèque / Supprimer | Remove from library / Delete | Scope to one profile or name the entity deleted. |
 | Dissocier / Supprimer la saga | Unlink / Delete saga | Remove a relation or the group. Never imply deletion of member works. |
 | Appliquer / Confirmer / Vérifier | Apply / Confirm / Review | Apply a choice, consent to a stated consequence, inspect validity. Prefer the actual final verb such as Import. Reserve Validate for explicit validation only. |
 | Réessayer / Ouvrir la fiche / Retour au catalogue | Retry / Open details / Back to catalog | Retry only a known safe operation. Name the destination when only navigation failed. |
+
+### Final action labels
+
+When the title or consequence clearly identifies the object and scope, use the verb alone on the final button. Keep the object in the initial menu action and contextual accessible name when needed. For example, **Supprimer le profil / Delete profile** opens a named confirmation whose final action uses **Supprimer / Delete** (`catalog.deleteAction`).
+
+| Final action FR / EN | Choose it when |
+| --- | --- |
+| Supprimer / Delete | The user permanently deletes the identified profile, work, collection, saga or backup. |
+| Retirer de la bibliothèque / Remove from library | Personal removal could be confused with deleting the shared work. |
+| Dissocier / Unlink | Only the association ends. |
+| Abandonner / Discard | Unsaved edits will be lost. |
+| Restaurer la sauvegarde / Restore backup · Importer les données / Import selected data | The operations affect different data. Retain the qualifier that distinguishes their scope. |
 
 ## Review checklist
 

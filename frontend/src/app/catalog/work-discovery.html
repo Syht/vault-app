@@ -59,9 +59,11 @@
       </p>
     }
     @if (availableProviders().length > 1 || (!providerId() && availableProviders().length)) {
-      <label>
+      <label class="provider-label">
         {{ i18n.t('settings.discovery') }}
         <select
+          class="provider-select"
+          [class.enrichment-provider]="enrichment()"
           [attr.aria-label]="i18n.t('settings.discovery')"
           [value]="providerId() ?? ''"
           (change)="changeProvider($any($event.target).value)"

@@ -1,6 +1,7 @@
 <dialog
   #dialog
   class="dialog"
+  [class.confirmation-dialog]="deleting()"
   aria-labelledby="collection-editor-title"
   [attr.aria-describedby]="deleting() ? 'collection-delete-description' : null"
   (cancel)="cancel($event)"
@@ -21,7 +22,7 @@
       </button>
       <button
         type="button"
-        class="danger"
+        class="destructive"
         [disabled]="busy()"
         (click)="submit({ action: 'delete', collection_id: collection.id })"
       >

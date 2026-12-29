@@ -1084,7 +1084,7 @@ Separately, 480 earlier completed step checks projected with Emerald reach at le
 
 ## Angular interactions #125
 
-The [interaction register](lot12-regression.md#interaction-changes-125) tracks the local L12.5e.3a candidate against `a36a801`. No IPC, database, native, dependency or budget changes. The accepted [dialog matrix](ui-interactions.md) remains the contract. The owner accepted the revised local candidate. Integration is pending. See [final acceptance](#final-acceptance-of-125).
+The [interaction register](lot12-regression.md#interaction-changes-125) tracks the local L12.5e.3a candidate against `a36a801`. No IPC, database, native, dependency or budget changes. The accepted [dialog matrix](ui-interactions.md) remains the contract. [PR #126](https://github.com/Syht/vault-app/pull/126) integrated the accepted candidate at `71fca42` and closed #125. See [final acceptance](#final-acceptance-of-125).
 
 - On the unchanged application, eight focused tests failed and 74 passed in the Catalog run. Failures covered overlapping lookup and apply, mutable pending controls, stale Saga reads after destruction or a route change, stale editable membership after failed refresh, duplicate Collection refusal ownership, missing safe focus and invalid-field focus. Earlier fixture failures are retained separately.
 - The E1 production assets match all 20 recorded hashes. The integrated frontend tree is unchanged from E1. Playwright used Chromium with simulated IPC, at 1440 × 900, 390 × 844 and 320 × 740 in both themes. Paired FR/EN runs cover the picker, destructive dialogs and form validation. Separate French runs cover write locks, profile-sensitive identifiers, read-only recovery, discard, comments, sort and B3 layers. Angular tests cover profile generations and destroyed callers.
@@ -1117,7 +1117,7 @@ The independent read-only Reviewer (GPT-6.1 Terra medium) approved the A02/A04 c
 
 ### Final acceptance of #125
 
-The owner accepted L12.5e.3a locally, with A01–A07 and R01–R05. One integration PR for #125 is pending. Native Windows and physical Android qualification remains in L12.6. The four-commit delivery and subsequent increment boundaries remain part of the accepted trajectory.
+The owner accepted L12.5e.3a locally, with A01–A07 and R01–R05. PR #126 integrated #125 at `71fca42`. Native Windows and physical Android qualification remains in L12.6. The four-commit delivery and subsequent increment boundaries remain part of the accepted trajectory.
 
 | Decision | Accepted outcome and follow-up |
 | --- | --- |
@@ -1134,3 +1134,47 @@ The final external analysis verified the two original archive hashes, the 182 an
 ### Evidence retention for #125
 
 Retain the four ZIPs under `.agent/artifacts/` through L12.6 acceptance. The initial pair is `125-ui-technical.zip` and `125-ui-graphics.zip`. The revision is `125-ui-technical-supplement.zip` and `125-ui-graphics-supplement.zip`. Keep `125-ui-SHA256SUMS.txt` and `125-supplement-SHA256SUMS.txt` with them. Preserve the original reproductions, scripts, logs and measurements under `.agent/tmp/e3a/` and `.agent/screenshots/e3a/` and the separate follow-up under `.agent/tmp/e3a-revision/` and `.agent/screenshots/e3a-revision/`. The documentary closeout files and four final patches are under `.agent/tmp/125-final/`. All are local and excluded from Git.
+
+
+## Visual roles and contrast #127
+
+PR #126 integrated #125 at `71fca42d60c1b8cd1c80c9ca0b76d8cf23f671ed`, with the same tree as the accepted `d5966f5`. The owner accepted L12.5e.3b locally without reservations. Integration is pending. See the [intentional changes and exceptions](lot12-regression.md#visual-roles-and-contrast-127).
+
+### Initial #127 candidate
+
+- Angular 273/273 across 19 files, ESLint, Prettier and production compile passed. Optional Playwright `visualRoles` checks keyboard focus, 200% confirmation, draft preservation, label and Space activation, forced-color checkbox fallback with reduced motion, provider density and CSV layout. The adjacent #125 interaction, recovery, focus and passive dialogue journeys passed.
+- Measured 9,880 contrast observations on each production build. The reference had 1,708 below 4.5:1 across texts and markers. The candidate had zero among those measured. Ordinary text minimum 4.807052:1 (Lagoon light, To enrich on the existing badge tint). Positive offers minimum 4.885123:1 (Garnet light) and 7.107605:1 (Amber dark), measured on the enrichment proposal. Tested visible states across 10 palettes, two themes, three widths, FR/EN and selected and unselected rows. These values match the E2 estimates to the reported precision. The lowest marker ratio was 5.580895:1. The checks use computed foregrounds and accumulated painted backgrounds without rounding for acceptance.
+- The five primary icon sites were checked in five states across 20 palette/theme combinations. The additional quiet-danger Saga witness used the same state matrix. Compare neutral controls and scopes in the companion evidence. Provider width boundaries were exercised at 599/600/601 px, CSV at 379/380/381 px, and also at 320 px with enlarged text. Compact preferences include desktop coarse pointer. Chromium confirmed actual pointer and focus reach within the 200% confirmation, rather than estimating from widths.
+- There are 244 strict same-name baseline/candidate pairs and 66 adjacent #125 control pairs. The latter include 58 identical pairs, six intentional Collection confirmation differences and two narrow CSV background layout differences behind B3-04. The dedicated baseline/candidate replay reproduced the same narrow backdrop difference in both themes and preserved the focused Close rectangle. The comparator and historical references were preserved. The [regression register](lot12-regression.md#visual-roles-and-contrast-127) distinguishes those expected changes.
+- Initial 502,655 → 503,701 bytes (+1,046), including global CSS 27,866 → 28,607 (+741). Deferred 390,978 → 392,341 (+1,363). Total 893,633 → 896,042 (+2,409). Largest scoped CSS stays at 8,005. Retain the six lazy entries and Catalog and WorkDetail separation. Existing warning 3,701 bytes above 500 kB. No new budget warning or budget change.
+- The read-only Reviewer found no material issue with cascade, indirect consumers, custom choices or preserved interaction paths. The review was independent of the test execution. Chromium used fixture IPC, so integrated WebView, device touch and keyboard, actual forced colors and assistive announcements remain in L12.6.
+
+External review checked the two manifests, rebuilt the 22-file patch, verified 852 capture hashes and compiled resources, and recomputed all 19,760 contrasts and the 244 and 66 comparisons. Both affected CSV preview interiors matched. Across revisions the external reviewers assessed Angular results from logs. The executions reported here were local.
+
+### Profile layout revision B04
+
+External inspection identified a risk in the shared wrapping rule. Local Chromium reproduction at 320 px with a synthetic 255-character name without spaces gave 3,809 px of content at 100% and 7,610 px at 200% for 294 px available. The native constraints examined impose no explicit length cap. Even an ordinary French case reached 364 px at 200% and could push Close outside the header.
+
+The [profile-only correction](lot12-regression.md#visual-roles-and-contrast-127) brought scroll width to 294 px across 64 geometry observations. The full name and consequences remained available. Of 48 strict comparisons, 24 changed as intended and 24 matched, including all 16 WorkDetail views. An intermediate sticky-footer build matched all 148 Collection, Saga, provider and preferences controls. Two independent read-only reviews covered wrapping and header scope, then sticky positioning. Both were favorable. The coordinator checked the subsequent opaque strip and divider in final captures and reran the profile matrix and visual role checks. External review accepted the technical correction and retained the final button wording for follow-up.
+
+### Final profile label and owner decisions
+
+Only the profile template and its Playwright assertion changed from B04. The final button now uses `catalog.deleteAction`. In 64 strict comparisons, the 48 profile changes were expected and 16 WorkDetail controls remained identical. At 320 px both actions fit in one row at 44 px high and stack at 88 px with 200% text. The French final button previously needed 121.5 px at 200%. Cancel retained initial focus, keyboard traversal and trigger restoration passed, and scrolling exposed the last line above the footer.
+
+The final external review verified the 48 supplement entries, historical archive digests, reconstruction from both the integrated tree and B04, 64 geometry records and the 64-pair register. It independently recomputed the eight image pairs supplied individually in the lightweight supplement.
+
+- **B01–B03** retain Emerald, proposal weight 600, badge backgrounds and Invalid ink, white primary icons, quiet destructive entry, solid final deletion and the 296 px Collection/Saga dialogs with stacked actions at 200%.
+- **B04** raised the profile overflow issue resolved above. **B05** retains 44 px/16 px providers and 40 px/14 px desktop preferences, rising to 44 px/16 px on narrow or coarse-pointer layouts. **B06** accepts the responsive CSV markers, six Collection changes and two backdrop differences. **B07** retains the initial qualification, budget limits and three-part delivery.
+- **R01** accepted the layout and requested a shorter final verb. **R02** retains Cancel focus, opaque sticky footer, divider and vertical scrolling. **R03** accepts the scoped comparisons with their revision boundaries. **R04** retains the B04 build and tests as the label baseline. **R05** assigns profile code and regression coverage to the first change.
+- **L01** closes R01 with Supprimer / Delete and preserves the explicit menu, accessible names, title and full description. **L02** adopts the [scope rule](ui-conventions.md#final-action-labels). **L03** accepts the final qualification and three commits for one #127 PR. Keep the [five archives](lot12-technical-plan.md#evidence-retention) through L12.6 acceptance.
+
+| Angular production bytes | Initial | Deferred | JS and CSS |
+| --- | ---: | ---: | ---: |
+| Integrated #125 | 502,655 | 390,978 | 893,633 |
+| Initial #127 | 503,701 | 392,341 | 896,042 |
+| B04 | 504,304 | 392,341 | 896,645 |
+| Final label | 504,310 | 392,341 | 896,651 |
+
+Both follow-ups passed 273 Angular tests, ESLint, Prettier and production builds. Final global CSS is 29,186 bytes, largest scoped sheet 8,005. Six lazy entries and C4 boundaries remain intact. Budgets are unchanged, with the historical initial warning now 4,310 bytes above 500 kB. The profile changes leave the earlier contrast scopes intact.
+
+All browser results use Chromium with simulated IPC. At 200% the page behind the veil can still reach 344 px on a 320 px viewport. L12.6 must check integrated Windows and physical Android for touch, keyboard, scrolling long descriptions, readable consequences and reachable actions.

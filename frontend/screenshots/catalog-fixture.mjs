@@ -1,4 +1,5 @@
 export function initializeFixture({
+  deletionProfileName,
   tracking = false,
   covers = [],
   dashboard = null,
@@ -13,7 +14,10 @@ export function initializeFixture({
     const [year, month, day] = value.split('-').map(Number);
     return { precision: 'day', year, month, day };
   };
-  const profiles = ['Camille Martin', 'Alex Morgan'].map((name, index) => ({
+  const profileNames = deletionProfileName
+    ? ['Profil de test', deletionProfileName]
+    : ['Camille Martin', 'Alex Morgan'];
+  const profiles = profileNames.map((name, index) => ({
     name,
     id: '00000000-0000-4000-8000-00000000000' + (index + 1),
     created_at: '2026-12-01T10:00:00Z',

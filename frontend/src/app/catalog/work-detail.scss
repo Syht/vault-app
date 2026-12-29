@@ -201,9 +201,6 @@
 .work-action-group .danger {
   border: 1px solid var(--border);
 }
-.work-action-group .primary {
-  color: var(--primary-text);
-}
 .work-action-group .danger[aria-disabled='true'] {
   background: transparent;
   color: var(--muted);
