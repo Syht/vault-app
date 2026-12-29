@@ -229,6 +229,14 @@ button:disabled {
 .destructive:where(:hover, :active):enabled {
   background: var(--danger-hover);
 }
+@media (forced-colors: active) {
+  .vault-checkbox {
+    appearance: auto;
+  }
+  .vault-checkbox:checked::after {
+    content: none;
+  }
+}
 .plus {
   font-size: 1.2em;
   line-height: 1;
@@ -245,6 +253,15 @@ button:disabled {
 }
 .icon-button:where(:hover, :active):enabled {
   color: var(--accent);
+}
+.primary.icon-button {
+  color: var(--primary-text);
+}
+.danger.icon-button {
+  color: var(--danger-text);
+}
+.destructive.icon-button {
+  color: #fff;
 }
 .app-header {
   background: var(--header);
@@ -506,6 +523,26 @@ button:disabled {
   color: var(--text);
   box-shadow: 0 0.3rem 1.5rem #18182a24;
 }
+.confirmation-dialog {
+  overflow-wrap: normal;
+}
+.confirmation-dialog :is(h2, p) {
+  text-wrap: pretty;
+}
+.confirmation-dialog .dialog-actions > button {
+  max-inline-size: 100%;
+  white-space: normal;
+}
+@media (width <= 380px) {
+  .confirmation-dialog {
+    inline-size: min(calc(100% - 24px), 25rem);
+    max-inline-size: 100%;
+    padding: clamp(0.75rem, 5vw, 1.15rem);
+  }
+  .confirmation-dialog .dialog-actions > button {
+    padding-inline: clamp(0.75rem, 4vw, 1rem);
+  }
+}
 .dialog::backdrop {
   background: var(--veil);
 }
@@ -526,6 +563,35 @@ button:disabled {
 }
 .dialog p {
   overflow-wrap: anywhere;
+}
+.confirmation-dialog p {
+  overflow-wrap: normal;
+}
+.profile-delete-dialog {
+  container: profile-confirmation / inline-size;
+}
+.profile-delete-dialog p {
+  overflow-wrap: anywhere;
+}
+.profile-delete-dialog .dialog-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+@container profile-confirmation (inline-size < 12em) {
+  .profile-delete-dialog .dialog-heading h2 {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .profile-delete-dialog .dialog-close {
+    grid-area: 1 / 3;
+  }
+  .profile-delete-dialog .dialog-actions {
+    position: sticky;
+    inset-block-end: 0;
+    padding-block-start: 0.4em;
+    border-block-start: 1px solid var(--border);
+    background: var(--raised);
+    box-shadow: 0 1.15rem var(--raised);
+  }
 }
 .dialog p + .dialog-actions {
   margin-top: 1rem;

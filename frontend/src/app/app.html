@@ -223,7 +223,7 @@
 
 <dialog
   #deleteDialog
-  class="dialog"
+  class="dialog confirmation-dialog profile-delete-dialog"
   aria-labelledby="delete-title"
   aria-describedby="delete-description"
   (close)="clearDelete()"
@@ -248,7 +248,7 @@
       {{ i18n.t('profile.cancel') }}
     </button>
     <button type="button" class="destructive" (click)="remove(deleteDialog)">
-      {{ i18n.t('profile.delete') }}
+      {{ i18n.t('catalog.deleteAction') }}
     </button>
   </div>
 </dialog>

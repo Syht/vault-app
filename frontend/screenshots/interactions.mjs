@@ -109,7 +109,7 @@ export async function interactionGuards({ page, fixture, go, shot }) {
     await focused(dialog.locator('.secondary'));
     if (key === 'Escape') {
       await refuseFirst(page, 'change_collection');
-      await dialog.locator('.danger').click();
+      await dialog.locator('.destructive').click();
       await checkLock(page, dialog);
       await dialog.locator('.secondary').focus();
     }

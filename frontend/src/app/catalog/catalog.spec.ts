@@ -437,7 +437,7 @@ describe('catalog', () => {
       await vi.waitFor(() => expect(root.querySelector('.delete-collection')).toBeTruthy());
       root.querySelector<HTMLButtonElement>('.delete-collection')!.click();
       fixture.detectChanges();
-      root.querySelector<HTMLButtonElement>('dialog[open] .danger')!.click();
+      root.querySelector<HTMLButtonElement>('dialog[open] .destructive')!.click();
       const owner = fixture.componentInstance;
       if (mode === 'refused') {
         await vi.waitFor(() =>

@@ -200,9 +200,23 @@ import { NativeClient } from './native/native-client';
     }
     select {
       width: auto;
+      max-width: min(100%, 24rem);
+      min-height: 2.5rem;
+      font-size: 0.875rem;
+    }
+    @media (pointer: coarse), (width <= 600px) {
+      select {
+        min-height: 2.75rem;
+        font-size: 1rem;
+      }
     }
     input[type='checkbox'] {
       accent-color: var(--accent);
+    }
+    @media (pointer: coarse), (width <= 600px) {
+      label:has(> input[type='checkbox']) {
+        min-block-size: 2.75rem;
+      }
     }
     p,
     h3 {
