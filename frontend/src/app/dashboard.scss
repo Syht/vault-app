@@ -1,4 +1,5 @@
 .dashboard {
+  container: dashboard / inline-size;
   max-width: none;
   margin: 0;
   display: grid;
@@ -244,4 +245,30 @@ ul {
 }
 @media (max-width: 48rem) {
   @include compact-dashboard;
+}
+
+@container dashboard (width < 16rem) {
+  .heading {
+    flex-wrap: wrap;
+  }
+  .heading,
+  .panel {
+    overflow-wrap: anywhere;
+  }
+  .work {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .work app-media-portrait {
+    width: 3.25rem;
+  }
+  .work-info {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .work-info app-rating-summary {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .actions a {
+    min-width: 0;
+  }
 }

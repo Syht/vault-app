@@ -16,14 +16,14 @@
   min-width: 0;
   height: 100dvh;
   overflow-y: auto;
-  padding: 1.25rem 0.9rem;
+  padding: 1.25rem min(0.9rem, 15px);
   background: var(--header);
   border-right: 1px solid var(--border);
 }
 .shell-brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: min(0.55rem, 10px);
   color: var(--text);
   font-size: 1.28rem;
   font-weight: 750;
@@ -38,6 +38,10 @@
   align-items: center;
   justify-content: space-between;
   min-height: 44px;
+}
+.desktop-brand img {
+  width: min(1.9rem, 40px);
+  height: auto;
 }
 .sidebar-heading .theme-action {
   margin-inline-end: -0.5rem;
@@ -67,9 +71,9 @@
 .profile-link {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: min(0.75rem, 12px);
   min-height: 44px;
-  padding: 0.65rem 0.75rem;
+  padding: 0.65rem min(0.75rem, 12px);
   color: var(--muted);
   border-radius: var(--radius);
   text-decoration: none;
@@ -90,6 +94,7 @@
   padding: clamp(1.5rem, 5vw, 3rem);
 }
 .settings-heading {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 0.45rem;
@@ -164,6 +169,7 @@
   margin: 0 0 0.65rem;
 }
 .settings-language {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -271,13 +277,14 @@ button:focus-visible {
   .mobile-header {
     display: flex;
     align-items: center;
-    gap: 0.8rem;
-    height: 60px;
-    padding: 0 1rem;
+    gap: min(0.8rem, 3.5vw);
+    min-height: 60px;
+    padding: 0 min(1rem, 5vw);
     background: var(--header);
     border-bottom: 1px solid var(--border);
   }
   .menu-toggle {
+    flex: none;
     display: grid;
     place-items: center;
     width: 44px;
@@ -290,7 +297,7 @@ button:focus-visible {
   }
   .mobile-header .shell-actions {
     margin-inline-start: auto;
-    margin-inline-end: -0.5rem;
+    margin-inline-end: -8px;
   }
   .settings-body {
     display: block;
@@ -334,4 +341,12 @@ button:focus-visible {
   .sidebar {
     transition: none;
   }
+}
+
+.settings-workspace,
+.sidebar {
+  overflow-wrap: anywhere;
+}
+.settings-heading {
+  flex-wrap: wrap;
 }
