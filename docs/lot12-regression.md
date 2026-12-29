@@ -543,3 +543,25 @@ The ignored e3d index identifies the immutable `eca07f9` reference and productio
 **R05 follow-up.** On the synthetic long-title Saga picker at 320 px and 200%, the lower button is partly outside the visible dialog at the captured scroll position in both builds. A separate focus replay (focus0 → focus1, 42 identical pairs including 12 added focus states) brought the entire button into view in both builds. This clipping predates #133. In L12.5e.4 recheck access to Add at 320 px with 200% text and long titles. In L12.6 verify touch access, scrolling and actual reachability of the actions on device. Keyboard replay alone does not establish touch access.
 
 Initial theme label checks in ref0 and ref3 encountered synchronization issues before the stable ref4 series. Keep the separate D03 failure masks for all 16 narrow picker differences out of 60. For the intermediate D06 build only, CSV-en-320-light differed by 919 pixels at the sticky footer button and bottom edge with equal recorded geometry. Both 24-case replays against the original reference and the final pass matched. The exact cause remains unknown. No threshold or reference changed. See [qualification limits](validation.md#angular-reuse-133).
+
+## Cross-screen controls (#135)
+
+Use the existing production capture setup and a fresh run name. Select relevant supplemental journeys explicitly, keeping the base matrix unchanged. Windows and physical Android remain due at L12.6. See the [candidate results](lot12-ui-convergence-review.md#revised-candidate).
+
+| Risk | Durable check | Additional qualification when affected |
+| --- | --- | --- |
+| Destructive target and focus | visualRoles and profileConfirmation, daily-backups and routed detail specs | Check saved identity after draft rename, first and last of a long backup list, ambiguity, changed inventory, Escape, cancellation and survivor focus. |
+| CSV and enrichment | csvChoices and comparisonDisplay | At 320/390 check the real center hit, Tab and reverse Tab, disabled and enabled continuation, counts and selected fields. Measure 4.5 minimum on composed backgrounds for the applicable palette and status set. |
+| Picker | pickerTouch and pickerWrites | Verify last choice at 320/200%, submitted identifier type, one pending submission, retained choice and focus. Complement with long-title FR/EN swipes, refusal and recovery on both hosts. |
+| Writes | catalog, work-detail.routes and daily-backups specs, interactionGuards and interactionRecovery | Inject refusal, lost reply on either side of mutation, delayed secondary reads and failed navigation. Verify visible advice and call count. |
+| Shared styles and loading | lists, dashboard, shell, visualRoles, then run `node screenshots/loading-boundaries.mjs <path-to-browser-stats.json>` from frontend on production --stats-json output | Compare affected and witness views. Keep six lazy entries, Catalog and WorkDetail independent and the comparison formatter shared only by CSV and enrichment. Check both first-visit orders after import changes. |
+
+The opt-in journeys use `npm run screenshots -- regression <fresh-name> csvChoices backupActions pickerTouch comparisonDisplay visualRoles`. The two backup modes are covered by backupActions. A focus match alone does not establish a visible control. Keep the final native checks for Back, touch and rotation, IME, screen readers, file operations and first WebView loads separate from Chromium IPC simulations.
+
+### Follow-up sampling
+
+After the owner-authorized C05/C06 checks, prioritize ordinary 1440 and 390 px use, targeted 320 px at normal text and real devices at L12.6. Keep existing automated guards and earlier evidence, including the picker and CSV checks above. Do not start further campaigns specifically looking for or fixing 320 px with 200% text without an explicit request. Still report ordinary-use failures, data loss and genuinely unusable actions.
+
+For delayed shared work writes, verify the active element after rendering, the single alert, Tab and reverse Tab, an intentional move to another control, unchanged draft, one dispatch and navigation-only recovery on acknowledgement. See the [targeted observations](lot12-ui-convergence-review.md#targeted-follow-up).
+
+The owner accepted these sampling and preservation rules as F03. Use the [final local evidence and native limits](lot12-ui-convergence-review.md#evidence-and-limits) when qualifying related changes.

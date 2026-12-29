@@ -30,6 +30,11 @@ The following defaults apply to **each row** unless overridden. Use a native mod
 | 14 WorkDetail shared deletion · work-detail.html 497 | S · deleteThisWork · describe permanent shared loss | Cancel → Cancel, Delete | Decline → delete trigger. Referenced work focuses restriction instead of opening. | Close before write. Guard loading and references again. Owner reports refusal. After confirmed deletion allow destination retry only. |
 | 15 Catalog draft · catalog.html 1574 | S · discardDraftTitle · discard-draft-description | Continue editing → Continue editing, Discard changes | Resolve false once → preserved edit origin. Only explicit discard releases navigation. | Skip decision while saving or cover busy. Repeated navigation shares one promise. Destruction resolves false. Keep automatic cover exception. |
 | 16 WorkEnrichment draft · work-enrichment.html 307 | S · same title and translated paragraph. **E1-13** add unique enrichment-discard-description and link it. | Continue editing → Continue editing, Discard changes | Resolve false once → preserved field or source control. Keep selection. | Preserve dirty and saving checks, shared pending decision, destruction and native unload protection. No cross-route dialog service. |
+| 17 WorkDetail departure after uncertain personal removal | S · leaveProgressTitle and leave-progress-description. Explain the unsaved progress. | Stay → Stay, Discard and leave | Escape stays. Preserve the same entry's draft. | Resolve the pending navigation once. Never infer that removal succeeded or save progress against a replacement entry. |
+
+### Inline backup decision
+
+PortableImport places one labelled group beside its local backup, outside the modal matrix. Display kind, local date, size and the identifier only when the rendered values collide. Keep the safety warning. Focus Cancel, then Delete. Escape and Cancel restore the trigger. Fall back to the nearest surviving command or heading after the row disappears. Revalidate kind and ID, timestamp, size, uniqueness and inventory freshness before dispatch. A changed target needs a new decision. Busy keeps the safe action and explains contention. Keep deletion locked across Settings instances during the operation. For acknowledged or uncertain deletion, retire the decision and read inventory once. An unverified inventory cannot enable another deletion. A lost reply keeps its own advice even after reopening or a successful read. Never treat a missing row as an acknowledgement.
 
 **07 · pending focus.** Remember the submitting control. Before disabling it, keep focus inside the dialog on a stable, programmatically focusable heading outside the live region if the active control would lose focus. Reserve room in the footer for the count and one short polite saving status. Keep the footer stable across the transition. On refusal re-enable controls, restore focus to the submitting control or search fallback and announce the error once. On success return to the caller. Check focus, height and wrapping at 320 px in both languages.
 
@@ -64,7 +69,7 @@ Use the result that the contract actually establishes. A retry belongs to the fa
 | --- | --- |
 | Explicit refusal | The active editor or dialog explains the refusal and retains the relevant draft or selection. Allow another submission only when safe. In WorkPicker keep focus on the available action, clear stale errors on dismissal and distinguish lookup failure from no matches. |
 | Confirmed write, failed refresh | The surviving parent keeps the confirmed outcome and offers a read-only retry. Keep this protection through successive failures. Restore appropriate commands and focus after reconciliation. |
-| Uncertain write | State that the result is unknown. Block replay and explain how to check the data. A failed read cannot establish that the write failed. |
+| Uncertain write | State that the result is unknown. Never replay automatically. Preserve each operation’s existing manual retry policy and explain how to check the data. A failed read cannot establish that the write failed. |
 
 **Personal library (A02, C01–C02).** After a confirmed addition or removal, WorkDetail keeps safe shared information available and suspends actions that depend on stale membership. Retry reads the detail only. Ignore obsolete replies after a change of profile generation, work or route.
 
@@ -75,3 +80,9 @@ If removal is uncertain, pause progress autosave. Reconcile a valid unsaved draf
 **Account tests (C05).** Show one localized status per account until a retest or successful credential change. Distinguish an absent credential from a failed connection. The native check maps rejection and other remote failures to the same result. Do not infer the cause or expose raw diagnostics.
 
 See the [accepted decisions and qualification limits](validation.md#feedback-and-language-131).
+
+### Shared work creation and deletion
+
+On a known refusal keep the applicable field diagnostic, decision or specific page message. Bring one relevant page notification into view without taking focus away from a newer interaction. Retain the draft and scope callbacks to the current route and profile. Unconfirmed creation asks whether the title is already in the catalog. Unconfirmed deletion asks whether it is still there. A confirmed change followed by failed navigation offers only destination recovery. A delayed auxiliary lookup must not overwrite these outcomes. See the [classification and limits](lot12-ui-convergence-review.md#write-outcomes).
+
+When focus is lost on a refused or unconfirmed write, restore it to the form heading after creation or the detail return link after deletion and reveal the alert. After scrolling alone, the page may return to the result. If a newer control received focus, preserve it and the reading position even when the alert is outside the viewport. See [F01 and F02](lot12-ui-convergence-review.md#owner-decisions-f01f05).

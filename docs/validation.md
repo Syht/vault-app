@@ -1224,7 +1224,7 @@ At 320 px with 200% root text, targeted messages fit horizontally but some surro
 
 ## Angular reuse #133
 
-**L12.5e.3d accepted locally by the owner, 6/6 without reservations within the documented limits.** Integration pending separate authorization. No PR or CI yet. [Design and experiments](lot12-ui-design.md#reuse-decisions-133), [loading](lot12-angular-loading.md#comparison-display-133) and [regression record](lot12-regression.md#comparison-display-133).
+**L12.5e.3d accepted locally by the owner, 6/6 without reservations within the documented limits.** [PR #134](https://github.com/Syht/vault-app/pull/134) merged at `73d150e` with the same tree as `4c72f22` and closed #133. [Design and experiments](lot12-ui-design.md#reuse-decisions-133), [loading](lot12-angular-loading.md#comparison-display-133) and [regression record](lot12-regression.md#comparison-display-133).
 
 - Reproduced 301 tests and all 17 accepted JS/CSS hashes on the integrated tree. Eleven targeted tests passed before extraction including four new comparison cases.
 - Candidate passed 305 tests in 21 files, ESLint, Prettier, production compilation with the existing warning and 326 strict Chromium pairs. Appearance, CSV and enrichment suites passed with simulated IPC. No real providers, SQLite or native runtime tested.
@@ -1236,3 +1236,19 @@ At 320 px with 200% root text, targeted messages fit horizontally but some surro
 External analysis verified both ZIP hashes and manifests (997 technical and 1717 graphical entries), reconstructed the qualified patch on the supplied reference and matched the resulting files to the candidate (21 files, +443/−110). It checked hashes and volumes for all six build variants, D05 and D06 code, D07 groupings, observed D05 requests and representative views. It examined pixels and recorded metadata for the 326 main pairs, the separate 42 focus pairs (12 additional states) and the 16 divergent D03 pairs out of 60. The 305 Angular results were reviewed from logs. No Angular or Chromium rerun or additional native qualification was performed by the external analyst. No blocker or further application correction was identified.
 
 The owner accepted R01 (D05 and its first-use request), R02 (local D07), R03 (withdraw D03), R04 (explicitly named native D06), R05 (qualification limits and [picker follow-up](lot12-regression.md#comparison-display-133)) and R06 (deferred extensions and delivery scope). Use one PR with five commits in order covering D05 with characterization, D07, D06 with tests, the cross-cutting Playwright journey and documentation. No D03 application commit. The finalization changes documentation only. Reuse the qualified frontend evidence after verifying source and asset identity.
+
+## Cross-screen review #135
+
+**[Initial review](lot12-ui-convergence-review.md), before corrections.** Windows on the relocated SSD, integrated `73d150e`. Production compilation reproduced 18/18 accepted Angular asset hashes (17 JS and one CSS) with the existing 9352-byte initial warning. The current Angular suite passed 305 tests in 21 files. Chromium with simulated IPC produced 722 originals and 34 boards. The [high-pressure checks](lot12-ui-convergence-review.md#high-pressure-checks) identify blocking enlarged CSV and backup interactions, further residuals and limits. No correction or acceptance is implied. Keep .agent/artifacts/135, .agent/tmp/e4 and .agent/screenshots/e4 separate from earlier evidence through L12.6 acceptance. Native qualification remains outstanding.
+
+### Revised convergence candidate (#135)
+
+Owner authorized R01–R11. [Candidate report](lot12-ui-convergence-review.md#revised-candidate) and [controls](lot12-regression.md#cross-screen-controls-135). On Windows at 73d150e plus working diff, production main-B22VP3JB.js, 325/325 Angular tests (207 targeted), lint, formatting, build and loading assertion passed. Existing warning +15588 bytes. Raw initial 515588, deferred 403520, total 919108, global CSS 29435, largest scoped 8996. Independent Sol medium review and follow-ups completed. Chromium simulated IPC only. Preserve original #135 evidence and separate .agent/tmp/e4r, .agent/screenshots/e4r and .agent/artifacts/135-revised through L12.6 acceptance. Human review, CI, Windows and physical Android remain outstanding.
+
+### Targeted #135 follow-up
+
+C01–C08, working tree based on 73d150e, accepted locally under F01–F05. [Report and limits](lot12-ui-convergence-review.md#targeted-follow-up). Angular 329/329 in 21 files, 211/211 in the three targeted suites (including 172 catalog and routed detail tests), ESLint, Prettier, production build and loading assertions passed. The existing initial warning remains. Chromium with simulated IPC on main-BIKRH5KO.js covered the delayed focus paths, cold routes, both CSV/enrichment orders and active Dashboard and WorkDetail comparisons. Keep .agent/tmp/e4c, .agent/screenshots/e4c and .agent/artifacts/135-corrections separately through L12.6 acceptance. Native speech, keyboard, touch, system Back, IME and WebView first loads remain outstanding. No CI or native run.
+
+### Final local acceptance of 135
+
+The owner accepted the qualified main-BIKRH5KO.js revision and all of L12.5e. See [final decisions and separate evidence scopes](lot12-ui-convergence-review.md#final-local-acceptance). The final external counter-analysis inspected records and reconstructed sources. Test and browser runs were executed locally by Codex. Integration, effective L12.5e closure and L12.6 device qualification remain pending.
