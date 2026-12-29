@@ -7,6 +7,7 @@
 }
 
 .csv-import.review {
+  container: csv-review / inline-size;
   max-width: 80rem;
 }
 
@@ -16,6 +17,7 @@
 
 .steps {
   overflow-wrap: normal;
+  flex-wrap: wrap;
   display: flex;
   gap: clamp(0.35rem, 2vw, 0.9rem);
   margin: 0 0 0.5rem;
@@ -468,4 +470,50 @@ select {
   .field-mode {
     grid-column: 1 / -1;
   }
+}
+
+// The sticky summary must leave room for both the focused choice and its label.
+@container csv-review (width < 23rem) {
+  .review-file {
+    flex-wrap: wrap;
+  }
+  .review-file button {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+@container csv-review (width < 17rem) {
+  .review-footer {
+    position: static;
+    flex-direction: column;
+    align-items: stretch;
+    padding: min(0.75rem, 12px);
+  }
+  .review-footer button {
+    white-space: normal;
+    padding-inline: min(1rem, 12px);
+  }
+  summary {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+  .row-status {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .review-actions > *,
+  .field-mode select {
+    max-width: 100%;
+  }
+  .review-totals div {
+    flex-wrap: wrap;
+  }
+}
+@media (height < 32rem) {
+  .review-footer {
+    position: static;
+  }
+}
+.review-row :is(input, select, button, summary) {
+  scroll-margin-block-end: 6rem;
 }
