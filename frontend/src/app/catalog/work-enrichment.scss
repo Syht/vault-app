@@ -72,7 +72,7 @@ fieldset {
 }
 
 .positive {
-  color: color-mix(in srgb, var(--status-finished) 70%, var(--text));
+  color: var(--positive-text);
   font-weight: 600;
 }
 

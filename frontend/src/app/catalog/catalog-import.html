@@ -3,19 +3,21 @@
     ← {{ i18n.t('catalog.catalog') }}
   </a>
   <h1>{{ i18n.t('catalog.csvImport') }}</h1>
-  <ol class="steps" [attr.aria-label]="i18n.t('catalog.csvProgress')">
-    @for (label of steps; track label; let index = $index) {
-      <li
-        [attr.aria-current]="step() === index + 1 ? 'step' : null"
-        [class.complete]="step() > index + 1 || saved() !== null"
-      >
-        <span class="step-number" aria-hidden="true">{{
-          step() > index + 1 || saved() !== null ? '✓' : index + 1
-        }}</span>
-        {{ i18n.t(label) }}
-      </li>
-    }
-  </ol>
+  <div class="steps-layout">
+    <ol class="steps" [attr.aria-label]="i18n.t('catalog.csvProgress')">
+      @for (label of steps; track label; let index = $index) {
+        <li
+          [attr.aria-current]="step() === index + 1 ? 'step' : null"
+          [class.complete]="step() > index + 1 || saved() !== null"
+        >
+          <span class="step-number" aria-hidden="true">{{
+            step() > index + 1 || saved() !== null ? '✓' : index + 1
+          }}</span>
+          <span class="step-label">{{ i18n.t(label) }}</span>
+        </li>
+      }
+    </ol>
+  </div>
   @if (error(); as message) {
     <p class="notice" role="alert">{{ i18n.t(message) }}</p>
   }
