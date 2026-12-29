@@ -11,7 +11,7 @@
   flex-wrap: wrap;
 }
 .catalog-heading h1 {
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
 }
 .catalog-button {
   flex-shrink: 0;
@@ -481,5 +481,58 @@
 
   .csv-heading-actions .saga-entry svg {
     display: none;
+  }
+}
+
+.catalog-page:has(.catalog-toolbar) {
+  container: results / inline-size;
+}
+@container results (width < 17rem) {
+  .catalog-heading.collection-heading,
+  .catalog-toolbar,
+  .catalog-presentation {
+    flex-wrap: wrap;
+  }
+  .catalog-heading h1 {
+    width: 100%;
+  }
+  .catalog-presentation {
+    flex-shrink: 1;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+  }
+  .catalog-filters,
+  .secondary-filters.expanded,
+  .catalog-results.grid,
+  .pagination {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .catalog-results:not(.grid) .catalog-card {
+    padding-inline: min(0.65rem, 10px);
+    gap: 0.25rem;
+  }
+  .catalog-results.quick-actions:not(.grid) .catalog-card {
+    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+  }
+  .catalog-filters {
+    padding-inline: min(0.55rem, 8px);
+  }
+  .catalog-results:not(.grid) .card-copy {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .quick-actions:not(.grid) .card-chevron {
+    grid-column: 2;
+  }
+  .quick-actions:not(.grid) .quick-add {
+    inset-inline-end: min(0.65rem, 10px);
+    inset-block-start: 1rem;
+    transform: none;
+  }
+  .catalog-heading-actions,
+  .catalog-button,
+  .pagination button {
+    max-width: 100%;
+    white-space: normal;
   }
 }

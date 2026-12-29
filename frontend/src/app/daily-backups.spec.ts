@@ -37,6 +37,222 @@ describe('daily cleanup', () => {
     vi.stubGlobal('__TAURI_INTERNALS__', { invoke: api });
     service = TestBed.inject(DailyBackups);
   });
+  const safety = { ...daily, kind: 'safety' as const, id: 'safety' };
+  const twin = { ...safety, id: 'twin' };
+  async function deletionList() {
+    api.mockResolvedValueOnce(report(1, { backups: [daily, safety, twin] }));
+    const fixture = TestBed.createComponent(PortableImport);
+    fixture.componentRef.setInput('mode', 'settings');
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(service.report()?.revision).toBe(1));
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const actions = () => root.querySelectorAll<HTMLButtonElement>('.delete-action');
+    const cancel = () => root.querySelector<HTMLButtonElement>('.backup-list .secondary')!;
+    const confirm = () => root.querySelector<HTMLButtonElement>('.backup-list .destructive')!;
+    return { fixture, root, actions, cancel, confirm };
+  }
+
+  it('identifies similar backups, changes targets and restores focus on Escape', async () => {
+    const { fixture, root, actions, cancel } = await deletionList();
+    actions()[0].click();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(cancel());
+    actions()[2].click();
+    await fixture.whenStable();
+    const prompt = root.querySelectorAll('li')[2].querySelector('[role=group]')!;
+    expect(prompt.textContent).toContain('twin');
+    expect(prompt.textContent).toContain('70');
+    expect(prompt.textContent).toMatch(/safety/i);
+    cancel().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await fixture.whenStable();
+    expect(cancel()).toBeNull();
+    expect(document.activeElement).toBe(actions()[2]);
+    expect(api).toHaveBeenCalledOnce();
+  });
+
+  it.each(['missing', 'changed', 'ambiguous', 'stale'])(
+    'invalidates a %s backup decision before dispatch',
+    async (mode) => {
+      const { fixture, actions, confirm } = await deletionList();
+      actions()[1].click();
+      await fixture.whenStable();
+      const button = confirm();
+      expect(button).toBeTruthy();
+      if (mode === 'stale') service.stale.set(true);
+      else {
+        api.mockResolvedValueOnce(
+          report(2, {
+            backups:
+              mode === 'missing'
+                ? [daily]
+                : mode === 'changed'
+                  ? [{ ...safety, bytes: 500 }]
+                  : [safety, { ...safety, modified_ms: 3000 }],
+          }),
+        );
+        await service.refresh();
+      }
+      button.click();
+      await fixture.whenStable();
+      expect(confirm()).toBeNull();
+      expect(api.mock.calls.flat()).not.toContain('delete_local_backup');
+    },
+  );
+
+  it('keeps the confirmed backup identity through reorder and a delayed double activation', async () => {
+    const { fixture, actions, confirm } = await deletionList();
+    actions()[1].click();
+    await fixture.whenStable();
+    api.mockResolvedValueOnce(report(2, { backups: [twin, daily, { ...safety }] }));
+    await service.refresh();
+    await fixture.whenStable();
+    let finish!: () => void;
+    api
+      .mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+      .mockResolvedValueOnce(report(4, { backups: [twin, daily] }));
+    const button = confirm();
+    button.click();
+    button.click();
+    await fixture.whenStable();
+    expect(api.mock.calls[2].slice(0, 2)).toEqual([
+      'delete_local_backup',
+      { id: safety.id, kind: 'safety', confirmed: true },
+    ]);
+    expect(api).toHaveBeenCalledTimes(3);
+    finish();
+    await vi.waitFor(() => expect(service.report()?.revision).toBe(4));
+    await fixture.whenStable();
+    expect(confirm()).toBeNull();
+    expect(document.activeElement).toBe(actions()[1]);
+    expect(api.mock.calls.map(([n]) => n)).toEqual([
+      'daily_backup_status',
+      'daily_backup_status',
+      'delete_local_backup',
+      'daily_backup_status',
+    ]);
+  });
+
+  it.each([true, false])(
+    'retires a deletion after a busy readback (lost reply %s)',
+    async (lost) => {
+      const { fixture, actions, confirm, root } = await deletionList();
+      actions()[0].click();
+      await fixture.whenStable();
+      if (lost) api.mockRejectedValueOnce(null);
+      else api.mockResolvedValueOnce(undefined);
+      api.mockRejectedValueOnce({ code: 'busy' });
+      confirm().click();
+      await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+      await fixture.whenStable();
+      expect(confirm()).toBeNull();
+      expect(actions()[0].disabled).toBe(true);
+      if (lost) expect(root.querySelector('[role=alert]')?.textContent).toContain('confirmed');
+      api.mockResolvedValueOnce(report(4, { backups: [safety] }));
+      await service.refresh();
+      await fixture.whenStable();
+      expect(actions()[0].disabled).toBe(false);
+      expect(api.mock.calls.filter(([name]) => name === 'delete_local_backup')).toHaveLength(1);
+    },
+  );
+
+  it.each([false, true])(
+    'keeps an uncertain deletion visible after reopening, even if the list changed (%s)',
+    async (applied) => {
+      const { fixture, actions, confirm } = await deletionList();
+      actions()[0].click();
+      await fixture.whenStable();
+      let reject!: (error: Error) => void;
+      api.mockReturnValueOnce(new Promise<void>((_, fail) => (reject = fail)));
+      confirm().click();
+      fixture.destroy();
+      api.mockResolvedValueOnce(report(2));
+      const next = TestBed.createComponent(PortableImport);
+      next.componentRef.setInput('mode', 'settings');
+      next.detectChanges();
+      await vi.waitFor(() => expect(service.report()?.revision).toBe(2));
+      await next.whenStable();
+      expect(next.nativeElement.querySelector('.delete-action').disabled).toBe(true);
+      api.mockResolvedValueOnce(report(3, { backups: applied ? [] : [daily] }));
+      reject(new Error('lost'));
+      await vi.waitFor(() => expect(service.deleting()).toBe(false));
+      await next.whenStable();
+      const alerts = next.nativeElement.querySelectorAll('[role=alert]');
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0].textContent).toContain('could not be confirmed');
+      expect(next.nativeElement.querySelectorAll('.delete-action')).toHaveLength(applied ? 0 : 1);
+      expect(api.mock.calls.map(([cmd]) => cmd)).toEqual([
+        'daily_backup_status',
+        'delete_local_backup',
+        'daily_backup_status',
+        'daily_backup_status',
+      ]);
+    },
+  );
+
+  it('protects another settings instance during a delayed deletion and invalidates ambiguous rows', async () => {
+    const { fixture, actions, confirm, root } = await deletionList();
+    actions()[0].click();
+    await fixture.whenStable();
+    let finish!: () => void;
+    api.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    confirm().click();
+    api.mockResolvedValueOnce(report(2, { backups: [daily, { ...daily, modified_ms: 1500 }] }));
+    await service.refresh();
+    await fixture.whenStable();
+    expect(root.querySelectorAll('#delete-backup-question')).toHaveLength(0);
+    fixture.destroy();
+    api.mockResolvedValueOnce(report(3));
+    const next = TestBed.createComponent(PortableImport);
+    next.componentRef.setInput('mode', 'settings');
+    next.detectChanges();
+    await vi.waitFor(() => expect(service.report()?.revision).toBe(3));
+    await next.whenStable();
+    expect(next.nativeElement.querySelector('.delete-action').disabled).toBe(true);
+    api.mockResolvedValueOnce(report(4, { backups: [safety] }));
+    finish();
+    await vi.waitFor(() => expect(service.deleting()).toBe(false));
+    await next.whenStable();
+    expect(next.nativeElement.querySelector('.delete-action').disabled).toBe(false);
+    expect(api.mock.calls.filter(([name]) => name === 'delete_local_backup')).toHaveLength(1);
+  });
+
+  it('keeps a late refusal when another report removes the target', async () => {
+    const { fixture, actions, confirm, root } = await deletionList();
+    actions()[0].click();
+    await fixture.whenStable();
+    let refuse!: () => void;
+    api.mockReturnValueOnce(new Promise((_, reject) => (refuse = () => reject({ code: 'busy' }))));
+    confirm().click();
+    api.mockResolvedValueOnce(report(3, { backups: [twin] }));
+    await service.refresh();
+    refuse();
+    await vi.waitFor(() => expect(fixture.componentInstance['busy']()).toBe(false));
+    await fixture.whenStable();
+    expect(confirm()).toBeNull();
+    expect(root.querySelectorAll('[role=alert]')).toHaveLength(1);
+    expect(document.activeElement).toBe(root.querySelector('[role=alert]'));
+  });
+
+  it('keeps a refused deletion local and allows safe cancellation', async () => {
+    const { fixture, root, actions, cancel, confirm } = await deletionList();
+    actions()[0].click();
+    await fixture.whenStable();
+    api.mockRejectedValueOnce({ code: 'busy' });
+    confirm().click();
+    await vi.waitFor(() => expect(fixture.componentInstance['busy']()).toBe(false));
+    await fixture.whenStable();
+    expect(root.querySelectorAll('[role=alert]')).toHaveLength(1);
+    expect(root.querySelector('.backup-list [role=alert]')?.textContent).toContain('Vault is busy');
+    expect(document.activeElement).toBe(cancel());
+    cancel().click();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(actions()[0]);
+    expect(root.querySelector('[role=alert]')).toBeNull();
+  });
+
   it.each([new Error('lost'), { code: 'internal' }, { code: 'unavailable' }])(
     'retires only the unconfirmed portable preview on %s',
     async (error) => {

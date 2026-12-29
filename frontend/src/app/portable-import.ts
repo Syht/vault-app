@@ -4,6 +4,9 @@ import {
   Component,
   computed,
   ElementRef,
+  effect,
+  DestroyRef,
+  viewChildren,
   inject,
   Injector,
   input,
@@ -26,6 +29,7 @@ import type {
 
 @Component({
   selector: 'app-portable-import',
+  host: { '(keydown.escape)': 'escapeDeletion($event)' },
   imports: [NgTemplateOutlet],
   templateUrl: './portable-import.html',
   styleUrl: './portable-import.scss',
@@ -65,6 +69,99 @@ export class PortableImport implements OnInit {
       this.daily.uncertainSave(),
   );
   protected readonly pendingDeletion = signal<LocalBackup | null>(null);
+  private deletionIndex = -1;
+  private readonly lifetime = inject(DestroyRef);
+  private readonly cancelButton = viewChild<ElementRef<HTMLButtonElement>>('cancelButton');
+  private readonly deleteButtons = viewChildren<ElementRef<HTMLButtonElement>>('deleteButton');
+  private readonly deletionFailure = viewChild<ElementRef<HTMLElement>>('deletionFailure');
+  private readonly failure = viewChild<ElementRef<HTMLElement>>('failure');
+  private readonly listHeading = viewChild<ElementRef<HTMLElement>>('listHeading');
+
+  constructor() {
+    effect(() => {
+      const target = this.pendingDeletion();
+      if (target && !this.busy() && !this.currentBackup(target)) {
+        this.pendingDeletion.set(null);
+        this.restoreDeletionFocus(target);
+      }
+    });
+  }
+
+  protected currentBackup(target: LocalBackup): boolean {
+    if (this.mode() !== 'settings' || this.daily.stale()) return false;
+    const matches = this.backups().filter((b) => b.id === target.id && b.kind === target.kind);
+    return (
+      matches.length === 1 &&
+      matches[0].modified_ms === target.modified_ms &&
+      matches[0].bytes === target.bytes
+    );
+  }
+
+  protected deletionLabel(backup: LocalBackup): string {
+    const date = this.localDate(backup.modified_ms);
+    const similar = this.backups().some(
+      (b) =>
+        b.kind === backup.kind &&
+        b.id !== backup.id &&
+        this.localDate(b.modified_ms) === date &&
+        this.size(b.bytes) === this.size(backup.bytes),
+    );
+    return [
+      this.kindTitle(backup.kind),
+      date,
+      this.size(backup.bytes),
+      ...(similar ? [backup.id] : []),
+    ].join(' · ');
+  }
+
+  protected requestDeletion(backup: LocalBackup): void {
+    if (this.busy() || this.daily.deleting() || !this.currentBackup(backup)) return;
+    this.daily.deletionNotice.set(null);
+    this.deletionIndex = this.backups().indexOf(backup);
+    this.error.set(null);
+    this.pendingDeletion.set({ ...backup });
+    this.focusCancellation();
+  }
+
+  private focusCancellation(): void {
+    afterNextRender(() => this.cancelButton()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  protected escapeDeletion(event: Event): void {
+    if (!this.pendingDeletion()) return;
+    event.preventDefault();
+    this.cancelDeletion();
+  }
+
+  protected cancelDeletion(): void {
+    const target = this.pendingDeletion();
+    if (!target || this.busy()) return;
+    this.pendingDeletion.set(null);
+    this.daily.deletionNotice.set(null);
+    this.error.set(null);
+    this.restoreDeletionFocus(target);
+  }
+
+  private restoreDeletionFocus(target: LocalBackup, fallback = this.deletionIndex): void {
+    afterNextRender(
+      () => {
+        if (this.pendingDeletion() || this.busy()) return;
+        const failure = (this.deletionFailure() ?? this.failure())?.nativeElement;
+        if (failure) {
+          failure.focus();
+          return;
+        }
+        const position = this.backups().findIndex(
+          (b) => b.kind === target.kind && b.id === target.id,
+        );
+        const buttons = this.deleteButtons();
+        const index = position >= 0 ? position : Math.min(fallback, buttons.length - 1);
+        const button = buttons[index]?.nativeElement;
+        (button && !button.disabled ? button : this.listHeading()?.nativeElement)?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
   protected readonly limits = [1, 2, 3, 5, 7];
   protected readonly totalBytes = computed(() =>
     this.backups().reduce((sum, item) => sum + item.bytes, 0),
@@ -159,11 +256,42 @@ export class PortableImport implements OnInit {
   }
 
   protected async remove(backup: LocalBackup): Promise<void> {
-    await this.perform(async () => {
-      await invoke('delete_local_backup', { id: backup.id, kind: backup.kind, confirmed: true });
-      this.pendingDeletion.set(null);
-      await this.loadBackups();
-    });
+    const target = this.pendingDeletion();
+    if (
+      this.busy() ||
+      this.daily.deleting() ||
+      !target ||
+      target !== backup ||
+      !this.currentBackup(target)
+    )
+      return;
+    const position = this.backups().findIndex((b) => b.id === target.id && b.kind === target.kind);
+    this.daily.deletionNotice.set(null);
+    this.daily.deleting.set(true);
+    try {
+      await this.perform(async () => {
+        try {
+          await invoke('delete_local_backup', {
+            id: target.id,
+            kind: target.kind,
+            confirmed: true,
+          });
+        } catch (error) {
+          if (ipcErrorCode(error) === 'busy') {
+            this.daily.deletionNotice.set('catalog.vaultIsBusyPleaseTryAgain');
+            return;
+          }
+          this.daily.deletionNotice.set('portability.deleteUnconfirmed');
+        }
+        this.pendingDeletion.set(null);
+        await this.daily.refreshAfterDeletion();
+      }, true);
+    } finally {
+      this.daily.deleting.set(false);
+    }
+    if (this.lifetime.destroyed) return;
+    if (this.pendingDeletion()) this.focusCancellation();
+    else this.restoreDeletionFocus(target, position);
   }
 
   protected async exportFile(backup?: LocalBackup): Promise<void> {
@@ -251,8 +379,9 @@ export class PortableImport implements OnInit {
     });
   }
 
-  private async perform(operation: () => Promise<void>): Promise<void> {
+  private async perform(operation: () => Promise<void>, deleting = false): Promise<void> {
     if (this.busy()) return;
+    if (!deleting) this.pendingDeletion.set(null);
     this.busy.set(true);
     this.blockingChange.emit(true);
     this.error.set(null);

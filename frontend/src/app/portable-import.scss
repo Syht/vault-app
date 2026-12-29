@@ -68,7 +68,6 @@ small {
 }
 .backup-list {
   list-style: none;
-  overflow: hidden;
 }
 .backup-list li {
   display: grid;
@@ -83,6 +82,17 @@ small {
 .backup-list li.selected {
   background: var(--surface);
   box-shadow: inset 3px 0 var(--accent);
+}
+.backup-details,
+.backup-list .notice {
+  overflow-wrap: anywhere;
+}
+.backup-list .notice {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+.backup-list [role='alert'] {
+  color: var(--danger-text);
 }
 .backup-kind {
   width: 1.15rem;
@@ -170,4 +180,34 @@ small {
   justify-self: start;
   max-width: 100%;
   white-space: normal;
+}
+
+.backup-section {
+  container: backup / inline-size;
+}
+@container backup (width < 19rem) {
+  .section-heading,
+  .preference {
+    flex-wrap: wrap;
+  }
+  .section-heading button,
+  .transfer-actions button,
+  .dialog-actions button {
+    max-width: 100%;
+    white-space: normal;
+    padding-inline: min(1rem, 12px);
+  }
+  .backup-list li {
+    padding-inline: min(0.75rem, 12px);
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .backup-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .backup-list .notice {
+    padding: min(0.75rem, 12px);
+  }
 }

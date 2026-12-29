@@ -9,6 +9,9 @@
 .detail-navigation {
   max-width: 66rem;
 }
+.catalog-page {
+  container: detail / inline-size;
+}
 .detail-hero {
   display: grid;
   grid-template-columns: clamp(5rem, 24%, 10rem) minmax(0, 1fr);
@@ -214,4 +217,31 @@
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+@container detail (width < 16rem) {
+  .detail-navigation,
+  .detail-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail-shortcuts {
+    flex-wrap: wrap;
+  }
+  .detail-cover {
+    max-width: 5rem;
+  }
+  .saga-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .saga-row a {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .saga-row a span {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .saga-row button {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
 }

@@ -91,7 +91,7 @@ scope do not require a separate architecture proposal or intermediate human appr
 
 ## 7. Frontend quality
 
-- Before adding or changing an interface, identify and reuse the relevant existing components, shared styles and visual conventions.
+- Before adding or changing an interface, identify its UI role in docs/ui-conventions.md and check docs/ui-interactions.md for behavior. Identify and reuse relevant existing components, shared styles and visual conventions. Find the existing owner and a reference consumer before adding a variant. Document justified exceptions. Verify affected consumers, including narrow layouts, keyboard and touch access, focus and failure recovery. Separate intentional visual changes from transparent refactors. Preserve Angular loading boundaries when moving imports.
 - Use harmonized controls and shared styles. Local styles should follow Vault's established semantic colors, dimensions, spacing, interactive states and responsive layouts.
 - Prefer icon buttons when the action is clear. Provide accessible names, tooltips, visible focus and suitable touch targets. Use text labels where they improve comprehension.
 - Compare new and revised interfaces with accepted Vault views in both light and dark themes.

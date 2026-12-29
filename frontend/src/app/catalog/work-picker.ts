@@ -25,6 +25,18 @@ import { mediaLabel } from './media-display';
   styles: `
     .saga-picker {
       container-type: inline-size;
+      overflow-wrap: anywhere;
+      @media (width <= 420px) {
+        max-inline-size: 100%;
+        inline-size: calc(100vw - 24px);
+        max-block-size: calc(100dvh - 24px);
+        padding: min(0.85rem, 14px);
+      }
+    }
+    @container (width < 10rem) {
+      .dialog-actions button {
+        padding-inline: 0.5rem;
+      }
     }
     @container (width < 13rem) {
       .picker-results {

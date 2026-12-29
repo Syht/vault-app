@@ -26,6 +26,7 @@ export async function visualRoles({ page, width, fixture, go, shot }) {
   await name.fill('Brouillon');
   const trash = dialog.locator('.delete-collection');
   await trash.press('Enter');
+  assert.equal(await dialog.locator('.deletion-target').innerText(), 'À regarder avec des amis');
   await dialog
     .getByRole('button', { name: 'Annuler', exact: true })
     .and(page.locator(':focus'))

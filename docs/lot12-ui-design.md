@@ -162,3 +162,7 @@ R03 accepts the observed L12.5e.3a limit at 320 px and 200% root text size. The 
 | R04 · D06 | One native button component for two templates and three mounts owns the SVG, type, next action and single click. App and Shell bind the dynamically translated action exposed through `exportAs` as the accessible name. Only Shell provides a tooltip. Reject the first host-only label because ESLint could not verify button content. Preserve focus and one activation without a wrapper, extra shared state or duplicate events. Follow the [QuickTheme convention](ui-conventions.md#commands). The explicit binding needs a template reference and no option input or lint exception. Shell still initializes the palette before conditional rendering. |
 
 **R06.** Defer shared post-write association recovery and focus restoration after operations. A common rule could reduce future drift, but pending writes, generations and surviving owners differ. Keep them local. CSV already reuses external field labels. Defer grouping the settings trigger because it shares dimensions alone. Its SVG stroke and flex rules remain local. D01, D02, D04 and D10 remain in force. D08 and D09 stay deferred.
+
+## L12.5e delivery outcome
+
+The [final local acceptance](lot12-ui-convergence-review.md#final-local-acceptance) covers #135 and the full L12.5e sequence. Keep the reuse decisions, local interaction owners and approved AGENTS.md guidance. Close L12.5e after integration of #135. Device qualification belongs to L12.6.

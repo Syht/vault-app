@@ -578,6 +578,9 @@ button:disabled {
 .confirmation-dialog p {
   overflow-wrap: normal;
 }
+.confirmation-dialog .deletion-target {
+  overflow-wrap: anywhere;
+}
 .profile-delete-dialog {
   container: profile-confirmation / inline-size;
 }

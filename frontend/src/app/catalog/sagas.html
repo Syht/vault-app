@@ -365,7 +365,13 @@
     (cancel)="cancel(deletion, $event)"
   >
     <h2 id="saga-delete-title">{{ i18n.t('saga.delete') }}</h2>
-    <p id="saga-delete-description">{{ i18n.t('saga.confirmDelete') }}</p>
+    <p id="saga-delete-description">
+      @if (detail(); as stored) {
+        <strong class="deletion-target">{{ stored.saga.name }}</strong> ·
+        {{ i18n.t('catalog.count', { count: stored.saga.work_count }) }}<br />
+      }
+      {{ i18n.t('saga.confirmDelete') }}
+    </p>
     @if (failed() && deletion.open) {
       <p role="alert">{{ i18n.t('saga.failed') }}</p>
     }

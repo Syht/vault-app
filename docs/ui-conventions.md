@@ -95,10 +95,27 @@ When the title or consequence clearly identifies the object and scope, use the v
 | Abandonner / Discard | Unsaved edits will be lost. |
 | Restaurer la sauvegarde / Restore backup · Importer les données / Import selected data | The operations affect different data. Retain the qualifier that distinguishes their scope. |
 
+## Role and reference consumer
+
+| Role | Owner | Reference and second consumer |
+| --- | --- | --- |
+| Commands, icon targets and destructive decisions | Global styles.scss supplies the role. The host owns the action and current target. | Profile confirmation, WorkDetail, CollectionEditor and Sagas. PortableImport keeps an inline decision. |
+| Theme action | QuickTheme on a native button. Host supplies name, tooltip and placement. | Shell header and sidebar, profile surface. |
+| Search, choice and comparison | Native inputs, shared field styles and compact labels. comparison-value.ts formats localized values through each host adapter. | CatalogImport and WorkEnrichment. Preserve numeric minutes, CSV object fields and offer ordering. |
+| Selecting existing works | WorkPicker owns selection, lock, count and local feedback. Callers own keys, writes and recovery. | Saga work IDs and personal Collection entry IDs. The ordered Saga list retains its own identity markup. |
+| Lists and navigation | Catalog owns the three result layouts. Shell owns navigation, Settings and the 720/721 transition. | Compare Catalog, Library and Collection in both views. Check cover, link and independent quick action separately. |
+
 ## Review checklist
+
+- Identify the saved target in a destructive decision. Show its consequences and a useful qualifier for similar entries. A pending rename is not the saved identity. Keep Remove, Unlink and Discard distinct from Delete.
+- At narrow widths and enlarged text, check the last row, outline, actual center hit, keyboard in both directions and touch before focus. Inspect the active scroll container separately from an inert page. Move a sticky summary into normal flow if it conceals the task. Do not shrink targets or text to fit.
+- Compare affected hosts with an unchanged witness at ordinary density. Record intended visual changes separately from exact refactor comparisons. Check actual contrast without rounding. For imports, verify the [production graph and regression journeys](lot12-regression.md#cross-screen-controls-135).
+
 
 1. Which existing owner and consumer match this role? Is a local exception documented with a reason?
 2. Check both themes, FR/EN pressure points, relevant desktop and narrow widths, keyboard focus, touch, accessible names, contrast and motion.
 3. Test empty, pending, selected, disabled, refused and uncertain paths where applicable. Which owner announces each result and what may safely be retried?
 4. Check direct and delayed loading, encapsulated styles and initial bytes on changed imports. Preserve B1–B3, WorkDetail, C4 and the [regression ledger](lot12-regression.md).
 5. Link before/after evidence and scope. Update this page only for accepted changes in meaning, reusable examples or exceptions.
+
+For new responsive changes, prefer representative desktop and mobile layouts at ordinary text size. Preserve existing enlarged-text tests. The owner-approved sampling policy governs dedicated extreme-layout campaigns. See the [regression register](lot12-regression.md#follow-up-sampling).
