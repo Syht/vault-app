@@ -1,3 +1,4 @@
+import { positiveContrast, csvChoices, backupActions, pickerTouch } from './convergence.mjs';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -29,6 +30,9 @@ const journeys = {
 };
 // Supplemental references are opt-in. The original matrix stays at 252 cases.
 const supplemental = {
+  csvChoices,
+  backupActions,
+  pickerTouch,
   comparisonDisplay,
   profileConfirmation,
   visualRoles,
@@ -58,11 +62,18 @@ export async function captureRegression(browser, base, output, selected) {
     assert.ok(Object.hasOwn(journeys, group) || Object.hasOwn(supplemental, group), group);
     for (const theme of ['light', 'dark']) {
       await Promise.all(
-        sizes.map(async ([width, height]) => {
+        (group === 'pickerTouch'
+          ? sizes.slice(2)
+          : ['backupActions', 'csvChoices'].includes(group)
+            ? sizes.slice(1).flatMap((size) => ['fr', 'en'].map((lang) => [...size, lang]))
+            : sizes
+        ).map(async ([width, height, language]) => {
           const page = await browser.newPage({
             viewport: { width, height },
             deviceScaleFactor: 1,
-            hasTouch: ['dialogs', 'importDialog'].includes(group) && width < 500,
+            hasTouch:
+              ['pickerTouch', 'backupActions', 'csvChoices'].includes(group) ||
+              (['dialogs', 'importDialog'].includes(group) && width < 500),
             locale: 'en-US',
             timezoneId: 'UTC',
             colorScheme: theme,
@@ -133,6 +144,7 @@ export async function captureRegression(browser, base, output, selected) {
               go: (path) => page.goto(base + path),
               mobile: width < 500,
               width,
+              language,
             });
             await check();
           } catch (e) {
@@ -572,6 +584,7 @@ async function comparisonDisplay({ page, fixture, go, mobile, theme, shot }) {
   await switchLanguage();
   await result.filter({ hasText: /Science fiction and Drama/ }).waitFor();
   assert.equal(await row.locator('.field-mode select').inputValue(), 'complement');
+  await positiveContrast(page, "[data-difference='complementary'] .proposed-value > div", theme);
   await shot('ComparisonCSV', true);
   await go('catalog/00000000-0000-4000-8000-000000000102/enrich');
   await page.getByRole('button', { name: 'Rechercher en ligne' }).click();
@@ -587,6 +600,7 @@ async function comparisonDisplay({ page, fixture, go, mobile, theme, shot }) {
   await comparison.getByText('Adventure and Mystery', { exact: true }).waitFor();
   await comparison.getByText('117 min', { exact: true }).waitFor();
   assert.deepEqual(await choices(), before);
+  await positiveContrast(page, '.field-proposed .positive', theme);
   await shot('ComparisonEnrichment', true);
 }
 
