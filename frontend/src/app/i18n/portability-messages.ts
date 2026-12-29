@@ -1,4 +1,7 @@
 export const portabilityEn = {
+  'portability.unconfirmed':
+    'Vault could not confirm the result. Reopen Vault and check your data before starting a new import or restore.',
+  'portability.close': 'Close',
   'portability.title': 'Backups and transfer',
   'portability.import': 'Import data',
   'portability.date': 'Exported {date}',
@@ -93,6 +96,9 @@ export const portabilityEn = {
 } as const;
 
 export const portabilityFr = {
+  'portability.unconfirmed':
+    'Vault n’a pas pu confirmer le résultat. Rouvrez Vault et vérifiez vos données avant tout nouvel import ou toute nouvelle restauration.',
+  'portability.close': 'Fermer',
   'portability.title': 'Sauvegardes et transfert',
   'portability.import': 'Importer des données',
   'portability.date': 'Exporté le {date}',
