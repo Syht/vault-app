@@ -557,9 +557,21 @@
         </button>
       </div>
     </dialog>
-    <dialog #confirm class="dialog confirmation-dialog" aria-labelledby="delete-work-title">
+    <dialog
+      #confirm
+      class="dialog confirmation-dialog"
+      aria-labelledby="delete-work-title"
+      aria-describedby="delete-work-description"
+    >
       <h2 id="delete-work-title">{{ i18n.t('catalog.deleteThisWork') }}</h2>
-      <p>{{ i18n.t('catalog.thisWorkWillBePermanentlyRemovedFromTheSharedCatalog') }}</p>
+      <p id="delete-work-description">
+        <strong class="deletion-target">{{ info.title }}</strong> ·
+        {{ label(info.details.media_type, i18n) }}
+        @if (info.release_date; as date) {
+          · {{ date.year }}
+        }
+        <br />{{ i18n.t('catalog.thisWorkWillBePermanentlyRemovedFromTheSharedCatalog') }}
+      </p>
       <div class="dialog-actions">
         <button type="button" class="secondary" autofocus (click)="confirm.close()">
           {{ i18n.t('catalog.cancel') }}

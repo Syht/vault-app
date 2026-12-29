@@ -828,6 +828,7 @@ describe('routed work detail', () => {
       await open('/catalog/one');
       stubDialogs();
       find('.work-actions button.danger').click();
+      expect(find('#delete-work-description').textContent).toContain('Series one');
       find('dialog[open] .destructive').click();
       await settle();
       genres.reject({ code: 'busy' });

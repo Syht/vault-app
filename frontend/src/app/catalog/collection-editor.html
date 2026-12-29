@@ -15,7 +15,12 @@
     <p role="alert">{{ i18n.t('collection.failed') }}</p>
   }
   @if (deleting() && item(); as collection) {
-    <p id="collection-delete-description">{{ i18n.t('collection.confirmDelete') }}</p>
+    <p id="collection-delete-description">
+      <strong class="deletion-target">{{ collection.name }}</strong> ·
+      {{ i18n.t('catalog.count', { count: collection.work_count }) }}<br />{{
+        i18n.t('collection.confirmDelete')
+      }}
+    </p>
     <div class="dialog-actions">
       <button type="button" class="secondary" [disabled]="busy()" #cancelDelete (click)="cancel()">
         {{ i18n.t('catalog.cancel') }}
