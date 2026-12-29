@@ -72,6 +72,16 @@ function fixture() {
 }
 
 describe('CSV confirmation', () => {
+  it('localizes CSV field errors and hides unknown field codes', () => {
+    const { screen } = fixture();
+    expect(screen['rowError']('release_date')).not.toContain('release_date');
+    expect(screen['rowError']('media_type')).toContain('Media type');
+    expect(screen['rowError']('sagas')).toContain('Sagas');
+    expect(screen['rowError']('authors')).toContain('Author');
+    expect(screen['rowError']('unknown_field')).toBe('Check the values in this row.');
+    expect(screen['i18n'].t('catalog.csvImported', { count: 1 })).toBe('Imported 1 row.');
+    expect(screen['i18n'].t('catalog.csvImported', { count: 2 })).toBe('Imported 2 rows.');
+  });
   it('keeps every decision and navigation state across repeated refusals and suppresses concurrent submits', async () => {
     const { screen, client, preview, existing } = fixture();
     await screen['chooseFile']();

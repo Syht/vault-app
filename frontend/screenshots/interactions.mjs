@@ -162,7 +162,17 @@ export async function pickerWrites({ page, fixture, go, shot }) {
     await focused(submit);
     assert.equal(await checks.first().isChecked(), true);
     assert.equal(await dialog.locator(':checked').count(), 1);
+    assert.equal(await dialog.getByRole('alert').count(), 1);
+    assert.equal(await page.locator('main > [role=alert]').count(), 0);
     await shot(label + 'Refused');
+    if (page.viewportSize().width === 320) {
+      await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+      const alert = await dialog.getByRole('alert').boundingBox();
+      const actions = await dialog.locator('.dialog-actions').last().boundingBox();
+      assert.ok(alert.y + alert.height + 4 <= actions.y, 'Picker error overlaps its actions');
+      await focused(submit);
+      await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+    }
     await submit.click();
     await dialog.waitFor({ state: 'hidden' });
     const writes = await page.evaluate(() => window.writes);
@@ -190,6 +200,7 @@ export async function pickerWrites({ page, fixture, go, shot }) {
     }, titles.slice(1));
     assert.deepEqual(await dialog.locator('.pick-row strong').allTextContents(), titles.slice(1));
     assert.equal(await dialog.locator(':checked').count(), 0);
+    assert.equal(await page.locator('main [role=alert]').count(), 0);
     await shot(label + 'Reopen');
   }
 }
@@ -234,6 +245,11 @@ export async function interactionRecovery({ page, fixture, go, shot }) {
     await dialog.waitFor({ state: 'hidden' });
     const retry = page.getByRole('button', { name: 'Réessayer', exact: true });
     await focused(retry);
+    assert.equal(await page.locator('main > [role=alert]').count(), 0);
+    assert.match(
+      await page.locator('main > [role=status]:not(.visually-hidden)').innerText(),
+      /Modifications enregistrées/,
+    );
     await shot(label + 'Refresh');
     await retry.click();
     await page

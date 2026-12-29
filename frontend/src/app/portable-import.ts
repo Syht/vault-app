@@ -39,6 +39,8 @@ export class PortableImport implements OnInit {
   protected readonly busy = signal(false);
   protected readonly preview = signal<PortablePreview | null>(null);
   protected readonly typedValue = signal('');
+  protected readonly unconfirmed = signal(false);
+  private readonly closeResult = viewChild<ElementRef<HTMLButtonElement>>('closeResult');
   protected readonly recovered = signal(false);
   protected readonly exported = signal(false);
   readonly mode = input<'welcome' | 'settings' | 'recovery'>('welcome');
@@ -178,6 +180,7 @@ export class PortableImport implements OnInit {
 
   protected resetPreview(): void {
     this.preview.set(null);
+    this.unconfirmed.set(false);
     this.selectedBackup.set(null);
     this.typedValue.set('');
     this.blockingChange.emit(this.busy());
@@ -215,12 +218,30 @@ export class PortableImport implements OnInit {
   }
 
   protected async apply(data: PortablePreview): Promise<void> {
+    if (this.unconfirmed() || data !== this.preview()) return;
     await this.perform(async () => {
-      await invoke('apply_portable_import', {
-        token: data.token,
-        confirmation: this.typed() ? this.typedValue() : 'confirm',
-        exportedAt: new Date().toISOString(),
-      });
+      try {
+        await invoke('apply_portable_import', {
+          token: data.token,
+          confirmation: this.typed() ? this.typedValue() : 'confirm',
+          exportedAt: new Date().toISOString(),
+        });
+      } catch (error) {
+        const code = ipcErrorCode(error);
+        // Startup recovery can report an I/O error after activating the new database.
+        const uncertain =
+          !code ||
+          code === 'internal' ||
+          (code === 'unavailable' && data.confirmation === 'recovery');
+        if (!uncertain) throw error;
+        if (this.preview() === data) {
+          this.unconfirmed.set(true);
+          afterNextRender(() => this.closeResult()?.nativeElement.focus(), {
+            injector: this.injector,
+          });
+        }
+        return;
+      }
       this.preview.set(null);
       if (data.confirmation === 'recovery') {
         this.recovered.set(true);

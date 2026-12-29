@@ -49,7 +49,7 @@ export class WorkWriteResult {
     @let result = outcome();
     @if (result.status() && !router.currentNavigation()) {
       <section>
-        <div id="write-result" role="status">
+        <div id="write-result">
           <strong>{{ i18n.t(message()) }}</strong>
           @if (libraryOutcome() && result.status() === 'failed') {
             {{ i18n.t('catalog.detailsFailed') }}

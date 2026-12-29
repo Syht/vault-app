@@ -41,8 +41,12 @@
       @if (notice()) {
         <div
           class="notice retention-notice"
+          [class.warning]="!daily.failure() && !daily.rejected()"
           [class.waiting]="
             daily.report()?.cleanup === 'pending' &&
+            !daily.failure() &&
+            !daily.report()?.protection_uncertain &&
+            !daily.confirmation() &&
             !daily.stale() &&
             !daily.rejected() &&
             !daily.uncertainSave()
@@ -193,8 +197,8 @@
       <p class="backup-empty">{{ i18n.t('portability.noBackups') }}</p>
     }
     @if (pendingDeletion(); as backup) {
-      <div class="notice">
-        <p>
+      <div class="notice warning" role="group" aria-labelledby="delete-backup-question">
+        <p id="delete-backup-question">
           {{
             i18n.t(
               backup.kind === 'safety'
@@ -255,7 +259,7 @@
   <p class="notice" role="alert">{{ i18n.t(message) }}</p>
 }
 @if (recovered()) {
-  <p class="notice" role="status">{{ i18n.t('portability.recovered') }}</p>
+  <p class="notice success" role="status">{{ i18n.t('portability.recovered') }}</p>
 }
 @if (exported()) {
   <p role="status">{{ i18n.t('portability.exported') }}</p>
@@ -307,37 +311,58 @@
           }
         </ul>
       }
-      <p class="notice">{{ confirmationMessage(data.confirmation) }}</p>
-      @if (typed()) {
-        <label class="confirmation">
-          {{ i18n.t('portability.typeConfirmation') }}
-          <input
-            #phrase
-            [value]="typedValue()"
+      @if (unconfirmed()) {
+        <p class="notice warning" role="alert">{{ i18n.t('portability.unconfirmed') }}</p>
+        <div class="dialog-actions">
+          <button
+            #closeResult
+            type="button"
+            class="secondary"
             [disabled]="busy()"
-            (input)="typedValue.set(phrase.value)"
-          />
-        </label>
-      }
-      <div class="dialog-actions">
-        <button type="button" class="secondary" [disabled]="busy()" (click)="cancelPreview()">
-          {{ i18n.t('profile.cancel') }}
-        </button>
-        <button
-          type="button"
-          class="primary"
-          [disabled]="busy() || (typed() && typedValue() !== 'VAULT')"
-          (click)="apply(data)"
+            (click)="cancelPreview()"
+          >
+            {{ i18n.t('portability.close') }}
+          </button>
+        </div>
+      } @else {
+        <p
+          class="notice"
+          [class.info]="data.confirmation === 'empty_installation'"
+          [class.warning]="data.confirmation !== 'empty_installation'"
         >
-          {{
-            i18n.t(
-              selectedBackup() || mode() === 'recovery'
-                ? 'portability.restore'
-                : 'portability.confirmImport'
-            )
-          }}
-        </button>
-      </div>
+          {{ confirmationMessage(data.confirmation) }}
+        </p>
+        @if (typed()) {
+          <label class="confirmation">
+            {{ i18n.t('portability.typeConfirmation') }}
+            <input
+              #phrase
+              [value]="typedValue()"
+              [disabled]="busy()"
+              (input)="typedValue.set(phrase.value)"
+            />
+          </label>
+        }
+        <div class="dialog-actions">
+          <button type="button" class="secondary" [disabled]="busy()" (click)="cancelPreview()">
+            {{ i18n.t('profile.cancel') }}
+          </button>
+          <button
+            type="button"
+            class="primary"
+            [disabled]="busy() || (typed() && typedValue() !== 'VAULT')"
+            (click)="apply(data)"
+          >
+            {{
+              i18n.t(
+                selectedBackup() || mode() === 'recovery'
+                  ? 'portability.restore'
+                  : 'portability.confirmImport'
+              )
+            }}
+          </button>
+        </div>
+      }
     </section>
   }
 </ng-template>

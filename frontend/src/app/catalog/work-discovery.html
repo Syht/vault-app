@@ -211,9 +211,11 @@
           {{ i18n.t('discovery.externalResults', { provider: provider() }) }}
         </h2>
         @if (external(); as results) {
-          <span class="count" role="status">{{
-            i18n.t('discovery.resultCount', { count: filteredCandidates().length })
-          }}</span>
+          <span
+            class="count"
+            [attr.role]="results.partial || searching() || externalError() ? null : 'status'"
+            >{{ i18n.t('discovery.resultCount', { count: filteredCandidates().length }) }}</span
+          >
         }
       </header>
       @if (searching()) {
@@ -222,14 +224,22 @@
         </p>
       }
       @if (externalError(); as message) {
-        <p class="notice" role="alert">{{ message }}</p>
-        @if (external()?.candidates?.length) {
-          <p class="muted result-feedback">{{ i18n.t('discovery.previousResults') }}</p>
-        }
+        <div class="notice" [class.warning]="external()?.candidates?.length" role="alert">
+          {{ message }}
+          @if (external()?.candidates?.length) {
+            <p class="result-feedback">{{ i18n.t('discovery.previousResults') }}</p>
+            @if (external()?.partial) {
+              <p class="result-feedback">{{ i18n.t('discovery.partial') }}</p>
+            }
+          }
+        </div>
       }
       @if (external(); as results) {
-        @if (results.partial && !searching() && !externalError()) {
-          <p class="muted" role="status">
+        @if (results.partial && !externalError()) {
+          <p class="notice warning" [attr.role]="searching() ? null : 'status'">
+            <span class="visually-hidden">{{
+              i18n.t('discovery.resultCount', { count: filteredCandidates().length })
+            }}</span>
             {{ i18n.t('discovery.partial') }}
           </p>
         }
@@ -363,7 +373,9 @@
               </li>
             }
           </ul>
-        } @else if (!results.partial && !searching() && !externalError()) {
+        } @else if (publicationYear() && results.candidates.length) {
+          <p class="muted">{{ i18n.t('discovery.noYearMatch') }}</p>
+        } @else if (!results.partial && !externalError()) {
           <p class="muted">{{ i18n.t('discovery.noExternal', { provider: provider() }) }}</p>
         }
         @if (results.next_page; as nextPage) {

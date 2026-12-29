@@ -165,6 +165,21 @@ select:focus-visible {
   display: grid;
   gap: 0.55rem;
 }
+.external-list {
+  container-type: inline-size;
+}
+@container (width < 11rem) {
+  .external-list .result-content {
+    grid-template-columns: 2.75rem auto;
+  }
+  .external-list .result-copy {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .external-list .chevron {
+    justify-self: end;
+  }
+}
 .result-list {
   margin: 0;
   padding: 0.45rem;

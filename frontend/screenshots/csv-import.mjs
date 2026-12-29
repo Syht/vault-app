@@ -278,7 +278,7 @@ async function captureRecipeFeedback(browser, base, output) {
       await capture('bandeau');
       await proceed.click();
       await page.getByRole('button', { name: 'Importer 1 œuvre' }).click();
-      await page.getByText('Lignes importées : 1.').waitFor();
+      await page.getByText('1 ligne importée.').waitFor();
       if (!windows)
         await page.evaluate(() => {
           globalThis.fixtureCancelPicker = true;
@@ -665,7 +665,7 @@ export async function captureCsvImport(browser, base, output) {
       await page.evaluate(() => scrollTo(0, 0));
       await capture('confirmation');
       await page.getByRole('button', { name: 'Importer 2 œuvres' }).click();
-      await page.getByText('Lignes importées : 2.').waitFor();
+      await page.getByText('2 lignes importées.').waitFor();
       assert.deepEqual(await page.locator('[data-result]').allTextContents(), ['1', '1', '2']);
       await capture('bilan');
       const decisions = await page.evaluate(() => globalThis.fixtureCsvDecisions);

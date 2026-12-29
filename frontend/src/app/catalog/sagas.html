@@ -18,7 +18,7 @@
       i18n.t(destination.length === 2 ? 'saga.openSaved' : 'saga.back')
     }}</a>
   } @else if (needsRefresh()) {
-    <p role="status">{{ i18n.t('catalog.associationSaved') }}</p>
+    <p class="notice warning" role="status">{{ i18n.t('catalog.associationSaved') }}</p>
     <button
       type="button"
       class="secondary"
@@ -283,8 +283,8 @@
           ></a>
         </li>
       } @empty {
-        @if (!busy()) {
-          <li>{{ i18n.t('saga.empty') }}</li>
+        @if (!busy() && !failed()) {
+          <li>{{ i18n.t(search().trim() ? 'saga.empty' : 'saga.none') }}</li>
         }
       }
     </ul>

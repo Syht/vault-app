@@ -22,7 +22,7 @@
     </button>
   </div>
   @if (refreshNeeded() && !busy()) {
-    <p role="status">{{ i18n.t('catalog.associationSaved') }}</p>
+    <p class="notice warning" role="status">{{ i18n.t('catalog.associationSaved') }}</p>
     <button class="secondary" type="button" #retryButton (click)="load(entryId())">
       {{ i18n.t('sort.retry') }}
     </button>

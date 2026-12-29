@@ -49,6 +49,15 @@ Paths start in `frontend/src/app`. Catalog-family filenames below are in `catalo
 
 Prefer explicit opt-in field classes. Catalog ancestor selectors at `styles.scss:644–659` currently supply inherited sizes. Set the cross-host contract in the owning component with enough specificity to win in both load orders. Test direct and later navigation before narrowing any legacy fallback. Keep hidden inputs, checkbox drawing and radio layout outside broad rules.
 
+## Feedback and guidance
+
+Use the [twelve feedback categories](ui-interactions.md#feedback-matrix) to choose the owner, lifetime, announcement and permitted action. Keep ordinary help beside its field. For a consequential notice use the existing leading rule with `.info` for context, `.success` for a confirmed result or `.warning` for a limitation. Reserve danger for errors or explicit destructive actions. Keep Emerald for positive text. State the outcome and safe next step in words.
+
+- Reserve space between the picker diagnostic and actions. Let results scroll and wrap the row contents before compressing titles. Check both vertical separation and horizontal bounds at 200% text.
+- Give each provider account one visible, wrapping test status. Keep the icon decorative. Use the same result on touch and keyboard. Avoid hover-only explanations, raw exceptions, credentials and provider data.
+- Keep feedback translatable while visible. On language change retain the route, draft, selection and operation state. Use typed labels for known CSV fields and a generic row instruction for unknown fields. Preserve singular and plural counts.
+- On invalid dates request a valid date and show all accepted precisions in the active language, `AAAA`, `AAAA-MM`, `AAAA-MM-JJ` or `YYYY`, `YYYY-MM`, `YYYY-MM-DD`. Preserve the end-date ordering instruction, field association and first-error focus.
+
 ## Data and navigation
 
 - **Keep** Dashboard journeys, linked Catalog cards and Library rows distinct. Use MediaPortrait for scoped images and placeholders, RatingSummary for aggregates, StarRating for personal half-star input and LibraryTracking for progress, comments and save queue. Keep percentages or counts readable independently of color. Parent owns titles, links, metadata ordering, grid/list mode and exact return.

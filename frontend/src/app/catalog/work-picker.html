@@ -44,8 +44,8 @@
         </label>
       </li>
     } @empty {
-      @if (!pickerBusy()) {
-        <li>{{ i18n.t('saga.noWorks') }}</li>
+      @if (!pickerBusy() && !failed()) {
+        <li>{{ i18n.t(workSearch.value.trim() ? 'saga.noWorks' : 'saga.noAvailableWorks') }}</li>
       }
     }
   </ul>
@@ -97,7 +97,9 @@
   <div class="picker-status">
     <span role="status">{{ busy() ? i18n.t('saga.saving') : '' }}</span>
     @if (failed()) {
-      <span role="alert">{{ i18n.t(failureMessage()) }}</span>
+      <span role="alert">{{
+        i18n.t(failed() === 'append' ? failureMessage() : 'catalog.lookupFailed')
+      }}</span>
     }
   </div>
   <div class="dialog-actions">

@@ -22,7 +22,34 @@ import { mediaLabel } from './media-display';
   imports: [MediaPortrait, NgTemplateOutlet],
   templateUrl: './work-picker.html',
   styleUrl: './sagas.scss',
-  styles: '.picker-status { min-block-size: 1.45em; text-align: end; }',
+  styles: `
+    .saga-picker {
+      container-type: inline-size;
+    }
+    @container (width < 13rem) {
+      .picker-results {
+        min-block-size: min(6rem, 25dvh);
+      }
+      .pick-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        padding-inline: 0.35rem;
+      }
+      .work-copy {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+    }
+    .picker-status {
+      flex: none;
+      min-block-size: 1.45em;
+      margin-block-end: 0.4rem;
+      text-align: end;
+    }
+    .picker-status [role='alert'] {
+      color: var(--danger-text);
+    }
+  `,
 })
 export class WorkPicker {
   readonly find =
@@ -33,7 +60,7 @@ export class WorkPicker {
   readonly failureMessage = input<StaticMessageKey>('saga.failed');
   protected readonly i18n = inject(I18n);
   protected readonly busy = signal(false);
-  protected readonly failed = signal(false);
+  protected readonly failed = signal<false | 'lookup' | 'append'>(false);
   protected readonly pickerItems = signal<Media[]>([]);
   protected readonly picked = signal(new Set<string>());
   protected readonly pickerBusy = signal(false);
@@ -49,14 +76,14 @@ export class WorkPicker {
   reset(): void {
     this.request++;
     this.busy.set(false);
+    this.failed.set(false);
     this.dialog().nativeElement.close();
   }
 
   protected cancel(event?: Event): void {
     event?.preventDefault();
     if (this.busy()) return;
-    this.request++;
-    this.dialog().nativeElement.close();
+    this.reset();
   }
 
   open(): void {
@@ -91,7 +118,7 @@ export class WorkPicker {
       this.pickerItems.set(result.items);
       this.pickerHasNext.set((page + 1) * this.size < result.total);
     } catch {
-      if (current()) this.failed.set(true);
+      if (current()) this.failed.set('lookup');
     } finally {
       if (current()) this.pickerBusy.set(false);
     }
@@ -125,7 +152,7 @@ export class WorkPicker {
       dialog.close();
       return;
     }
-    this.failed.set(true);
+    this.failed.set('append');
     afterNextRender(
       () => {
         if (dialog.open && request === this.request) {

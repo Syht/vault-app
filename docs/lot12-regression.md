@@ -482,7 +482,7 @@ The final review accepted the short labels and the navigation-only recovery. At 
 
 ## Visual roles and contrast #127
 
-Baseline `71fca42` has the approved #125 tree. Compare the production Angular builds in Chromium with simulated IPC. The owner accepted #127 locally, pending integration. Keep the cumulative comparison with `v0.5.0` and the unchanged [E1/E2 evidence](lot12-ui-audit.md). [Qualification and limits](validation.md#visual-roles-and-contrast-127).
+Baseline `71fca42` has the approved #125 tree. Compare the production Angular builds in Chromium with simulated IPC. The owner accepted #127 locally and PR #130 integrated its tree at `cc4a548`. Keep the cumulative comparison with `v0.5.0` and the unchanged [E1/E2 evidence](lot12-ui-audit.md). [Qualification and limits](validation.md#visual-roles-and-contrast-127).
 
 | Findings | Intentional differences and scope |
 | --- | --- |
@@ -494,3 +494,31 @@ Baseline `71fca42` has the approved #125 tree. Compare the production Angular bu
 | V07, V08 | Retain context-specific heading scales, surface radius, icon size and elevation. The confirmation width and padding, step layouts and role-specific target sizing address observed issues. Keep existing typography and motion outside those controls, including special treatments for compact chips, titles and sticky actions. |
 | V09 | Use exact Emerald tokens for positive text, weight 600 for CSV and enrichment offers, and danger ink for Invalid. Preserve badge tints and inclusion. Measure painted layers and separate text from markers. No decorative status or brand color changes. |
 | Profile deletion (B04, L01) | At 320 px check an ordinary name and 255 unbroken characters, both themes and languages, 100% and 200% root text. Allow emergency wrapping in the description and move the title below the icon and Close when space runs out. Keep the compact sticky footer opaque with a divider. Tab from Cancel to the short final action, reverse to Close, then cancel and verify the trigger regains focus. Scroll to the last consequence above the actions. Follow the [label convention](ui-conventions.md#final-action-labels). |
+
+## Feedback and language #131
+
+Use the [accepted #131 decisions](validation.md#feedback-and-language-131), [feedback matrix](ui-interactions.md#feedback-matrix) and [operation outcomes](ui-interactions.md#operation-outcomes-and-recovery) for changes to these journeys. Keep the #125 addition and deletion recoveries and the C4 navigation-only retry intact.
+
+| Journey | Regression checks |
+| --- | --- |
+| Discovery and settings | For TMDB, MyAnimeList and Metron check pending, success, missing credential and failed connection with synthetic IPC. One visible wrapping status per account, no secrets or raw errors. Retain the diagnosis after a refused credential change. Keep incomplete results visible during refresh and distinguish retained results, empty data, no year match and failure. |
+| Forms and CSV | Switch languages with a draft, error and result on screen. Preserve route, values, field associations and independent server refusals. Check all three date precisions and end-date order. Verify localized columns, unknown field fallback, singular and plural counts, exclusions, conflicts and the sticky footer. Only `csv_preview_busy` keeps the preview and choices for retry after submission. A lost reply requires inspection and fresh review. |
+| WorkPicker | Exercise Saga and Collection. Preserve selection, single announcement, focus and write lock on refusal. Reopen without stale diagnostics. After confirmed writes, retry only the parent read. Check the gap between the full message and the actions at 200% root text. |
+| Backups and A01 | Distinguish coverage, publication, effective preference, pending cleanup and persistent warnings below the limit. Simulate a reply lost before and after replacement. Change the phrase and try the old preview after selecting a new one. Check explicit busy refusal, ordinary unavailability and startup recovery separately. Preserve the safety backup and confirmation requirements. |
+| WorkDetail and A02 | For addition and removal separately require one write across repeated read failures and recovery. Verify enabled shared actions, restored focus, explicit refusal, unknown outcome, late responses, profile generation, UUID and route changes. On uncertain removal check Stay, Escape, a downstream veto, supersession, actual departure and reconciliation with the same, missing or different entry. Assert no progress writes while uncertain. |
+
+### Comparison series for #131
+
+Chromium with simulated IPC compared production assets against `main-AZ25JWGY.js` at `cc4a548`. French and English, light and dark themes and widths of 320, 390 and 1,440 px are covered across the targeted series. Retain each series with its actual build and the [original files](lot12-technical-plan.md#evidence-retention).
+
+| Pairs and local directories | Candidate build | Exact | Visible change | Metadata only |
+| --- | --- | ---: | ---: | ---: |
+| 228 messages, forms, CSV and backups · `e3c/baseline` → `feedback7` | `main-INUBT5FN.js` | 12 | 216 | 0 |
+| 120 picker, discovery and detail cases · `e3c/extraRef` → `extra11` | `main-57NNPAHX.js` | 0 | 120 | 0 |
+| 16 uncertain departures · `e3c/leaveRef` → `leaveAfter` | `main-INUBT5FN.js` | 0 | 16 | 0 |
+| 180 controls · `regression/131base` → `131review11` | `main-57NNPAHX.js` | 98 | 80 | 2 |
+| **544 pairs** | **20 boards** | **110** | **432** | **2** |
+
+The earlier pairs do not exercise the credential input alignment or the subsequent picker spacing change. On `main-XGF72YH3.js`, `focus9` revisited 152 cases after aligning the mobile input and Save button. Of these, 140 PNGs matched and 12 varied with touch hover, scroll position or transient layout. The additional `suite9-*` Discovery, CSV, CSV recipe and internationalization runs also passed. Keep these repeats outside the 544 total.
+
+The final build corrected overlap with Cancel at 320 px and 200% text. Across 32 picker refusals the minimum measured gap was 7.578125 px. Reviewed visible changes include copy, warning and success treatments, picker spacing, wrapping and recovery actions. R7-02 in both themes at 320 px moved a detail control by 23.1875 px after a longer CSV diagnostic, with identical pixels. A desktop CollectionPending observation preceded query normalization on an earlier run. The final control routes match. Preserve the intermediate evidence and the two enlarged-text views of progress confirmation before and after scrolling.

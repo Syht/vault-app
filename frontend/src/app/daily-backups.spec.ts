@@ -37,6 +37,156 @@ describe('daily cleanup', () => {
     vi.stubGlobal('__TAURI_INTERNALS__', { invoke: api });
     service = TestBed.inject(DailyBackups);
   });
+  it.each([new Error('lost'), { code: 'internal' }, { code: 'unavailable' }])(
+    'retires only the unconfirmed portable preview on %s',
+    async (error) => {
+      const preview = {
+        token: 'test',
+        confirmation:
+          'code' in error && error.code === 'unavailable' ? 'recovery' : 'overlapping_profiles',
+        profiles: ['A'],
+        works: 1,
+        library_entries: 1,
+        covers: 0,
+        exported_at: '2026-01-01',
+      };
+      api
+        .mockResolvedValueOnce(preview)
+        .mockRejectedValueOnce(error)
+        .mockResolvedValueOnce({ ...preview, token: 'new' });
+      const fixture = TestBed.createComponent(PortableImport);
+      const view = fixture.componentInstance;
+      const root: HTMLElement = fixture.nativeElement;
+      await view.select();
+      const data = view['preview']()!;
+      view['typedValue'].set('VAULT');
+      await view['apply'](data);
+      await fixture.whenStable();
+      expect(root.querySelectorAll('[role=alert]')).toHaveLength(1);
+      expect(root.querySelector('.preview .primary')).toBeNull();
+      expect(root.querySelector('.preview .secondary')).toBe(document.activeElement);
+      expect(root.textContent).toContain('check your data');
+      TestBed.inject(I18n).setLanguage('fr');
+      fixture.detectChanges();
+      expect(root.textContent).toContain('vérifiez vos données');
+      await view['apply'](data);
+      view['cancelPreview']();
+      await view.select();
+      await view['apply'](data);
+      fixture.detectChanges();
+      expect(api.mock.calls.map(([name]) => name)).toEqual([
+        'prepare_portable_import',
+        'apply_portable_import',
+        'prepare_portable_import',
+      ]);
+      expect(root.querySelector<HTMLButtonElement>('.preview .primary')?.disabled).toBe(true);
+      expect(root.querySelector('[role=alert]')).toBeNull();
+    },
+  );
+  it.each([false, true])(
+    'blocks a lost reply regardless of simulated replacement (%s)',
+    async (replaced) => {
+      const preview = {
+        token: 'original',
+        confirmation: 'recovery',
+        profiles: [],
+        works: 0,
+        library_entries: 0,
+        covers: 0,
+        exported_at: '2026-01-01',
+      };
+      let mutations = 0;
+      api
+        .mockResolvedValueOnce(preview)
+        .mockImplementationOnce(async () => {
+          if (replaced) mutations++;
+          throw new Error('lost');
+        })
+        .mockResolvedValueOnce({ ...preview, token: 'fresh' })
+        .mockResolvedValueOnce(null);
+      const fixture = TestBed.createComponent(PortableImport);
+      const view = fixture.componentInstance;
+      await view.select();
+      const old = view['preview']()!;
+      view['typedValue'].set('VAULT');
+      await view['apply'](old);
+      for (const phrase of ['', 'VAULT']) {
+        view['typedValue'].set(phrase);
+        await view['apply'](old);
+      }
+      expect(view['unconfirmed']()).toBe(true);
+      expect(view['recovered']()).toBe(false);
+      expect(mutations).toBe(Number(replaced));
+      expect(api).toHaveBeenCalledTimes(2);
+      view['cancelPreview']();
+      await view.select();
+      expect(view['typedValue']()).toBe('');
+      view['typedValue'].set('VAULT');
+      await view['apply'](view['preview']()!);
+      expect(view['recovered']()).toBe(true);
+      expect(
+        api.mock.calls
+          .filter(([name]) => name === 'apply_portable_import')
+          .map(([, args]) => args.token),
+      ).toEqual(['original', 'fresh']);
+    },
+  );
+  it('limits ambiguous unavailability to application during startup recovery', async () => {
+    api
+      .mockRejectedValueOnce({ code: 'unavailable' })
+      .mockResolvedValueOnce({
+        token: 'normal',
+        confirmation: 'overlapping_profiles',
+        profiles: ['A'],
+        works: 1,
+        library_entries: 0,
+        covers: 0,
+        exported_at: '2026-01-01',
+      })
+      .mockRejectedValueOnce({ code: 'unavailable' });
+    const fixture = TestBed.createComponent(PortableImport);
+    const view = fixture.componentInstance;
+    await view.select();
+    expect(view['unconfirmed']()).toBe(false);
+    expect(view['error']()).toBe('portability.failed');
+    await view.select();
+    view['typedValue'].set('VAULT');
+    await view['apply'](view['preview']()!);
+    expect(view['unconfirmed']()).toBe(false);
+    expect(view['error']()).toBe('portability.failed');
+    expect(api.mock.calls.map(([name]) => name)).toEqual([
+      'prepare_portable_import',
+      'prepare_portable_import',
+      'apply_portable_import',
+    ]);
+  });
+
+  it('keeps the confirmation and phrase after an explicit busy refusal', async () => {
+    api
+      .mockResolvedValueOnce({
+        token: 'test',
+        confirmation: 'recovery',
+        profiles: [],
+        works: 0,
+        library_entries: 0,
+        covers: 0,
+        exported_at: '2026-01-01',
+      })
+      .mockRejectedValueOnce({ code: 'busy' })
+      .mockResolvedValueOnce(null);
+    const fixture = TestBed.createComponent(PortableImport);
+    const view = fixture.componentInstance;
+    await view.select();
+    const data = view['preview']()!;
+    view['typedValue'].set('VAULT');
+    await view['apply'](data);
+    expect(view['unconfirmed']()).toBe(false);
+    expect(view['typedValue']()).toBe('VAULT');
+    expect(view['preview']()).toBe(data);
+    await view['apply'](data);
+    expect(view['recovered']()).toBe(true);
+    expect(view['error']()).toBeNull();
+  });
   it('keeps coverage separate from a satisfied limit and a persistent conflict', async () => {
     api.mockResolvedValueOnce(report(1, { coverage: 'unavailable', publication: 'deferred' }));
     await service.check('d', 't');

@@ -214,7 +214,9 @@ describe('routed work detail', () => {
     });
     await settle();
     const notices = () => root().querySelectorAll('.work-management > [role=status]');
-    expect(notices()).toHaveLength(2);
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0].textContent).toContain('Existing title added to your library.');
+    expect(notices()[0].textContent).toContain('The selected cover was not applied');
     const input = editEpisode();
     await api.router.navigateByUrl('/library/one?page=2', { state: { randomListScroll: 350 } });
     await settle();
@@ -329,7 +331,10 @@ describe('routed work detail', () => {
   it('shows navigation feedback once and clears it on a profile reload', async () => {
     await api.router.navigateByUrl('/library/one', { info: 'library:reused:cover-ignored' });
     await settle();
-    expect(root().querySelectorAll('.work-management > [role=status]')).toHaveLength(2);
+    expect(root().querySelectorAll('.work-management > [role=status]')).toHaveLength(1);
+    expect(find('.work-management > [role=status]').textContent).toContain(
+      'The selected cover was not applied',
+    );
     api.active.set(bob);
     await settle();
     expect(root().querySelectorAll('.work-management > [role=status]')).toHaveLength(0);
@@ -405,6 +410,242 @@ describe('routed work detail', () => {
       expect(find('[role=slider]').getAttribute('aria-valuenow')).toBe('7.5');
     });
   }
+
+  for (const remove of [true, false]) {
+    const action = remove ? 'removal' : 'addition';
+    async function failAfterWrite() {
+      api.client.get
+        .mockResolvedValueOnce(work('one', remove ? entry : null))
+        .mockRejectedValueOnce({ code: 'busy' });
+      api.client.add.mockResolvedValue({
+        media: work('one'),
+        outcome: 'reused',
+        cover_applied: false,
+      });
+      await open('/catalog/one');
+      stubDialogs();
+      // The DOM click helper does not move focus like a keyboard activation.
+      find('.work-actions button').focus();
+      find('.work-actions button').click();
+      if (remove) find('dialog[open] .destructive').click();
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(find('.membership-recovery button')),
+      );
+      expect(root().querySelectorAll('.membership-recovery [role=status]')).toHaveLength(1);
+      expect(
+        root().querySelector(
+          '.work-actions, app-library-tracking, app-cover-editor, .membership, [role=alert]',
+        ),
+      ).toBeNull();
+      expect(find('.work-saga-heading button').matches(':enabled')).toBe(true);
+      expect(find('.membership-recovery').textContent).toContain(
+        remove ? 'removed from your library' : 'added to your library',
+      );
+    }
+
+    it('retries only reads across multiple failures after confirmed ' + action, async () => {
+      await failAfterWrite();
+      await open('/catalog/one?page=2');
+      api.client.get
+        .mockRejectedValueOnce({ code: 'busy' })
+        .mockResolvedValueOnce(work('one', remove ? null : entry));
+      const retry = find('.membership-recovery button');
+      retry.click();
+      retry.click();
+      await settle();
+      expect(api.client.get).toHaveBeenCalledTimes(3);
+      await vi.waitFor(() => expect(retry.matches(':enabled')).toBe(true));
+      expect(find('.membership-recovery button')).toBe(retry);
+      expect(root().querySelector('.work-actions')).toBeNull();
+      retry.focus();
+      retry.click();
+      await vi.waitFor(() => expect(document.activeElement).toBe(find('.work-actions button')));
+      expect(api.client.get).toHaveBeenCalledTimes(4);
+      expect(find('.work-actions button').getAttribute('aria-label')).toBe(
+        remove ? 'Add to library' : 'Remove from library',
+      );
+      expect(!!root().querySelector('#tracking-status')).toBe(!remove);
+      expect(root().querySelector('.membership-recovery')).toBeNull();
+      expect(api.client.add).toHaveBeenCalledTimes(remove ? 0 : 1);
+      expect(api.client.removeFromLibrary).toHaveBeenCalledTimes(remove ? 1 : 0);
+    });
+
+    it.each(['profile', 'uuid', 'route'])(
+      'ignores the late ' + action + ' read after a %s change',
+      async (change) => {
+        await failAfterWrite();
+        const pending = deferred<Media>();
+        api.client.get.mockReturnValueOnce(pending.promise);
+        find('.membership-recovery button').click();
+        await settle();
+        expect(find('.membership-recovery button').matches(':disabled')).toBe(true);
+        if (change === 'profile') api.active.set(bob);
+        else await open(change === 'uuid' ? '/catalog/two' : '/library/two');
+        await settle();
+        if (change === 'profile') pending.reject({ code: 'busy' });
+        else pending.resolve(work('old', null));
+        await settle();
+        expect(root().querySelector('.membership-recovery, [role=alert]')).toBeNull();
+        expect(find('h1').textContent).toContain(
+          change === 'profile' ? 'Series one' : 'Series two',
+        );
+        expect(find('#tracking-status')).toBeTruthy();
+        expect(api.client.add).toHaveBeenCalledTimes(remove ? 0 : 1);
+        expect(api.client.removeFromLibrary).toHaveBeenCalledTimes(remove ? 1 : 0);
+      },
+    );
+  }
+
+  it.each(['same', 'removed', 'different'])(
+    'preserves a draft only for the same entry after a lost removal reply (%s)',
+    async (result) => {
+      api.client.removeFromLibrary.mockRejectedValueOnce(new Error('lost'));
+      await open('/library/one');
+      stubDialogs();
+      const draft = editEpisode();
+      find('.work-actions button').click();
+      find('dialog[open] .destructive').click();
+      await vi.waitFor(() => expect(find('app-library-tracking').hasAttribute('inert')).toBe(true));
+      expect(find('app-library-tracking').style.display).toBe('none');
+      expect(root().querySelector('app-work-collections')).toBeNull();
+      api.client.get.mockResolvedValueOnce(
+        work(
+          'one',
+          result === 'same' ? entry : result === 'removed' ? null : { ...entry, entry_id: 'new' },
+        ),
+      );
+      find('.membership-recovery button').click();
+      await vi.waitFor(() => expect(root().querySelector('.membership-recovery')).toBeNull());
+      if (result === 'removed') expect(root().querySelector('app-library-tracking')).toBeNull();
+      else {
+        expect(find('app-library-tracking').hasAttribute('inert')).toBe(false);
+        if (result === 'same') expect(find('#tracking-episode')).toBe(draft);
+        expect((find('#tracking-episode') as HTMLInputElement).value).toBe(
+          result === 'same' ? '5' : '4',
+        );
+      }
+      expect(api.client.updateTracking).not.toHaveBeenCalled();
+      expect(api.client.removeFromLibrary).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  async function uncertainRemovalWithDraft() {
+    api.client.removeFromLibrary.mockRejectedValueOnce(new Error('lost'));
+    await open('/library/one');
+    stubDialogs();
+    const draft = editEpisode();
+    find('.work-actions button').click();
+    find('dialog[open] .destructive').click();
+    await vi.waitFor(() => expect(find('app-library-tracking').hasAttribute('inert')).toBe(true));
+    return draft;
+  }
+
+  it('keeps unsaved progress on stay, Escape and a subsequent navigation veto without writing', async () => {
+    const draft = await uncertainRemovalWithDraft();
+    api.router.config.unshift({ path: 'denied', canActivate: [() => false], children: [] });
+    for (const choice of ['stay', 'escape', 'denied']) {
+      const leaving = api.router.navigateByUrl(choice === 'denied' ? '/denied' : '/library');
+      await vi.waitFor(() => expect(root().querySelector('dialog[open]')).toBeTruthy());
+      const dialog = find('dialog[open]');
+      expect(dialog.getAttribute('aria-describedby')).toBe('leave-progress-description');
+      expect(find('dialog[open] [autofocus]').textContent?.trim()).toBe('Stay');
+      if (choice === 'escape') {
+        expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
+      } else
+        find(choice === 'stay' ? 'dialog[open] [autofocus]' : 'dialog[open] .destructive').click();
+      expect(await leaving).toBe(false);
+      expect(api.router.url).toBe('/library/one');
+      expect(root().querySelector('dialog[open]')).toBeNull();
+      expect(find('#tracking-episode')).toBe(draft);
+      expect(draft.value).toBe('5');
+    }
+    find('.membership-recovery button').click();
+    await vi.waitFor(() => expect(root().querySelector('.membership-recovery')).toBeNull());
+    expect(find('#tracking-episode')).toBe(draft);
+    expect(draft.value).toBe('5');
+    expect(api.client.updateTracking).not.toHaveBeenCalled();
+    expect(api.client.removeFromLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it('can explicitly abandon progress after repeated failed reads without saving or removing again', async () => {
+    await uncertainRemovalWithDraft();
+    api.client.get.mockRejectedValue({ code: 'busy' });
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      find('.membership-recovery button').click();
+      await settle();
+      await vi.waitFor(() => {
+        expect(api.client.get).toHaveBeenCalledTimes(attempt + 1);
+        expect(find('.membership-recovery button').matches(':disabled')).toBe(false);
+      });
+    }
+    const leaving = api.router.navigateByUrl('/library');
+    await vi.waitFor(() => expect(root().querySelector('dialog[open]')).toBeTruthy());
+    find('dialog[open] .destructive').click();
+    expect(await leaving).toBe(true);
+    expect(api.router.url).toBe('/library');
+    expect(api.client.removeFromLibrary).toHaveBeenCalledTimes(1);
+    expect(api.client.updateTracking).not.toHaveBeenCalled();
+  });
+
+  it('dismisses the obsolete leave question on a superseding query-only navigation', async () => {
+    const draft = await uncertainRemovalWithDraft();
+    const leaving = api.router.navigateByUrl('/library');
+    await vi.waitFor(() => expect(root().querySelector('dialog[open]')).toBeTruthy());
+    await open('/library/one?genre=ACTION');
+    expect(await leaving).toBe(false);
+    expect(root().querySelector('dialog[open]')).toBeNull();
+    expect(find('#tracking-episode')).toBe(draft);
+    expect(draft.value).toBe('5');
+    expect(api.client.updateTracking).not.toHaveBeenCalled();
+    const next = api.router.navigateByUrl('/library');
+    await vi.waitFor(() => expect(root().querySelector('dialog[open]')).toBeTruthy());
+    find('dialog[open] .destructive').click();
+    expect(await next).toBe(true);
+    expect(api.client.updateTracking).not.toHaveBeenCalled();
+    expect(api.client.removeFromLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels the leave question when an outstanding read restores the entry', async () => {
+    const draft = await uncertainRemovalWithDraft();
+    const pending = deferred<Media>();
+    api.client.get.mockReturnValueOnce(pending.promise);
+    find('.membership-recovery button').click();
+    const leaving = api.router.navigateByUrl('/library');
+    await vi.waitFor(() => expect(root().querySelector('dialog[open]')).toBeTruthy());
+    pending.resolve(work('one'));
+    expect(await leaving).toBe(false);
+    await settle();
+    expect(root().querySelector('dialog[open], .membership-recovery')).toBeNull();
+    expect(find('#tracking-episode')).toBe(draft);
+    expect(draft.value).toBe('5');
+    expect(api.client.updateTracking).not.toHaveBeenCalled();
+  });
+
+  it('does not ask about another profile’s progress after a lost reply', async () => {
+    await uncertainRemovalWithDraft();
+    api.active.set(bob);
+    await open('/library');
+    expect(api.client.updateTracking).not.toHaveBeenCalled();
+    expect(api.client.removeFromLibrary).toHaveBeenCalledTimes(1);
+  });
+
+  it('separates a refused membership change from a lost reply', async () => {
+    api.client.get.mockResolvedValueOnce(work('one', null));
+    api.client.add.mockRejectedValueOnce({ code: 'busy' }).mockRejectedValueOnce(new Error('lost'));
+    await open('/catalog/one');
+    find('.work-actions button').click();
+    await settle();
+    expect(find('[role=alert]').textContent).toContain('busy');
+    expect(root().querySelector('.membership-recovery')).toBeNull();
+    find('.work-actions button').click();
+    await settle();
+    expect(find('.membership-recovery').textContent).toContain('could not confirm');
+    expect(root().querySelector('.work-actions')).toBeNull();
+    find('.membership-recovery button').click();
+    await settle();
+    expect(api.client.add).toHaveBeenCalledTimes(2);
+    expect(root().querySelector('.catalog-success')).toBeNull();
+  });
 
   it('ignores a late membership failure after a change of profile', async () => {
     const pending = deferred<never>();

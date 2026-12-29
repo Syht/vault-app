@@ -175,7 +175,7 @@ export async function captureInternationalization(browser, base, output) {
     });
     await draftPage.locator('#vault-navigation .profile-link').click();
     const discard = draftPage.getByRole('dialog', { name: 'Abandonner les modifications ?' });
-    const continueEditing = discard.getByRole('button', { name: 'Continuer l’édition' });
+    const continueEditing = discard.getByRole('button', { name: 'Continuer la modification' });
     await continueEditing.waitFor();
     assert.ok(await continueEditing.evaluate((element) => element === document.activeElement));
     await draftPage.screenshot({ path: join(output, 'discard-draft-fr-light-1280.png') });
