@@ -2,9 +2,12 @@
   <ng-template #actions>
     <div class="actions">
       <a class="secondary" routerLink="/catalog">{{ i18n.t('dashboard.browseCatalog') }}</a>
-      <a class="primary" routerLink="/library/new">
-        <span aria-hidden="true">+</span> {{ i18n.t('discovery.addTitle') }}
-      </a>
+      <a
+        vaultWorkShortcut
+        [attr.aria-label]="i18n.t('discovery.addTitle')"
+        [title]="i18n.t('discovery.addTitle')"
+        routerLink="/library/new"
+      ></a>
     </div>
   </ng-template>
   <header class="heading dashboard-heading">

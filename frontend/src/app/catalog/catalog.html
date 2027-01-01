@@ -301,14 +301,15 @@
           }
         }
         @if (!collectionId) {
+          @let addLabel = i18n.t(library ? 'catalog.addAWork' : 'catalog.newWork');
           <a
-            class="primary catalog-button"
+            class="catalog-button"
+            vaultWorkShortcut
+            [attr.aria-label]="addLabel"
+            [title]="addLabel"
             [routerLink]="library ? '/library/new' : '/catalog/new'"
             queryParamsHandling="preserve"
-          >
-            <span aria-hidden="true" class="plus">+</span>
-            {{ library ? i18n.t('catalog.addAWork') : i18n.t('catalog.newWork') }}
-          </a>
+          ></a>
         }
       </div>
     </div>

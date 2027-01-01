@@ -13,10 +13,6 @@
 .catalog-heading h1 {
   overflow-wrap: anywhere;
 }
-.catalog-button {
-  flex-shrink: 0;
-  margin-inline-start: auto;
-}
 .catalog-filters {
   display: grid;
   grid-template-columns: minmax(10rem, 0.85fr) minmax(0, 2.15fr);
@@ -252,9 +248,6 @@
   .catalog-heading {
     gap: 0.4rem;
   }
-  .catalog-button {
-    padding-inline: 0.6rem;
-  }
   .sort-button {
     padding-inline: 0.5rem;
   }
@@ -359,10 +352,6 @@
   margin-inline-start: auto;
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-
-.catalog-heading-actions .catalog-button {
-  margin-inline-start: 0;
 }
 
 .saga-entry {
@@ -475,7 +464,7 @@
     gap: 0.3rem;
   }
 
-  .csv-heading-actions :is(.csv-trigger, .saga-entry, .catalog-button) {
+  .csv-heading-actions :is(.csv-trigger, .saga-entry) {
     padding-inline: 0.55rem;
   }
 
@@ -530,7 +519,6 @@
     transform: none;
   }
   .catalog-heading-actions,
-  .catalog-button,
   .pagination button {
     max-width: 100%;
     white-space: normal;

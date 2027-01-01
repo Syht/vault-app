@@ -141,6 +141,20 @@ describe('routed work detail', () => {
     await settle();
     expect(api.router.url).toBe(path);
   }
+  it.each([
+    ['catalog', 'Create a title'],
+    ['library', 'Add a title'],
+  ])('keeps the %s creation shortcut and query on lists and details', async (section, label) => {
+    for (const suffix of ['', '/one']) {
+      await open('/' + section + suffix + '?genre=DRAMA');
+      const shortcut = find('a[href="/' + section + '/new?genre=DRAMA"]');
+      expect(shortcut.getAttribute('aria-label')).toBe(label);
+      expect(shortcut.title).toBe(label);
+      expect(shortcut.textContent?.trim()).toBe('');
+      expect(shortcut.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    }
+  });
+
   function editEpisode() {
     const input = find('#tracking-episode') as HTMLInputElement;
     input.value = '5';

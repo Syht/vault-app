@@ -70,22 +70,12 @@
             </svg>
           </a>
           <a
-            class="primary"
+            vaultWorkShortcut
+            [attr.aria-label]="addLabel"
+            [title]="addLabel"
             [routerLink]="[library ? '/library' : '/catalog', 'new']"
             queryParamsHandling="preserve"
-            [attr.aria-label]="addLabel"
-            [attr.title]="addLabel"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              aria-hidden="true"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </a>
+          ></a>
         </div>
       }
     </nav>

@@ -14,6 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { WorkShortcut } from '../work-shortcut';
 import type { Subscription } from 'rxjs';
 import {
   formatCalendarDate,
@@ -65,6 +66,7 @@ export type WorkDetailOrigin = 'catalog' | 'library' | 'collection';
 @Component({
   selector: 'app-work-detail',
   imports: [
+    WorkShortcut,
     WorkWriteNotice,
     RouterLink,
     PendingIndicator,
