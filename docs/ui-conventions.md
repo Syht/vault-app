@@ -38,6 +38,10 @@ Paths start in `frontend/src/app`. Catalog-family filenames below are in `catalo
 
 **P07** Page heading first, related actions trailing and aligned centrally. Wrap related commands below at narrow widths. In decision footers put auxiliary actions first, then safe exit, then explicit commit, aligned to the end. On small screens allow full-width rows in the same DOM order. Preserve existing CSV stacking, local sort reset, previous/next order, inline row operations and shortcuts. Do not reverse tab order with CSS.
 
+**Work creation shortcuts (#137, R05).** Use `a[vaultWorkShortcut]` for the icon-only links on Dashboard, Catalog and Library lists and work details. The caller owns RouterLink, query handling, localized aria-label and title. Match the primary icon button in Collections (44 px and 1.05rem plus). Leave membership, picker, CSV choice and submit actions with their current labels and guards.
+
+**Illustration layers (#137, R01–R02).** Use the [shared artwork styles](../frontend/src/_artwork.scss). Lighthouse belongs to Dashboard, Starry Valley to Library, Pine Lake to Catalog and Distant Lands to Collections including the open collection. Keep the left anchor and natural right fade. Only the image layer receives the panorama factor, including the Milky Way. At full strength the source alpha is unchanged. The 200 px wind map and sidebar multiply the common engraving factor by 0.34 and 0.27 in light mode, 0.323 and 0.2565 in dark mode. Keep artwork inert and protect text where it actually wraps. Preserve the original shelf and give navigation and profile controls priority when height is limited. Scope header protection to direct controls so it cannot reach nested dialogs.
+
 ## Forms
 
 | Role | Preferred implementation | Exceptions and checks |

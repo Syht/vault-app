@@ -165,4 +165,18 @@ R03 accepts the observed L12.5e.3a limit at 320 px and 200% root text size. The 
 
 ## L12.5e delivery outcome
 
-The [final local acceptance](lot12-ui-convergence-review.md#final-local-acceptance) covers #135 and the full L12.5e sequence. Keep the reuse decisions, local interaction owners and approved AGENTS.md guidance. Close L12.5e after integration of #135. Device qualification belongs to L12.6.
+The [final local acceptance](lot12-ui-convergence-review.md#final-local-acceptance) covers #135 and the full L12.5e sequence. Keep the reuse decisions, local interaction owners and approved AGENTS.md guidance. [PR #136](https://github.com/Syht/vault-app/pull/136) integrated the accepted tree at `3875eab` (identical to `69c5d97`), closed #135 and completed L12.5e. Device qualification belongs to L12.6b.
+
+## L12.5f.4 design decisions
+
+The owner accepted [#137 locally](validation.md#illustrations-and-work-shortcuts-137) after external review. Integration remains pending. These decisions apply to the illustration increment and preserve the L12.5e baseline above.
+
+| Decision | Accepted design |
+| --- | --- |
+| R01 | Keep the four [page assignments](ui-conventions.md#commands) at 100%, including the Milky Way. Distant Lands appears on the Collections list and inside an open collection. Preserve the tested composition, responsive framing and right fade, including the quieter mobile lake. |
+| R02 | Keep Night Mobile and its original shelf, plus the 200 px Wind Map. Both default to 50% relative strength. The sidebar adapts to available height and opaque content may cover part of the corner. |
+| R03 | Keep the two installation-wide [intensity controls](ui-interactions.md#illustration-intensities) and their independent reset. |
+| R04 | Retain the current reset labels and behavior in #137. The [next increment](lot12-technical-plan.md#approved-increments) owns the bilingual wording change. |
+| R05 | Keep the icon-only plus in the five verified work contexts. The 20 simulated activations preserved the intended destinations and navigation context. Creation, personal addition and other actions retain their distinct meanings. |
+
+See [validation and retention](validation.md#illustrations-and-work-shortcuts-137) for the R06 evidence limits and R07 delivery plan.
