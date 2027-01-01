@@ -1,0 +1,114 @@
+@mixin images($mode, $mobile, $wind) {
+  --dashboard-art: url('/artwork/lighthouse-#{$mode}.png');
+  --library-art: url('/artwork/starry-valley-#{$mode}.png');
+  --catalog-art: url('/artwork/pine-lake-#{$mode}.png');
+  --collections-art: url('/artwork/distant-lands-#{$mode}.png');
+  --mobile-art: url('/artwork/night-mobile-#{$mode}.png');
+  --wind-art: url('/artwork/wind-map-#{$mode}.png');
+  --mobile-alpha: #{$mobile};
+  --wind-alpha: #{$wind};
+}
+
+app-root::before,
+.shell-content::before,
+.sidebar-art {
+  pointer-events: none;
+}
+
+:root[data-engravings] app-root::before {
+  content: '';
+  position: fixed;
+  inset: auto 0 0 auto;
+  z-index: -1;
+  width: 200px;
+  height: 200px;
+  background: var(--wind-art) right bottom / contain no-repeat;
+  opacity: calc(var(--wind-alpha) * var(--engraving-intensity));
+}
+
+:root[data-panoramas] .shell-content:has([data-panorama]) {
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: 164px;
+    background: var(--panorama) left top / clamp(1120px, (100vw - 260px) * 2.3, 2300px) auto
+      no-repeat;
+    opacity: var(--panorama-intensity);
+  }
+}
+
+@each $view in dashboard, library, catalog, collections {
+  .shell-content:has([data-panorama='#{$view}']) {
+    --panorama: var(--#{$view}-art);
+  }
+}
+
+:root:not([data-engravings]) .sidebar-art {
+  display: none;
+}
+
+// Keep the original 304/180 source split. Scale both parts with the free height.
+.sidebar-art {
+  flex: 1 1 0;
+  min-height: 12px;
+  margin: 0 max(-0.9rem, -15px) -12px;
+  container-type: size;
+  overflow: clip;
+  display: grid;
+  align-content: end;
+  opacity: calc(var(--mobile-alpha) * var(--engraving-intensity));
+
+  &::before,
+  &::after {
+    content: '';
+    --unit: min(1px, 100cqh / 422, 100cqw / 240);
+    background: var(--mobile-art) no-repeat;
+  }
+  &::before {
+    height: calc(270.08 * var(--unit));
+    background-position: -2px top;
+    background-size: calc(237 * var(--unit)) calc(270.08 * 484 / 304 * var(--unit));
+  }
+  &::after {
+    height: calc(151.92 * var(--unit));
+    background-position: calc(20 * var(--unit)) bottom;
+    background-size: calc(220 * var(--unit)) calc(151.92 * 484 / 180 * var(--unit));
+  }
+}
+
+// Shield the actual labels as headings wrap or translated actions move.
+:where(:root[data-panoramas])
+  :where(
+    [data-panorama] h1,
+    .dashboard-heading .actions,
+    .dashboard [aria-labelledby='journey-heading'] .heading > *,
+    [data-panorama] .catalog-heading-actions,
+    .collections-page .saga-heading > button,
+    .catalog-page:has([data-panorama='collections']) > .back-link
+  ) {
+  background-color: var(--background);
+  box-shadow: 0 0 18px 10px var(--background);
+  @media (width <= 720px) {
+    box-shadow: 0 0 9px 3px var(--background);
+  }
+}
+
+@media (width <= 720px) {
+  .sidebar:not(.open) .sidebar-art {
+    display: none;
+  }
+  :root[data-panoramas] .shell-content:has([data-panorama='collections'])::before {
+    background-size: 960px auto;
+  }
+}
+
+@container (height < 110px) {
+  .sidebar-art::before,
+  .sidebar-art::after {
+    content: none;
+  }
+}

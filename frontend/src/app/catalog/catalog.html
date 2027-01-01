@@ -62,7 +62,11 @@
         {{ i18n.t('sort.retry') }}
       </button>
     }
-    <div class="catalog-heading" [class.collection-heading]="!!collectionId">
+    <div
+      class="catalog-heading"
+      [attr.data-panorama]="collectionId ? 'collections' : library ? 'library' : 'catalog'"
+      [class.collection-heading]="!!collectionId"
+    >
       <h1 #listHeading tabindex="-1">
         {{
           collectionId

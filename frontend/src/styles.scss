@@ -1,6 +1,8 @@
 @use 'appearance-palettes';
+@use 'artwork';
 
 @mixin dark-theme {
+  @include artwork.images(dark, 0.2565, 0.323);
   color-scheme: dark;
   --background: #131521;
   --header: #191b2b;
@@ -23,6 +25,7 @@
 }
 
 :root {
+  @include artwork.images(light, 0.27, 0.34);
   color-scheme: light;
   font-family: system-ui, sans-serif;
   --background: #f5f4fc;

@@ -201,10 +201,14 @@
   font-weight: 650;
 }
 .preview-content {
+  isolation: isolate;
+  position: relative;
   min-width: 0;
   padding: 0.6rem;
 }
 .preview-title {
+  background: var(--background);
+  box-shadow: 0 0 5px 2px var(--background);
   font-size: 0.86rem;
   font-weight: 700;
 }
@@ -269,4 +273,20 @@
 }
 .intensities button {
   padding-inline: 0.65rem;
+}
+.preview-content::before,
+.preview-content::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+:host-context([data-panoramas]) .preview-content::before {
+  background: var(--catalog-art) left top / 680px auto no-repeat;
+  opacity: var(--panorama-intensity);
+}
+:host-context([data-engravings]) .preview-content::after {
+  background: var(--wind-art) right bottom / 80px auto no-repeat;
+  opacity: calc(var(--wind-alpha) * var(--engraving-intensity));
 }

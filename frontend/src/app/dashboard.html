@@ -1,4 +1,10 @@
-<main #dashboard id="vault-main" class="page dashboard" [class.mobile-device]="mobileDevice">
+<main
+  #dashboard
+  id="vault-main"
+  class="page dashboard"
+  data-panorama="dashboard"
+  [class.mobile-device]="mobileDevice"
+>
   <ng-template #actions>
     <div class="actions">
       <a class="secondary" routerLink="/catalog">{{ i18n.t('dashboard.browseCatalog') }}</a>
