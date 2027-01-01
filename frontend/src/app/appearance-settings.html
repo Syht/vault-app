@@ -82,6 +82,35 @@
   </div>
 </figure>
 
+<fieldset class="appearance-group intensities">
+  <legend>{{ i18n.t('settings.illustrations') }}</legend>
+  @for (key of illustrations; track key) {
+    @let value = theme.illustrations()[key];
+    <label>
+      {{ i18n.t(key === 'panoramas' ? 'settings.panoramas' : 'settings.engravings') }}
+      <span aria-hidden="true">{{ value }} %</span>
+      <input
+        #slider
+        type="range"
+        min="0"
+        max="100"
+        step="1"
+        [value]="value"
+        [attr.aria-valuetext]="value + ' %'"
+        (input)="theme.previewIntensity(key, slider.valueAsNumber)"
+        (change)="theme.saveIllustrations(); slider.valueAsNumber = theme.illustrations()[key]"
+        (pointercancel)="theme.cancelPreview(); slider.valueAsNumber = theme.illustrations()[key]"
+      />
+    </label>
+  }
+  <button type="button" class="secondary" (click)="theme.resetIllustrations()">
+    {{ i18n.t('settings.resetIllustrations') }}
+  </button>
+  @if (theme.illustrationSaveFailed()) {
+    <p class="notice" role="alert">{{ i18n.t('settings.illustrationFailure') }}</p>
+  }
+</fieldset>
+
 <button type="button" class="secondary appearance-reset" (click)="theme.reset()">
   {{ i18n.t('settings.resetAppearance') }}
 </button>

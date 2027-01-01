@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
 import { I18n } from './i18n/i18n';
 import { appearancePalettes, ThemePreference } from './theme-preference';
 
@@ -12,6 +12,12 @@ export class AppearanceSettings {
   protected readonly theme = inject(ThemePreference);
   protected readonly modes = ['light', 'dark', 'system'] as const;
   protected readonly palettes = appearancePalettes;
+
+  protected readonly illustrations = ['panoramas', 'engravings'] as const;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.theme.cancelPreview());
+  }
 
   protected modeLabel(mode: (typeof this.modes)[number]): string {
     return this.i18n.t(`settings.mode.${mode}`);

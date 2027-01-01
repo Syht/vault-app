@@ -243,3 +243,30 @@
   justify-self: start;
   padding-inline: 0.65rem;
 }
+
+.intensities label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.intensities span {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.intensities input:focus-visible {
+  outline-offset: -2px;
+}
+.intensities input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.intensities button {
+  padding-inline: 0.65rem;
+}
