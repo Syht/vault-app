@@ -201,10 +201,14 @@
   font-weight: 650;
 }
 .preview-content {
+  isolation: isolate;
+  position: relative;
   min-width: 0;
   padding: 0.6rem;
 }
 .preview-title {
+  background: var(--background);
+  box-shadow: 0 0 5px 2px var(--background);
   font-size: 0.86rem;
   font-weight: 700;
 }
@@ -242,4 +246,47 @@
 .appearance-reset {
   justify-self: start;
   padding-inline: 0.65rem;
+}
+
+.intensities label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.intensities span {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.intensities input:focus-visible {
+  outline-offset: -2px;
+}
+.intensities input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.intensities button {
+  padding-inline: 0.65rem;
+}
+.preview-content::before,
+.preview-content::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+:host-context([data-panoramas]) .preview-content::before {
+  background: var(--catalog-art) left top / 680px auto no-repeat;
+  opacity: var(--panorama-intensity);
+}
+:host-context([data-engravings]) .preview-content::after {
+  background: var(--wind-art) right bottom / 80px auto no-repeat;
+  opacity: calc(var(--wind-alpha) * var(--engraving-intensity));
 }

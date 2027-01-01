@@ -30,6 +30,7 @@ const journeys = {
 };
 // Supplemental references are opt-in. The original matrix stays at 252 cases.
 const supplemental = {
+  illustrations,
   csvChoices,
   backupActions,
   pickerTouch,
@@ -750,4 +751,86 @@ async function draw({ page, fixture, go, shot, mobile }) {
   assert.equal(page.url(), url);
   assert.deepEqual(await ids(), before);
   await shot('R2-10');
+}
+
+async function illustrations({ page, fixture, go, shot, mobile, theme }) {
+  const images = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith('/artwork/')) images.push(url.pathname.slice('/artwork/'.length));
+  });
+  await fixture({ tracking: true, dashboard: 'few' });
+  await go('dashboard');
+  const shortcut = page.getByRole('link', { name: 'Add a title', exact: true });
+  await shortcut.waitFor();
+  const box = await shortcut.boundingBox();
+  assert.equal(box.width, 44);
+  assert.equal(box.height, 44);
+  assert.equal(await shortcut.getAttribute('href'), '/library/new');
+  assert.equal(await shortcut.innerText(), '');
+  await shot('Art-01');
+  assert.ok(images.includes('lighthouse-' + theme + '.png'), JSON.stringify(images));
+  assert.ok(images.includes('wind-map-' + theme + '.png'));
+  assert.equal(images.includes('night-mobile-' + theme + '.png'), !mobile);
+  assert.equal(images.length, mobile ? 2 : 3);
+  const open = async () => {
+    if (mobile) await page.locator('.menu-toggle').click();
+    await page.locator('#vault-navigation .settings-trigger').click();
+    await page.locator('[data-category="general"]').click();
+  };
+  await open();
+  const panorama = page.getByRole('slider', { name: 'Panorama intensity' });
+  const engravings = page.getByRole('slider', { name: 'Sidebar and corner intensity' });
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('vault.illustrations')));
+  assert.equal(await panorama.inputValue(), '100');
+  assert.equal(await engravings.inputValue(), '50');
+  await shot('Art-02', true);
+  await panorama.press('Home');
+  await engravings.press('Home');
+  assert.deepEqual(await stored(), { panoramas: 0, engravings: 0 });
+  images.length = 0;
+  await go('library');
+  await page.locator('.catalog-card').first().waitFor();
+  await shot('Art-03');
+  assert.deepEqual(images, []);
+  await open();
+  await engravings.press('End');
+  assert.deepEqual(await stored(), { panoramas: 0, engravings: 100 });
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      Storage.prototype.setItem = save;
+      if (key === 'vault.illustrations') throw new DOMException('Denied');
+      save.call(this, key, value);
+    };
+  });
+  await panorama.press('ArrowRight');
+  await page.locator('.intensities [role=alert]').waitFor();
+  assert.equal(await panorama.inputValue(), '0');
+  await page.getByRole('button', { name: 'Reset intensities' }).click();
+  await page.locator('.intensities [role=alert]').waitFor({ state: 'detached' });
+  assert.deepEqual(await stored(), { panoramas: 100, engravings: 50 });
+  await go('catalog');
+  await page.locator('.catalog-card').first().waitFor();
+  await shot('Art-04');
+  const background = await page
+    .locator('.shell-content')
+    .evaluate((element) => getComputedStyle(element, '::before').backgroundImage);
+  assert.ok(background.includes('pine-lake-' + theme + '.png'));
+  await go('collections');
+  await page.locator('.saga-heading > button.primary').click();
+  const dialog = page.locator('dialog[open]');
+  await dialog.waitFor();
+  assert.ok(
+    await dialog
+      .locator('button')
+      .evaluateAll(
+        (buttons) =>
+          buttons.length > 0 &&
+          buttons.every((button) => getComputedStyle(button).boxShadow === 'none'),
+      ),
+  );
+  await shot('Art-05');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
 }

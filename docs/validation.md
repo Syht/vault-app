@@ -1251,4 +1251,49 @@ C01–C08, working tree based on 73d150e, accepted locally under F01–F05. [Rep
 
 ### Final local acceptance of 135
 
-The owner accepted the qualified main-BIKRH5KO.js revision and all of L12.5e. See [final decisions and separate evidence scopes](lot12-ui-convergence-review.md#final-local-acceptance). The final external counter-analysis inspected records and reconstructed sources. Test and browser runs were executed locally by Codex. Integration, effective L12.5e closure and L12.6 device qualification remain pending.
+The owner accepted the qualified main-BIKRH5KO.js revision and all of L12.5e. See [final decisions and separate evidence scopes](lot12-ui-convergence-review.md#final-local-acceptance). The final external counter-analysis inspected records and reconstructed sources. Test and browser runs were executed locally by Codex. [PR #136](https://github.com/Syht/vault-app/pull/136) integrated the accepted tree at `3875eab` (identical to `69c5d97`), closed #135 and completed L12.5e. Device qualification remains due at L12.6b.
+
+## Illustrations and work shortcuts #137
+
+**Final local owner acceptance, R01–R07.** The owner accepted [L12.5f.4](https://github.com/Syht/vault-app/issues/137) under the documented limits with no additional reservations. The qualified patch from `3875eab` covers 45 files (+581/−54), SHA-256 `bcbb13e925cc9e37d2f3162fbd93a7641b5d5754ca37bd1ae5407770a9661aa7`. The [design decisions](lot12-ui-design.md#l125f4-design-decisions) are final. R07 retains five commits in one future PR. Integration, CI and native qualification remain pending.
+
+### Local qualification and accepted limits
+
+**R06 · before the last CSS correction.** The integrated baseline reproduced all 18 JS/CSS hashes of #135. The candidate with `styles-BGRADZNL.css` passed 339 Angular tests in 21 files and 120 regression captures. This revision supplied the 76 baseline and 96 candidate view records, graphical comparisons, loading measurements, 20 simulated shortcut activations and 180 color-pair measurements across ten palettes and both themes. The minimum of 4.5537:1 applies only to those measured pairs. It does not establish contrast for every text pixel over artwork.
+
+Chromium with simulated IPC loaded only the current Dashboard panorama and visible engravings (549930 light and 517091 dark bytes on desktop). Library, Catalog and Collections then requested just their own new PNG, in that order. Detail, Profiles and returning to Dashboard requested no further PNG. Cold Catalog and WorkDetail use ten and six deferred modules respectively. The separate 407-byte theme initializer is unchanged.
+
+**R06 · final application.** Production compilation, ESLint, Prettier, the six lazy entry checks and the [permanent Art-01 through Art-05 journey](lot12-regression.md#illustration-and-shortcut-checks-137) passed on `main-FG7ROUP7.js` and `styles-246VY3UA.css`. The 30 captures include the open Collections dialog and its controls. Escape dismissal was checked. Three simulated transfers (empty installation import, recovery and local restoration) retained 0 and 74. The last correction restricts the Collections heading selector to its direct button child. Replacing the descendant space with `>` reproduces the final compiled CSS exactly. All 17 generated JavaScript files are identical across the correction. This supports reuse of the earlier evidence outside the affected dialog.
+
+| Raw bytes | Integrated #135 | Accepted #137 |
+| --- | ---: | ---: |
+| Initial Angular JS/CSS | 516137 | 525479 |
+| Deferred | 404632 | 404389 |
+| Total Angular | 920769 | 929868 |
+| New offline artwork | 0 | 2293501 |
+
+The owner accepted the 25479-byte overrun of the 500 kB initial warning threshold. Angular budgets remain unchanged. Angular, Playwright and Chromium runs were local. Browser IPC was simulated. Native Windows and physical Android checks remain due at L12.6b.
+
+### Internal independent review
+
+The read-only Reviewer found no blocking defect in persistence, shared rules, navigation or loading. The coordinator subsequently restricted the Collections selector and checked the affected dialog in both themes. The Reviewer inspected the code and logs without executing the suites or qualifying the native platforms.
+
+### External counter-analysis
+
+The external review verified both qualification manifests (89 and 260 entries), all twelve PNGs against the artistic originals and the eight reference mockups. It reconstructed the complete patch and five successive patches with identical results for the 45 files. It examined the 38 boards, selected individual captures, 96 candidate view records and the code for preferences, shortcuts and artwork layers.
+
+The review independently counted 17799 changed pixels in light mode and 17435 in dark mode in the lower-right 200 × 200 square after scrolling. It reproduced the final CSS digest from the previous stylesheet, examined the Angular and Chromium logs and checked the limits of the contrast evidence. It recommended acceptance without additional application changes.
+
+### Retained archives for #137
+
+R07 keeps these three archives under `.agent/artifacts/` and the [local evidence sets](lot12-technical-plan.md#evidence-retention) separate through L12.6 acceptance. Counts exclude each archive’s own manifest.
+
+| Archive | Entries | SHA-256 |
+| --- | ---: | --- |
+| `137/137-technical.zip` | 89 | `4ad98391270f0130d2897ad3456a95cfadbf5803bde8a52faf8dbdf7084b5f12` |
+| `137/137-graphics.zip` | 260 | `61a1a827549f7819e0e44061dbc8076fe1485019b4be685f8346895f5910fd97` |
+| `Vault-L12.5f-decors-retenus.zip` | 24 | `f5061014e561a2c84bf4846651d33d2965780498324d5f50c93af2738c5e449f` |
+
+### Isolated commit checks
+
+The documentation closeout preserved the first four patches. The first state built and passed 79 targeted tests in two files. The second built and passed 100 tests in four files without artwork assets or styling. It provides the sliders, live values, storage, rollback and reset. The third state connects the image layers and the illustrated preview. Its application sources and tests match the qualified version. The fourth adds the qualified Playwright journey. Only the fifth patch changes for documentation closeout.

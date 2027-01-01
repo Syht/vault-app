@@ -72,6 +72,8 @@ describe('application navigation', () => {
     const root = document.documentElement;
     const originalTheme = root.getAttribute('data-theme');
     const originalChoice = localStorage.getItem('vault.theme');
+    const originalArt = localStorage.getItem('vault.illustrations');
+    localStorage.setItem('vault.illustrations', '{"panoramas":0,"engravings":72}');
     root.dataset['theme'] = 'light';
     localStorage.setItem('vault.theme', 'light');
     try {
@@ -99,6 +101,11 @@ describe('application navigation', () => {
       activeProfile.set({ id: 'b', name: 'Bob', created_at: '' });
       fixture.detectChanges();
       expect(root.dataset['theme']).toBe('dark');
+      expect(TestBed.inject(ThemePreference).illustrations()).toEqual({
+        panoramas: 0,
+        engravings: 72,
+      });
+      expect(view.querySelector('.profile-link')?.textContent).toContain('Bob');
       expect(localStorage.getItem('vault.theme')).toBe('dark');
       expect(mobile.getAttribute('aria-label')).toBe('Switch to light theme');
       expect(mobile.title).toBe('Switch to light theme');
@@ -112,6 +119,8 @@ describe('application navigation', () => {
     } finally {
       if (originalTheme === null) root.removeAttribute('data-theme');
       else root.setAttribute('data-theme', originalTheme);
+      if (originalArt === null) localStorage.removeItem('vault.illustrations');
+      else localStorage.setItem('vault.illustrations', originalArt);
       if (originalChoice === null) localStorage.removeItem('vault.theme');
       else localStorage.setItem('vault.theme', originalChoice);
     }

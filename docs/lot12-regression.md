@@ -565,3 +565,16 @@ After the owner-authorized C05/C06 checks, prioritize ordinary 1440 and 390 px u
 For delayed shared work writes, verify the active element after rendering, the single alert, Tab and reverse Tab, an intentional move to another control, unchanged draft, one dispatch and navigation-only recovery on acknowledgement. See the [targeted observations](lot12-ui-convergence-review.md#targeted-follow-up).
 
 The owner accepted these sampling and preservation rules as F03. Use the [final local evidence and native limits](lot12-ui-convergence-review.md#evidence-and-limits) when qualifying related changes.
+
+## Illustration and shortcut checks (#137)
+
+Run `npm run screenshots -- regression <fresh-name> illustrations` on a production build. Art-01 through Art-05 cover Dashboard assets and shortcut, Appearance, a zero-intensity restart, Catalog after failure and reset, and the Collections dialog. Check both themes at normal text sizes. Keep F03 in force. Reuse shell, dashboard, lists and visualRoles as witnesses.
+
+Compare 1440 × 900 with the eight approved references and a paired integrated build. Inspect 390 px, a reduced-height sidebar and the 2560 px fade. Verify the fixed corner after scrolling and distinguish card occlusion from a missing layer. Check both routes from the lists and details, their query strings and the empty Dashboard. Measure the cold PNG requests separately from deferred JS. At L12.6b check offline WebView loading, real restarts, retained settings after portable transfers, touch dragging, focus, system Back and contrast on Windows and physical Android.
+
+The owner accepted the [#137 evidence and limits](validation.md#illustrations-and-work-shortcuts-137). Preserve these distinctions when comparing later builds.
+
+- Art-05 opens the Collections editor, verifies that the heading button’s protection does not reach the dialog buttons and closes the dialog with Escape. Check normal and reduced heights without displacing navigation.
+- On Dashboard, Catalog and Library lists and both detail routes, compare the plus with Collections, including focus, accessible name and tooltip. Check the destination and preserve any applicable filters. Keep CSV choices and membership commands distinct.
+- During a drag, check preview changes before the first write. Verify a single write at release, zero after restart, keyboard rollback on refusal, cancellation and reset. Confirm that switching profile or theme and applying portable transfers preserve both values.
+- Recheck the corner after scrolling in the visible 200 × 200 square. Separate measured token contrast from visual inspection of text near artwork.

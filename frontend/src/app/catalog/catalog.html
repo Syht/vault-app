@@ -62,7 +62,11 @@
         {{ i18n.t('sort.retry') }}
       </button>
     }
-    <div class="catalog-heading" [class.collection-heading]="!!collectionId">
+    <div
+      class="catalog-heading"
+      [attr.data-panorama]="collectionId ? 'collections' : library ? 'library' : 'catalog'"
+      [class.collection-heading]="!!collectionId"
+    >
       <h1 #listHeading tabindex="-1">
         {{
           collectionId
@@ -301,14 +305,15 @@
           }
         }
         @if (!collectionId) {
+          @let addLabel = i18n.t(library ? 'catalog.addAWork' : 'catalog.newWork');
           <a
-            class="primary catalog-button"
+            class="catalog-button"
+            vaultWorkShortcut
+            [attr.aria-label]="addLabel"
+            [title]="addLabel"
             [routerLink]="library ? '/library/new' : '/catalog/new'"
             queryParamsHandling="preserve"
-          >
-            <span aria-hidden="true" class="plus">+</span>
-            {{ library ? i18n.t('catalog.addAWork') : i18n.t('catalog.newWork') }}
-          </a>
+          ></a>
         }
       </div>
     </div>

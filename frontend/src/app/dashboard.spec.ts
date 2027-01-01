@@ -49,6 +49,9 @@ describe('Dashboard', () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
     expect(root.textContent).toContain('Your library is empty');
+    const add = root.querySelector('a[href="/library/new"]');
+    expect(add?.getAttribute('aria-label')).toBe('Add a title');
+    expect(add?.textContent?.trim()).toBe('');
     invoke.mockRejectedValueOnce(new Error('Read failed'));
     active.set({ profile_id: 'b', generation: '2' });
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -90,6 +93,9 @@ describe('Dashboard', () => {
 
     expect(view.textContent).toContain('1\u202f234');
     expect(view.textContent).toContain('À découvrir');
+    expect(view.querySelector('a[href="/library/new"]')?.getAttribute('title')).toBe(
+      'Ajouter une œuvre',
+    );
     expect(view.textContent).toContain('Série TV');
     expect(invoke).toHaveBeenCalledTimes(1);
   });

@@ -1,6 +1,6 @@
 # Cross-screen UI and Angular reuse review
 
-**L12.5e.4 · [#135](https://github.com/Syht/vault-app/issues/135) · final local owner acceptance.** Integration and effective closure remain pending. See the [final decisions and evidence](#final-local-acceptance). Start with the [targeted follow-up](#targeted-follow-up) to the [intermediate revision](#revised-candidate). The historical matrix, nine families, high-pressure findings, original recommendations and initial independent views below describe the integrated reference before correction.
+**L12.5e.4 · [#135](https://github.com/Syht/vault-app/issues/135) · final local owner acceptance.** [PR #136](https://github.com/Syht/vault-app/pull/136) integrated the accepted tree at `3875eab` (identical to `69c5d97`), closed #135 and completed L12.5e. See the [final decisions and evidence](#final-local-acceptance). Start with the [targeted follow-up](#targeted-follow-up) to the [intermediate revision](#revised-candidate). The historical matrix, nine families, high-pressure findings, original recommendations and initial independent views below describe the integrated reference before correction.
 
 ## Reference and scope
 
@@ -270,7 +270,7 @@ C08 keeps one prospective PR with eight proposed commits. Include the C04 tests 
 
 ## Final local acceptance
 
-The owner definitively accepted #135 and all of L12.5e. Integration into main through one future PR is required for effective closure. The Lot 12 milestone remains open. The sequence covers audit and design ([L12.5e.1–2, #123](lot12-ui-design.md)), interaction safeguards ([3a, #125](validation.md#final-acceptance-of-125)), roles and contrast ([3b, #127](validation.md#visual-roles-and-contrast-127)), feedback ([3c, #131](validation.md#feedback-and-language-131)), reuse ([3d, #133](lot12-ui-design.md#reuse-decisions-133)) and this convergence review (4, #135).
+The owner definitively accepted #135 and all of L12.5e. PR #136 completed integration on main. The Lot 12 milestone remains open. The sequence covers audit and design ([L12.5e.1–2, #123](lot12-ui-design.md)), interaction safeguards ([3a, #125](validation.md#final-acceptance-of-125)), roles and contrast ([3b, #127](validation.md#visual-roles-and-contrast-127)), feedback ([3c, #131](validation.md#feedback-and-language-131)), reuse ([3d, #133](lot12-ui-design.md#reuse-decisions-133)) and this convergence review (4, #135).
 
 ### Owner decisions F01–F05
 
@@ -292,3 +292,7 @@ The owner definitively accepted #135 and all of L12.5e. Integration into main th
 The 28-row matrix retains the original observations and their scope. The historical F01 feedback row's residual E04-04/05 was addressed by R04/R05 and the targeted focus follow-up. The E04-01–12 decisions are recorded in the revised candidate table and E04-S1 in C05. Keep local variants for their distinct controls and write responsibilities. D03 remains abandoned, D08/D09 remain deferred and D10 preserves encapsulation and loading ownership.
 
 The qualified scope meets the objectives for visual harmonization, consistent interactions, Angular reuse and durable conventions. This conclusion covers the sampled configurations and preserved contracts. Device and accessibility qualification remains bounded by the evidence above.
+
+## Subsequent owner decision on work shortcuts
+
+[L12.5f.4 R05](lot12-ui-design.md#l125f4-design-decisions) supersedes the visible create and add labels on work shortcuts in the accepted #135 baseline. Dashboard, both lists and both work detail contexts now follow the Collections plus. The underlying navigation and interaction safeguards remain in force. The [#137 qualification](validation.md#illustrations-and-work-shortcuts-137) is separate from the historical comparisons above.

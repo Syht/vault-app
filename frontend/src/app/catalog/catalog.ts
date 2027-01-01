@@ -27,6 +27,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, NavigationStart, Router, RouterLink } from '@angular/router';
+import { WorkShortcut } from '../work-shortcut';
 import type {
   CatalogPage,
   CsvExportResult,
@@ -112,6 +113,7 @@ const states: ReleaseState[] = ['UPCOMING', 'ONGOING', 'HIATUS', 'COMPLETE', 'CA
 @Component({
   selector: 'app-catalog',
   imports: [
+    WorkShortcut,
     WorkWriteNotice,
     CsvTemplates,
     RouterLink,

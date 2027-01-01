@@ -92,6 +92,10 @@ Catalog creation uses a shared cover. Library creation defaults to a personal co
 
 The light/dark theme follows the system until the user chooses a theme. The explicit choice is stored in the local WebView and is shared across profiles.
 
+Appearance offers two independent intensities from 0 to 100%. Panoramas default to 100%. The sidebar and lower-right wind map share a 50% default. Zero hides the group. Changes appear immediately and are saved when the adjustment ends. If saving fails, the previous values return. The dedicated intensity reset restores 100% and 50% without changing mode or palette. These local preferences survive restarts and stay with the installation during portable transfers.
+
+The icon-only plus link opens the personal add flow on Dashboard and in Library, including Library work details. The Catalog list and Catalog work details open shared creation. List and detail links preserve filters and query parameters. Localized tooltips and accessible names describe the destination.
+
 Profiles, catalog, library, tracking, ratings, covers and saved sources persist locally and remain available after restart without an application server or Internet access. Users can browse, search, create, edit and remove local entries offline. Fetching new provider data requires connectivity. Separate installations maintain independent data.
 
 Written reviews, advanced social features, detailed consumption analytics, differentiated administrative roles and automatic synchronization are outside current scope. Portable exchange, backup and restoration are tracked in the [roadmap](roadmap.md). A connected mode would require separate decisions for remote data, synchronization, conflict resolution and offline authentication. [#32](https://github.com/Syht/vault-app/issues/32)

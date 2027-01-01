@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { WorkShortcut } from './work-shortcut';
 import { invoke } from '@tauri-apps/api/core';
 import { MediaPortrait } from './catalog/media-portrait';
 import { mediaLabel } from './catalog/media-display';
@@ -13,7 +14,7 @@ import { NativeClient } from './native/native-client';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [NgTemplateOutlet, RouterLink, MediaPortrait, RatingSummary],
+  imports: [WorkShortcut, NgTemplateOutlet, RouterLink, MediaPortrait, RatingSummary],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
 })
